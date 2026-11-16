@@ -36,13 +36,13 @@ export function SearchForm({
         defaultValue={q}
         placeholder={placeholder}
         aria-label={label}
-        className="h-8 w-full rounded-[8px] bg-[var(--bg-input)] pl-8 pr-8 text-[14px] text-[var(--text-primary)] shadow-[inset_0_0_0_1px_var(--border)] outline-none transition-shadow placeholder:text-[var(--text-tertiary)] focus:shadow-[var(--shadow-focus)] [@media(pointer:coarse)]:text-[16px] [&::-webkit-search-cancel-button]:hidden"
+        className="h-8 w-full rounded-[6px] bg-[var(--bg-input)] pl-8 pr-8 text-[14px] text-[var(--text-primary)] shadow-[inset_0_0_0_1px_var(--border)] outline-none transition-shadow placeholder:text-[var(--text-tertiary)] focus:shadow-[var(--shadow-focus)] [@media(pointer:coarse)]:text-[16px] [&::-webkit-search-cancel-button]:hidden"
       />
       {q ? (
         <Link
           href={clear}
           aria-label="Clear search"
-          className="easel-hover absolute right-1 top-1/2 flex h-6 w-6 -translate-y-1/2 items-center justify-center rounded-[6px] text-[var(--text-tertiary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-secondary)]"
+          className="easel-hover absolute right-1 top-1/2 flex h-6 w-6 -translate-y-1/2 items-center justify-center rounded-[4px] text-[var(--text-tertiary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-secondary)]"
         >
           <X size={14} />
         </Link>

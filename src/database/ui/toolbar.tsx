@@ -63,7 +63,7 @@ import { type SettingsPanel, ViewSettingsButton } from "./view-settings";
 import { ViewTabs } from "./view-tabs";
 
 const toolbarIconClass =
-  "easel-hover easel-press flex h-7 w-7 shrink-0 items-center justify-center rounded-[8px] text-[var(--text-tertiary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-secondary)] active:bg-[var(--bg-active)] data-[state=open]:bg-[var(--bg-hover)] data-[state=open]:text-[var(--text-secondary)]";
+  "easel-hover easel-press flex h-7 w-7 shrink-0 items-center justify-center rounded-[6px] text-[var(--text-tertiary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-secondary)] active:bg-[var(--bg-active)] data-[state=open]:bg-[var(--bg-hover)] data-[state=open]:text-[var(--text-secondary)]";
 
 export function DatabaseToolbar({
   store,
@@ -431,7 +431,7 @@ function NewRowButton({ store }: { store: DatabaseStore }) {
   return (
     <Popover open={describeOpen} onOpenChange={setDescribeOpen}>
       <PopoverAnchor asChild>
-        <span className="ml-1 flex h-7 shrink-0 items-stretch rounded-[8px] bg-[var(--accent-fill)]">
+        <span className="ml-1 flex h-7 shrink-0 items-stretch rounded-[6px] bg-[var(--accent-fill)]">
           <input
             ref={fileInput}
             type="file"
@@ -447,7 +447,7 @@ function NewRowButton({ store }: { store: DatabaseStore }) {
           />
           <button
             type="button"
-            className="easel-hover rounded-l-[8px] px-2.5 text-[14px] font-medium text-white hover:bg-[var(--accent-fill-hover)] active:brightness-95"
+            className="easel-hover rounded-l-[6px] px-2.5 text-[14px] font-medium text-white hover:bg-[var(--accent-fill-hover)] active:brightness-95"
             onClick={() => create(defaultTemplateId ?? undefined)}
           >
             New
@@ -462,7 +462,7 @@ function NewRowButton({ store }: { store: DatabaseStore }) {
               <button
                 ref={menuButton}
                 type="button"
-                className="easel-hover flex w-6 items-center justify-center rounded-r-[8px] text-white hover:bg-[var(--accent-fill-hover)] active:brightness-95 data-[state=open]:bg-[var(--accent-fill-hover)]"
+                className="easel-hover flex w-6 items-center justify-center rounded-r-[6px] text-white hover:bg-[var(--accent-fill-hover)] active:brightness-95 data-[state=open]:bg-[var(--accent-fill-hover)]"
                 aria-label="New from template"
               >
                 <ChevronDown size={14} />

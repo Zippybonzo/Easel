@@ -121,7 +121,7 @@ export function ConfirmDialog({
           {error ? (
             <p
               role="alert"
-              className="mt-3 rounded-[8px] bg-[var(--color-bg-red)] px-3 py-2 text-[13px] text-[var(--danger-text)]"
+              className="mt-3 rounded-[6px] bg-[var(--color-bg-red)] px-3 py-2 text-[13px] text-[var(--danger-text)]"
             >
               {error}
             </p>

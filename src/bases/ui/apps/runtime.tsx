@@ -83,7 +83,7 @@ export function AppIcon({ icon, size = 24 }: { icon: string | null; size?: numbe
   ) : (
     <span
       aria-hidden
-      className="flex shrink-0 items-center justify-center rounded-[7px] bg-[var(--accent-fill)] text-white"
+      className="flex shrink-0 items-center justify-center rounded-[5px] bg-[var(--accent-fill)] text-white"
       style={{ width: size, height: size }}
     >
       <AppWindow size={Math.round(size * 0.62)} />
@@ -174,7 +174,7 @@ export function AppRuntime({
             <button
               type="button"
               onClick={() => home && runtime.goToPage(home.id)}
-              className="easel-hover -ml-1.5 flex h-8 min-w-0 shrink items-center gap-2 rounded-[8px] px-1.5 hover:bg-[var(--bg-hover)]"
+              className="easel-hover -ml-1.5 flex h-8 min-w-0 shrink items-center gap-2 rounded-[6px] px-1.5 hover:bg-[var(--bg-hover)]"
             >
               <AppIcon icon={app.icon} size={22} />
               <span className="min-w-0 truncate text-[15px] font-semibold">{app.name}</span>
@@ -223,7 +223,7 @@ export function AppRuntime({
                       ? window.history.back()
                       : home && runtime.goToPage(home.id)
                   }
-                  className="easel-hover -ml-1.5 mb-3 flex h-7 items-center gap-1 rounded-[8px] px-1.5 text-[13px] text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
+                  className="easel-hover -ml-1.5 mb-3 flex h-7 items-center gap-1 rounded-[6px] px-1.5 text-[13px] text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
                 >
                   <ArrowLeft size={14} aria-hidden /> Back
                 </button>

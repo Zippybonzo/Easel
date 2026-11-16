@@ -15,13 +15,13 @@ export function AgentPageBanner({
   return (
     <aside
       aria-label={`${name}’s page`}
-      className="ai-rise mx-auto mb-3 flex w-full max-w-[900px] items-start gap-3 rounded-[8px] bg-[var(--bg-secondary)] px-3.5 py-3 text-[14px] leading-[1.5] text-[var(--text-secondary)]"
+      className="ai-rise mx-auto mb-3 flex w-full max-w-[900px] items-start gap-3 rounded-[6px] bg-[var(--bg-secondary)] px-3.5 py-3 text-[14px] leading-[1.5] text-[var(--text-secondary)]"
     >
       <span className="mt-px flex h-6 w-6 shrink-0 items-center justify-center">
         {agentId ? (
           <AgentIcon icon={icon} seed={agentId} size={22} />
         ) : (
-          <EaselAgentFace size={22} className="text-[var(--text-secondary)]" />
+          <EaselAgentFace size={22} tile />
         )}
       </span>
       <p className="min-w-0 [text-wrap:pretty]">

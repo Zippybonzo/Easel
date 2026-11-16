@@ -400,7 +400,7 @@ export function RowLayoutDialog({
   const propertyRow = (property: PropertyDTO, container: string) => (
     <SortableProperty key={property.id} id={property.id}>
       {(handle) => (
-        <div className="group/prop easel-hover flex min-h-[34px] items-center gap-1 rounded-[8px] pr-1 hover:bg-[var(--bg-hover)]">
+        <div className="group/prop easel-hover flex min-h-[34px] items-center gap-1 rounded-[6px] pr-1 hover:bg-[var(--bg-hover)]">
           <button
             type="button"
             aria-label={`Drag ${property.name}`}
@@ -432,7 +432,7 @@ export function RowLayoutDialog({
               <button
                 type="button"
                 aria-label={`${property.name} options`}
-                className="easel-hover flex h-6 w-6 shrink-0 items-center justify-center rounded-[8px] text-[var(--text-tertiary)] opacity-0 hover:bg-[var(--bg-active)] hover:text-[var(--text-secondary)] focus-visible:opacity-100 group-hover/prop:opacity-100 group-focus-within/prop:opacity-100 data-[state=open]:bg-[var(--bg-active)] data-[state=open]:opacity-100 [@media(pointer:coarse)]:opacity-100"
+                className="easel-hover flex h-6 w-6 shrink-0 items-center justify-center rounded-[6px] text-[var(--text-tertiary)] opacity-0 hover:bg-[var(--bg-active)] hover:text-[var(--text-secondary)] focus-visible:opacity-100 group-hover/prop:opacity-100 group-focus-within/prop:opacity-100 data-[state=open]:bg-[var(--bg-active)] data-[state=open]:opacity-100 [@media(pointer:coarse)]:opacity-100"
               >
                 <MoreHorizontal size={14} />
               </button>
@@ -531,7 +531,7 @@ export function RowLayoutDialog({
             return p ? [propertyRow(p, section.id)] : [];
           })
         ) : (
-          <p className="rounded-[8px] border border-dashed border-[var(--border-strong)] px-3 py-3 text-center text-[13px] text-[var(--text-secondary)]">
+          <p className="rounded-[6px] border border-dashed border-[var(--border-strong)] px-3 py-3 text-center text-[13px] text-[var(--text-secondary)]">
             Drag properties here, or add one below
           </p>
         )}
@@ -539,7 +539,7 @@ export function RowLayoutDialog({
           section.id,
           <button
             type="button"
-            className="easel-hover mt-1 flex h-7 items-center gap-1.5 rounded-[8px] px-2 text-[14px] text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] data-[state=open]:bg-[var(--bg-hover)]"
+            className="easel-hover mt-1 flex h-7 items-center gap-1.5 rounded-[6px] px-2 text-[14px] text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] data-[state=open]:bg-[var(--bg-hover)]"
           >
             <Plus size={15} /> Add property
           </button>,
@@ -558,7 +558,7 @@ export function RowLayoutDialog({
         <DialogPrimitive.Overlay className="easel-overlay fixed inset-0 z-50 bg-[var(--bg-overlay)]" />
         <DialogPrimitive.Content
           aria-describedby={undefined}
-          className="fixed inset-0 z-50 flex flex-col overflow-hidden bg-[var(--bg-secondary)] outline-none sm:inset-3 sm:rounded-[14px] sm:border sm:border-[var(--border)]"
+          className="fixed inset-0 z-50 flex flex-col overflow-hidden bg-[var(--bg-secondary)] outline-none sm:inset-3 sm:rounded-[12px] sm:border sm:border-[var(--border)]"
           style={{ boxShadow: "var(--shadow-popover)" }}
           onPointerDownOutside={(e) => e.preventDefault()}
         >
@@ -574,7 +574,7 @@ export function RowLayoutDialog({
                 <MenuTrigger asChild>
                   <button
                     type="button"
-                    className="easel-hover flex h-6 max-w-full items-center gap-1 rounded-[8px] px-1.5 text-[12px] text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] data-[state=open]:bg-[var(--bg-hover)] max-sm:-ml-1.5"
+                    className="easel-hover flex h-6 max-w-full items-center gap-1 rounded-[6px] px-1.5 text-[12px] text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] data-[state=open]:bg-[var(--bg-hover)] max-sm:-ml-1.5"
                   >
                     <span className="shrink-0">Preview:</span>
                     <span className="max-w-[200px] truncate">{previewTitle}</span>
@@ -627,7 +627,7 @@ export function RowLayoutDialog({
               {/* Canvas + panel */}
               {/* Below lg the canvas keeps a usable height; on phones it and the side panel
                   stack and the whole editor scrolls as one, so nothing is squeezed or hidden. */}
-              <div className="flex min-h-0 min-w-0 flex-1 overflow-hidden rounded-[12px] border-2 border-[var(--accent)] bg-[var(--bg-primary)] max-lg:min-h-[min(72vh,640px)] max-sm:min-h-0 max-sm:flex-none max-sm:flex-col max-sm:overflow-visible">
+              <div className="flex min-h-0 min-w-0 flex-1 overflow-hidden rounded-[8px] border-2 border-[var(--accent)] bg-[var(--bg-primary)] max-lg:min-h-[min(72vh,640px)] max-sm:min-h-0 max-sm:flex-none max-sm:flex-col max-sm:overflow-visible">
                 <div className="easel-scroll min-w-0 flex-1 overflow-y-auto px-4 py-6 max-sm:overflow-visible sm:px-10">
                   <div className="mx-auto max-w-[760px]">
                     <LayoutCard label="Heading">
@@ -647,7 +647,7 @@ export function RowLayoutDialog({
                           <span
                             key={s.id}
                             className={cn(
-                              "flex h-7 items-center rounded-[8px] px-2 text-[14px] font-medium",
+                              "flex h-7 items-center rounded-[6px] px-2 text-[14px] font-medium",
                               i === 0
                                 ? "bg-[var(--bg-hover)] text-[var(--text-primary)]"
                                 : "text-[var(--text-secondary)]",
@@ -737,7 +737,7 @@ export function RowLayoutDialog({
                         aria-label={panelOpen ? "Collapse side panel" : "Expand side panel"}
                         aria-expanded={panelOpen}
                         onClick={() => setPanelOpen((v) => !v)}
-                        className="easel-hover easel-press flex h-7 w-7 items-center justify-center rounded-[8px] text-[var(--text-tertiary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-secondary)] active:bg-[var(--bg-active)]"
+                        className="easel-hover easel-press flex h-7 w-7 items-center justify-center rounded-[6px] text-[var(--text-tertiary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-secondary)] active:bg-[var(--bg-active)]"
                       >
                         <ChevronsRight size={16} className={panelOpen ? undefined : "rotate-180"} />
                       </button>
@@ -765,7 +765,7 @@ export function RowLayoutDialog({
                         ) : (
                           <div
                             className={cn(
-                              "flex h-40 items-center justify-center rounded-[12px] border border-dashed border-[var(--border-strong)] px-4 text-center text-[13px] text-[var(--text-secondary)] [text-wrap:balance]",
+                              "flex h-40 items-center justify-center rounded-[8px] border border-dashed border-[var(--border-strong)] px-4 text-center text-[13px] text-[var(--text-secondary)] [text-wrap:balance]",
                               dragging?.startsWith("p:") &&
                                 "border-[var(--accent)] bg-[var(--accent-bg)] text-[var(--accent-text)]",
                             )}
@@ -850,7 +850,7 @@ export function RowLayoutDialog({
                         <button
                           type="button"
                           aria-label={`Show ${p.name}`}
-                          className="easel-hover flex h-6 shrink-0 items-center rounded-[8px] px-1.5 text-[12px] font-medium text-[var(--accent-text)] hover:bg-[var(--bg-hover)]"
+                          className="easel-hover flex h-6 shrink-0 items-center rounded-[6px] px-1.5 text-[12px] font-medium text-[var(--accent-text)] hover:bg-[var(--bg-hover)]"
                           onClick={() =>
                             setLayout((l) =>
                               placeProperty(
@@ -875,7 +875,7 @@ export function RowLayoutDialog({
                   type="button"
                   disabled={saving}
                   onClick={() => void save(true)}
-                  className="easel-hover -ml-1.5 mt-6 flex h-7 items-center rounded-[8px] px-1.5 text-[13px] text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] disabled:pointer-events-none disabled:opacity-40"
+                  className="easel-hover -ml-1.5 mt-6 flex h-7 items-center rounded-[6px] px-1.5 text-[13px] text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] disabled:pointer-events-none disabled:opacity-40"
                 >
                   Reset to the default layout
                 </button>
@@ -930,7 +930,7 @@ function SortableProperty({
       className={cn(
         "relative",
         isDragging &&
-          "z-10 rounded-[8px] bg-[var(--bg-primary)] opacity-90 shadow-[var(--shadow-popover)]",
+          "z-10 rounded-[6px] bg-[var(--bg-primary)] opacity-90 shadow-[var(--shadow-popover)]",
       )}
     >
       {children({ ...attributes, ...listeners })}
@@ -952,7 +952,7 @@ function PropertyContainer({
     <SortableContext items={ids.map(pid)} strategy={verticalListSortingStrategy}>
       <div
         ref={setNodeRef}
-        className={cn("rounded-[8px] transition-colors", isOver && "bg-[var(--accent-bg)]")}
+        className={cn("rounded-[6px] transition-colors", isOver && "bg-[var(--accent-bg)]")}
       >
         {children}
       </div>
@@ -984,7 +984,7 @@ function LayoutCard({
   return (
     <section
       className={cn(
-        "group/card overflow-hidden rounded-[12px] border border-[color-mix(in_srgb,var(--accent)_45%,transparent)] bg-[var(--bg-primary)] transition-shadow",
+        "group/card overflow-hidden rounded-[8px] border border-[color-mix(in_srgb,var(--accent)_45%,transparent)] bg-[var(--bg-primary)] transition-shadow",
         lifted && "shadow-[var(--shadow-popover)]",
       )}
     >
@@ -1009,7 +1009,7 @@ function LayoutCard({
             maxLength={80}
             aria-label="Group name"
             data-bare
-            className="h-7 min-w-0 flex-1 rounded-[8px] bg-[var(--bg-primary)] px-1.5 text-[14px] font-normal text-[var(--text-primary)] outline-none ring-1 ring-[var(--accent)]"
+            className="h-7 min-w-0 flex-1 rounded-[6px] bg-[var(--bg-primary)] px-1.5 text-[14px] font-normal text-[var(--text-primary)] outline-none ring-1 ring-[var(--accent)]"
             onBlur={(e) => {
               onRename(e.target.value.trim());
               setRenaming(false);
@@ -1037,7 +1037,7 @@ function LayoutCard({
               <button
                 type="button"
                 aria-label={`${label} options`}
-                className="easel-hover flex h-7 w-7 shrink-0 items-center justify-center rounded-[8px] opacity-0 hover:bg-[color-mix(in_srgb,var(--accent)_15%,transparent)] focus-visible:opacity-100 group-hover/card:opacity-100 group-focus-within/card:opacity-100 data-[state=open]:bg-[color-mix(in_srgb,var(--accent)_15%,transparent)] data-[state=open]:opacity-100 [@media(pointer:coarse)]:opacity-100"
+                className="easel-hover flex h-7 w-7 shrink-0 items-center justify-center rounded-[6px] opacity-0 hover:bg-[color-mix(in_srgb,var(--accent)_15%,transparent)] focus-visible:opacity-100 group-hover/card:opacity-100 group-focus-within/card:opacity-100 data-[state=open]:bg-[color-mix(in_srgb,var(--accent)_15%,transparent)] data-[state=open]:opacity-100 [@media(pointer:coarse)]:opacity-100"
               >
                 <MoreHorizontal size={16} />
               </button>
@@ -1153,7 +1153,7 @@ function AddPropertyPicker({
           <p className="mb-1.5 px-1 pt-0.5 text-[12px] font-medium text-[var(--text-secondary)]">
             {title}
           </p>
-          <label className="flex h-8 items-center gap-1.5 rounded-[8px] bg-[var(--bg-input)] px-2 shadow-[inset_0_0_0_1px_var(--border)] focus-within:shadow-[var(--shadow-focus)]">
+          <label className="flex h-8 items-center gap-1.5 rounded-[6px] bg-[var(--bg-input)] px-2 shadow-[inset_0_0_0_1px_var(--border)] focus-within:shadow-[var(--shadow-focus)]">
             <Search size={14} className="shrink-0 text-[var(--text-tertiary)]" />
             <input
               autoFocus
@@ -1185,9 +1185,9 @@ function AddPropertyPicker({
                   key={p.id}
                   type="button"
                   onClick={() => pick(() => onPick(p))}
-                  className="easel-hover flex w-full items-center gap-2.5 rounded-[8px] px-2 py-1 text-left hover:bg-[var(--bg-hover)]"
+                  className="easel-hover flex w-full items-center gap-2.5 rounded-[6px] px-2 py-1 text-left hover:bg-[var(--bg-hover)]"
                 >
-                  <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-[8px] bg-[var(--bg-hover)] text-[var(--text-secondary)]">
+                  <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-[6px] bg-[var(--bg-hover)] text-[var(--text-secondary)]">
                     <Icon name={propertyIcons[p.type] ?? "Square"} size={16} />
                   </span>
                   <span className="min-w-0 flex-1">
@@ -1210,9 +1210,9 @@ function AddPropertyPicker({
                   key={t.id}
                   type="button"
                   onClick={() => pick(() => onCreate(t.id, t.label))}
-                  className="easel-hover flex w-full items-center gap-2.5 rounded-[8px] px-2 py-1 text-left hover:bg-[var(--bg-hover)]"
+                  className="easel-hover flex w-full items-center gap-2.5 rounded-[6px] px-2 py-1 text-left hover:bg-[var(--bg-hover)]"
                 >
-                  <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-[8px] bg-[var(--bg-hover)] text-[var(--text-secondary)]">
+                  <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-[6px] bg-[var(--bg-hover)] text-[var(--text-secondary)]">
                     <Icon name={propertyIcons[t.id] ?? "Square"} size={16} />
                   </span>
                   <span className="text-[14px]">{t.label}</span>
@@ -1241,7 +1241,7 @@ function StructureThumb({
   return (
     <span
       className={cn(
-        "flex h-[92px] w-full flex-col gap-1.5 rounded-[12px] border-2 bg-[var(--bg-primary)] p-3 transition-colors",
+        "flex h-[92px] w-full flex-col gap-1.5 rounded-[8px] border-2 bg-[var(--bg-primary)] p-3 transition-colors",
         selected
           ? "border-[var(--accent)]"
           : "border-[var(--border)] group-hover/structure:border-[var(--border-strong)]",

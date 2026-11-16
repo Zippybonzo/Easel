@@ -32,7 +32,7 @@ export function StatusScreen({
       {brand ? (
         <span
           aria-hidden
-          className="mb-5 flex h-10 w-10 items-center justify-center rounded-[10px] bg-[var(--accent-fill)] text-[18px] font-bold text-white"
+          className="mb-5 flex h-10 w-10 items-center justify-center rounded-[8px] bg-[var(--accent-fill)] text-[18px] font-bold text-white"
         >
           E
         </span>

@@ -71,7 +71,7 @@ export function SourcePicker({
       <div className="flex h-[34px] items-center px-3 pt-1 text-[12px] font-medium text-[var(--text-secondary)]">
         {title}
       </div>
-      <div className="mx-2 mb-1 flex h-8 items-center gap-1.5 rounded-[8px] bg-[var(--bg-input)] px-2 shadow-[inset_0_0_0_1px_var(--border)] focus-within:shadow-[var(--shadow-focus)]">
+      <div className="mx-2 mb-1 flex h-8 items-center gap-1.5 rounded-[6px] bg-[var(--bg-input)] px-2 shadow-[inset_0_0_0_1px_var(--border)] focus-within:shadow-[var(--shadow-focus)]">
         <Search size={14} className="shrink-0 text-[var(--text-tertiary)]" />
         <input
           autoFocus
@@ -116,7 +116,7 @@ export function SourcePicker({
               onMouseMove={() => setActive(index)}
               onClick={() => onSelect(db)}
               className={cn(
-                "flex min-h-[42px] w-full items-center gap-2.5 rounded-[8px] px-2 py-1 text-left outline-none",
+                "flex min-h-[42px] w-full items-center gap-2.5 rounded-[6px] px-2 py-1 text-left outline-none",
                 index === active && "bg-[var(--bg-hover)]",
               )}
             >
@@ -163,7 +163,7 @@ export function SourceThenLayout({
           type="button"
           aria-label="Choose another data source"
           onClick={() => setPicked(null)}
-          className="easel-hover easel-press flex h-6 w-6 shrink-0 items-center justify-center rounded-[8px] text-[var(--text-tertiary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-secondary)] active:bg-[var(--bg-active)]"
+          className="easel-hover easel-press flex h-6 w-6 shrink-0 items-center justify-center rounded-[6px] text-[var(--text-tertiary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-secondary)] active:bg-[var(--bg-active)]"
         >
           <ChevronLeft size={16} />
         </button>

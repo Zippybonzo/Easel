@@ -116,11 +116,7 @@ export function VersionPage({
       }
       icon={
         <div
-          className={cn(
-            PAGE_ICON_BOX_CLASS,
-            "rounded-[10px]",
-            view.iconChanged && "easel-diff-box",
-          )}
+          className={cn(PAGE_ICON_BOX_CLASS, "rounded-[8px]", view.iconChanged && "easel-diff-box")}
         >
           <PageIcon icon={icon} size={pageIconPixels(style)} kind={page.kind} />
         </div>
@@ -158,7 +154,7 @@ export function VersionPage({
           onReady={onReady}
         />
       ) : (
-        <div className="mt-2 flex items-start gap-2 rounded-[8px] bg-[var(--bg-secondary)] px-3 py-2.5 text-[14px] leading-5 text-[var(--text-secondary)] [text-wrap:pretty]">
+        <div className="mt-2 flex items-start gap-2 rounded-[6px] bg-[var(--bg-secondary)] px-3 py-2.5 text-[14px] leading-5 text-[var(--text-secondary)] [text-wrap:pretty]">
           <Database size={16} className="mt-0.5 shrink-0" aria-hidden />
           Rows and views are not part of page history. This version keeps the title, icon and cover.
         </div>

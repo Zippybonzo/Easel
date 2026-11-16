@@ -13,7 +13,7 @@ export function AuthShell({ children, arrive = true }: { children: ReactNode; ar
     <main className="relative grid min-h-dvh grid-cols-1 lg:grid-cols-2">
       <a
         href="/"
-        className="easel-hover absolute left-4 top-4 inline-flex h-8 items-center gap-1.5 rounded-[8px] px-2 text-[14px] text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] active:bg-[var(--bg-active)]"
+        className="easel-hover absolute left-4 top-4 inline-flex h-8 items-center gap-1.5 rounded-[6px] px-2 text-[14px] text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] active:bg-[var(--bg-active)]"
       >
         <ArrowLeft size={14} aria-hidden />
         Easel home

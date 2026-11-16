@@ -170,7 +170,7 @@ const PageAction = forwardRef<
     // On a phone these stay on screen (there is no hover), so they keep their words: a row of
     // bare icons under the title read as a puzzle. The tap target grows to a finger's size.
     className={cn(
-      "easel-hover easel-page-action easel-tap-target inline-flex h-[26px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-[8px] px-1.5 text-[14px] font-medium active:bg-[var(--bg-active)]",
+      "easel-hover easel-page-action easel-tap-target inline-flex h-[26px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-[6px] px-1.5 text-[14px] font-medium active:bg-[var(--bg-active)]",
       className,
     )}
   >
@@ -1032,7 +1032,7 @@ export function PageView({
               ref={iconButtonRef}
               type="button"
               className={cn(
-                "easel-hover rounded-[10px] hover:bg-[var(--bg-hover)]",
+                "easel-hover rounded-[8px] hover:bg-[var(--bg-hover)]",
                 PAGE_ICON_BOX_CLASS,
                 conjured && "easel-conjure",
               )}
@@ -1144,7 +1144,7 @@ export function PageView({
             }}
             type="button"
             onClick={() => void setLocked(false)}
-            className="easel-hover easel-page-action order-first -ml-1.5 flex h-[22px] items-center gap-1 rounded-[6px] px-1.5 text-[12px] hover:bg-[var(--bg-hover)] active:bg-[var(--bg-active)]"
+            className="easel-hover easel-page-action order-first -ml-1.5 flex h-[22px] items-center gap-1 rounded-[4px] px-1.5 text-[12px] hover:bg-[var(--bg-hover)] active:bg-[var(--bg-active)]"
           >
             <Lock size={12} /> Locked
           </button>

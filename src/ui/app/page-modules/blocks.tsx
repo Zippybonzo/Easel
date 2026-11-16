@@ -122,7 +122,7 @@ export function SubpagesList({
           {items.map((item) =>
             link(
               item,
-              "easel-hover flex min-h-[76px] min-w-0 flex-col justify-between gap-3 rounded-[12px] p-3 text-[14px] font-medium text-[var(--text-primary)] shadow-[inset_0_0_0_1px_var(--border)] hover:bg-[var(--bg-hover)] active:bg-[var(--bg-active)] data-[state=open]:bg-[var(--bg-hover)]",
+              "easel-hover flex min-h-[76px] min-w-0 flex-col justify-between gap-3 rounded-[8px] p-3 text-[14px] font-medium text-[var(--text-primary)] shadow-[inset_0_0_0_1px_var(--border)] hover:bg-[var(--bg-hover)] active:bg-[var(--bg-active)] data-[state=open]:bg-[var(--bg-hover)]",
               <>
                 <PageIcon icon={item.icon} size={22} kind={item.kind as never} />
                 <PageTitle
@@ -139,7 +139,7 @@ export function SubpagesList({
           {items.map((item) =>
             link(
               item,
-              "easel-hover -mx-1.5 flex min-h-[30px] min-w-0 items-center gap-2 rounded-[8px] px-1.5 text-[15px] text-[var(--text-primary)] hover:bg-[var(--bg-hover)] active:bg-[var(--bg-active)] data-[state=open]:bg-[var(--bg-hover)]",
+              "easel-hover -mx-1.5 flex min-h-[30px] min-w-0 items-center gap-2 rounded-[6px] px-1.5 text-[15px] text-[var(--text-primary)] hover:bg-[var(--bg-hover)] active:bg-[var(--bg-active)] data-[state=open]:bg-[var(--bg-hover)]",
               <>
                 <PageIcon icon={item.icon} size={18} kind={item.kind as never} />
                 <PageTitle

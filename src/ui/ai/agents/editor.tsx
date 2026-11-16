@@ -528,7 +528,7 @@ export function AgentEditor({
           disabled={!canEdit}
           maxLength={80}
           placeholder="Name your agent"
-          className="mt-4 w-full rounded-[6px] bg-transparent text-[length:var(--title-size)] font-bold leading-[1.2] tracking-[-0.01em] outline-none placeholder:text-[var(--text-quaternary)] disabled:opacity-100"
+          className="mt-4 w-full rounded-[4px] bg-transparent text-[length:var(--title-size)] font-bold leading-[1.2] tracking-[-0.01em] outline-none placeholder:text-[var(--text-quaternary)] disabled:opacity-100"
         />
         {/* One line of text that wraps on a narrow screen instead of running out of sight. */}
         <PageText
@@ -679,7 +679,7 @@ export function AgentEditor({
               <button
                 type="button"
                 aria-label={`Daily limits: ${limitsSummary}`}
-                className="easel-hover flex h-8 min-w-0 items-center gap-1 rounded-[8px] px-2 text-left text-[14px] outline-none hover:bg-[var(--bg-hover)] focus-visible:shadow-[var(--shadow-focus)] data-[state=open]:bg-[var(--bg-hover)]"
+                className="easel-hover flex h-8 min-w-0 items-center gap-1 rounded-[6px] px-2 text-left text-[14px] outline-none hover:bg-[var(--bg-hover)] focus-visible:shadow-[var(--shadow-focus)] data-[state=open]:bg-[var(--bg-hover)]"
               >
                 <span className="truncate">{limitsSummary}</span>
                 <ChevronDown size={14} className="shrink-0 text-[var(--text-tertiary)]" />
@@ -746,7 +746,7 @@ export function AgentEditor({
               {available.map((t) => (
                 <li
                   key={t}
-                  className="easel-hover flex min-h-10 items-center justify-between gap-4 rounded-[8px] px-2 py-1.5 hover:bg-[var(--bg-hover)]"
+                  className="easel-hover flex min-h-10 items-center justify-between gap-4 rounded-[6px] px-2 py-1.5 hover:bg-[var(--bg-hover)]"
                 >
                   <div className="min-w-0">
                     <div id={`ts-${t}`} className="text-[14px] font-medium leading-[1.4]">
@@ -766,7 +766,7 @@ export function AgentEditor({
               ))}
             </ul>
             {messaging ? (
-              <div className="mt-3 rounded-[8px] bg-[var(--bg-secondary)] px-3 py-1.5">
+              <div className="mt-3 rounded-[6px] bg-[var(--bg-secondary)] px-3 py-1.5">
                 <Row
                   id="may-msg"
                   label="May message"
@@ -965,7 +965,7 @@ export function AgentEditor({
               {ai.can("connectors") ? (
                 <Link
                   href={`${workspacePath(workspace.slug, "ai/connections")}/new`}
-                  className="mt-1 inline-flex h-8 items-center rounded-[8px] px-2 text-[13px] text-[var(--accent-text)] outline-none hover:bg-[var(--bg-hover)] focus-visible:shadow-[var(--shadow-focus)]"
+                  className="mt-1 inline-flex h-8 items-center rounded-[6px] px-2 text-[13px] text-[var(--accent-text)] outline-none hover:bg-[var(--bg-hover)] focus-visible:shadow-[var(--shadow-focus)]"
                 >
                   Connect another tool
                 </Link>
@@ -998,7 +998,7 @@ export function AgentEditor({
                 <button
                   type="button"
                   aria-label={`Remove starter ${i + 1}`}
-                  className="easel-hover flex h-8 w-8 shrink-0 items-center justify-center rounded-[8px] text-[var(--text-tertiary)] outline-none hover:bg-[var(--bg-hover)] focus-visible:shadow-[var(--shadow-focus)]"
+                  className="easel-hover flex h-8 w-8 shrink-0 items-center justify-center rounded-[6px] text-[var(--text-tertiary)] outline-none hover:bg-[var(--bg-hover)] focus-visible:shadow-[var(--shadow-focus)]"
                   onClick={() =>
                     patchConfig({ starters: draft.config.starters.filter((_, j) => j !== i) })
                   }
@@ -1044,7 +1044,7 @@ export function AgentEditor({
       className={cn(
         "min-h-0 outline-none",
         sheet
-          ? "ai-rise fixed inset-x-0 bottom-0 z-50 h-[85dvh] rounded-t-[16px] bg-[var(--bg-primary)] pb-[var(--safe-bottom)] shadow-[var(--shadow-popover)]"
+          ? "ai-rise fixed inset-x-0 bottom-0 z-50 h-[85dvh] rounded-t-[12px] bg-[var(--bg-primary)] pb-[var(--safe-bottom)] shadow-[var(--shadow-popover)]"
           : peekOpen
             ? "hidden lg:sticky lg:top-12 lg:block lg:h-[calc(100dvh-7rem)] lg:self-start lg:shadow-[inset_1px_0_0_var(--border)]"
             : "hidden",
@@ -1072,7 +1072,7 @@ export function AgentEditor({
         <Link
           href={base}
           onClick={leave}
-          className="easel-hover -ml-2 flex h-8 shrink-0 items-center gap-1 rounded-[8px] px-2 text-[14px] text-[var(--text-secondary)] outline-none hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] focus-visible:shadow-[var(--shadow-focus)]"
+          className="easel-hover -ml-2 flex h-8 shrink-0 items-center gap-1 rounded-[6px] px-2 text-[14px] text-[var(--text-secondary)] outline-none hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] focus-visible:shadow-[var(--shadow-focus)]"
         >
           <ArrowLeft size={15} /> Agents
         </Link>
@@ -1110,7 +1110,7 @@ export function AgentEditor({
               <button
                 type="button"
                 aria-label="More"
-                className="easel-hover flex h-8 w-8 shrink-0 items-center justify-center rounded-[8px] text-[var(--text-secondary)] outline-none hover:bg-[var(--bg-hover)] focus-visible:shadow-[var(--shadow-focus)]"
+                className="easel-hover flex h-8 w-8 shrink-0 items-center justify-center rounded-[6px] text-[var(--text-secondary)] outline-none hover:bg-[var(--bg-hover)] focus-visible:shadow-[var(--shadow-focus)]"
               >
                 <MoreHorizontal size={16} />
               </button>
@@ -1186,13 +1186,13 @@ export function AgentEditor({
       {error ? (
         <p
           role="alert"
-          className="ai-rise mt-2 rounded-[8px] bg-[var(--bg-secondary)] px-3 py-2 text-[13px] text-[var(--danger-text)]"
+          className="ai-rise mt-2 rounded-[6px] bg-[var(--bg-secondary)] px-3 py-2 text-[13px] text-[var(--danger-text)]"
         >
           {error}
         </p>
       ) : null}
       {agent && !canEdit ? (
-        <p className="mt-2 rounded-[8px] bg-[var(--bg-secondary)] px-3 py-2 text-[13px] text-[var(--text-secondary)]">
+        <p className="mt-2 rounded-[6px] bg-[var(--bg-secondary)] px-3 py-2 text-[13px] text-[var(--text-secondary)]">
           Only {agent.creator?.name ?? "its creator"} or a workspace admin can change this agent.
           You can try it and see its runs.
         </p>
@@ -1240,7 +1240,7 @@ function PageText({
       value={value}
       onChange={(e) => onChange(e.target.value)}
       className={cn(
-        "-mx-2 mt-1 block w-[calc(100%+1rem)] resize-none overflow-hidden rounded-[8px] bg-transparent px-2 py-1.5 text-[16px] leading-[1.65] text-[var(--text-primary)] outline-none transition-[background-color] duration-[var(--dur-fade)] placeholder:text-[var(--text-quaternary)] focus:bg-[var(--bg-secondary)] disabled:opacity-100",
+        "-mx-2 mt-1 block w-[calc(100%+1rem)] resize-none overflow-hidden rounded-[6px] bg-transparent px-2 py-1.5 text-[16px] leading-[1.65] text-[var(--text-primary)] outline-none transition-[background-color] duration-[var(--dur-fade)] placeholder:text-[var(--text-quaternary)] focus:bg-[var(--bg-secondary)] disabled:opacity-100",
         className,
       )}
       {...rest}

@@ -17,7 +17,7 @@ export type ListEntry = {
 };
 
 const rowClass =
-  "easel-hover flex min-h-[48px] w-full items-center gap-2.5 rounded-[8px] px-2 py-[7px] text-left hover:bg-[var(--bg-hover)] active:bg-[var(--bg-active)] data-[selected=true]:bg-[var(--bg-active)]";
+  "easel-hover flex min-h-[48px] w-full items-center gap-2.5 rounded-[6px] px-2 py-[7px] text-left hover:bg-[var(--bg-hover)] active:bg-[var(--bg-active)] data-[selected=true]:bg-[var(--bg-active)]";
 
 const fullDate = (iso: string) =>
   new Date(iso).toLocaleString(undefined, { dateStyle: "full", timeStyle: "short" });

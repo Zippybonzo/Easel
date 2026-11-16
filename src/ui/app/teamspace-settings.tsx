@@ -197,7 +197,7 @@ export function TeamspaceSettingsDialog({
                 aria-selected={tab === t.id}
                 onClick={() => setTab(t.id)}
                 className={cn(
-                  "easel-hover relative -mb-px flex h-8 shrink-0 items-center rounded-t-[8px] px-2 text-[14px] outline-none focus-visible:shadow-[var(--shadow-focus)]",
+                  "easel-hover relative -mb-px flex h-8 shrink-0 items-center rounded-t-[6px] px-2 text-[14px] outline-none focus-visible:shadow-[var(--shadow-focus)]",
                   tab === t.id
                     ? "font-medium text-[var(--text-primary)] shadow-[inset_0_-2px_0_var(--text-primary)]"
                     : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]",
@@ -449,7 +449,7 @@ function BannerPicker({
         aria-pressed={value === id}
         onClick={() => onChange(id)}
         className={cn(
-          "easel-hover h-9 w-14 rounded-[8px] outline-none focus-visible:shadow-[var(--shadow-focus)] disabled:pointer-events-none disabled:opacity-50",
+          "easel-hover h-9 w-14 rounded-[6px] outline-none focus-visible:shadow-[var(--shadow-focus)] disabled:pointer-events-none disabled:opacity-50",
           value === id
             ? "shadow-[0_0_0_2px_var(--bg-primary),0_0_0_4px_var(--accent)]"
             : "shadow-[inset_0_0_0_1px_var(--border)] hover:shadow-[0_0_0_2px_var(--bg-primary),0_0_0_4px_var(--border-strong)]",
@@ -744,7 +744,7 @@ function AddMembers({
                     await onAdd(u.id, u.name);
                     setAdding(null);
                   }}
-                  className="easel-hover flex min-h-[30px] w-full items-center gap-2 rounded-[8px] px-2 text-left text-[14px] outline-none hover:bg-[var(--bg-hover)] focus-visible:bg-[var(--bg-hover)] active:bg-[var(--bg-active)] disabled:cursor-default disabled:hover:bg-transparent"
+                  className="easel-hover flex min-h-[30px] w-full items-center gap-2 rounded-[6px] px-2 text-left text-[14px] outline-none hover:bg-[var(--bg-hover)] focus-visible:bg-[var(--bg-hover)] active:bg-[var(--bg-active)] disabled:cursor-default disabled:hover:bg-transparent"
                 >
                   <Avatar name={u.name} src={u.avatarUrl} userId={u.id} size={20} />
                   <span
@@ -936,7 +936,7 @@ function SidebarTab({
           <ul className="flex flex-col py-1">
             {pages.map((p) => (
               <li key={p.id}>
-                <label className="easel-hover -mx-1 flex min-h-[30px] cursor-pointer items-center gap-2 rounded-[8px] px-1 hover:bg-[var(--bg-hover)] has-[:disabled]:cursor-default">
+                <label className="easel-hover -mx-1 flex min-h-[30px] cursor-pointer items-center gap-2 rounded-[6px] px-1 hover:bg-[var(--bg-hover)] has-[:disabled]:cursor-default">
                   <Checkbox
                     checked={pinned.has(p.id)}
                     disabled={!editable || (!pinned.has(p.id) && pinned.size >= MAX_PINNED)}

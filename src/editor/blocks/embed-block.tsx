@@ -192,7 +192,7 @@ function EmbedNotice({
 }) {
   return (
     <div className="easel-embed-notice" contentEditable={false}>
-      <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-[8px] bg-[var(--bg-hover)] text-[var(--text-secondary)]">
+      <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-[6px] bg-[var(--bg-hover)] text-[var(--text-secondary)]">
         {icon}
       </span>
       <div className="min-w-0 flex-1">
@@ -204,7 +204,7 @@ function EmbedNotice({
         href={url}
         target="_blank"
         rel="noopener noreferrer"
-        className="easel-hover inline-flex h-7 shrink-0 items-center gap-1 rounded-[8px] px-2 text-[14px] font-medium text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] active:bg-[var(--bg-active)]"
+        className="easel-hover inline-flex h-7 shrink-0 items-center gap-1 rounded-[6px] px-2 text-[14px] font-medium text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] active:bg-[var(--bg-active)]"
       >
         Open
         <ArrowUpRight size={14} />

@@ -455,7 +455,7 @@ export const Composer = forwardRef<
               effort ? AI_EFFORT_LABELS[effort].label : "workspace default"
             }`}
             className={cn(
-              "easel-hover flex h-7 items-center gap-1 rounded-[8px] px-1.5 text-[12px] font-medium outline-none focus-visible:shadow-[var(--shadow-focus)] data-[state=open]:bg-[var(--bg-hover)]",
+              "easel-hover flex h-7 items-center gap-1 rounded-[6px] px-1.5 text-[12px] font-medium outline-none focus-visible:shadow-[var(--shadow-focus)] data-[state=open]:bg-[var(--bg-hover)]",
               effort
                 ? "text-[var(--text-secondary)] hover:bg-[var(--bg-hover)]"
                 : "text-[var(--text-tertiary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-secondary)]",
@@ -521,7 +521,7 @@ export const Composer = forwardRef<
                 aria-pressed={mode === "research"}
                 onClick={() => setMode((m) => (m === "research" ? "ask" : "research"))}
                 className={cn(
-                  "easel-hover flex h-7 items-center gap-1 rounded-[8px] px-1.5 text-[12px] font-medium outline-none focus-visible:shadow-[var(--shadow-focus)]",
+                  "easel-hover flex h-7 items-center gap-1 rounded-[6px] px-1.5 text-[12px] font-medium outline-none focus-visible:shadow-[var(--shadow-focus)]",
                   mode === "research"
                     ? "bg-[var(--ai-bg-strong)] text-[var(--ai-text)]"
                     : "text-[var(--text-tertiary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-secondary)]",
@@ -541,7 +541,7 @@ export const Composer = forwardRef<
           type="button"
           aria-label="Attach files"
           onClick={() => fileInput.current?.click()}
-          className="easel-hover flex h-7 w-7 items-center justify-center rounded-[8px] text-[var(--text-tertiary)] outline-none hover:bg-[var(--bg-hover)] hover:text-[var(--text-secondary)] focus-visible:shadow-[var(--shadow-focus)]"
+          className="easel-hover flex h-7 w-7 items-center justify-center rounded-[6px] text-[var(--text-tertiary)] outline-none hover:bg-[var(--bg-hover)] hover:text-[var(--text-secondary)] focus-visible:shadow-[var(--shadow-focus)]"
         >
           <Paperclip size={14} />
         </button>
@@ -558,7 +558,7 @@ export const Composer = forwardRef<
               detectMenu(next);
             });
           }}
-          className="easel-hover flex h-7 w-7 items-center justify-center rounded-[8px] text-[var(--text-tertiary)] outline-none hover:bg-[var(--bg-hover)] hover:text-[var(--text-secondary)] focus-visible:shadow-[var(--shadow-focus)]"
+          className="easel-hover flex h-7 w-7 items-center justify-center rounded-[6px] text-[var(--text-tertiary)] outline-none hover:bg-[var(--bg-hover)] hover:text-[var(--text-secondary)] focus-visible:shadow-[var(--shadow-focus)]"
         >
           <AtSign size={14} />
         </button>
@@ -600,7 +600,7 @@ export const Composer = forwardRef<
         <div
           role="listbox"
           aria-label={menu.kind === "skill" ? "Skills" : "Pages"}
-          className="easel-popper absolute inset-x-0 bottom-[calc(100%+6px)] z-20 max-h-[280px] overflow-y-auto rounded-[12px] bg-[var(--bg-primary)] p-1 easel-scroll"
+          className="easel-popper absolute inset-x-0 bottom-[calc(100%+6px)] z-20 max-h-[280px] overflow-y-auto rounded-[8px] bg-[var(--bg-primary)] p-1 easel-scroll"
           style={{ boxShadow: "var(--shadow-popover)" }}
           data-state="open"
           data-side="top"
@@ -625,7 +625,7 @@ export const Composer = forwardRef<
               onMouseDown={(e) => e.preventDefault()}
               onClick={() => pick(index)}
               className={cn(
-                "flex w-full items-center gap-2 rounded-[8px] px-2 py-1.5 text-left text-[14px] outline-none",
+                "flex w-full items-center gap-2 rounded-[6px] px-2 py-1.5 text-left text-[14px] outline-none",
                 index === active && "bg-[var(--bg-hover)]",
               )}
             >

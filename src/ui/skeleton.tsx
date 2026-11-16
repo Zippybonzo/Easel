@@ -120,7 +120,7 @@ export function BoardSkeleton() {
           {Array.from({ length: cards }).map((_, card) => (
             <div
               key={card}
-              className="flex flex-col gap-2 rounded-[10px] border border-[var(--border)] p-2.5"
+              className="flex flex-col gap-2 rounded-[8px] border border-[var(--border)] p-2.5"
             >
               <Skeleton className="h-[13px]" style={{ width: cellWidth(col, card) }} />
               {(col + card) % 2 === 0 ? <Skeleton className="h-[16px] w-14" radius={9999} /> : null}
@@ -136,7 +136,7 @@ export function GallerySkeleton({ cards = 6 }: { cards?: number }) {
   return (
     <Frame className="grid grid-cols-[repeat(auto-fill,minmax(min(240px,100%),1fr))] gap-3">
       {Array.from({ length: cards }).map((_, card) => (
-        <div key={card} className="overflow-hidden rounded-[10px] border border-[var(--border)]">
+        <div key={card} className="overflow-hidden rounded-[8px] border border-[var(--border)]">
           <Skeleton className="h-[128px] w-full" radius={0} />
           <div className="flex flex-col gap-2 p-2.5">
             <Skeleton className="h-[13px]" style={{ width: cellWidth(card, 1) }} />
@@ -231,7 +231,7 @@ export function FeedSkeleton({ items = 3 }: { items?: number }) {
       {Array.from({ length: items }).map((_, item) => (
         <div
           key={item}
-          className="flex flex-col gap-2.5 rounded-[10px] border border-[var(--border)] p-4"
+          className="flex flex-col gap-2.5 rounded-[8px] border border-[var(--border)] p-4"
         >
           <div className="flex items-center gap-2">
             <Skeleton className="h-[22px] w-[22px]" radius={9999} />

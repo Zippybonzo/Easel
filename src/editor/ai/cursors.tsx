@@ -1,4 +1,6 @@
-import { AgentAvatar, EaselAgentFace } from "@/ui/ai/agent-avatar";
+import { AgentAvatar } from "@/ui/ai/agent-avatar";
+import { stillPath, strokeFor } from "@/ui/ai/squiggle/geometry";
+import { Squiggle } from "@/ui/ai/squiggle/squiggle";
 import { Plugin, PluginKey } from "@tiptap/pm/state";
 import { Decoration, DecorationSet, type EditorView } from "@tiptap/pm/view";
 import { createRoot } from "react-dom/client";
@@ -8,8 +10,8 @@ import * as Y from "yjs";
 import type { AiAwareness } from "./live";
 
 /**
- * AI carets, drawn for everyone on the page, the asker included: a violet caret with the AI
- * mark and a name, moving as text lands. Two sources, one look:
+ * AI carets, drawn for everyone on the page, the asker included: a violet caret with the agent's
+ * squiggle and a name, moving as text lands. Two sources, one look:
  *
  *   - a person's client writing for them carries `ai: { key, name, cursor }` on its awareness
  *     (this plugin draws those, including this client's own),
@@ -19,8 +21,9 @@ import type { AiAwareness } from "./live";
  * Nothing is sent from here: it only reads awareness, so it adds no traffic of its own.
  */
 
-const MARK_SVG =
-  '<svg width="12" height="12" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M9.5 3.5c.42 0 .78.28.9.68l1.13 3.8a4.4 4.4 0 0 0 2.97 2.97l3.8 1.13a.94.94 0 0 1 0 1.8l-3.8 1.13a4.4 4.4 0 0 0-2.97 2.97l-1.13 3.8a.94.94 0 0 1-1.8 0l-1.13-3.8a4.4 4.4 0 0 0-2.97-2.97l-3.8-1.13a.94.94 0 0 1 0-1.8l3.8-1.13A4.4 4.4 0 0 0 7.47 7.98l1.13-3.8c.12-.4.48-.68.9-.68Z"/><path fill="currentColor" d="M18.5 1.75c.3 0 .57.2.66.5l.42 1.42c.2.66.72 1.18 1.38 1.38l1.42.42a.69.69 0 0 1 0 1.32l-1.42.42c-.66.2-1.18.72-1.38 1.38l-.42 1.42a.69.69 0 0 1-1.32 0l-.42-1.42a2.06 2.06 0 0 0-1.38-1.38l-1.42-.42a.69.69 0 0 1 0-1.32l1.42-.42c.66-.2 1.18-.72 1.38-1.38l.42-1.42c.09-.3.36-.5.66-.5Z"/></svg>';
+// The squiggle, drawn plain for the moment before React mounts the label's face (and for good if
+// it can't): white on the violet label, like the name beside it.
+const MARK_SVG = `<svg width="12" height="12" viewBox="0 0 12 12" fill="none" aria-hidden="true"><path d="${stillPath({ width: 12, height: 12 })}" stroke="currentColor" stroke-width="${strokeFor({ width: 12, height: 12 })}" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
 
 /**
  * The AI caret element: shared by both sources so they look identical. The label carries Easel
@@ -40,7 +43,11 @@ export function aiCaretElement(name: string, icon?: string | null): HTMLElement 
   face.innerHTML = MARK_SVG;
   try {
     createRoot(face).render(
-      icon ? <AgentAvatar icon={icon} seed={name} size={14} /> : <EaselAgentFace size={14} />,
+      icon ? (
+        <AgentAvatar icon={icon} seed={name} size={14} />
+      ) : (
+        <Squiggle size={12} still tone="current" />
+      ),
     );
   } catch {}
   label.appendChild(face);

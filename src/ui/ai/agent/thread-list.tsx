@@ -207,7 +207,7 @@ function RenameInput({
       }}
       aria-label="Conversation title"
       className={cn(
-        "h-8 rounded-[8px] bg-[var(--bg-primary)] px-2 text-[14px] outline-none shadow-[var(--shadow-focus)] [@media(pointer:coarse)]:text-[16px]",
+        "h-8 rounded-[6px] bg-[var(--bg-primary)] px-2 text-[14px] outline-none shadow-[var(--shadow-focus)] [@media(pointer:coarse)]:text-[16px]",
         className,
       )}
     />
@@ -227,7 +227,7 @@ function ThreadMenu({
           type="button"
           aria-label={`More options for ${title}`}
           className={cn(
-            "easel-tap-target flex h-6 w-6 items-center justify-center rounded-[6px] text-[var(--text-tertiary)] outline-none hover:bg-[var(--bg-active)] hover:text-[var(--text-primary)] focus-visible:shadow-[var(--shadow-focus)] data-[state=open]:opacity-100",
+            "easel-tap-target flex h-6 w-6 items-center justify-center rounded-[4px] text-[var(--text-tertiary)] outline-none hover:bg-[var(--bg-active)] hover:text-[var(--text-primary)] focus-visible:shadow-[var(--shadow-focus)] data-[state=open]:opacity-100",
             className,
           )}
         >
@@ -289,7 +289,7 @@ function RecentThreads({ activeId, onOpen, limit = 30, searchable = true, emptyH
   };
 
   const search = !searchable ? null : searching ? (
-    <label className="flex h-7 w-[min(240px,70vw)] items-center gap-1.5 rounded-[8px] px-2 text-[var(--text-tertiary)] shadow-[inset_0_0_0_1px_var(--border)] focus-within:shadow-[var(--shadow-focus)]">
+    <label className="flex h-7 w-[min(240px,70vw)] items-center gap-1.5 rounded-[6px] px-2 text-[var(--text-tertiary)] shadow-[inset_0_0_0_1px_var(--border)] focus-within:shadow-[var(--shadow-focus)]">
       <Search size={14} className="shrink-0" />
       <input
         autoFocus
@@ -313,7 +313,7 @@ function RecentThreads({ activeId, onOpen, limit = 30, searchable = true, emptyH
         aria-label="Close search"
         onMouseDown={(e) => e.preventDefault()}
         onClick={closeSearch}
-        className="easel-tap-target flex h-5 w-5 shrink-0 items-center justify-center rounded-[5px] hover:bg-[var(--bg-hover)] focus-visible:shadow-[var(--shadow-focus)]"
+        className="easel-tap-target flex h-5 w-5 shrink-0 items-center justify-center rounded-[4px] hover:bg-[var(--bg-hover)] focus-visible:shadow-[var(--shadow-focus)]"
       >
         <X size={12} />
       </button>
@@ -441,7 +441,7 @@ function PanelThreads({
   return (
     <div className="flex flex-col">
       {searchable ? (
-        <label className="mx-1 mb-1 flex h-8 items-center gap-1.5 rounded-[8px] bg-[var(--bg-hover)] px-2 text-[var(--text-tertiary)] focus-within:shadow-[var(--shadow-focus)]">
+        <label className="mx-1 mb-1 flex h-8 items-center gap-1.5 rounded-[6px] bg-[var(--bg-hover)] px-2 text-[var(--text-tertiary)] focus-within:shadow-[var(--shadow-focus)]">
           <Search size={14} />
           <input
             value={query}
@@ -457,7 +457,7 @@ function PanelThreads({
           {[0, 1, 2].map((i) => (
             <div
               key={i}
-              className="h-8 animate-pulse rounded-[8px] bg-[var(--bg-hover)] opacity-60"
+              className="h-8 animate-pulse rounded-[6px] bg-[var(--bg-hover)] opacity-60"
             />
           ))}
         </div>
@@ -497,7 +497,7 @@ function PanelThreads({
                   onClick={() => onOpen(thread)}
                   aria-current={thread.id === activeId ? "true" : undefined}
                   className={cn(
-                    "easel-hover flex w-full items-center gap-2 rounded-[8px] px-2 text-left outline-none hover:bg-[var(--bg-hover)] focus-visible:shadow-[var(--shadow-focus)]",
+                    "easel-hover flex w-full items-center gap-2 rounded-[6px] px-2 text-left outline-none hover:bg-[var(--bg-hover)] focus-visible:shadow-[var(--shadow-focus)]",
                     compact ? "h-8" : "h-9",
                     thread.id === activeId && "bg-[var(--bg-hover)]",
                   )}

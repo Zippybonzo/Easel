@@ -496,7 +496,7 @@ export function TemplateGallery({
             onChange={(e) => setQuery(e.target.value)}
             placeholder="Search templates"
             aria-label="Search templates"
-            className="h-8 w-full rounded-[8px] bg-[var(--bg-input)] pl-8 pr-8 text-[14px] text-[var(--text-primary)] shadow-[inset_0_0_0_1px_var(--border)] outline-none transition-shadow placeholder:text-[var(--text-tertiary)] focus:shadow-[var(--shadow-focus)]"
+            className="h-8 w-full rounded-[6px] bg-[var(--bg-input)] pl-8 pr-8 text-[14px] text-[var(--text-primary)] shadow-[inset_0_0_0_1px_var(--border)] outline-none transition-shadow placeholder:text-[var(--text-tertiary)] focus:shadow-[var(--shadow-focus)]"
           />
           {query ? (
             <button
@@ -527,7 +527,7 @@ export function TemplateGallery({
                 }}
                 aria-current={active ? "true" : undefined}
                 className={cn(
-                  "easel-hover flex h-[30px] shrink-0 items-center gap-2 rounded-[8px] px-2 text-left text-[14px] whitespace-nowrap active:bg-[var(--bg-active)]",
+                  "easel-hover flex h-[30px] shrink-0 items-center gap-2 rounded-[6px] px-2 text-left text-[14px] whitespace-nowrap active:bg-[var(--bg-active)]",
                   active
                     ? "bg-[var(--bg-active)] font-medium text-[var(--text-primary)]"
                     : "text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]",

@@ -12,11 +12,11 @@ import { useDatabase } from "../ui/context";
 
 /** The quiet “+ New” that ends a list of rows or cards; each layout adds its own height. */
 export const newRowClass =
-  "easel-hover flex items-center gap-1.5 rounded-[8px] px-2 text-[14px] text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]";
+  "easel-hover flex items-center gap-1.5 rounded-[6px] px-2 text-[14px] text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]";
 
 /** Small text buttons in a layout's own toolbar (timeline, calendar, map, feed). */
 export const toolbarButtonClass =
-  "easel-hover easel-press flex h-7 min-w-0 items-center gap-1.5 rounded-[8px] px-2 text-[14px] text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] active:bg-[var(--bg-active)] data-[state=open]:bg-[var(--bg-hover)] data-[state=open]:text-[var(--text-primary)] disabled:pointer-events-none disabled:opacity-40";
+  "easel-hover easel-press flex h-7 min-w-0 items-center gap-1.5 rounded-[6px] px-2 text-[14px] text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] active:bg-[var(--bg-active)] data-[state=open]:bg-[var(--bg-hover)] data-[state=open]:text-[var(--text-primary)] disabled:pointer-events-none disabled:opacity-40";
 
 /** The name of a group, drawn the same way above a board column, a table section or a list. */
 export function GroupLabel({

@@ -46,7 +46,7 @@ type Question = {
 /** The public page sets these so cards sit above the page in every theme; elsewhere they fall back. */
 const CARD_SURFACE = "bg-[var(--form-card,var(--bg-primary))]";
 const PAGE_SURFACE = "bg-[var(--form-page,var(--bg-primary))]";
-const CARD_CLASS = `rounded-[12px] ${CARD_SURFACE} shadow-[var(--shadow-card)]`;
+const CARD_CLASS = `rounded-[8px] ${CARD_SURFACE} shadow-[var(--shadow-card)]`;
 const PROGRESS_FILL_CLASS =
   "block h-full rounded-full bg-[var(--accent)] transition-[width] duration-(--dur-panel) ease-(--ease-out)";
 
@@ -456,7 +456,7 @@ export function FormRuntime({
       {failure ? (
         <p
           role="alert"
-          className="rounded-[8px] bg-[var(--color-bg-red)] px-3 py-2 text-[14px] leading-[20px] [text-wrap:pretty]"
+          className="rounded-[6px] bg-[var(--color-bg-red)] px-3 py-2 text-[14px] leading-[20px] [text-wrap:pretty]"
         >
           {failure}
         </p>

@@ -111,7 +111,7 @@ export function WatchingList() {
   return (
     <HubList>
       {watches.map((w) => (
-        <li key={w.id} className="flex items-start gap-3 rounded-[8px] px-2 py-2.5">
+        <li key={w.id} className="flex items-start gap-3 rounded-[6px] px-2 py-2.5">
           <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center text-[var(--text-tertiary)]">
             <Eye size={16} />
           </span>

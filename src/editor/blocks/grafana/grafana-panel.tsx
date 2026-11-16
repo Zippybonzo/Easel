@@ -7,7 +7,7 @@ import type { QueryState } from "./use-grafana";
 
 const GrafanaChart = dynamic(() => import("./grafana-chart"), {
   ssr: false,
-  loading: () => <div className="easel-skeleton h-full w-full rounded-[8px]" />,
+  loading: () => <div className="easel-skeleton h-full w-full rounded-[6px]" />,
 });
 
 /** The chart area: first-load skeleton, errors, empty states, then the chart itself. */
@@ -38,7 +38,7 @@ export function PanelBody({
       </div>
     );
   if (!state.data)
-    return <div className="easel-skeleton h-full w-full rounded-[8px]" aria-busy="true" />;
+    return <div className="easel-skeleton h-full w-full rounded-[6px]" aria-busy="true" />;
   const errors = state.data.errors;
   const onlyErrors = errors.length > 0 && state.data.series.length === 0;
   return (

@@ -276,7 +276,7 @@ export function CalendarView({
                             key={r.id}
                             type="button"
                             onClick={() => onOpenRecord(r.id)}
-                            className="easel-hover flex h-[30px] shrink-0 items-center gap-2 rounded-[8px] px-2 text-left text-[14px] hover:bg-[var(--bg-hover)] active:bg-[var(--bg-active)]"
+                            className="easel-hover flex h-[30px] shrink-0 items-center gap-2 rounded-[6px] px-2 text-left text-[14px] hover:bg-[var(--bg-hover)] active:bg-[var(--bg-active)]"
                           >
                             <span
                               aria-hidden

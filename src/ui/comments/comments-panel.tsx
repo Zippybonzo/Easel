@@ -251,7 +251,7 @@ export function CommentsPanel({ pageId }: { pageId: string }) {
               onClick={() => setFilter(f.id)}
               aria-pressed={filter === f.id}
               className={cn(
-                "easel-hover flex h-7 items-center gap-1.5 rounded-[8px] px-2 text-[14px]",
+                "easel-hover flex h-7 items-center gap-1.5 rounded-[6px] px-2 text-[14px]",
                 filter === f.id
                   ? "bg-[var(--bg-active)] font-medium text-[var(--text-primary)]"
                   : "text-[var(--text-secondary)] hover:bg-[var(--bg-hover)]",
@@ -269,7 +269,7 @@ export function CommentsPanel({ pageId }: { pageId: string }) {
       </div>
 
       {compose ? (
-        <div className="mx-2 mb-2 rounded-[12px] bg-[var(--bg-sidebar)] p-2">
+        <div className="mx-2 mb-2 rounded-[8px] bg-[var(--bg-sidebar)] p-2">
           {compose.quote ? (
             <div className="mb-1.5 line-clamp-2 border-l-2 border-[var(--color-text-orange)] pl-2 text-[13px] leading-[18px] text-[var(--text-secondary)]">
               {compose.quote}
@@ -298,7 +298,7 @@ export function CommentsPanel({ pageId }: { pageId: string }) {
               <div
                 key={root.threadId}
                 id={`thread-${root.threadId}`}
-                className="mx-2 mb-1 rounded-[12px] px-2 py-1.5 transition-colors hover:bg-[var(--bg-sidebar)] focus-within:bg-[var(--bg-sidebar)]"
+                className="mx-2 mb-1 rounded-[8px] px-2 py-1.5 transition-colors hover:bg-[var(--bg-sidebar)] focus-within:bg-[var(--bg-sidebar)]"
               >
                 {root.resolved ? (
                   <div className="mb-0.5 flex items-center gap-1 text-[12px] font-medium text-[var(--text-secondary)]">

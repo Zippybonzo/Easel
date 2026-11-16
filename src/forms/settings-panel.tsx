@@ -109,7 +109,7 @@ export function FormHeaderEditor({
                   onClick={() =>
                     void onChange({ coverJson: { type: "gradient", id: g.id, position: 50 } })
                   }
-                  className="easel-press h-10 rounded-[8px] hover:opacity-85 aria-pressed:shadow-[0_0_0_2px_var(--bg-primary),0_0_0_4px_var(--accent)]"
+                  className="easel-press h-10 rounded-[6px] hover:opacity-85 aria-pressed:shadow-[0_0_0_2px_var(--bg-primary),0_0_0_4px_var(--accent)]"
                   style={{ background: g.css }}
                 />
               ))}

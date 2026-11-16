@@ -8,12 +8,23 @@ import { matches } from "@/lib/keyboard";
 import { usePresence } from "@/lib/motion";
 import { workspacePath } from "@/lib/paths";
 import { readStorage, writeStorage } from "@/lib/storage";
-import { History, Maximize2, Plus, X } from "@/ui/icons";
+import {
+  AlignLeft,
+  Clock,
+  FileText,
+  History,
+  ListChecks,
+  Maximize2,
+  MessageSquare,
+  PenLine,
+  Plus,
+  Search,
+  X,
+} from "@/ui/icons";
 import { Popover, PopoverContent, PopoverTrigger } from "@/ui/popover";
 import { Tooltip } from "@/ui/tooltip";
 import { usePathname, useRouter } from "next/navigation";
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { AiMark } from "..";
+import { type ReactNode, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useWorkspace } from "../../app/providers";
 import { AgentAvatar, EaselAgentFace } from "../agent-avatar";
 import { AgentPageButton } from "../agents/agent-page-card";
@@ -29,6 +40,7 @@ import {
 } from "./conversation-store";
 import { ConversationView } from "./conversation-view";
 import { AGENT_SHORTCUT, UnreadBadge } from "./entry";
+import { firstNameOf, greeting, useLocalHour } from "./greeting";
 import {
   AGENT_SKILL_EVENT,
   type SkillPick,
@@ -37,7 +49,7 @@ import {
   useAgentPanelOpen,
   useAgentUnread,
 } from "./panel-state";
-import { ThreadList } from "./thread-list";
+import { ThreadList, relativeDay, useThreads } from "./thread-list";
 
 /**
  * Easel Agent beside whatever is open: a right-hand panel on desktop, a full-height sheet on
@@ -213,75 +225,177 @@ async function pageTitle(pageId: string): Promise<string | null> {
   }
 }
 
+type Starter = { label: string; prompt: string; send: boolean; icon: ReactNode };
+
+type RecentPage = { id: string; title: string };
+
+/** The reader's most recent pages, for starters that name something they were just working on. */
+function useRecentPages(skip: boolean): RecentPage[] {
+  const [pages, setPages] = useState<RecentPage[]>([]);
+  useEffect(() => {
+    if (skip) return;
+    let live = true;
+    apiGet<{ id: string; title: string; kind?: string }[]>("/api/pages/recent")
+      .then((rows) => {
+        if (live)
+          setPages(
+            rows
+              .filter((r) => r.title?.trim())
+              .slice(0, 2)
+              .map((r) => ({ id: r.id, title: r.title })),
+          );
+      })
+      .catch(() => {});
+    return () => {
+      live = false;
+    };
+  }, [skip]);
+  return pages;
+}
+
+/**
+ * The panel before anything is said: the squiggle, a greeting by name, what it can see, and a
+ * few things to start with, shaped by the page that is open or the pages the reader was last in.
+ * Below them, the last couple of conversations, so picking one back up is one click.
+ */
 function Starters({
   page,
   onPick,
+  onOpenThread,
 }: {
   page: { id: string; title: string } | null;
   onPick: (prompt: string, send: boolean) => void;
+  onOpenThread: (threadId: string) => void;
 }) {
-  const starters = page
+  const { user, workspace } = useWorkspace();
+  const hour = useLocalHour();
+  const recent = useRecentPages(!!page);
+  const { threads } = useThreads("", 3);
+  const hello = hour === null ? "Hello" : greeting(hour);
+  const pageName = page ? page.title.trim() || "Untitled" : null;
+
+  const starters: Starter[] = page
     ? [
         {
           label: "Summarise this page",
           prompt: "Summarise this page in a few bullet points.",
           send: true,
+          icon: <AlignLeft size={16} />,
         },
         {
-          label: "Suggest edits to tighten it",
+          label: "Tighten the writing",
           prompt: "Suggest edits that make this page clearer and shorter.",
           send: true,
+          icon: <PenLine size={16} />,
         },
         {
           label: "Find related pages",
           prompt: "Find pages related to this one and say how they connect.",
           send: true,
+          icon: <Search size={16} />,
         },
         {
           label: "Turn it into tasks",
           prompt: "Turn the action items on this page into a task database.",
           send: false,
+          icon: <ListChecks size={16} />,
         },
       ]
     : [
+        ...recent.slice(0, 1).map((r) => ({
+          label: `Catch me up on “${r.title}”`,
+          prompt: `Catch me up on the page “${r.title}” (id ${r.id}): what it says and what changed lately.`,
+          send: true,
+          icon: <FileText size={16} />,
+        })),
         {
           label: "What changed this week?",
           prompt: "What changed in the workspace this week? Group it by project.",
           send: true,
+          icon: <Clock size={16} />,
         },
-        { label: "Draft a project brief", prompt: "Draft a project brief page for ", send: false },
-        { label: "Find a page", prompt: "Find the page about ", send: false },
         {
-          label: "Make a task tracker",
-          prompt: "Make a task tracker database with Status, Owner and Due date.",
+          label: "What needs my attention?",
+          prompt:
+            "Look through recent pages, comments and task databases and tell me what needs my attention.",
+          send: true,
+          icon: <ListChecks size={16} />,
+        },
+        {
+          label: "Draft a project brief",
+          prompt: "Draft a project brief page for ",
           send: false,
+          icon: <PenLine size={16} />,
         },
       ];
+
+  const earlier = (threads ?? []).filter((t) => t.title?.trim()).slice(0, 3);
+
   return (
-    <div className="flex flex-col gap-4 pt-6 easel-arrive">
-      <div className="flex flex-col items-start gap-2">
-        <EaselAgentFace size={40} className="text-[var(--text-secondary)]" />
-        <h2 className="text-[18px] font-semibold leading-[24px] text-[var(--text-primary)]">
-          {page ? "What should we do with this page?" : "How can I help?"}
-        </h2>
-        <p className="text-[13px] leading-[19px] text-[var(--text-secondary)]">
-          I can search the workspace, answer with sources, and make or edit pages and databases for
-          you.
-        </p>
+    <div className="agent-greeting flex flex-col gap-5 pt-7">
+      <div className="flex flex-col items-start gap-3">
+        <EaselAgentFace size={48} />
+        <div className="flex flex-col gap-1">
+          <h2
+            className={cn(
+              "text-[20px] font-semibold leading-[26px] tracking-[-0.01em] text-[var(--text-primary)] transition-opacity duration-[var(--dur-fade)]",
+              hour === null ? "opacity-0" : "opacity-100",
+            )}
+          >
+            {hello}, {firstNameOf(user)}
+          </h2>
+          <p className="text-[14px] leading-[20px] text-[var(--text-secondary)] [text-wrap:pretty]">
+            {pageName ? (
+              <>
+                I’m looking at{" "}
+                <span className="font-medium text-[var(--text-primary)]">{pageName}</span> with you.
+                What should we do with it?
+              </>
+            ) : (
+              <>
+                Ask me anything about {workspace.name}. I answer with sources, and I can make or
+                edit pages and databases for you.
+              </>
+            )}
+          </p>
+        </div>
       </div>
-      <div className="flex flex-col gap-0.5">
+      <div className="flex flex-col gap-px">
         {starters.map((s) => (
           <button
             key={s.label}
             type="button"
             onClick={() => onPick(s.prompt, s.send)}
-            className="easel-hover -mx-2 flex h-8 items-center gap-2 rounded-[8px] px-2 text-left text-[14px] text-[var(--text-secondary)] outline-none hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] focus-visible:shadow-[var(--shadow-focus)]"
+            className="agent-starter easel-hover group -mx-2 flex min-h-8 items-center gap-2.5 rounded-[6px] px-2 py-1 text-left text-[14px] leading-[20px] text-[var(--text-secondary)] outline-none hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] focus-visible:shadow-[var(--shadow-focus)]"
           >
-            <AiMark size={14} tone="current" className="text-[var(--text-tertiary)]" />
-            {s.label}
+            <span className="flex h-5 w-5 shrink-0 items-center justify-center text-[var(--text-tertiary)] transition-colors group-hover:text-[var(--ai-text)]">
+              {s.icon}
+            </span>
+            <span className="min-w-0 flex-1 truncate">{s.label}</span>
           </button>
         ))}
       </div>
+      {earlier.length ? (
+        <div className="flex flex-col gap-px">
+          <div className="px-0 pb-1 text-[12px] font-medium text-[var(--text-tertiary)]">
+            Pick up where you left off
+          </div>
+          {earlier.map((t) => (
+            <button
+              key={t.id}
+              type="button"
+              onClick={() => onOpenThread(t.id)}
+              className="easel-hover -mx-2 flex h-8 items-center gap-2.5 rounded-[6px] px-2 text-left text-[14px] text-[var(--text-secondary)] outline-none hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] focus-visible:shadow-[var(--shadow-focus)]"
+            >
+              <MessageSquare size={16} className="shrink-0 text-[var(--text-tertiary)]" />
+              <span className="min-w-0 flex-1 truncate">{t.title}</span>
+              <span className="shrink-0 text-[12px] text-[var(--text-tertiary)]">
+                {relativeDay(t.lastMessageAt)}
+              </span>
+            </button>
+          ))}
+        </div>
+      ) : null}
     </div>
   );
 }
@@ -340,7 +454,7 @@ export function AgentPanel({
           {state.agent ? (
             <AgentAvatar icon={state.agent.icon} seed={state.agent.id} size={22} />
           ) : (
-            <EaselAgentFace size={22} working={state.status === "streaming"} />
+            <EaselAgentFace size={22} still working={state.status === "streaming"} />
           )}
         </span>
         <h2 className="min-w-0 flex-1 truncate text-[14px] font-semibold">{title}</h2>
@@ -350,7 +464,7 @@ export function AgentPanel({
               <button
                 type="button"
                 aria-label="Conversations"
-                className="easel-hover easel-press easel-tap-target flex h-7 w-7 items-center justify-center rounded-[8px] text-[var(--text-tertiary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-secondary)]"
+                className="easel-hover easel-press easel-tap-target flex h-7 w-7 items-center justify-center rounded-[6px] text-[var(--text-tertiary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-secondary)]"
               >
                 <History size={16} />
               </button>
@@ -377,7 +491,7 @@ export function AgentPanel({
               resetPanelChat(null);
               requestAnimationFrame(() => composer.current?.focus());
             }}
-            className="easel-hover easel-press easel-tap-target flex h-7 w-7 items-center justify-center rounded-[8px] text-[var(--text-tertiary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-secondary)]"
+            className="easel-hover easel-press easel-tap-target flex h-7 w-7 items-center justify-center rounded-[6px] text-[var(--text-tertiary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-secondary)]"
           >
             <Plus size={16} />
           </button>
@@ -391,7 +505,7 @@ export function AgentPanel({
                 router.push(fullPage);
                 onClose();
               }}
-              className="easel-hover easel-press flex h-7 w-7 items-center justify-center rounded-[8px] text-[var(--text-tertiary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-secondary)]"
+              className="easel-hover easel-press flex h-7 w-7 items-center justify-center rounded-[6px] text-[var(--text-tertiary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-secondary)]"
             >
               <Maximize2 size={16} />
             </button>
@@ -402,7 +516,7 @@ export function AgentPanel({
             type="button"
             aria-label="Close Easel Agent"
             onClick={onClose}
-            className="easel-hover easel-press easel-tap-target flex h-7 w-7 items-center justify-center rounded-[8px] text-[var(--text-tertiary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-secondary)]"
+            className="easel-hover easel-press easel-tap-target flex h-7 w-7 items-center justify-center rounded-[6px] text-[var(--text-tertiary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-secondary)]"
           >
             <X size={16} />
           </button>
@@ -431,6 +545,10 @@ export function AgentPanel({
               <Starters
                 page={page}
                 onPick={(prompt, send) => composer.current?.fill(prompt, { send })}
+                onOpenThread={(threadId) => {
+                  void openThreadInPanel(threadId);
+                  requestAnimationFrame(() => composer.current?.focus());
+                }}
               />
             )
           }
@@ -585,15 +703,15 @@ export function AgentHost({
             type="button"
             onClick={() => setAgentPanelOpen(true)}
             aria-label={unread ? `Ask Easel Agent (${unread} unread)` : "Ask Easel Agent"}
-            className="easel-press ai-rise fixed z-30 flex h-11 w-11 items-center justify-center rounded-full bg-[var(--bg-primary)] text-[var(--text-secondary)] outline-none transition-[right,transform] duration-[var(--dur-panel)] ease-[var(--ease-spatial)] hover:-translate-y-px hover:text-[var(--text-primary)] focus-visible:shadow-[var(--shadow-focus)]"
+            className="agent-launcher easel-press ai-rise fixed z-30 flex h-11 w-11 items-center justify-center rounded-full outline-none transition-[right,transform,box-shadow] duration-[var(--dur-panel)] ease-[var(--ease-spatial)] hover:-translate-y-px focus-visible:shadow-[var(--shadow-focus)]"
             style={{
-              boxShadow: "var(--shadow-popover)",
               right: besidePanel ? "calc(var(--panel-width) + 16px)" : "16px",
               bottom: "calc(var(--safe-bottom, 0px) + 16px)",
             }}
             data-agent-launcher
+            data-working={launcherWorking || undefined}
           >
-            <EaselAgentFace size={28} working={launcherWorking} />
+            <EaselAgentFace size={26} working={launcherWorking} />
             <UnreadBadge count={unread} className="right-0 top-0" />
           </button>
         </Tooltip>

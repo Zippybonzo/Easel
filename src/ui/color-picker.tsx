@@ -110,7 +110,7 @@ export function ColorGrid({
           aria-pressed={value === c}
           onClick={() => onSelect(c)}
           className={cn(
-            "easel-hover easel-press flex h-7 items-center justify-center rounded-[8px] border text-[var(--text-primary)] hover:border-[var(--text-tertiary)]",
+            "easel-hover easel-press flex h-7 items-center justify-center rounded-[6px] border text-[var(--text-primary)] hover:border-[var(--text-tertiary)]",
             value === c ? "border-[var(--text-secondary)]" : "border-[var(--border)]",
           )}
           style={{ background: `var(--chip-${c})` }}

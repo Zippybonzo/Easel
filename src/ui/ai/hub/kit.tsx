@@ -158,7 +158,7 @@ export function HubToggle({
           aria-expanded={open}
           aria-controls={id}
           onClick={() => setOpen((o) => !o)}
-          className="easel-hover flex min-w-0 flex-1 items-center gap-1 rounded-[6px] py-1 pl-0.5 pr-2 text-left outline-none hover:bg-[var(--bg-hover)] focus-visible:shadow-[var(--shadow-focus)]"
+          className="easel-hover flex min-w-0 flex-1 items-center gap-1 rounded-[4px] py-1 pl-0.5 pr-2 text-left outline-none hover:bg-[var(--bg-hover)] focus-visible:shadow-[var(--shadow-focus)]"
         >
           <ChevronRight
             size={16}
@@ -199,7 +199,7 @@ export function HubList({ className, children }: { className?: string; children:
 }
 
 const rowClass =
-  "group easel-hover flex w-full min-w-0 items-center gap-3 rounded-[8px] px-2 py-2 text-left outline-none hover:bg-[var(--bg-hover)] focus-visible:shadow-[var(--shadow-focus)]";
+  "group easel-hover flex w-full min-w-0 items-center gap-3 rounded-[6px] px-2 py-2 text-left outline-none hover:bg-[var(--bg-hover)] focus-visible:shadow-[var(--shadow-focus)]";
 
 /**
  * One row: an icon, a title with an optional line under it, quiet meta at the end (a time, a
@@ -320,7 +320,7 @@ export function HubCard({
   className?: string;
 }) {
   const cls = cn(
-    "group relative flex min-h-[132px] flex-col gap-2 rounded-[10px] bg-[var(--bg-primary)] p-3.5 text-left outline-none",
+    "group relative flex min-h-[132px] flex-col gap-2 rounded-[8px] bg-[var(--bg-primary)] p-3.5 text-left outline-none",
     "shadow-[inset_0_0_0_1px_var(--border)] transition-[box-shadow,transform,background-color] duration-[var(--dur-fade)] ease-[var(--ease-out)]",
     "hover:-translate-y-px hover:bg-[var(--bg-secondary)] hover:shadow-[inset_0_0_0_1px_var(--border-strong),var(--shadow-card)] focus-visible:shadow-[var(--shadow-focus)] active:translate-y-0",
     "motion-reduce:transition-none motion-reduce:hover:translate-y-0",
@@ -379,7 +379,7 @@ export function HubBadge({
   return (
     <span
       className={cn(
-        "inline-flex h-5 shrink-0 items-center gap-1 rounded-[5px] px-1.5 text-[12px] font-medium leading-none",
+        "inline-flex h-5 shrink-0 items-center gap-1 rounded-[4px] px-1.5 text-[12px] font-medium leading-none",
         tone === "neutral" && "bg-[var(--bg-hover)] text-[var(--text-secondary)]",
         tone === "working" && "bg-[var(--ai-bg)] text-[var(--ai-text)]",
         tone === "attention" && "bg-[var(--color-bg-orange)] text-[var(--color-text-orange)]",
@@ -414,7 +414,7 @@ export function HubEmpty({
   return (
     <div
       className={cn(
-        "flex items-start gap-3 rounded-[10px] border border-dashed border-[var(--border-strong)] px-3 py-3",
+        "flex items-start gap-3 rounded-[8px] border border-dashed border-[var(--border-strong)] px-3 py-3",
         className,
       )}
     >

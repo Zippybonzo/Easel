@@ -17,7 +17,7 @@ import { useEaselEditorContext } from "../blocks/editor-context";
 
 const EmbeddedAgent = dynamic(
   () => import("@/ui/ai/agents/embedded-agent").then((m) => m.EmbeddedAgent),
-  { ssr: false, loading: () => <Skeleton className="h-[72px] w-full rounded-[12px]" /> },
+  { ssr: false, loading: () => <Skeleton className="h-[72px] w-full rounded-[8px]" /> },
 );
 
 function AgentEmbedView({ block, editor }: { block: any; editor: any }) {

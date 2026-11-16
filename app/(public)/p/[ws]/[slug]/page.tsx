@@ -139,7 +139,7 @@ export default async function PublishedPage({
               <Link
                 key={child.id}
                 href={`/p/${workspace.slug}/${child.slug}`}
-                className="easel-hover -mx-1.5 flex min-h-[34px] min-w-0 items-center gap-2 rounded-[8px] px-1.5 text-[15px] hover:bg-[var(--bg-hover)] active:bg-[var(--bg-active)]"
+                className="easel-hover -mx-1.5 flex min-h-[34px] min-w-0 items-center gap-2 rounded-[6px] px-1.5 text-[15px] hover:bg-[var(--bg-hover)] active:bg-[var(--bg-active)]"
               >
                 <PageIcon icon={icon} size={18} />
                 <span className="min-w-0 truncate">{child.title || "Untitled"}</span>

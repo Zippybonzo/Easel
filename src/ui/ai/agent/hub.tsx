@@ -15,6 +15,7 @@ import { AiHubScreen } from "../hub/screen";
 import { Composer, type ComposerHandle } from "./composer";
 import { Conversation, liveConversation, useConversation } from "./conversation-store";
 import { ConversationView } from "./conversation-view";
+import { greeting, useLocalHour } from "./greeting";
 import { WatchingSummary } from "./hub-watching";
 import { ThreadList } from "./thread-list";
 
@@ -36,14 +37,6 @@ type Starter = {
   icon: ReactNode;
   mode?: "research";
 };
-
-/** “Good morning”, from the reader’s own clock. */
-function greeting(hour: number): string {
-  if (hour < 5) return "Hello";
-  if (hour < 12) return "Good morning";
-  if (hour < 18) return "Good afternoon";
-  return "Good evening";
-}
 
 /**
  * The full-page conversation's frame, shared by the hub (once a chat has started there) and the
@@ -68,10 +61,7 @@ export function AgentHub({
   const composer = useRef<ComposerHandle>(null);
   const [conversation] = useState(() => new Conversation());
   const state = useConversation(conversation);
-  // The server can't know the reader's time of day. Until the browser says, the greeting is
-  // invisible rather than briefly wrong.
-  const [hour, setHour] = useState<number | null>(null);
-  useEffect(() => setHour(new Date().getHours()), []);
+  const hour = useLocalHour();
 
   useEffect(() => {
     conversation.onThreadCreated = (threadId) => {
@@ -153,7 +143,7 @@ export function AgentHub({
   return (
     <AiHubScreen width="narrow">
       <div className="flex flex-col items-start gap-4 pt-[clamp(32px,10vh,104px)]">
-        <EaselAgentFace size={40} className="text-[var(--text-tertiary)]" />
+        <EaselAgentFace size={52} />
         <h1 className="text-[clamp(28px,5vw,36px)] font-semibold leading-[1.15] tracking-[-0.015em] [text-wrap:balance]">
           <span
             className={cn(

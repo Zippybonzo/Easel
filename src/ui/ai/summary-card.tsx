@@ -54,7 +54,7 @@ export function AiSummaryCard({
       aria-label={label}
       aria-busy={loading}
       className={cn(
-        "ai-rise rounded-[10px] border border-[var(--ai-border)] bg-[var(--ai-bg)] px-3 py-2.5",
+        "ai-rise rounded-[8px] border border-[var(--ai-border)] bg-[var(--ai-bg)] px-3 py-2.5",
         className,
       )}
     >
@@ -91,7 +91,7 @@ export function AiSummaryCard({
           type="button"
           onClick={onClose}
           aria-label={`Close ${label.toLowerCase()}`}
-          className="easel-hover -mr-1 -mt-0.5 flex size-6 shrink-0 items-center justify-center rounded-[6px] text-[var(--text-tertiary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
+          className="easel-hover -mr-1 -mt-0.5 flex size-6 shrink-0 items-center justify-center rounded-[4px] text-[var(--text-tertiary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
         >
           <X size={14} aria-hidden />
         </button>

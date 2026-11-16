@@ -205,7 +205,7 @@ export function FeedView({ store }: { store: DatabaseStore }) {
                 the card so a click anywhere opens the page, and the card draws its focus. */}
             <article
               aria-labelledby={`feed-title-${row.id}`}
-              className="relative rounded-[12px] bg-[var(--bg-primary)] p-4 shadow-[var(--shadow-card)] outline-[var(--accent)] transition-shadow hover:shadow-[var(--shadow-card-hover)] has-[[data-card-open]:focus-visible]:outline-2 has-[[data-card-open]:focus-visible]:outline-offset-2 data-[state=open]:ring-2 data-[state=open]:ring-[var(--accent-ring)]"
+              className="relative rounded-[8px] bg-[var(--bg-primary)] p-4 shadow-[var(--shadow-card)] outline-[var(--accent)] transition-shadow hover:shadow-[var(--shadow-card-hover)] has-[[data-card-open]:focus-visible]:outline-2 has-[[data-card-open]:focus-visible]:outline-offset-2 data-[state=open]:ring-2 data-[state=open]:ring-[var(--accent-ring)]"
             >
               <div className="flex items-center gap-2 text-[13px] text-[var(--text-secondary)]">
                 <Avatar
@@ -234,7 +234,7 @@ export function FeedView({ store }: { store: DatabaseStore }) {
                     id={`feed-title-${row.id}`}
                     data-card-open
                     onClick={() => openRow(row.id)}
-                    className="text-left after:absolute after:inset-0 after:rounded-[12px] after:content-[''] focus-visible:outline-none"
+                    className="text-left after:absolute after:inset-0 after:rounded-[8px] after:content-[''] focus-visible:outline-none"
                   >
                     {row.title || "Untitled"}
                   </button>

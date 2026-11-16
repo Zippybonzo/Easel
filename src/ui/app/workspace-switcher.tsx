@@ -205,7 +205,7 @@ export function AccountMenu({ mobile = false }: { mobile?: boolean }) {
             type="button"
             aria-label={`${workspace.name}, account and workspaces`}
             className={cn(
-              "easel-hover flex min-w-0 flex-1 items-center gap-2 rounded-[8px] px-1.5 text-left text-[var(--text-primary)] hover:bg-[var(--sidebar-hover)] focus-visible:outline-offset-[-2px] data-[state=open]:bg-[var(--sidebar-active)]",
+              "easel-hover flex min-w-0 flex-1 items-center gap-2 rounded-[6px] px-1.5 text-left text-[var(--text-primary)] hover:bg-[var(--sidebar-hover)] focus-visible:outline-offset-[-2px] data-[state=open]:bg-[var(--sidebar-active)]",
               mobile ? "h-11" : "h-9",
             )}
           >
@@ -344,7 +344,7 @@ export function AccountMenu({ mobile = false }: { mobile?: boolean }) {
                       }}
                       placeholder={`Find among ${list.length} workspaces`}
                       aria-label="Find a workspace"
-                      className="h-7 w-full rounded-[6px] bg-[var(--bg-input)] pl-7 pr-2 text-[13px] shadow-[inset_0_0_0_1px_var(--border)] outline-none placeholder:text-[var(--text-tertiary)] focus:shadow-[var(--shadow-focus)] [@media(pointer:coarse)]:text-[16px]"
+                      className="h-7 w-full rounded-[4px] bg-[var(--bg-input)] pl-7 pr-2 text-[13px] shadow-[inset_0_0_0_1px_var(--border)] outline-none placeholder:text-[var(--text-tertiary)] focus:shadow-[var(--shadow-focus)] [@media(pointer:coarse)]:text-[16px]"
                     />
                   </div>
                 </div>
@@ -409,7 +409,7 @@ export function AccountMenu({ mobile = false }: { mobile?: boolean }) {
               <span className="flex items-center gap-2">
                 <span
                   aria-hidden
-                  className="flex h-5 w-5 shrink-0 items-center justify-center rounded-[5px] border border-dashed border-[var(--border-strong)] text-[var(--text-tertiary)]"
+                  className="flex h-5 w-5 shrink-0 items-center justify-center rounded-[4px] border border-dashed border-[var(--border-strong)] text-[var(--text-tertiary)]"
                 >
                   <Clock size={12} />
                 </span>

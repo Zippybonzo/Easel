@@ -75,7 +75,7 @@ export function LayoutGrid<T extends string = LayoutId>({
               e.preventDefault();
             }}
             className={cn(
-              "easel-hover flex h-[62px] min-w-0 flex-col items-center justify-center gap-1.5 rounded-[8px] px-0.5 text-[13px]",
+              "easel-hover flex h-[62px] min-w-0 flex-col items-center justify-center gap-1.5 rounded-[6px] px-0.5 text-[13px]",
               // Options in menus show focus as a highlight; these are reached with Tab too, so
               // they take the ring, inset because the panel clips.
               "hover:bg-[var(--bg-hover)] focus-visible:bg-[var(--bg-hover)] focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[var(--accent)] focus-visible:outline-solid active:bg-[var(--bg-active)] disabled:pointer-events-none disabled:opacity-40",

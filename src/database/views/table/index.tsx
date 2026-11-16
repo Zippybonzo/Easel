@@ -1815,7 +1815,7 @@ export function TableView({ store, hang }: { store: DatabaseStore; hang?: boolea
       </div>
       <DragOverlay dropAnimation={dragDropAnimation()}>
         {dragging ? (
-          <div className="flex items-center gap-2 rounded-[8px] bg-[var(--bg-primary)] px-2 py-1 text-[14px] shadow-[var(--shadow-popover)]">
+          <div className="flex items-center gap-2 rounded-[6px] bg-[var(--bg-primary)] px-2 py-1 text-[14px] shadow-[var(--shadow-popover)]">
             <GripVertical size={14} className="text-[var(--text-tertiary)]" />
             <span className="truncate">{dragging.title || "Untitled"}</span>
           </div>
@@ -1853,7 +1853,7 @@ function GroupHeader({
         <span className="flex h-[36px] items-center lg:group-data-[hang]/table:mb-px">
           <button
             type="button"
-            className="easel-hover easel-press flex h-6 w-6 items-center justify-center rounded-[8px] text-[var(--text-tertiary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-secondary)] active:bg-[var(--bg-active)]"
+            className="easel-hover easel-press flex h-6 w-6 items-center justify-center rounded-[6px] text-[var(--text-tertiary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-secondary)] active:bg-[var(--bg-active)]"
             onClick={onToggle}
             aria-expanded={!collapsed}
             aria-label={collapsed ? `Expand ${group.label}` : `Collapse ${group.label}`}
@@ -1872,7 +1872,7 @@ function GroupHeader({
           <Tooltip label="New row in this group">
             <button
               type="button"
-              className="flex h-6 w-6 items-center justify-center rounded-[8px] text-[var(--text-tertiary)] opacity-0 transition-[opacity,color,background-color] hover:bg-[var(--bg-hover)] hover:text-[var(--text-secondary)] focus-visible:opacity-100 active:bg-[var(--bg-active)] group-hover/grp:opacity-100 group-focus-within/grp:opacity-100 [@media(pointer:coarse)]:opacity-100"
+              className="flex h-6 w-6 items-center justify-center rounded-[6px] text-[var(--text-tertiary)] opacity-0 transition-[opacity,color,background-color] hover:bg-[var(--bg-hover)] hover:text-[var(--text-secondary)] focus-visible:opacity-100 active:bg-[var(--bg-active)] group-hover/grp:opacity-100 group-focus-within/grp:opacity-100 [@media(pointer:coarse)]:opacity-100"
               onClick={onCreate}
               aria-label={`New row in ${group.label}`}
             >
@@ -1927,7 +1927,7 @@ function FooterRow({
           <MenuTrigger asChild>
             <button
               type="button"
-              className="flex h-6 min-w-0 max-w-full items-center gap-1 rounded-[8px] px-1.5 text-[12px] text-[var(--text-tertiary)] opacity-0 transition-[opacity,color,background-color] hover:bg-[var(--bg-hover)] hover:text-[var(--text-secondary)] focus-visible:opacity-100 group-hover/calc:opacity-100 group-focus-within/calc:opacity-100 data-[has-value=true]:opacity-100 data-[state=open]:bg-[var(--bg-hover)] data-[state=open]:opacity-100 [@media(pointer:coarse)]:opacity-100"
+              className="flex h-6 min-w-0 max-w-full items-center gap-1 rounded-[6px] px-1.5 text-[12px] text-[var(--text-tertiary)] opacity-0 transition-[opacity,color,background-color] hover:bg-[var(--bg-hover)] hover:text-[var(--text-secondary)] focus-visible:opacity-100 group-hover/calc:opacity-100 group-focus-within/calc:opacity-100 data-[has-value=true]:opacity-100 data-[state=open]:bg-[var(--bg-hover)] data-[state=open]:opacity-100 [@media(pointer:coarse)]:opacity-100"
               data-has-value={agg !== "none"}
             >
               {agg === "none" ? (

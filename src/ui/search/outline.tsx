@@ -41,7 +41,7 @@ export function PreviewOutline({
             aria-controls="quick-find-outline"
             onMouseDown={(e) => e.preventDefault()}
             onClick={() => setOpen((v) => !v)}
-            className="easel-hover -ml-1 flex h-6 items-center gap-0.5 rounded-[8px] pl-0.5 pr-1.5 text-[12px] font-medium text-[var(--text-tertiary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-secondary)]"
+            className="easel-hover -ml-1 flex h-6 items-center gap-0.5 rounded-[6px] pl-0.5 pr-1.5 text-[12px] font-medium text-[var(--text-tertiary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-secondary)]"
           >
             <ChevronRight size={14} aria-hidden className="easel-chevron" data-open={open} />
             Outline
@@ -84,7 +84,7 @@ export function PreviewOutline({
                     onClick={() => onSelect(h.id)}
                     style={{ paddingLeft: 8 + (h.level - minLevel) * 12 }}
                     className={cn(
-                      "easel-hover block w-full truncate rounded-[8px] py-[3px] pr-2 text-left text-[12px] leading-[18px] hover:bg-[var(--bg-hover)]",
+                      "easel-hover block w-full truncate rounded-[6px] py-[3px] pr-2 text-left text-[12px] leading-[18px] hover:bg-[var(--bg-hover)]",
                       h.level === minLevel
                         ? "font-medium text-[var(--text-primary)]"
                         : "text-[var(--text-secondary)]",

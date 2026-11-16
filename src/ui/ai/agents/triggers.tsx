@@ -447,7 +447,7 @@ function WebhookBox({
               <Copy size={14} /> Copy
             </Button>
           </div>
-          <pre className="easel-scroll overflow-x-auto rounded-[8px] bg-[var(--bg-hover)] p-2.5 font-mono text-[12px] leading-[18px]">
+          <pre className="easel-scroll overflow-x-auto rounded-[6px] bg-[var(--bg-hover)] p-2.5 font-mono text-[12px] leading-[18px]">
             {curl}
           </pre>
           <Button size="sm" variant="subtle" onClick={() => copy(curl, "Command")}>
@@ -556,7 +556,7 @@ export function TriggersEditor({
                   aria-expanded={isOpen}
                   onClick={() => setOpen(isOpen ? null : t.id)}
                   className={cn(
-                    "easel-hover flex min-h-10 min-w-0 flex-1 items-center gap-2.5 rounded-[8px] py-1.5 pl-2 pr-11 text-left outline-none hover:bg-[var(--bg-hover)] focus-visible:shadow-[var(--shadow-focus)]",
+                    "easel-hover flex min-h-10 min-w-0 flex-1 items-center gap-2.5 rounded-[6px] py-1.5 pl-2 pr-11 text-left outline-none hover:bg-[var(--bg-hover)] focus-visible:shadow-[var(--shadow-focus)]",
                     isOpen && "bg-[var(--bg-hover)]",
                   )}
                 >
@@ -571,7 +571,7 @@ export function TriggersEditor({
                       <button
                         type="button"
                         aria-label={`More for: ${sentence}`}
-                        className="easel-hover flex h-8 w-8 items-center justify-center rounded-[8px] text-[var(--text-tertiary)] outline-none hover:bg-[var(--bg-active)] hover:text-[var(--text-primary)] focus-visible:shadow-[var(--shadow-focus)]"
+                        className="easel-hover flex h-8 w-8 items-center justify-center rounded-[6px] text-[var(--text-tertiary)] outline-none hover:bg-[var(--bg-active)] hover:text-[var(--text-primary)] focus-visible:shadow-[var(--shadow-focus)]"
                       >
                         <MoreHorizontal size={16} />
                       </button>

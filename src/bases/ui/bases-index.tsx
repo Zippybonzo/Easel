@@ -108,7 +108,7 @@ export function BasesIndex({ canCreate }: { canCreate: boolean }) {
             bases?.length ? (
               <>
                 {searchable ? (
-                  <div className="flex h-8 w-[200px] items-center gap-1.5 rounded-[8px] bg-[var(--bg-input)] px-2 shadow-[inset_0_0_0_1px_var(--border)] focus-within:shadow-[var(--shadow-focus)] max-sm:w-[140px]">
+                  <div className="flex h-8 w-[200px] items-center gap-1.5 rounded-[6px] bg-[var(--bg-input)] px-2 shadow-[inset_0_0_0_1px_var(--border)] focus-within:shadow-[var(--shadow-focus)] max-sm:w-[140px]">
                     <Search
                       size={14}
                       aria-hidden
@@ -155,7 +155,7 @@ export function BasesIndex({ canCreate }: { canCreate: boolean }) {
                 key={b.id}
                 href={`/${b.id}`}
                 onClick={() => announce(b)}
-                className="easel-row-in flex h-[112px] min-w-0 flex-col justify-between rounded-[12px] bg-[var(--bg-primary)] p-4 shadow-[var(--shadow-card)] transition-shadow hover:shadow-[var(--shadow-card-hover)]"
+                className="easel-row-in flex h-[112px] min-w-0 flex-col justify-between rounded-[8px] bg-[var(--bg-primary)] p-4 shadow-[var(--shadow-card)] transition-shadow hover:shadow-[var(--shadow-card-hover)]"
               >
                 {b.pageIcon ? (
                   <PageIcon icon={b.pageIcon as never} kind="base" size={28} />
@@ -235,7 +235,7 @@ export function BasesIndex({ canCreate }: { canCreate: boolean }) {
                   aria-pressed={starter === s.id}
                   onClick={() => setStarter(s.id)}
                   className={cn(
-                    "easel-hover flex items-start gap-2 rounded-[8px] p-3 text-left hover:bg-[var(--bg-hover)]",
+                    "easel-hover flex items-start gap-2 rounded-[6px] p-3 text-left hover:bg-[var(--bg-hover)]",
                     starter === s.id
                       ? "bg-[var(--accent-bg)] shadow-[inset_0_0_0_1.5px_var(--accent)] hover:bg-[var(--accent-bg)]"
                       : "shadow-[inset_0_0_0_1px_var(--border)]",

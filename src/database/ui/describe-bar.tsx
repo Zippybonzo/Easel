@@ -77,7 +77,7 @@ export function DescribeRowsInput({
       <PopoverAnchor asChild>
         <label
           className={cn(
-            "easel-hover flex min-w-0 cursor-text items-center gap-2 rounded-[8px] px-2 text-[14px] text-[var(--text-tertiary)] hover:bg-[var(--bg-hover)] focus-within:bg-[var(--bg-hover)]",
+            "easel-hover flex min-w-0 cursor-text items-center gap-2 rounded-[6px] px-2 text-[14px] text-[var(--text-tertiary)] hover:bg-[var(--bg-hover)] focus-within:bg-[var(--bg-hover)]",
             className,
           )}
         >

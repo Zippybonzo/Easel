@@ -255,14 +255,14 @@ export function Calendar({
                 !day.inMonth && "text-[var(--text-tertiary)]",
                 inRange && "bg-[var(--accent-bg)] hover:bg-[var(--accent-ring)]",
                 (isStart || isEnd) &&
-                  "rounded-[8px] bg-[var(--accent-fill)] font-medium text-white hover:bg-[var(--accent-fill-hover)]",
+                  "rounded-[6px] bg-[var(--accent-fill)] font-medium text-white hover:bg-[var(--accent-fill-hover)]",
                 // The two ends of a range butt up against the tint between them.
                 hasRange && isStart && !isEnd && "rounded-r-none",
                 hasRange && isEnd && !isStart && "rounded-l-none",
                 !isStart &&
                   !isEnd &&
                   !inRange &&
-                  "rounded-[8px] hover:bg-[var(--bg-hover)] active:bg-[var(--bg-active)]",
+                  "rounded-[6px] hover:bg-[var(--bg-hover)] active:bg-[var(--bg-active)]",
                 key === today && !isStart && !isEnd && "font-semibold text-[var(--accent)]",
               )}
             >
@@ -328,7 +328,7 @@ export function DateField({
           }
         }}
         className={cn(
-          "h-8 w-full rounded-[8px] bg-[var(--bg-input)] px-2 text-[14px] tabular-nums shadow-[inset_0_0_0_1px_var(--border)] outline-none transition-shadow placeholder:text-[var(--text-tertiary)] focus:shadow-[var(--shadow-focus)]",
+          "h-8 w-full rounded-[6px] bg-[var(--bg-input)] px-2 text-[14px] tabular-nums shadow-[inset_0_0_0_1px_var(--border)] outline-none transition-shadow placeholder:text-[var(--text-tertiary)] focus:shadow-[var(--shadow-focus)]",
           invalid &&
             "shadow-[inset_0_0_0_1px_var(--danger)] focus:shadow-[inset_0_0_0_1px_var(--danger)]",
         )}

@@ -81,7 +81,7 @@ export function MonthGrid({
   return (
     <div className="easel-scroll easel-touch-scroll -mx-1 overflow-x-auto px-1">
       <div
-        className="overflow-hidden rounded-[12px] border-l border-t border-[var(--border)]"
+        className="overflow-hidden rounded-[8px] border-l border-t border-[var(--border)]"
         style={{ minWidth: 7 * 96 }}
       >
         <div className="grid grid-cols-7">

@@ -258,7 +258,7 @@ function Target({ row }: { row: AiActionRow }) {
     return (
       <Link
         href={`/${row.target.pageId}`}
-        className="easel-hover -mx-1 inline-flex max-w-full items-center gap-1.5 rounded-[6px] px-1 py-0.5 text-[13px] outline-none hover:bg-[var(--bg-hover)] focus-visible:shadow-[var(--shadow-focus)]"
+        className="easel-hover -mx-1 inline-flex max-w-full items-center gap-1.5 rounded-[4px] px-1 py-0.5 text-[13px] outline-none hover:bg-[var(--bg-hover)] focus-visible:shadow-[var(--shadow-focus)]"
       >
         {row.target.kind === "database" ? (
           <Table2 size={13} className="shrink-0 text-[var(--text-tertiary)]" aria-hidden />

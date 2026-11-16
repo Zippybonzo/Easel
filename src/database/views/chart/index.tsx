@@ -39,7 +39,7 @@ const countConditions = (filter: any): number =>
   );
 
 const embedButton =
-  "easel-hover flex h-6 items-center gap-1 rounded-[8px] px-1.5 text-[12px] font-medium text-[var(--text-tertiary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] aria-pressed:bg-[var(--bg-active)] aria-pressed:text-[var(--text-primary)] data-[state=open]:bg-[var(--bg-hover)] data-[state=open]:text-[var(--text-primary)]";
+  "easel-hover flex h-6 items-center gap-1 rounded-[6px] px-1.5 text-[12px] font-medium text-[var(--text-tertiary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] aria-pressed:bg-[var(--bg-active)] aria-pressed:text-[var(--text-primary)] data-[state=open]:bg-[var(--bg-hover)] data-[state=open]:text-[var(--text-primary)]";
 
 function EmbedTitle({
   embed,
@@ -264,7 +264,7 @@ export function ChartView({ store, embed }: { store: DatabaseStore; embed?: Char
       className={cn(
         "flex flex-col",
         embed &&
-          "group/chart rounded-[12px] border border-[var(--border)] bg-[var(--bg-primary)] px-4 pb-3 pt-3",
+          "group/chart rounded-[8px] border border-[var(--border)] bg-[var(--bg-primary)] px-4 pb-3 pt-3",
       )}
     >
       {header}

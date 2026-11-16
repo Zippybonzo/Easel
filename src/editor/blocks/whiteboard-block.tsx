@@ -23,13 +23,13 @@ export const clampWhiteboardHeight = (height: number): number =>
 function WhiteboardPlaceholder() {
   return (
     <div
-      className="relative h-full w-full overflow-hidden rounded-[8px] border border-[var(--border)] bg-[var(--bg-primary)]"
+      className="relative h-full w-full overflow-hidden rounded-[6px] border border-[var(--border)] bg-[var(--bg-primary)]"
       aria-busy="true"
       aria-label="Loading whiteboard"
     >
-      <div className="absolute left-1/2 top-2 flex -translate-x-1/2 gap-0.5 rounded-[12px] p-1 shadow-[var(--shadow-popover)]">
+      <div className="absolute left-1/2 top-2 flex -translate-x-1/2 gap-0.5 rounded-[8px] p-1 shadow-[var(--shadow-popover)]">
         {Array.from({ length: 9 }, (_, i) => (
-          <span key={i} className="easel-skeleton h-7 w-7 rounded-[8px]" />
+          <span key={i} className="easel-skeleton h-7 w-7 rounded-[6px]" />
         ))}
       </div>
       <div className="absolute inset-0 flex items-center justify-center text-[13px] text-[var(--text-tertiary)]">

@@ -242,7 +242,7 @@ export const ConversationView = forwardRef<
         >
           {state.status === "loading" ? (
             <div className="flex flex-col gap-3 pt-2" aria-hidden>
-              <div className="ml-auto h-9 w-2/3 animate-pulse rounded-[14px] bg-[var(--bg-hover)]" />
+              <div className="ml-auto h-9 w-2/3 animate-pulse rounded-[12px] bg-[var(--bg-hover)]" />
               <div className="h-4 w-11/12 animate-pulse rounded bg-[var(--bg-hover)]" />
               <div className="h-4 w-4/5 animate-pulse rounded bg-[var(--bg-hover)]" />
             </div>
@@ -484,7 +484,7 @@ function AgentThreadBar({ agent }: { agent: { id: string; name: string; icon: st
     }
   };
   return (
-    <div className="flex items-center gap-2 rounded-[10px] bg-[var(--bg-hover)] px-3 py-2 text-[13px] text-[var(--text-secondary)]">
+    <div className="flex items-center gap-2 rounded-[8px] bg-[var(--bg-hover)] px-3 py-2 text-[13px] text-[var(--text-secondary)]">
       <AgentAvatar icon={agent.icon} seed={agent.id} size={20} />
       <span className="min-w-0 flex-1 truncate">
         {muted ? `${agent.name} is muted` : `${agent.name} can message you here`}
@@ -493,7 +493,7 @@ function AgentThreadBar({ agent }: { agent: { id: string; name: string; icon: st
         <button
           type="button"
           onClick={() => void toggle()}
-          className="easel-hover h-6 shrink-0 rounded-[6px] px-1.5 font-medium text-[var(--text-primary)] outline-none hover:bg-[var(--bg-active)] focus-visible:shadow-[var(--shadow-focus)]"
+          className="easel-hover h-6 shrink-0 rounded-[4px] px-1.5 font-medium text-[var(--text-primary)] outline-none hover:bg-[var(--bg-active)] focus-visible:shadow-[var(--shadow-focus)]"
         >
           {muted ? "Unmute" : "Mute"}
         </button>

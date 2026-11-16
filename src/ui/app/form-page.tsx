@@ -61,7 +61,7 @@ export function FormPage({
             }
           >
             {settings.iconJson ? (
-              <div className="relative mb-4 flex h-16 w-16 items-center justify-center rounded-[12px] bg-[var(--form-card)] shadow-[var(--shadow-card)]">
+              <div className="relative mb-4 flex h-16 w-16 items-center justify-center rounded-[8px] bg-[var(--form-card)] shadow-[var(--shadow-card)]">
                 <PageIcon icon={settings.iconJson} size={40} fallback={false} />
               </div>
             ) : null}

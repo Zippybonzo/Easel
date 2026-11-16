@@ -232,7 +232,7 @@ export function ApproveDialog({
             type="button"
             aria-expanded={limitsOpen}
             onClick={() => setLimitsOpen((v) => !v)}
-            className="easel-hover -mx-1 flex h-7 items-center gap-1 rounded-[6px] px-1 text-[13px] font-medium text-[var(--text-secondary)] hover:bg-[var(--bg-hover)]"
+            className="easel-hover -mx-1 flex h-7 items-center gap-1 rounded-[4px] px-1 text-[13px] font-medium text-[var(--text-secondary)] hover:bg-[var(--bg-hover)]"
           >
             {limitsOpen ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
             Limits

@@ -71,7 +71,7 @@ function Heading({
       onClick={onToggle}
       aria-expanded={open}
       aria-controls={controls}
-      className="easel-hover group/run -mx-1.5 flex h-7 min-w-0 max-w-full items-center gap-1.5 rounded-[8px] px-1.5 text-left text-[13px] text-[var(--text-tertiary)] outline-none hover:bg-[var(--bg-hover)] hover:text-[var(--text-secondary)] focus-visible:shadow-[var(--shadow-focus)]"
+      className="easel-hover group/run -mx-1.5 flex h-7 min-w-0 max-w-full items-center gap-1.5 rounded-[6px] px-1.5 text-left text-[13px] text-[var(--text-tertiary)] outline-none hover:bg-[var(--bg-hover)] hover:text-[var(--text-secondary)] focus-visible:shadow-[var(--shadow-focus)]"
     >
       <ChevronRight
         size={12}

@@ -518,7 +518,7 @@ function ChartTooltip({
 
   return (
     <div
-      className="easel-tooltip pointer-events-none min-w-[152px] max-w-[260px] rounded-[8px] bg-[var(--bg-tooltip)] px-2.5 py-2 text-[12px] leading-[16px] text-white/90"
+      className="easel-tooltip pointer-events-none min-w-[152px] max-w-[260px] rounded-[6px] bg-[var(--bg-tooltip)] px-2.5 py-2 text-[12px] leading-[16px] text-white/90"
       style={{ boxShadow: "var(--shadow-popover)" }}
     >
       <div className="truncate font-medium">{heading || "Empty"}</div>

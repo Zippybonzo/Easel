@@ -14,7 +14,7 @@ export const Input = forwardRef<HTMLInputElement, React.InputHTMLAttributes<HTML
     <input
       ref={ref}
       className={cn(
-        "h-8 w-full rounded-[8px] bg-[var(--bg-input)] px-2 text-[14px] text-[var(--text-primary)] [@media(pointer:coarse)]:text-[16px] shadow-[inset_0_0_0_1px_var(--border)] outline-none transition-shadow placeholder:text-[var(--text-tertiary)] focus:shadow-[var(--shadow-focus)] disabled:cursor-not-allowed disabled:opacity-50",
+        "h-8 w-full rounded-[6px] bg-[var(--bg-input)] px-2 text-[14px] text-[var(--text-primary)] [@media(pointer:coarse)]:text-[16px] shadow-[inset_0_0_0_1px_var(--border)] outline-none transition-shadow placeholder:text-[var(--text-tertiary)] focus:shadow-[var(--shadow-focus)] disabled:cursor-not-allowed disabled:opacity-50",
         className,
       )}
       {...props}
@@ -30,7 +30,7 @@ export const Textarea = forwardRef<
   <textarea
     ref={ref}
     className={cn(
-      "w-full resize-y rounded-[8px] bg-[var(--bg-input)] px-2 py-1.5 text-[14px] [@media(pointer:coarse)]:text-[16px] shadow-[inset_0_0_0_1px_var(--border)] outline-none transition-shadow placeholder:text-[var(--text-tertiary)] focus:shadow-[var(--shadow-focus)] disabled:cursor-not-allowed disabled:opacity-50",
+      "w-full resize-y rounded-[6px] bg-[var(--bg-input)] px-2 py-1.5 text-[14px] [@media(pointer:coarse)]:text-[16px] shadow-[inset_0_0_0_1px_var(--border)] outline-none transition-shadow placeholder:text-[var(--text-tertiary)] focus:shadow-[var(--shadow-focus)] disabled:cursor-not-allowed disabled:opacity-50",
       className,
     )}
     {...props}
@@ -135,7 +135,7 @@ export function Select({
         aria-label={ariaLabel}
         aria-labelledby={ariaLabelledBy}
         className={cn(
-          "easel-hover flex h-7 min-w-0 items-center gap-1 rounded-[8px] px-2 text-[14px] hover:bg-[var(--bg-hover)] data-[state=open]:bg-[var(--bg-hover)] data-[placeholder]:text-[var(--text-tertiary)] disabled:pointer-events-none disabled:opacity-40",
+          "easel-hover flex h-7 min-w-0 items-center gap-1 rounded-[6px] px-2 text-[14px] hover:bg-[var(--bg-hover)] data-[state=open]:bg-[var(--bg-hover)] data-[placeholder]:text-[var(--text-tertiary)] disabled:pointer-events-none disabled:opacity-40",
           className,
         )}
       >
@@ -149,7 +149,7 @@ export function Select({
           position="popper"
           sideOffset={4}
           collisionPadding={12}
-          className="easel-popper easel-scroll z-50 max-h-[min(320px,var(--radix-select-content-available-height))] min-w-[var(--radix-select-trigger-width)] overflow-y-auto rounded-[12px] bg-[var(--bg-primary)] p-1"
+          className="easel-popper easel-scroll z-50 max-h-[min(320px,var(--radix-select-content-available-height))] min-w-[var(--radix-select-trigger-width)] overflow-y-auto rounded-[8px] bg-[var(--bg-primary)] p-1"
           style={{ boxShadow: "var(--shadow-popover)" }}
         >
           <SelectPrimitive.Viewport>
@@ -157,7 +157,7 @@ export function Select({
               <SelectPrimitive.Item
                 key={o.value}
                 value={o.value}
-                className="easel-hover flex min-h-[30px] cursor-pointer select-none items-center gap-2 rounded-[8px] px-2 text-[14px] outline-none data-[highlighted]:bg-[var(--bg-hover)] data-[disabled]:pointer-events-none data-[disabled]:opacity-40"
+                className="easel-hover flex min-h-[30px] cursor-pointer select-none items-center gap-2 rounded-[6px] px-2 text-[14px] outline-none data-[highlighted]:bg-[var(--bg-hover)] data-[disabled]:pointer-events-none data-[disabled]:opacity-40"
               >
                 {o.icon}
                 <SelectPrimitive.ItemText>{o.label}</SelectPrimitive.ItemText>

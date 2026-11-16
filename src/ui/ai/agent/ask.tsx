@@ -97,7 +97,7 @@ export function AskAnswer({
 
   return (
     <div
-      className="ai-rise mx-1 mb-2 mt-1 rounded-[12px] border border-[var(--ai-border)] bg-[var(--ai-bg)] px-3 py-2.5"
+      className="ai-rise mx-1 mb-2 mt-1 rounded-[8px] border border-[var(--ai-border)] bg-[var(--ai-bg)] px-3 py-2.5"
       aria-live="polite"
     >
       <div className="mb-1.5 flex items-center gap-1.5 text-[12px] font-medium text-[var(--ai-text)]">
@@ -140,7 +140,7 @@ export function AskAnswer({
           <button
             type="button"
             onClick={onContinue}
-            className="easel-hover ml-auto flex h-7 items-center gap-1 rounded-[8px] px-2 text-[13px] font-medium text-[var(--ai-text)] outline-none hover:bg-[var(--ai-bg-strong)] focus-visible:shadow-[var(--shadow-focus)]"
+            className="easel-hover ml-auto flex h-7 items-center gap-1 rounded-[6px] px-2 text-[13px] font-medium text-[var(--ai-text)] outline-none hover:bg-[var(--ai-bg-strong)] focus-visible:shadow-[var(--shadow-focus)]"
           >
             Continue in chat
             <ArrowRight size={14} />

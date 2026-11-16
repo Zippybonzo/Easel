@@ -518,7 +518,7 @@ export function DatabaseSurface({
     return (
       <div
         role="alert"
-        className="flex items-center gap-2 rounded-[8px] bg-[var(--bg-hover)] px-3 py-3 text-[14px] text-[var(--text-secondary)]"
+        className="flex items-center gap-2 rounded-[6px] bg-[var(--bg-hover)] px-3 py-3 text-[14px] text-[var(--text-secondary)]"
       >
         {store.accessDenied ? (
           <Lock size={15} className="shrink-0 text-[var(--text-tertiary)]" />
@@ -604,7 +604,7 @@ export function DatabaseSurface({
     filteredOut && !readOnly && !REPLACED_WHEN_FILTERED.has(view.layout) ? (
       <div
         role="status"
-        className="mb-2 flex min-h-8 items-center gap-2 rounded-[8px] bg-[var(--bg-hover)] py-1 pl-3 pr-1 text-[13px] text-[var(--text-secondary)]"
+        className="mb-2 flex min-h-8 items-center gap-2 rounded-[6px] bg-[var(--bg-hover)] py-1 pl-3 pr-1 text-[13px] text-[var(--text-secondary)]"
       >
         <ListFilter size={14} aria-hidden className="shrink-0" />
         <span className="min-w-0 flex-1 [text-wrap:pretty]">{filteredMessage}</span>
@@ -625,7 +625,7 @@ export function DatabaseSurface({
   ) : null;
 
   const body = !store.sourceAccessible ? (
-    <div className="flex items-center gap-2 rounded-[8px] bg-[var(--bg-hover)] px-3 py-3 text-[14px] text-[var(--text-secondary)]">
+    <div className="flex items-center gap-2 rounded-[6px] bg-[var(--bg-hover)] px-3 py-3 text-[14px] text-[var(--text-secondary)]">
       <Lock size={15} className="shrink-0 text-[var(--text-tertiary)]" />
       <span className="min-w-0 flex-1 [text-wrap:pretty]">
         You do not have access to this view’s data source. Ask someone with access to share it with

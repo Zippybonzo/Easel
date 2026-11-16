@@ -160,7 +160,7 @@ export function TemplateCustomizer({
         aria-label={`Preview of ${template.name}`}
         className="relative min-h-0 flex-1 overflow-hidden bg-[var(--bg-sidebar)] pl-4 pt-4 sm:pl-8 sm:pt-8"
       >
-        <div className="easel-scroll h-full overflow-y-auto overflow-x-hidden rounded-tl-[12px] bg-[var(--bg-primary)] shadow-[inset_0_0_0_1px_var(--border),var(--shadow-card)]">
+        <div className="easel-scroll h-full overflow-y-auto overflow-x-hidden rounded-tl-[8px] bg-[var(--bg-primary)] shadow-[inset_0_0_0_1px_var(--border),var(--shadow-card)]">
           <TemplatePreview template={template} features={features} flash={flash} />
         </div>
       </section>

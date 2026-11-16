@@ -132,7 +132,7 @@ function LanguagePicker({
                 type="button"
                 data-index={index}
                 className={cn(
-                  "flex min-h-[30px] w-full items-center gap-2 rounded-[8px] px-2 text-left text-[14px] text-[var(--text-primary)]",
+                  "flex min-h-[30px] w-full items-center gap-2 rounded-[6px] px-2 text-left text-[14px] text-[var(--text-primary)]",
                   index === active && "bg-[var(--bg-hover)]",
                 )}
                 onMouseEnter={() => setActive(index)}

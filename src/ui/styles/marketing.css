@@ -88,7 +88,7 @@ html:has(.mk) {
   justify-content: center;
   width: 26px;
   height: 26px;
-  border-radius: 7px;
+  border-radius: 5px;
   background: var(--accent);
   color: #fff;
   font-size: 14px;
@@ -102,7 +102,7 @@ html:has(.mk) {
 .mk-brand-sm .mk-mark {
   width: 22px;
   height: 22px;
-  border-radius: 6px;
+  border-radius: 4px;
   font-size: 12px;
 }
 
@@ -250,6 +250,18 @@ html:has(.mk) {
   font-size: 18px;
   line-height: 1.55;
   text-wrap: pretty;
+}
+
+/* A line under a centred heading. */
+.mk-sub {
+  max-width: 560px;
+  margin: 12px auto 0;
+  color: var(--text-secondary);
+}
+
+/* The AI tiles: the extras grid's look, with the squiggle's purple behind each icon. */
+.mk-ai-tools {
+  padding-bottom: 0;
 }
 
 .mk-center {
@@ -942,6 +954,84 @@ html:has(.mk) {
   animation: mk-type-caret 6s infinite;
 }
 
+/*
+ * Easel Agent: purple runs along its squiggle and grey follows (the app's working sweep, see
+ * src/ui/ai/squiggle), while its caret writes a line into the page and the answer settles in.
+ */
+
+@keyframes mk-squiggle {
+  0% {
+    stroke-dasharray: 0 2;
+    stroke-dashoffset: 0;
+    opacity: 1;
+  }
+  30% {
+    stroke-dasharray: 0.5 2;
+    stroke-dashoffset: 0;
+  }
+  62% {
+    stroke-dasharray: 0.72 2;
+    stroke-dashoffset: -0.28;
+  }
+  92%,
+  100% {
+    stroke-dasharray: 0 2;
+    stroke-dashoffset: -1;
+    opacity: 1;
+  }
+}
+
+@keyframes mk-agent-caret {
+  0% {
+    translate: -150px 0;
+    opacity: 1;
+    animation-timing-function: steps(16, end);
+  }
+  62% {
+    translate: 0 0;
+    opacity: 1;
+  }
+  90% {
+    translate: 0 0;
+    opacity: 1;
+    animation-timing-function: var(--ease-out);
+  }
+  100% {
+    translate: 0 0;
+    opacity: 0;
+  }
+}
+
+@keyframes mk-answer {
+  0%,
+  12% {
+    opacity: 0;
+    translate: 0 4px;
+  }
+  24%,
+  88% {
+    opacity: 1;
+    translate: 0 0;
+  }
+  100% {
+    opacity: 0;
+    translate: 0 0;
+  }
+}
+
+.mk-squiggle {
+  stroke-dasharray: 0 2;
+  animation: mk-squiggle 1.9s var(--ease-in-out) infinite;
+}
+
+.mk-agent-caret {
+  animation: mk-agent-caret 6s infinite;
+}
+
+.mk-answer {
+  animation: mk-answer 6s var(--ease-out) infinite;
+}
+
 /* Forms: a new response row slides into the table and glows briefly. */
 
 @keyframes mk-newrow {
@@ -1052,7 +1142,15 @@ html:has(.mk) {
   .mk .mk-type-line,
   .mk .mk-type-caret,
   .mk .mk-newrow,
-  .mk .mk-newrow-glow {
+  .mk .mk-newrow-glow,
+  .mk .mk-agent-caret,
+  .mk .mk-answer {
     animation: none !important;
+  }
+
+  /* Still, the squiggle shows purple all along: the agent at work, without the motion. */
+  .mk .mk-squiggle {
+    animation: none !important;
+    stroke-dasharray: 1 0;
   }
 }

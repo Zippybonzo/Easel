@@ -147,7 +147,7 @@ export function GridFooter(props: {
                     : `${field.name}: ${AGGREGATE_LABELS[fn]} ${formatAggregate(field, fn, values[field.id] ?? null, total)}`
                 }
                 className={cn(
-                  "easel-hover flex h-6 min-w-0 items-center gap-1 rounded-[8px] px-1.5 hover:bg-[var(--bg-hover)] data-[state=open]:bg-[var(--bg-hover)]",
+                  "easel-hover flex h-6 min-w-0 items-center gap-1 rounded-[6px] px-1.5 hover:bg-[var(--bg-hover)] data-[state=open]:bg-[var(--bg-hover)]",
                   fn === "none" &&
                     "opacity-0 group-hover/foot:opacity-100 group-focus-within/foot:opacity-100 focus-visible:opacity-100 data-[state=open]:opacity-100 [@media(pointer:coarse)]:opacity-100",
                 )}

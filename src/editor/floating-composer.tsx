@@ -29,7 +29,7 @@ export function createFloatingComposer(user: ComposerUser) {
       <div
         data-inline-composer=""
         onContextMenu={(e) => e.stopPropagation()}
-        className="easel-popper flex w-[min(360px,calc(100vw-24px))] items-start gap-2 rounded-[12px] bg-[var(--bg-primary)] p-2"
+        className="easel-popper flex w-[min(360px,calc(100vw-24px))] items-start gap-2 rounded-[8px] bg-[var(--bg-primary)] p-2"
         style={{ boxShadow: "var(--shadow-popover)" }}
       >
         <Avatar name={user.name} src={user.avatarUrl} userId={user.id} size={24} className="mt-1" />

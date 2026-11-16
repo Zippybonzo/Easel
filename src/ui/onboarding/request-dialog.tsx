@@ -267,7 +267,7 @@ export function RequestWorkspaceDialog({
                 <div
                   role="radiogroup"
                   aria-label="Kind of workspace"
-                  className="grid grid-cols-2 gap-1 rounded-[10px] bg-[var(--bg-hover)] p-1"
+                  className="grid grid-cols-2 gap-1 rounded-[8px] bg-[var(--bg-hover)] p-1"
                 >
                   {(
                     [
@@ -288,7 +288,7 @@ export function RequestWorkspaceDialog({
                         }
                       }}
                       className={cn(
-                        "easel-hover h-8 rounded-[8px] text-[13px] font-medium outline-none focus-visible:shadow-[var(--shadow-focus)]",
+                        "easel-hover h-8 rounded-[6px] text-[13px] font-medium outline-none focus-visible:shadow-[var(--shadow-focus)]",
                         mode === value
                           ? "bg-[var(--bg-primary)] text-[var(--text-primary)] shadow-[var(--shadow-card)]"
                           : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]",
@@ -405,7 +405,7 @@ export function RequestWorkspaceDialog({
               {error ? (
                 <p
                   role="alert"
-                  className="rounded-[8px] bg-[var(--color-bg-red)] px-3 py-2 text-[13px] leading-[18px] text-[var(--danger-text)]"
+                  className="rounded-[6px] bg-[var(--color-bg-red)] px-3 py-2 text-[13px] leading-[18px] text-[var(--danger-text)]"
                 >
                   {error}
                 </p>
@@ -496,7 +496,7 @@ function GuildPicker({
     );
   if (guilds === null)
     return (
-      <p className="rounded-[10px] bg-[var(--bg-hover)] px-3 py-2.5 text-[13px] leading-[18px] text-[var(--text-secondary)]">
+      <p className="rounded-[8px] bg-[var(--bg-hover)] px-3 py-2.5 text-[13px] leading-[18px] text-[var(--text-secondary)]">
         Easel couldn’t read your Discord servers.{" "}
         <a
           href={`/auth/discord?redirect=${encodeURIComponent(typeof location === "undefined" ? "/welcome" : location.pathname)}`}
@@ -509,7 +509,7 @@ function GuildPicker({
     );
   if (!guilds.length)
     return (
-      <p className="rounded-[10px] bg-[var(--bg-hover)] px-3 py-2.5 text-[13px] leading-[18px] text-[var(--text-secondary)]">
+      <p className="rounded-[8px] bg-[var(--bg-hover)] px-3 py-2.5 text-[13px] leading-[18px] text-[var(--text-secondary)]">
         You don’t own or manage any Discord servers. Choose “Invite links” instead.
       </p>
     );
@@ -521,7 +521,7 @@ function GuildPicker({
       <div
         role="radiogroup"
         aria-label="Discord server"
-        className="easel-scroll max-h-[220px] overflow-y-auto rounded-[10px] border border-[var(--border)]"
+        className="easel-scroll max-h-[220px] overflow-y-auto rounded-[8px] border border-[var(--border)]"
       >
         {guilds.map((g) => {
           const pickable = g.state === "ready";
@@ -639,7 +639,7 @@ export function RequestDetailsDialog({
                     : "Declined"}
               </Row>
               {request.status === "rejected" && request.reviewNote ? (
-                <p className="mt-1 rounded-[8px] bg-[var(--bg-hover)] px-3 py-2 text-[13px] text-[var(--text-secondary)] [overflow-wrap:anywhere]">
+                <p className="mt-1 rounded-[6px] bg-[var(--bg-hover)] px-3 py-2 text-[13px] text-[var(--text-secondary)] [overflow-wrap:anywhere]">
                   “{request.reviewNote}”
                 </p>
               ) : null}

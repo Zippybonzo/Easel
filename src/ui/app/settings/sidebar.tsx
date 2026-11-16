@@ -156,7 +156,7 @@ export function SidebarSettings() {
                 onClick={() => setSelectedId(p.id)}
                 aria-pressed={p.id === selected.id}
                 className={cn(
-                  "easel-hover flex h-[30px] items-center gap-2 rounded-[8px] px-2 text-left text-[14px] outline-none focus-visible:shadow-[var(--shadow-focus)]",
+                  "easel-hover flex h-[30px] items-center gap-2 rounded-[6px] px-2 text-left text-[14px] outline-none focus-visible:shadow-[var(--shadow-focus)]",
                   p.id === selected.id
                     ? "bg-[var(--bg-active)] font-medium text-[var(--text-primary)]"
                     : "text-[var(--text-secondary)] hover:bg-[var(--bg-hover)]",
@@ -183,7 +183,7 @@ export function SidebarSettings() {
               <button
                 type="button"
                 onClick={addPreset}
-                className="easel-hover flex h-[30px] items-center gap-2 rounded-[8px] px-2 text-left text-[14px] text-[var(--text-secondary)] outline-none hover:bg-[var(--bg-hover)] focus-visible:shadow-[var(--shadow-focus)] active:bg-[var(--bg-active)]"
+                className="easel-hover flex h-[30px] items-center gap-2 rounded-[6px] px-2 text-left text-[14px] text-[var(--text-secondary)] outline-none hover:bg-[var(--bg-hover)] focus-visible:shadow-[var(--shadow-focus)] active:bg-[var(--bg-active)]"
               >
                 <span className="flex h-5 w-5 shrink-0 items-center justify-center text-[var(--text-tertiary)]">
                   <Plus size={15} />
@@ -346,7 +346,7 @@ function PresetEditor({
             <button
               type="button"
               aria-label="Tab icon"
-              className="easel-hover flex h-8 w-8 shrink-0 items-center justify-center rounded-[8px] text-[var(--text-secondary)] shadow-[inset_0_0_0_1px_var(--border)] outline-none hover:bg-[var(--bg-hover)] focus-visible:shadow-[var(--shadow-focus)] data-[state=open]:bg-[var(--bg-hover)]"
+              className="easel-hover flex h-8 w-8 shrink-0 items-center justify-center rounded-[6px] text-[var(--text-secondary)] shadow-[inset_0_0_0_1px_var(--border)] outline-none hover:bg-[var(--bg-hover)] focus-visible:shadow-[var(--shadow-focus)] data-[state=open]:bg-[var(--bg-hover)]"
             >
               <PresetIcon icon={preset.icon} name={preset.name} size={16} />
             </button>
@@ -425,7 +425,7 @@ function PresetEditor({
           </MenuContent>
         </Menu>
       </div>
-      <div className="rounded-[12px] bg-[var(--bg-sidebar)] p-1.5 shadow-[inset_0_0_0_1px_var(--border)]">
+      <div className="rounded-[8px] bg-[var(--bg-sidebar)] p-1.5 shadow-[inset_0_0_0_1px_var(--border)]">
         <DndContext
           sensors={sensors}
           collisionDetection={closestCenter}
@@ -469,7 +469,7 @@ function SortableItem({
       style={{ transform: CSS.Translate.toString(transform), transition }}
       data-dragging={isDragging || undefined}
       data-hidden={!item.visible || undefined}
-      className="easel-sbs-item group relative flex h-8 items-center gap-2 rounded-[8px] pl-1 pr-0.5 hover:bg-[var(--sidebar-hover)]"
+      className="easel-sbs-item group relative flex h-8 items-center gap-2 rounded-[6px] pl-1 pr-0.5 hover:bg-[var(--sidebar-hover)]"
     >
       <button
         type="button"
@@ -506,7 +506,7 @@ function SortableItem({
           aria-pressed={item.visible}
           onClick={() => onVisible(item.id, !item.visible)}
           className={cn(
-            "easel-hover flex h-7 w-7 shrink-0 items-center justify-center rounded-[8px] outline-none hover:bg-[var(--bg-hover)] focus-visible:shadow-[var(--shadow-focus)]",
+            "easel-hover flex h-7 w-7 shrink-0 items-center justify-center rounded-[6px] outline-none hover:bg-[var(--bg-hover)] focus-visible:shadow-[var(--shadow-focus)]",
             item.visible ? "text-[var(--text-secondary)]" : "text-[var(--text-tertiary)]",
           )}
         >

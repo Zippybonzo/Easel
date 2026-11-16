@@ -135,7 +135,7 @@ export function SearchList({
               role="option"
               aria-selected={index === active}
               className={cn(
-                "easel-hover flex min-h-[30px] w-full items-center gap-2 rounded-[8px] px-2 text-left text-[var(--text-primary)]",
+                "easel-hover flex min-h-[30px] w-full items-center gap-2 rounded-[6px] px-2 text-left text-[var(--text-primary)]",
                 index === active && "bg-[var(--bg-hover)]",
               )}
               onMouseEnter={() => setActive(index)}

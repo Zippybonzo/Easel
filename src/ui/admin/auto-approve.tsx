@@ -40,7 +40,7 @@ export function AutoApproveCard({
   };
 
   return (
-    <div className="rounded-[12px] border border-[var(--border)] p-4">
+    <div className="rounded-[8px] border border-[var(--border)] p-4">
       <div className="flex items-start gap-3">
         <div className="min-w-0 flex-1">
           <label htmlFor={`${id}-on`} className="text-[14px] font-medium">

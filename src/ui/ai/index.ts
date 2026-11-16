@@ -11,6 +11,7 @@ export {
   parseAgentIcon,
 } from "./agent-avatar";
 export { AiMark } from "./mark";
+export { Squiggle, SquiggleLine, type SquiggleProps } from "./squiggle/squiggle";
 export { AiMarkdown, parseMarkdown, renderInline } from "./markdown";
 export { ModelPicker } from "./model-picker";
 export { AiPromptBox, type AiPromptBoxHandle } from "./prompt-box";

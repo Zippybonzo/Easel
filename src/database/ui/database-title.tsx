@@ -58,7 +58,7 @@ export function DatabaseTitle({
     return (
       <Link
         href={`/${databaseId}`}
-        className="easel-hover group/title mb-1 inline-flex max-w-full items-center gap-1.5 rounded-[8px] px-1 text-[20px] font-bold leading-[30px] text-[var(--text-primary)] hover:bg-[var(--bg-hover)]"
+        className="easel-hover group/title mb-1 inline-flex max-w-full items-center gap-1.5 rounded-[6px] px-1 text-[20px] font-bold leading-[30px] text-[var(--text-primary)] hover:bg-[var(--bg-hover)]"
       >
         {icon ? <PageIcon icon={icon} size={20} kind="database" /> : null}
         <ArrowUpRight

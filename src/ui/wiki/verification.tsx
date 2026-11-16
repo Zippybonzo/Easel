@@ -38,7 +38,7 @@ const verifiedByLine = (v: NonNullable<PageVerification>) => {
 
 /** A 30px row in the verification popovers, matching menu rows. */
 export const verificationRowClass =
-  "easel-hover flex min-h-[30px] w-full items-center gap-2 rounded-[8px] px-2 text-left text-[14px] hover:bg-[var(--bg-hover)] active:bg-[var(--bg-active)]";
+  "easel-hover flex min-h-[30px] w-full items-center gap-2 rounded-[6px] px-2 text-left text-[14px] hover:bg-[var(--bg-hover)] active:bg-[var(--bg-active)]";
 
 export async function verifyPage(
   pageId: string,

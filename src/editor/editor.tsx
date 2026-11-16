@@ -289,7 +289,7 @@ function PageEditorSession(props: PageEditorProps) {
       return (
         <div className="easel-editor relative" data-font={font} data-small-text={smallText}>
           <div
-            className="mb-3 flex items-center gap-2 rounded-[8px] bg-[var(--bg-hover)] px-3 py-2 text-[13px] text-[var(--text-secondary)]"
+            className="mb-3 flex items-center gap-2 rounded-[6px] bg-[var(--bg-hover)] px-3 py-2 text-[13px] text-[var(--text-secondary)]"
             role="status"
           >
             {status === "disconnected" ? (
@@ -898,7 +898,7 @@ function CollaborativeEditor({
           ) : null}
           {readOnlyReason && status === "readonly" ? (
             <div
-              className="mb-3 flex items-center gap-2 rounded-[8px] bg-[var(--bg-hover)] px-3 py-2 text-[13px] text-[var(--text-secondary)]"
+              className="mb-3 flex items-center gap-2 rounded-[6px] bg-[var(--bg-hover)] px-3 py-2 text-[13px] text-[var(--text-secondary)]"
               role="status"
             >
               <Lock size={14} className="shrink-0" />
@@ -1147,7 +1147,7 @@ class EditorBoundary extends Component<
     if (this.props.fallback !== undefined) return this.props.fallback;
     return (
       <div
-        className="rounded-[12px] border border-[var(--border)] bg-[var(--bg-secondary)] p-4 text-[13px] text-[var(--text-secondary)]"
+        className="rounded-[8px] border border-[var(--border)] bg-[var(--bg-secondary)] p-4 text-[13px] text-[var(--text-secondary)]"
         role="alert"
       >
         <div className="mb-1 text-[14px] font-medium text-[var(--text-primary)]">

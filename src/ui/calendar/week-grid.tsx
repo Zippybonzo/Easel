@@ -86,7 +86,7 @@ export function WeekGrid({
   return (
     <div className="easel-scroll easel-touch-scroll -mx-1 overflow-x-auto px-1">
       <div
-        className="overflow-hidden rounded-[12px] border border-[var(--border)]"
+        className="overflow-hidden rounded-[8px] border border-[var(--border)]"
         style={{ minWidth: GUTTER + 7 * 72 }}
       >
         <div className="flex border-b border-[var(--border)] bg-[var(--bg-sidebar)]">

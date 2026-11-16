@@ -132,7 +132,7 @@ export function PlatformInboxRow({
 
   const external = item.kind !== "workspace_request";
   const rowClass =
-    "easel-hover flex gap-2.5 rounded-[8px] px-2 py-2.5 hover:bg-[var(--bg-hover)] active:bg-[var(--bg-active)]";
+    "easel-hover flex gap-2.5 rounded-[6px] px-2 py-2.5 hover:bg-[var(--bg-hover)] active:bg-[var(--bg-active)]";
   const body = (
     <>
       {icon}

@@ -57,7 +57,7 @@ function ModelListField({
     <div
       role="radiogroup"
       aria-label={label}
-      className="inline-flex rounded-[8px] bg-[var(--bg-hover)] p-0.5"
+      className="inline-flex rounded-[6px] bg-[var(--bg-hover)] p-0.5"
     >
       {[
         { id: "all", text: allLabel },
@@ -75,7 +75,7 @@ function ModelListField({
               else if (all) onChange(granted.map((m) => m.id));
             }}
             className={cn(
-              "easel-hover h-7 rounded-[6px] px-2.5 text-[13px] outline-none focus-visible:shadow-[var(--shadow-focus)]",
+              "easel-hover h-7 rounded-[4px] px-2.5 text-[13px] outline-none focus-visible:shadow-[var(--shadow-focus)]",
               on
                 ? "bg-[var(--bg-primary)] font-medium shadow-[var(--shadow-card)]"
                 : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]",
@@ -97,7 +97,7 @@ function ModelListField({
           use tools. New ones the platform grants appear automatically.
         </p>
       ) : (
-        <div className="mt-2 overflow-hidden rounded-[10px] shadow-[inset_0_0_0_1px_var(--border)]">
+        <div className="mt-2 overflow-hidden rounded-[8px] shadow-[inset_0_0_0_1px_var(--border)]">
           {granted.length > 8 ? (
             <label className="flex h-9 items-center gap-2 border-b border-[var(--border)] px-3">
               <Search size={14} className="shrink-0 text-[var(--text-tertiary)]" />
@@ -203,7 +203,7 @@ export function ModelsSettings({ data, save }: { data: AiSettingsData; save: Sav
             <li
               key={x.id}
               title={`${modelSpecLine(x)}`}
-              className="inline-flex h-6 max-w-[240px] items-center gap-1.5 rounded-[7px] bg-[var(--bg-hover)] pl-1 pr-2 text-[12px]"
+              className="inline-flex h-6 max-w-[240px] items-center gap-1.5 rounded-[5px] bg-[var(--bg-hover)] pl-1 pr-2 text-[12px]"
             >
               <ProviderGlyph provider={x.provider} name={x.providerName} size={16} />
               <span className="truncate">{x.name}</span>

@@ -123,7 +123,7 @@ export function PriceTag({
     return (
       <span
         className={cn(
-          "inline-flex h-[18px] items-center rounded-[5px] bg-[var(--chip-green)] px-1.5 text-[11px] font-medium text-[var(--text-primary)]",
+          "inline-flex h-[18px] items-center rounded-[4px] bg-[var(--chip-green)] px-1.5 text-[11px] font-medium text-[var(--text-primary)]",
           className,
         )}
       >
@@ -206,7 +206,7 @@ export function AiUnavailable({
   return (
     <div
       className={cn(
-        "flex flex-col items-center gap-2 rounded-[12px] px-6 py-8 text-center",
+        "flex flex-col items-center gap-2 rounded-[8px] px-6 py-8 text-center",
         className,
       )}
     >

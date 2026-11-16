@@ -35,7 +35,7 @@ export function AttachmentTile({
   return (
     <span
       className={cn(
-        "group/att relative inline-flex shrink-0 items-center overflow-hidden rounded-[10px] bg-[var(--bg-hover)] text-[12px] text-[var(--text-secondary)] shadow-[inset_0_0_0_1px_var(--border)]",
+        "group/att relative inline-flex shrink-0 items-center overflow-hidden rounded-[8px] bg-[var(--bg-hover)] text-[12px] text-[var(--text-secondary)] shadow-[inset_0_0_0_1px_var(--border)]",
         isImage(file.mime) && url ? "h-14 w-14" : "h-9 max-w-[220px] gap-1.5 px-2.5",
       )}
       title={`${file.name} · ${sizeLabel(file.size)}`}

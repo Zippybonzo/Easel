@@ -270,7 +270,7 @@ function PropertyPicker({
               onMouseMove={() => setActive(i)}
               onClick={() => onPick(p)}
               className={cn(
-                "easel-hover flex h-[30px] w-full items-center gap-2 rounded-[8px] px-2 text-left text-[14px] outline-none",
+                "easel-hover flex h-[30px] w-full items-center gap-2 rounded-[6px] px-2 text-left text-[14px] outline-none",
                 i === current && "bg-[var(--bg-hover)]",
               )}
             >
@@ -294,7 +294,7 @@ function PropertyPicker({
           <button
             type="button"
             onClick={onAdvanced}
-            className="easel-hover flex h-[30px] w-full items-center gap-2 rounded-[8px] px-2 text-left text-[14px] text-[var(--text-secondary)] hover:bg-[var(--bg-hover)]"
+            className="easel-hover flex h-[30px] w-full items-center gap-2 rounded-[6px] px-2 text-left text-[14px] text-[var(--text-secondary)] hover:bg-[var(--bg-hover)]"
           >
             <span className="flex w-4 shrink-0 items-center justify-center">
               <Plus size={15} />
@@ -354,7 +354,7 @@ export function ConditionRow({
     return (
       <div className="mb-1 flex items-start gap-1">
         {prefix}
-        <div className="min-w-0 flex-1 rounded-[8px] border border-[var(--border)] p-1.5">
+        <div className="min-w-0 flex-1 rounded-[6px] border border-[var(--border)] p-1.5">
           {group.conditions.map((child, i) => (
             <ConditionRow
               key={i}

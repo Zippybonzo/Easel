@@ -184,7 +184,7 @@ export function SkillsScreen() {
           {[0, 1, 2].map((i) => (
             <div
               key={i}
-              className="h-[52px] animate-pulse rounded-[8px] bg-[var(--bg-hover)] opacity-60 motion-reduce:animate-none"
+              className="h-[52px] animate-pulse rounded-[6px] bg-[var(--bg-hover)] opacity-60 motion-reduce:animate-none"
             />
           ))}
         </div>
@@ -276,7 +276,7 @@ function IconAction({
       type="button"
       aria-label={label}
       onClick={onClick}
-      className="easel-hover flex h-8 w-8 items-center justify-center rounded-[8px] text-[var(--text-tertiary)] outline-none hover:bg-[var(--bg-active)] hover:text-[var(--text-primary)] focus-visible:shadow-[var(--shadow-focus)]"
+      className="easel-hover flex h-8 w-8 items-center justify-center rounded-[6px] text-[var(--text-tertiary)] outline-none hover:bg-[var(--bg-active)] hover:text-[var(--text-primary)] focus-visible:shadow-[var(--shadow-focus)]"
     >
       {children}
     </button>
@@ -364,7 +364,7 @@ function SkillEditor({
               onChange={(e) => setValue({ ...value, icon: e.target.value.slice(0, 8) })}
               placeholder="✨"
               aria-label="Icon (an emoji)"
-              className="easel-hover mb-2 block h-14 w-16 rounded-[10px] bg-transparent text-center text-[40px] leading-none outline-none placeholder:text-[var(--text-quaternary)] hover:bg-[var(--bg-hover)] focus-visible:shadow-[var(--shadow-focus)]"
+              className="easel-hover mb-2 block h-14 w-16 rounded-[8px] bg-transparent text-center text-[40px] leading-none outline-none placeholder:text-[var(--text-quaternary)] hover:bg-[var(--bg-hover)] focus-visible:shadow-[var(--shadow-focus)]"
             />
             <input
               value={value.name}

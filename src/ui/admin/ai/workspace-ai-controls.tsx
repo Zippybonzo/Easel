@@ -124,7 +124,7 @@ export function WorkspaceAiControls({
         {!data.platformEnabled ? (
           <p
             role="status"
-            className="mb-3 rounded-[10px] bg-[var(--color-bg-orange)] px-3 py-2.5 text-[13px] leading-[18px]"
+            className="mb-3 rounded-[8px] bg-[var(--color-bg-orange)] px-3 py-2.5 text-[13px] leading-[18px]"
           >
             AI is switched off for the whole platform, so this workspace has none right now whatever
             is set below. Turn it back on in{" "}
@@ -139,7 +139,7 @@ export function WorkspaceAiControls({
           Its admins choose how to use what you grant. Every change is recorded in the activity log
           below.
         </SectionNote>
-        <div className="rounded-[12px] bg-[var(--bg-primary)] px-4 shadow-[var(--shadow-card)]">
+        <div className="rounded-[8px] bg-[var(--bg-primary)] px-4 shadow-[var(--shadow-card)]">
           <Row
             label="AI in this workspace"
             htmlFor="ws-ai-enabled"
@@ -178,7 +178,7 @@ export function WorkspaceAiControls({
                   <li
                     key={m.id}
                     title={`${m.id} · ${formatContext(m.contextLength)} context`}
-                    className="inline-flex h-6 max-w-[220px] items-center gap-1.5 rounded-[7px] bg-[var(--bg-hover)] pl-1 pr-2 text-[12px]"
+                    className="inline-flex h-6 max-w-[220px] items-center gap-1.5 rounded-[5px] bg-[var(--bg-hover)] pl-1 pr-2 text-[12px]"
                   >
                     <ProviderGlyph provider={m.provider} name={m.providerName} size={16} />
                     <span className="truncate">{names.get(m.id)}</span>

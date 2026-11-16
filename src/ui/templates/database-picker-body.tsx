@@ -217,7 +217,7 @@ export default function DatabasePicker({
       <DialogPrimitive.Title className="sr-only">New database</DialogPrimitive.Title>
       <div className="flex shrink-0 flex-wrap items-center gap-2 px-3 py-3 sm:flex-nowrap sm:px-4">
         <DialogPrimitive.Close
-          className="easel-hover easel-tap-target flex h-7 w-7 shrink-0 items-center justify-center rounded-[8px] text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] active:bg-[var(--bg-active)]"
+          className="easel-hover easel-tap-target flex h-7 w-7 shrink-0 items-center justify-center rounded-[6px] text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] active:bg-[var(--bg-active)]"
           aria-label="Close"
         >
           <X size={16} />
@@ -244,7 +244,7 @@ export default function DatabasePicker({
               onChange={(e) => setQuery(e.target.value)}
               placeholder="Search templates and data sources"
               aria-label="Search templates and data sources"
-              className="h-8 w-full rounded-[8px] bg-[var(--bg-input)] pl-8 pr-3 text-[14px] text-[var(--text-primary)] shadow-[inset_0_0_0_1px_var(--border)] outline-none transition-shadow placeholder:text-[var(--text-tertiary)] focus:shadow-[var(--shadow-focus)]"
+              className="h-8 w-full rounded-[6px] bg-[var(--bg-input)] pl-8 pr-3 text-[14px] text-[var(--text-primary)] shadow-[inset_0_0_0_1px_var(--border)] outline-none transition-shadow placeholder:text-[var(--text-tertiary)] focus:shadow-[var(--shadow-focus)]"
             />
           </label>
         </div>
@@ -292,7 +292,7 @@ export default function DatabasePicker({
                       type="button"
                       onClick={() => setShowAllExisting((v) => !v)}
                       aria-expanded={showAllExisting}
-                      className="easel-hover -ml-2 mt-2 flex h-7 items-center rounded-[8px] px-2 text-[14px] font-medium text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] active:bg-[var(--bg-active)]"
+                      className="easel-hover -ml-2 mt-2 flex h-7 items-center rounded-[6px] px-2 text-[14px] font-medium text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] active:bg-[var(--bg-active)]"
                     >
                       {showAllExisting ? "Show fewer" : `Show all ${sources.length} data sources`}
                     </button>
@@ -320,7 +320,7 @@ export default function DatabasePicker({
                       aria-pressed={category === c.id}
                       onClick={() => setCategory(c.id)}
                       className={cn(
-                        "easel-hover h-7 shrink-0 whitespace-nowrap rounded-[8px] px-2 text-[14px]",
+                        "easel-hover h-7 shrink-0 whitespace-nowrap rounded-[6px] px-2 text-[14px]",
                         category === c.id
                           ? "bg-[var(--bg-active)] font-medium text-[var(--text-primary)]"
                           : "text-[var(--text-secondary)] hover:bg-[var(--bg-hover)]",
@@ -437,7 +437,7 @@ function Destination({
       <MenuTrigger asChild>
         <button
           type="button"
-          className="easel-hover flex h-7 min-w-0 items-center gap-1 rounded-[8px] px-1.5 font-medium hover:bg-[var(--bg-hover)] data-[state=open]:bg-[var(--bg-hover)]"
+          className="easel-hover flex h-7 min-w-0 items-center gap-1 rounded-[6px] px-1.5 font-medium hover:bg-[var(--bg-hover)] data-[state=open]:bg-[var(--bg-hover)]"
         >
           {icon}
           <span className="max-w-[180px] truncate">{label}</span>
@@ -494,7 +494,7 @@ function CardShell({
         onClick={onPick}
         disabled={busy}
         className={cn(
-          "group relative flex h-[188px] flex-col overflow-hidden rounded-[12px] text-left shadow-[inset_0_0_0_1px_var(--border)] outline-none transition-shadow disabled:pointer-events-none disabled:opacity-60",
+          "group relative flex h-[188px] flex-col overflow-hidden rounded-[8px] text-left shadow-[inset_0_0_0_1px_var(--border)] outline-none transition-shadow disabled:pointer-events-none disabled:opacity-60",
           "hover:shadow-[inset_0_0_0_1px_var(--border-strong),var(--shadow-card-hover)] focus-visible:shadow-[var(--shadow-focus)] data-[state=open]:shadow-[inset_0_0_0_1px_var(--border-strong),var(--shadow-card-hover)]",
         )}
         style={{ background: tint ? bgColorVar(tint) : "var(--bg-secondary)" }}
@@ -510,7 +510,7 @@ function CardShell({
             </div>
           ) : null}
         </div>
-        <div className="relative ml-5 flex-1 overflow-hidden rounded-tl-[8px] bg-[var(--bg-primary)] px-4 pt-3 shadow-[inset_0_0_0_1px_var(--border)] transition-transform duration-200 ease-[var(--ease-out)] group-hover:-translate-y-0.5 motion-reduce:transition-none">
+        <div className="relative ml-5 flex-1 overflow-hidden rounded-tl-[6px] bg-[var(--bg-primary)] px-4 pt-3 shadow-[inset_0_0_0_1px_var(--border)] transition-transform duration-200 ease-[var(--ease-out)] group-hover:-translate-y-0.5 motion-reduce:transition-none">
           {children}
         </div>
       </button>

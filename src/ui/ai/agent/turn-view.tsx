@@ -97,7 +97,7 @@ export const UserMessage = memo(function UserMessage({
               href={`/api/files/${file.fileId}`}
               target="_blank"
               rel="noreferrer"
-              className="rounded-[10px] outline-none focus-visible:shadow-[var(--shadow-focus)]"
+              className="rounded-[8px] outline-none focus-visible:shadow-[var(--shadow-focus)]"
             >
               <AttachmentTile file={file} />
             </a>
@@ -134,13 +134,13 @@ export const UserMessage = memo(function UserMessage({
                 type="button"
                 aria-label="Edit message"
                 onClick={() => setEditing(true)}
-                className="easel-hover mt-1 flex h-7 w-7 shrink-0 items-center justify-center rounded-[8px] text-[var(--text-tertiary)] opacity-0 outline-none transition-opacity hover:bg-[var(--bg-hover)] hover:text-[var(--text-secondary)] focus-visible:opacity-100 focus-visible:shadow-[var(--shadow-focus)] group-hover/user:opacity-100 [@media(hover:none)]:opacity-100"
+                className="easel-hover mt-1 flex h-7 w-7 shrink-0 items-center justify-center rounded-[6px] text-[var(--text-tertiary)] opacity-0 outline-none transition-opacity hover:bg-[var(--bg-hover)] hover:text-[var(--text-secondary)] focus-visible:opacity-100 focus-visible:shadow-[var(--shadow-focus)] group-hover/user:opacity-100 [@media(hover:none)]:opacity-100"
               >
                 <Pencil size={14} />
               </button>
             </Tooltip>
           ) : null}
-          <div className="min-w-0 whitespace-pre-wrap break-words rounded-[14px] bg-[var(--bg-hover)] px-3 py-2 text-[14px] leading-[21px] text-[var(--text-primary)]">
+          <div className="min-w-0 whitespace-pre-wrap break-words rounded-[12px] bg-[var(--bg-hover)] px-3 py-2 text-[14px] leading-[21px] text-[var(--text-primary)]">
             {turn.text}
           </div>
         </div>
@@ -177,7 +177,7 @@ function EditMessage({
     if (value.trim()) onSave(value.trim());
   };
   return (
-    <div className="ai-rise w-full max-w-[92%] rounded-[14px] bg-[var(--bg-primary)] p-2 shadow-[inset_0_0_0_1px_var(--ai-border),var(--ai-ring)]">
+    <div className="ai-rise w-full max-w-[92%] rounded-[12px] bg-[var(--bg-primary)] p-2 shadow-[inset_0_0_0_1px_var(--ai-border),var(--ai-ring)]">
       <textarea
         ref={area}
         data-bare=""
@@ -202,7 +202,7 @@ function EditMessage({
         <button
           type="button"
           onClick={onCancel}
-          className="easel-hover h-7 rounded-[8px] px-2.5 text-[13px] font-medium text-[var(--text-secondary)] outline-none hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] focus-visible:shadow-[var(--shadow-focus)]"
+          className="easel-hover h-7 rounded-[6px] px-2.5 text-[13px] font-medium text-[var(--text-secondary)] outline-none hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] focus-visible:shadow-[var(--shadow-focus)]"
         >
           Cancel
         </button>
@@ -210,7 +210,7 @@ function EditMessage({
           type="button"
           onClick={save}
           disabled={!value.trim()}
-          className="easel-press h-7 rounded-[8px] bg-[var(--ai-fill)] px-2.5 text-[13px] font-medium text-white outline-none hover:bg-[var(--ai-fill-hover)] focus-visible:shadow-[var(--shadow-focus)] disabled:opacity-50"
+          className="easel-press h-7 rounded-[6px] bg-[var(--ai-fill)] px-2.5 text-[13px] font-medium text-white outline-none hover:bg-[var(--ai-fill-hover)] focus-visible:shadow-[var(--shadow-focus)] disabled:opacity-50"
         >
           Send
         </button>
@@ -231,7 +231,7 @@ export function ContextChip({
   removeLabel?: string;
 }) {
   return (
-    <span className="inline-flex h-[22px] max-w-[220px] items-center gap-1 rounded-[6px] border border-[var(--border)] bg-[var(--bg-primary)] pl-1.5 pr-1.5 text-[12px] text-[var(--text-secondary)]">
+    <span className="inline-flex h-[22px] max-w-[220px] items-center gap-1 rounded-[4px] border border-[var(--border)] bg-[var(--bg-primary)] pl-1.5 pr-1.5 text-[12px] text-[var(--text-secondary)]">
       {icon ? <span className="flex shrink-0 text-[var(--text-tertiary)]">{icon}</span> : null}
       <span className="truncate">{children}</span>
       {onRemove ? (
@@ -372,7 +372,7 @@ const ToolSteps = memo(function ToolSteps({
           onClick={() => setOpen((v) => !v)}
           aria-expanded={open}
           aria-controls={listId}
-          className="easel-hover -ml-1 flex min-h-6 min-w-0 max-w-full items-center gap-1.5 rounded-[6px] px-1 outline-none hover:bg-[var(--bg-hover)] focus-visible:shadow-[var(--shadow-focus)]"
+          className="easel-hover -ml-1 flex min-h-6 min-w-0 max-w-full items-center gap-1.5 rounded-[4px] px-1 outline-none hover:bg-[var(--bg-hover)] focus-visible:shadow-[var(--shadow-focus)]"
         >
           {running ? <StepIcon state="running" /> : <StepIcon state="done" />}
           <span className={cn("truncate", running && live && "ai-shimmer")}>{summary}</span>
@@ -445,9 +445,9 @@ function ArtifactCard({
       type="button"
       disabled={!url}
       onClick={() => url && onOpen(url)}
-      className="ai-rise easel-hover group flex w-full items-center gap-2.5 rounded-[10px] border border-[var(--border)] bg-[var(--bg-primary)] px-2.5 py-2 text-left outline-none hover:bg-[var(--bg-hover)] focus-visible:shadow-[var(--shadow-focus)]"
+      className="ai-rise easel-hover group flex w-full items-center gap-2.5 rounded-[8px] border border-[var(--border)] bg-[var(--bg-primary)] px-2.5 py-2 text-left outline-none hover:bg-[var(--bg-hover)] focus-visible:shadow-[var(--shadow-focus)]"
     >
-      <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-[8px] bg-[var(--ai-bg)] text-[16px] text-[var(--ai-text)]">
+      <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-[6px] bg-[var(--ai-bg)] text-[16px] text-[var(--ai-text)]">
         {part.icon ? (
           <span className="text-[var(--emoji-ink)]">{part.icon}</span>
         ) : (
@@ -486,8 +486,8 @@ function SuggestCard({
 }) {
   const n = part.edits.length;
   return (
-    <div className="ai-rise flex items-center gap-2.5 rounded-[10px] border border-[var(--ai-border)] bg-[var(--ai-bg)] px-2.5 py-2">
-      <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-[8px] bg-[var(--bg-primary)] text-[var(--ai-text)]">
+    <div className="ai-rise flex items-center gap-2.5 rounded-[8px] border border-[var(--ai-border)] bg-[var(--ai-bg)] px-2.5 py-2">
+      <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-[6px] bg-[var(--bg-primary)] text-[var(--ai-text)]">
         <PenLine size={16} />
       </span>
       <span className="min-w-0 flex-1 text-[14px] text-[var(--text-primary)]">
@@ -511,7 +511,7 @@ function SuggestCard({
           });
           onOpen(`/${part.pageId}`);
         }}
-        className="easel-press h-7 shrink-0 rounded-[8px] bg-[var(--ai-fill)] px-2.5 text-[13px] font-medium text-white outline-none hover:bg-[var(--ai-fill-hover)] focus-visible:shadow-[var(--shadow-focus)]"
+        className="easel-press h-7 shrink-0 rounded-[6px] bg-[var(--ai-fill)] px-2.5 text-[13px] font-medium text-white outline-none hover:bg-[var(--ai-fill-hover)] focus-visible:shadow-[var(--shadow-focus)]"
       >
         Review
       </button>
@@ -577,7 +577,7 @@ export function Sources({
                 }
               }}
               {...(external ? { target: "_blank", rel: "noreferrer noopener" } : {})}
-              className="easel-hover inline-flex h-6 max-w-[220px] items-center gap-1 rounded-[6px] bg-[var(--bg-hover)] pl-1 pr-1.5 text-[12px] text-[var(--text-secondary)] outline-none hover:bg-[var(--bg-active)] hover:text-[var(--text-primary)] focus-visible:shadow-[var(--shadow-focus)]"
+              className="easel-hover inline-flex h-6 max-w-[220px] items-center gap-1 rounded-[4px] bg-[var(--bg-hover)] pl-1 pr-1.5 text-[12px] text-[var(--text-secondary)] outline-none hover:bg-[var(--bg-active)] hover:text-[var(--text-primary)] focus-visible:shadow-[var(--shadow-focus)]"
             >
               <span className="flex h-4 min-w-4 items-center justify-center rounded-[4px] bg-[var(--bg-primary)] px-0.5 text-[10px] font-semibold tabular-nums text-[var(--ai-text)]">
                 {c.n}
@@ -738,7 +738,7 @@ export const AgentMessage = memo(function AgentMessage({
               <div
                 key={index}
                 role="alert"
-                className="ai-rise flex items-start gap-2 rounded-[10px] bg-[var(--bg-hover)] px-3 py-2 text-[14px] leading-[20px] text-[var(--text-primary)]"
+                className="ai-rise flex items-start gap-2 rounded-[8px] bg-[var(--bg-hover)] px-3 py-2 text-[14px] leading-[20px] text-[var(--text-primary)]"
               >
                 <AlertCircle size={16} className="mt-0.5 shrink-0 text-[var(--text-tertiary)]" />
                 <span className="min-w-0 flex-1">{part.message}</span>
@@ -746,7 +746,7 @@ export const AgentMessage = memo(function AgentMessage({
                   <button
                     type="button"
                     onClick={onRetry}
-                    className="easel-hover -my-0.5 h-6 shrink-0 rounded-[6px] px-1.5 text-[13px] font-medium text-[var(--text-primary)] underline-offset-2 outline-none hover:bg-[var(--bg-active)] focus-visible:shadow-[var(--shadow-focus)]"
+                    className="easel-hover -my-0.5 h-6 shrink-0 rounded-[4px] px-1.5 text-[13px] font-medium text-[var(--text-primary)] underline-offset-2 outline-none hover:bg-[var(--bg-active)] focus-visible:shadow-[var(--shadow-focus)]"
                   >
                     Try again
                   </button>
@@ -777,7 +777,7 @@ export const AgentMessage = memo(function AgentMessage({
             <button
               type="button"
               aria-label="Copy answer"
-              className="easel-hover flex h-7 w-7 items-center justify-center rounded-[8px] outline-none hover:bg-[var(--bg-hover)] hover:text-[var(--text-secondary)] focus-visible:shadow-[var(--shadow-focus)]"
+              className="easel-hover flex h-7 w-7 items-center justify-center rounded-[6px] outline-none hover:bg-[var(--bg-hover)] hover:text-[var(--text-secondary)] focus-visible:shadow-[var(--shadow-focus)]"
               onClick={() => {
                 void navigator.clipboard?.writeText(withoutCites(text));
                 setCopied(true);
@@ -793,7 +793,7 @@ export const AgentMessage = memo(function AgentMessage({
                 type="button"
                 aria-label="Regenerate answer"
                 onClick={onRetry}
-                className="easel-hover flex h-7 w-7 items-center justify-center rounded-[8px] outline-none hover:bg-[var(--bg-hover)] hover:text-[var(--text-secondary)] focus-visible:shadow-[var(--shadow-focus)]"
+                className="easel-hover flex h-7 w-7 items-center justify-center rounded-[6px] outline-none hover:bg-[var(--bg-hover)] hover:text-[var(--text-secondary)] focus-visible:shadow-[var(--shadow-focus)]"
               >
                 <RotateCcw size={14} />
               </button>
@@ -804,7 +804,7 @@ export const AgentMessage = memo(function AgentMessage({
               <button
                 type="button"
                 onClick={() => onAddToPage(withoutCites(text))}
-                className="easel-hover flex h-7 items-center gap-1 rounded-[8px] px-1.5 text-[12px] outline-none hover:bg-[var(--bg-hover)] hover:text-[var(--text-secondary)] focus-visible:shadow-[var(--shadow-focus)]"
+                className="easel-hover flex h-7 items-center gap-1 rounded-[6px] px-1.5 text-[12px] outline-none hover:bg-[var(--bg-hover)] hover:text-[var(--text-secondary)] focus-visible:shadow-[var(--shadow-focus)]"
               >
                 <CornerDownRight size={14} />
                 Add to page
@@ -815,7 +815,7 @@ export const AgentMessage = memo(function AgentMessage({
             <button
               type="button"
               onClick={onSaveAsPage}
-              className="easel-hover flex h-7 items-center gap-1 rounded-[8px] px-1.5 text-[12px] outline-none hover:bg-[var(--bg-hover)] hover:text-[var(--text-secondary)] focus-visible:shadow-[var(--shadow-focus)]"
+              className="easel-hover flex h-7 items-center gap-1 rounded-[6px] px-1.5 text-[12px] outline-none hover:bg-[var(--bg-hover)] hover:text-[var(--text-secondary)] focus-visible:shadow-[var(--shadow-focus)]"
             >
               <FilePlus size={14} />
               Save as page
@@ -829,7 +829,7 @@ export const AgentMessage = memo(function AgentMessage({
               <button
                 type="button"
                 onClick={onSaveAsSkill}
-                className="easel-hover flex h-7 items-center gap-1 rounded-[8px] px-1.5 text-[12px] outline-none hover:bg-[var(--bg-hover)] hover:text-[var(--text-secondary)] focus-visible:shadow-[var(--shadow-focus)]"
+                className="easel-hover flex h-7 items-center gap-1 rounded-[6px] px-1.5 text-[12px] outline-none hover:bg-[var(--bg-hover)] hover:text-[var(--text-secondary)] focus-visible:shadow-[var(--shadow-focus)]"
               >
                 <AiMark size={13} tone="current" />
                 Save as skill

@@ -145,7 +145,7 @@ export function Segmented<T extends string>({
       <div
         role="radiogroup"
         aria-label={label}
-        className="flex rounded-[6px] bg-[var(--bg-hover)] p-0.5"
+        className="flex rounded-[4px] bg-[var(--bg-hover)] p-0.5"
       >
         {options.map((option) => (
           <button

@@ -58,7 +58,7 @@ export const SectionBlock = createReactBlockSpec(
       const targets = sections.filter((s) => s.id !== block.id);
 
       return (
-        <div className="my-4 rounded-[12px] border border-[var(--border-strong)] bg-[var(--bg-secondary)] px-4 py-3">
+        <div className="my-4 rounded-[8px] border border-[var(--border-strong)] bg-[var(--bg-secondary)] px-4 py-3">
           <div className="mb-1 flex min-h-6 items-center gap-2" contentEditable={false}>
             <span className="flex items-center gap-1.5 text-[12px] font-medium tabular-nums text-[var(--text-tertiary)]">
               <SplitSquareVertical size={14} className="shrink-0" aria-hidden />
@@ -69,7 +69,7 @@ export const SectionBlock = createReactBlockSpec(
                 <PopoverTrigger asChild>
                   <button
                     type="button"
-                    className="easel-hover ml-auto flex h-6 min-w-6 items-center justify-center gap-1 rounded-[8px] px-1 text-[12px] text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] active:bg-[var(--bg-active)] data-[state=open]:bg-[var(--bg-hover)]"
+                    className="easel-hover ml-auto flex h-6 min-w-6 items-center justify-center gap-1 rounded-[6px] px-1 text-[12px] text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] active:bg-[var(--bg-active)] data-[state=open]:bg-[var(--bg-hover)]"
                     aria-label={
                       routing.rules.length
                         ? `Section settings, ${routing.rules.length} rule${routing.rules.length === 1 ? "" : "s"}`
@@ -231,7 +231,7 @@ function RoutingEditor({
       {routing.rules.map((rule, i) => (
         <div
           key={`${rule.questionId}-${i}`}
-          className="flex flex-col gap-1.5 rounded-[8px] bg-[var(--bg-secondary)] p-2"
+          className="flex flex-col gap-1.5 rounded-[6px] bg-[var(--bg-secondary)] p-2"
         >
           <div className="flex items-center gap-2">
             <span className="shrink-0 text-[12px] text-[var(--text-secondary)]">If</span>

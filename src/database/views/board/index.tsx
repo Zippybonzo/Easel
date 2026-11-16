@@ -695,7 +695,7 @@ function BoardColumn({
   if (collapsed)
     return (
       <EntriesContextMenu entries={entries}>
-        <div className="flex w-10 shrink-0 flex-col items-center gap-2 rounded-[12px] bg-[var(--bg-sidebar)] py-2">
+        <div className="flex w-10 shrink-0 flex-col items-center gap-2 rounded-[8px] bg-[var(--bg-sidebar)] py-2">
           <Tooltip label="Expand group" side="right">
             <button
               type="button"
@@ -792,7 +792,7 @@ function BoardColumn({
       <div
         ref={setNodeRef}
         className={cn(
-          "flex min-h-[40px] flex-col gap-2 rounded-[12px] p-1 transition-colors",
+          "flex min-h-[40px] flex-col gap-2 rounded-[8px] p-1 transition-colors",
           targeted ? "bg-[var(--accent-bg)]" : "bg-[var(--bg-sidebar)]",
         )}
         style={
@@ -925,7 +925,7 @@ function HiddenGroups({
             },
           ]}
         >
-          <div className="easel-hover flex h-8 items-center gap-1.5 rounded-[8px] pl-2 pr-1 hover:bg-[var(--bg-hover)] data-[state=open]:bg-[var(--bg-hover)]">
+          <div className="easel-hover flex h-8 items-center gap-1.5 rounded-[6px] pl-2 pr-1 hover:bg-[var(--bg-hover)] data-[state=open]:bg-[var(--bg-hover)]">
             <GroupLabel label={g.label} color={g.color} status={status} />
             <GroupCount count={g.count} />
             <Button
@@ -986,7 +986,7 @@ function SortableCard({
         data-marquee-id={row.id}
         data-selected={selected || undefined}
         onClickCapture={(e) => selection.pick(e, row.id)}
-        className="easel-row-in rounded-[8px] data-[selected]:ring-2 data-[state=open]:ring-2 data-[selected]:ring-[var(--accent-ring)] data-[state=open]:ring-[var(--accent-ring)]"
+        className="easel-row-in rounded-[6px] data-[selected]:ring-2 data-[state=open]:ring-2 data-[selected]:ring-[var(--accent-ring)] data-[state=open]:ring-[var(--accent-ring)]"
         style={{
           transform: shift ? `translate3d(0, ${shift}px, 0)` : CSS.Transform.toString(transform),
           transition: shift ? GAP_EASE : transition,
@@ -1047,7 +1047,7 @@ const Card = memo(function Card({
     <div
       data-peer-row={row.id}
       className={cn(
-        "cursor-pointer overflow-hidden rounded-[8px] bg-[var(--bg-primary)] transition-shadow has-[input:focus]:shadow-[var(--shadow-focus)]",
+        "cursor-pointer overflow-hidden rounded-[6px] bg-[var(--bg-primary)] transition-shadow has-[input:focus]:shadow-[var(--shadow-focus)]",
         // As classes, not an inline style, so the hover shadow can take over.
         dragging
           ? "easel-lift"

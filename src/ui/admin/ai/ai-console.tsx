@@ -23,7 +23,7 @@ const SETUP_COMMAND = "npx wrangler secret put OPENROUTER_API_KEY";
 function Panel({ children, className }: { children: React.ReactNode; className?: string }) {
   return (
     <div
-      className={`rounded-[12px] bg-[var(--bg-primary)] px-4 py-3.5 shadow-[var(--shadow-card)] ${className ?? ""}`}
+      className={`rounded-[8px] bg-[var(--bg-primary)] px-4 py-3.5 shadow-[var(--shadow-card)] ${className ?? ""}`}
     >
       {children}
     </div>
@@ -68,7 +68,7 @@ function ProviderStatus() {
               entered here.
             </p>
             <div className="mt-2.5 flex flex-wrap items-center gap-2">
-              <code className="max-w-full truncate rounded-[6px] bg-[var(--bg-primary)] px-2 py-1 font-mono text-[12px]">
+              <code className="max-w-full truncate rounded-[4px] bg-[var(--bg-primary)] px-2 py-1 font-mono text-[12px]">
                 {SETUP_COMMAND}
               </code>
               <Button size="sm" variant="outline" onClick={copy}>
@@ -89,7 +89,7 @@ function ProviderStatus() {
       <div className="flex flex-wrap items-center gap-x-6 gap-y-3">
         <div className="flex min-w-[180px] items-center gap-2.5">
           <span
-            className={`flex h-8 w-8 items-center justify-center rounded-[10px] ${key?.ok ? "bg-[var(--color-bg-green)]" : "bg-[var(--bg-hover)]"}`}
+            className={`flex h-8 w-8 items-center justify-center rounded-[8px] ${key?.ok ? "bg-[var(--color-bg-green)]" : "bg-[var(--bg-hover)]"}`}
           >
             {key?.ok ? (
               <Check size={16} aria-hidden />
@@ -285,7 +285,7 @@ function WorkspaceTable({ rows }: { rows: AdminAiWorkspaceRow[] }) {
             role="tab"
             aria-selected={filter === t.value}
             onClick={() => setFilter(t.value)}
-            className={`easel-hover flex h-7 items-center gap-1.5 rounded-[8px] px-2 text-[14px] outline-none focus-visible:shadow-[var(--shadow-focus)] ${filter === t.value ? "bg-[var(--bg-active)] font-medium text-[var(--text-primary)]" : "text-[var(--text-secondary)] hover:bg-[var(--bg-hover)]"}`}
+            className={`easel-hover flex h-7 items-center gap-1.5 rounded-[6px] px-2 text-[14px] outline-none focus-visible:shadow-[var(--shadow-focus)] ${filter === t.value ? "bg-[var(--bg-active)] font-medium text-[var(--text-primary)]" : "text-[var(--text-secondary)] hover:bg-[var(--bg-hover)]"}`}
           >
             {t.label}
             <span className="text-[12px] font-normal tabular-nums text-[var(--text-tertiary)]">
@@ -356,7 +356,7 @@ function WorkspaceTable({ rows }: { rows: AdminAiWorkspaceRow[] }) {
                 <Td className="text-right">
                   <Link
                     href={`/admin/workspaces/${w.id}#ai`}
-                    className="easel-hover inline-flex h-6 items-center gap-1 whitespace-nowrap rounded-[8px] px-1.5 text-[12px] font-medium text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
+                    className="easel-hover inline-flex h-6 items-center gap-1 whitespace-nowrap rounded-[6px] px-1.5 text-[12px] font-medium text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
                     aria-label={`Manage AI for ${w.name}`}
                   >
                     Manage
@@ -450,8 +450,8 @@ export function AiConsole({
 export function AiConsoleSkeleton() {
   return (
     <div className="space-y-3">
-      <Skeleton className="h-16 rounded-[12px]" />
-      <Skeleton className="h-48 rounded-[12px]" />
+      <Skeleton className="h-16 rounded-[8px]" />
+      <Skeleton className="h-48 rounded-[8px]" />
     </div>
   );
 }

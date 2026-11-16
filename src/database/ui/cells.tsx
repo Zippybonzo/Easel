@@ -236,7 +236,7 @@ function cardValue({ property, row, value }: CellProps): ReactNode | undefined {
       return <CardFiles ids={(value as string[]) ?? []} />;
     case "button":
       return (
-        <span className="relative inline-flex h-6 w-fit max-w-full shrink-0 items-center rounded-[8px] border border-[var(--border-strong)] px-2 text-[12px] font-medium">
+        <span className="relative inline-flex h-6 w-fit max-w-full shrink-0 items-center rounded-[6px] border border-[var(--border-strong)] px-2 text-[12px] font-medium">
           <span className="truncate">{config?.label ?? "Click"}</span>
         </span>
       );
@@ -298,7 +298,7 @@ const multilineBase = "flex min-h-[24px] w-full items-start gap-1 text-[14px] ou
 
 // Rows inside the cell pickers share the menu row's metrics.
 const pickerRowClass =
-  "easel-hover flex min-h-[30px] w-full items-center gap-2 rounded-[8px] px-2 text-left text-[14px] hover:bg-[var(--bg-hover)] data-[active]:bg-[var(--bg-hover)]";
+  "easel-hover flex min-h-[30px] w-full items-center gap-2 rounded-[6px] px-2 text-left text-[14px] hover:bg-[var(--bg-hover)] data-[active]:bg-[var(--bg-hover)]";
 
 const pickerEmptyClass = "px-2 py-1.5 text-[13px] leading-[18px] text-[var(--text-secondary)]";
 
@@ -1025,14 +1025,14 @@ function DateCell({ property, value, readOnly, onChange }: CellProps) {
         ) : null}
 
         {hasRange ? (
-          <div className="mt-2 flex gap-1 rounded-[8px] bg-[var(--bg-hover)] p-0.5">
+          <div className="mt-2 flex gap-1 rounded-[6px] bg-[var(--bg-hover)] p-0.5">
             {(["start", "end"] as const).map((which) => (
               <button
                 key={which}
                 type="button"
                 onClick={() => setEditing(which)}
                 className={cn(
-                  "easel-hover h-6 flex-1 rounded-[6px] text-[12px] font-medium capitalize",
+                  "easel-hover h-6 flex-1 rounded-[4px] text-[12px] font-medium capitalize",
                   editing === which
                     ? "bg-[var(--bg-primary)] text-[var(--text-primary)] shadow-[var(--shadow-card)]"
                     : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]",
@@ -1105,7 +1105,7 @@ function DateCell({ property, value, readOnly, onChange }: CellProps) {
           {v?.start ? (
             <button
               type="button"
-              className="easel-hover -mx-1 mt-1 h-7 rounded-[8px] text-[14px] text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
+              className="easel-hover -mx-1 mt-1 h-7 rounded-[6px] text-[14px] text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
               onClick={() => {
                 onChange(null);
                 setOpen(false);
@@ -1638,7 +1638,7 @@ function ButtonCell({ property, row }: CellProps) {
   return (
     <button
       type="button"
-      className="easel-hover easel-press relative h-6 max-w-full shrink-0 rounded-[8px] border border-[var(--border-strong)] px-2 text-[12px] font-medium hover:bg-[var(--bg-hover)] active:bg-[var(--bg-active)] disabled:pointer-events-none"
+      className="easel-hover easel-press relative h-6 max-w-full shrink-0 rounded-[6px] border border-[var(--border-strong)] px-2 text-[12px] font-medium hover:bg-[var(--bg-hover)] active:bg-[var(--bg-active)] disabled:pointer-events-none"
       disabled={running}
       aria-busy={running || undefined}
       onClick={async () => {
@@ -1723,7 +1723,7 @@ function PlaceCell({ value, readOnly, onChange }: CellProps) {
             <button
               type="button"
               key={`${r.lat},${r.lng}`}
-              className="easel-hover flex w-full flex-col rounded-[8px] px-2 py-1.5 text-left hover:bg-[var(--bg-hover)]"
+              className="easel-hover flex w-full flex-col rounded-[6px] px-2 py-1.5 text-left hover:bg-[var(--bg-hover)]"
               onClick={() => onChange(r)}
             >
               <span className="truncate text-[14px]">{r.name}</span>
@@ -1751,7 +1751,7 @@ function PlaceCell({ value, readOnly, onChange }: CellProps) {
             </a>
             <button
               type="button"
-              className="easel-hover -mr-1 h-6 rounded-[8px] px-1.5 text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
+              className="easel-hover -mr-1 h-6 rounded-[6px] px-1.5 text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
               onClick={() => onChange(null)}
             >
               Clear

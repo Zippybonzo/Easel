@@ -24,7 +24,7 @@ import { FIELD_META } from "./meta";
 import { AttachmentEditor, DatePicker, LinkPicker, SelectPicker, UserPicker } from "./pickers";
 
 const control =
-  "easel-hover min-h-8 w-full min-w-0 rounded-[8px] px-2 py-1 text-[14px] hover:bg-[var(--bg-hover)] data-[state=open]:bg-[var(--bg-hover)]";
+  "easel-hover min-h-8 w-full min-w-0 rounded-[6px] px-2 py-1 text-[14px] hover:bg-[var(--bg-hover)] data-[state=open]:bg-[var(--bg-hover)]";
 
 const isEmpty = (value: unknown) =>
   value === null || value === undefined || value === "" || (Array.isArray(value) && !value.length);
@@ -50,7 +50,7 @@ function FieldControl({
       <div className={cn(control, "flex items-center hover:bg-transparent")}>
         {field.type === "button" ? (
           <span
-            className="flex h-6 items-center rounded-[8px] px-2 text-[12px] font-medium"
+            className="flex h-6 items-center rounded-[6px] px-2 text-[12px] font-medium"
             style={{ background: chipVar(field.config.color ?? "blue") }}
           >
             {field.config.label ?? "Run"}

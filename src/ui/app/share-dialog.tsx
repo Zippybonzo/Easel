@@ -355,7 +355,7 @@ export function ShareDialog({
         ))}
         <button
           type="button"
-          className="easel-hover ml-auto flex h-7 items-center gap-1.5 rounded-[8px] px-2 text-[13px] font-medium text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
+          className="easel-hover ml-auto flex h-7 items-center gap-1.5 rounded-[6px] px-2 text-[13px] font-medium text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
           onClick={() => {
             navigator.clipboard.writeText(`${location.origin}/${pageId}`);
             toast("Link copied");
@@ -395,7 +395,7 @@ export function ShareDialog({
               {requests.map((r) => (
                 <div
                   key={r.id}
-                  className="-mx-1 flex flex-wrap items-center gap-x-2 gap-y-1 rounded-[8px] px-1 py-1.5"
+                  className="-mx-1 flex flex-wrap items-center gap-x-2 gap-y-1 rounded-[6px] px-1 py-1.5"
                 >
                   <Avatar name={r.name} src={r.avatarUrl} userId={r.userId} size={26} />
                   <div className="min-w-0 flex-1">
@@ -464,7 +464,7 @@ export function ShareDialog({
                   id={listId}
                   role="listbox"
                   aria-label={query.trim() ? "People and teamspaces" : "Suggested people"}
-                  className="easel-scroll easel-fade absolute inset-x-0 top-9 z-10 max-h-56 overflow-y-auto rounded-[12px] bg-[var(--bg-primary)] p-1"
+                  className="easel-scroll easel-fade absolute inset-x-0 top-9 z-10 max-h-56 overflow-y-auto rounded-[8px] bg-[var(--bg-primary)] p-1"
                   style={{ boxShadow: "var(--shadow-popover)" }}
                 >
                   {!query.trim() ? (
@@ -484,7 +484,7 @@ export function ShareDialog({
                       aria-selected={i === highlighted}
                       tabIndex={-1}
                       className={cn(
-                        "easel-hover flex h-8 w-full cursor-pointer items-center gap-2 rounded-[8px] px-2 text-left",
+                        "easel-hover flex h-8 w-full cursor-pointer items-center gap-2 rounded-[6px] px-2 text-left",
                         i === highlighted && "bg-[var(--bg-hover)]",
                       )}
                       // Keep focus in the field, so the next person is one keystroke away.
@@ -576,7 +576,7 @@ export function ShareDialog({
                       },
                   ]}
                 >
-                  <div className="easel-hover -mx-1 flex items-center gap-2 rounded-[8px] px-1 py-1.5 hover:bg-[var(--bg-hover)]">
+                  <div className="easel-hover -mx-1 flex items-center gap-2 rounded-[6px] px-1 py-1.5 hover:bg-[var(--bg-hover)]">
                     <Avatar
                       name={s.name ?? "Unknown"}
                       src={s.avatarUrl}
@@ -786,7 +786,7 @@ function GuestInvites({ pageId }: { pageId: string }) {
       </div>
 
       {open ? (
-        <div className="mt-2 flex flex-col gap-2 rounded-[10px] bg-[var(--bg-hover)] p-3">
+        <div className="mt-2 flex flex-col gap-2 rounded-[8px] bg-[var(--bg-hover)] p-3">
           <p className="text-[12px] text-[var(--text-secondary)]">
             Guests sign in with Discord and only see this page. They do not need to be in your
             server.
@@ -807,7 +807,7 @@ function GuestInvites({ pageId }: { pageId: string }) {
           {error ? <p className="text-[12px] text-[var(--danger)]">{error}</p> : null}
           {link ? (
             <div className="flex items-center gap-2">
-              <code className="min-w-0 flex-1 truncate rounded-[8px] bg-[var(--bg-primary)] px-2 py-1 font-mono text-[12px]">
+              <code className="min-w-0 flex-1 truncate rounded-[6px] bg-[var(--bg-primary)] px-2 py-1 font-mono text-[12px]">
                 {link}
               </code>
               <Button

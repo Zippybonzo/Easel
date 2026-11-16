@@ -296,7 +296,7 @@ export function CoachMark({
             reason.current = "outside";
           }}
         >
-          <div className="-mx-2 -mt-2 mb-2 flex h-[64px] items-center justify-center rounded-[8px] bg-[var(--bg-secondary)]">
+          <div className="-mx-2 -mt-2 mb-2 flex h-[64px] items-center justify-center rounded-[6px] bg-[var(--bg-secondary)]">
             <StepSpot step={step} className="h-[52px] w-auto" />
           </div>
           <h2 id={titleId} className="text-[14px] font-semibold leading-5">

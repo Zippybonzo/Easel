@@ -86,7 +86,7 @@ export function Question({
               aria-pressed={value === o.id}
               onClick={() => onChange(value === o.id ? null : o.id)}
               className={cn(
-                "easel-hover flex h-9 items-center gap-2 rounded-[8px] px-2.5 text-left hover:bg-[var(--bg-hover)] active:bg-[var(--bg-active)]",
+                "easel-hover flex h-9 items-center gap-2 rounded-[6px] px-2.5 text-left hover:bg-[var(--bg-hover)] active:bg-[var(--bg-active)]",
                 value === o.id
                   ? "shadow-[inset_0_0_0_2px_var(--accent)]"
                   : "shadow-[inset_0_0_0_1px_var(--border-strong)]",
@@ -356,7 +356,7 @@ export function FormRenderer({
       {cover && !embedded ? (
         <div
           aria-hidden
-          className="h-[120px] rounded-b-[12px] sm:rounded-[12px]"
+          className="h-[120px] rounded-b-[8px] sm:rounded-[8px]"
           style={{ background: `var(--color-bg-${cover})` }}
         />
       ) : null}

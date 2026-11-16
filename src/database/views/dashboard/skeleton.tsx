@@ -31,7 +31,7 @@ export function DashboardSkeleton({ dashboard }: { dashboard?: DashboardOptions 
   if (dashboard && !dashboard.rows?.length)
     return (
       <div
-        className="easel-skeleton-frame flex h-[392px] flex-col items-center gap-3 rounded-[12px] border border-dashed border-[var(--border-strong)] pt-10"
+        className="easel-skeleton-frame flex h-[392px] flex-col items-center gap-3 rounded-[8px] border border-dashed border-[var(--border-strong)] pt-10"
         aria-hidden
       >
         <Skeleton className="h-10 w-10" radius={12} />
@@ -52,7 +52,7 @@ export function DashboardSkeleton({ dashboard }: { dashboard?: DashboardOptions 
           {widgets.map((widget) => (
             <div
               key={widget.id}
-              className="easel-skeleton-frame flex min-w-0 flex-col rounded-[12px] shadow-[var(--shadow-card)]"
+              className="easel-skeleton-frame flex min-w-0 flex-col rounded-[8px] shadow-[var(--shadow-card)]"
               style={{ flex: `${widget.width ?? 12 / widgets.length} 1 0%` }}
             >
               <div className="flex h-[38px] items-center pl-3.5 pt-1">

@@ -283,13 +283,13 @@ export function InboxRow({
               threadId: comment.threadId ?? comment.commentId,
             });
           }}
-          className="easel-hover flex gap-2.5 rounded-[8px] px-2 py-2.5 hover:bg-[var(--bg-hover)] active:bg-[var(--bg-active)]"
+          className="easel-hover flex gap-2.5 rounded-[6px] px-2 py-2.5 hover:bg-[var(--bg-hover)] active:bg-[var(--bg-active)]"
         >
           {agentMessage ? (
             agentMessage.agentId ? (
               <AgentIcon icon={agentMessage.agentIcon} size={26} seed={agentMessage.agentId} />
             ) : (
-              <EaselAgentFace size={26} className="shrink-0 text-[var(--text-secondary)]" />
+              <EaselAgentFace size={26} tile className="shrink-0" />
             )
           ) : (
             <Avatar
@@ -499,7 +499,7 @@ export function InboxList({ notifications }: { notifications: InboxItem[] }) {
             }}
             aria-pressed={tab === t}
             className={cn(
-              "easel-hover flex h-7 items-center gap-1.5 rounded-[8px] px-2 text-[14px]",
+              "easel-hover flex h-7 items-center gap-1.5 rounded-[6px] px-2 text-[14px]",
               tab === t
                 ? "bg-[var(--bg-active)] font-medium text-[var(--text-primary)]"
                 : "text-[var(--text-secondary)] hover:bg-[var(--bg-hover)]",

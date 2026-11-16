@@ -222,7 +222,7 @@ export function IconPicker({
         aria-label={iconLabel(name)}
         aria-pressed={active}
         className={cn(
-          "easel-hover flex h-8 items-center justify-center rounded-[8px] text-[var(--text-primary)] hover:bg-[var(--bg-hover)] active:bg-[var(--bg-active)]",
+          "easel-hover flex h-8 items-center justify-center rounded-[6px] text-[var(--text-primary)] hover:bg-[var(--bg-hover)] active:bg-[var(--bg-active)]",
           active && "bg-[var(--bg-active)]",
         )}
         onClick={() => setSelectedIcon(name)}
@@ -235,7 +235,7 @@ export function IconPicker({
   return (
     <div
       ref={rootRef}
-      className="w-[400px] max-w-[calc(100vw-24px)] overflow-hidden rounded-[12px] bg-[var(--bg-primary)]"
+      className="w-[400px] max-w-[calc(100vw-24px)] overflow-hidden rounded-[8px] bg-[var(--bg-primary)]"
     >
       <div
         role="tablist"
@@ -284,7 +284,7 @@ export function IconPicker({
           <button
             type="button"
             onClick={onRemove}
-            className="easel-hover ml-auto flex h-7 items-center rounded-[8px] px-2 text-[13px] font-medium text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] active:bg-[var(--bg-active)]"
+            className="easel-hover ml-auto flex h-7 items-center rounded-[6px] px-2 text-[13px] font-medium text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] active:bg-[var(--bg-active)]"
           >
             Remove
           </button>
@@ -309,7 +309,7 @@ export function IconPicker({
                     <ArrowLeft size={16} />
                   </button>
                 </Tooltip>
-                <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-[8px] bg-[var(--bg-hover)]">
+                <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-[6px] bg-[var(--bg-hover)]">
                   <Icon name={selectedIcon} size={18} />
                 </span>
                 <div className="min-w-0">
@@ -331,7 +331,7 @@ export function IconPicker({
                       aria-pressed={active}
                       onClick={() => chooseIcon(selectedIcon, c)}
                       className={cn(
-                        "easel-hover flex flex-col items-center gap-1.5 rounded-[8px] pb-1.5 pt-2.5 hover:bg-[var(--bg-hover)] active:bg-[var(--bg-active)]",
+                        "easel-hover flex flex-col items-center gap-1.5 rounded-[6px] pb-1.5 pt-2.5 hover:bg-[var(--bg-hover)] active:bg-[var(--bg-active)]",
                         active && "bg-[var(--bg-hover)]",
                       )}
                     >
@@ -351,7 +351,7 @@ export function IconPicker({
           ) : (
             <div>
               <div className="flex items-center gap-1">
-                <div className="flex h-8 min-w-0 flex-1 items-center gap-1.5 rounded-[8px] bg-[var(--bg-input)] px-2 shadow-[inset_0_0_0_1px_var(--border)] transition-shadow focus-within:shadow-[var(--shadow-focus)]">
+                <div className="flex h-8 min-w-0 flex-1 items-center gap-1.5 rounded-[6px] bg-[var(--bg-input)] px-2 shadow-[inset_0_0_0_1px_var(--border)] transition-shadow focus-within:shadow-[var(--shadow-focus)]">
                   <Search size={14} className="shrink-0 text-[var(--text-tertiary)]" aria-hidden />
                   <input
                     data-bare
@@ -478,7 +478,7 @@ export function IconPicker({
           <label
             aria-busy={uploading || undefined}
             className={cn(
-              "easel-hover flex cursor-pointer flex-col items-center gap-2 rounded-[8px] border border-dashed border-[var(--border-strong)] px-6 py-8 text-[14px] font-medium text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] focus-within:border-[var(--accent)]",
+              "easel-hover flex cursor-pointer flex-col items-center gap-2 rounded-[6px] border border-dashed border-[var(--border-strong)] px-6 py-8 text-[14px] font-medium text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] focus-within:border-[var(--accent)]",
               uploading && "pointer-events-none",
             )}
           >

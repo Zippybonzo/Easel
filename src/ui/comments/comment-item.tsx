@@ -256,7 +256,7 @@ export function CommentRow({
       <div id={`comment-${comment.id}`} className="group/comment relative flex gap-2 py-1.5">
         {comment.agent ? (
           comment.agent.id === "easel" ? (
-            <EaselAgentFace size={24} className="shrink-0 text-[var(--text-secondary)]" />
+            <EaselAgentFace size={24} tile className="shrink-0" />
           ) : (
             <AgentAvatar icon={comment.agent.icon} seed={comment.agent.id} size={24} />
           )
@@ -304,7 +304,7 @@ export function CommentRow({
         </div>
         {!editing ? (
           // 10px corners: the 8px buttons sit inside 2px of padding.
-          <div className="absolute -top-1 right-0 flex items-center gap-0.5 rounded-[10px] bg-[var(--bg-primary)] p-0.5 opacity-0 shadow-[var(--shadow-popover)] transition-opacity focus-within:opacity-100 group-hover/comment:opacity-100 has-[[data-state=open]]:opacity-100 [@media(pointer:coarse)]:opacity-100 [@media(pointer:coarse)]:shadow-none">
+          <div className="absolute -top-1 right-0 flex items-center gap-0.5 rounded-[8px] bg-[var(--bg-primary)] p-0.5 opacity-0 shadow-[var(--shadow-popover)] transition-opacity focus-within:opacity-100 group-hover/comment:opacity-100 has-[[data-state=open]]:opacity-100 [@media(pointer:coarse)]:opacity-100 [@media(pointer:coarse)]:shadow-none">
             {canReact ? <ReactButton onPick={onReact} /> : null}
             <Menu>
               <Tooltip label="More actions" side="top">

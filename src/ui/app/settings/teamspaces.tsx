@@ -175,7 +175,7 @@ export function TeamspaceEditor({
               <PopoverTrigger asChild disabled={!canManage}>
                 <button
                   type="button"
-                  className="easel-hover flex h-8 w-8 shrink-0 items-center justify-center rounded-[8px] text-[var(--emoji-ink)] outline-none hover:bg-[var(--bg-hover)] focus-visible:shadow-[var(--shadow-focus)] active:bg-[var(--bg-active)] disabled:pointer-events-none data-[state=open]:bg-[var(--bg-hover)]"
+                  className="easel-hover flex h-8 w-8 shrink-0 items-center justify-center rounded-[6px] text-[var(--emoji-ink)] outline-none hover:bg-[var(--bg-hover)] focus-visible:shadow-[var(--shadow-focus)] active:bg-[var(--bg-active)] disabled:pointer-events-none data-[state=open]:bg-[var(--bg-hover)]"
                   aria-label="Change icon"
                 >
                   {ts.icon ? (
@@ -521,7 +521,7 @@ export function TeamspacesAdmin({ members }: { members: MemberLite[] }) {
                     <button
                       type="button"
                       aria-label="Default teamspaces"
-                      className="easel-hover flex h-7 max-w-[260px] items-center gap-1 rounded-[8px] px-2 text-[14px] outline-none hover:bg-[var(--bg-hover)] focus-visible:shadow-[var(--shadow-focus)] data-[state=open]:bg-[var(--bg-hover)]"
+                      className="easel-hover flex h-7 max-w-[260px] items-center gap-1 rounded-[6px] px-2 text-[14px] outline-none hover:bg-[var(--bg-hover)] focus-visible:shadow-[var(--shadow-focus)] data-[state=open]:bg-[var(--bg-hover)]"
                     >
                       <span className="truncate">
                         {defaults.length
@@ -592,7 +592,7 @@ export function TeamspacesAdmin({ members }: { members: MemberLite[] }) {
                       type="button"
                       onClick={() => setOpen((o) => (o === ts.id ? null : ts.id))}
                       aria-expanded={open === ts.id}
-                      className="-my-1 flex min-w-0 flex-1 items-center gap-2 rounded-[8px] py-1 text-left outline-none focus-visible:shadow-[var(--shadow-focus)]"
+                      className="-my-1 flex min-w-0 flex-1 items-center gap-2 rounded-[6px] py-1 text-left outline-none focus-visible:shadow-[var(--shadow-focus)]"
                     >
                       <ChevronRight
                         size={14}

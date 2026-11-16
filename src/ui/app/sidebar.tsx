@@ -167,9 +167,9 @@ type Teamspace = SidebarTeamspace;
 type MetaPatch = { title?: string; icon?: unknown; firstLine?: string };
 
 const addButtonClass =
-  "easel-hover flex h-6 w-6 shrink-0 items-center justify-center rounded-[6px] text-[var(--text-tertiary)] opacity-0 hover:bg-[var(--bg-active)] hover:text-[var(--text-secondary)] focus-visible:opacity-100 group-hover:opacity-100 group-focus-within:opacity-100 data-[state=open]:opacity-100 [@media(pointer:coarse)]:opacity-100";
+  "easel-hover flex h-6 w-6 shrink-0 items-center justify-center rounded-[4px] text-[var(--text-tertiary)] opacity-0 hover:bg-[var(--bg-active)] hover:text-[var(--text-secondary)] focus-visible:opacity-100 group-hover:opacity-100 group-focus-within:opacity-100 data-[state=open]:opacity-100 [@media(pointer:coarse)]:opacity-100";
 
-const rowClass = "easel-sidebar-row easel-hover relative flex min-w-0 items-center rounded-[8px]";
+const rowClass = "easel-sidebar-row easel-hover relative flex min-w-0 items-center rounded-[6px]";
 
 const SECTION_IDS = new Set<SidebarItemId>([
   "recents",
@@ -1561,7 +1561,7 @@ function PresetTabs({
             aria-label={p.name}
             onClick={() => onSelect(p.id)}
             className={cn(
-              "easel-hover flex h-7 min-w-0 shrink items-center gap-1.5 rounded-[8px] text-[13px]",
+              "easel-hover flex h-7 min-w-0 shrink items-center gap-1.5 rounded-[6px] text-[13px]",
               active
                 ? "bg-[var(--sidebar-active)] px-2 font-medium text-[var(--text-primary)]"
                 : "w-7 shrink-0 justify-center text-[var(--text-tertiary)] hover:bg-[var(--sidebar-hover)] hover:text-[var(--text-secondary)]",
@@ -1611,7 +1611,7 @@ function ShortcutRow({
     }
   };
   return (
-    <div className="group flex h-[30px] min-w-0 items-center rounded-[8px] pr-1 text-[var(--sidebar-text)] hover:bg-[var(--sidebar-hover)]">
+    <div className="group flex h-[30px] min-w-0 items-center rounded-[6px] pr-1 text-[var(--sidebar-text)] hover:bg-[var(--sidebar-hover)]">
       <button
         type="button"
         onClick={() => void create()}
@@ -1827,7 +1827,7 @@ function Section({
           <ContextMenuTrigger asChild>
             <div
               className={cn(
-                "group easel-hover flex h-[26px] items-center gap-0.5 rounded-[8px] pl-2 pr-1 hover:bg-[var(--sidebar-hover)] data-[state=open]:bg-[var(--sidebar-hover)]",
+                "group easel-hover flex h-[26px] items-center gap-0.5 rounded-[6px] pl-2 pr-1 hover:bg-[var(--sidebar-hover)] data-[state=open]:bg-[var(--sidebar-hover)]",
                 insideClass(active, zone),
               )}
               onDragOver={
@@ -1851,7 +1851,7 @@ function Section({
             >
               <button
                 type="button"
-                className="flex h-full min-w-0 flex-1 items-center gap-1 rounded-[6px] text-left focus-visible:outline-offset-[-2px]"
+                className="flex h-full min-w-0 flex-1 items-center gap-1 rounded-[4px] text-left focus-visible:outline-offset-[-2px]"
                 onClick={() => setOpen((v) => !v)}
                 aria-expanded={open}
               >
@@ -2822,7 +2822,7 @@ const TreeItem = memo(function TreeItem({
                   onClick={(e) => navigate(e, node)}
                   aria-current={active ? "page" : undefined}
                   className={cn(
-                    "ml-1.5 flex min-w-0 flex-1 items-center rounded-[6px] py-1 focus-visible:outline-offset-[-2px]",
+                    "ml-1.5 flex min-w-0 flex-1 items-center rounded-[4px] py-1 focus-visible:outline-offset-[-2px]",
                     active
                       ? "font-medium text-[var(--text-primary)]"
                       : "text-[var(--sidebar-text)]",
@@ -2968,7 +2968,7 @@ function RenamePopover({
       onFocusOutside={(e) => e.preventDefault()}
       onPointerDownOutside={() => void commit()}
     >
-      <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-[8px] text-[var(--text-tertiary)] shadow-[inset_0_0_0_1px_var(--border-strong)]">
+      <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-[6px] text-[var(--text-tertiary)] shadow-[inset_0_0_0_1px_var(--border-strong)]">
         <PageIcon icon={node.icon} size={16} kind={node.kind} />
       </span>
       <input
@@ -2984,7 +2984,7 @@ function RenamePopover({
             void commit();
           }
         }}
-        className="h-7 min-w-0 flex-1 rounded-[8px] bg-[var(--bg-input)] px-2 text-[14px] text-[var(--text-primary)] shadow-[inset_0_0_0_1px_var(--border-strong)] outline-none placeholder:text-[var(--text-quaternary)] focus:shadow-[var(--shadow-focus)]"
+        className="h-7 min-w-0 flex-1 rounded-[6px] bg-[var(--bg-input)] px-2 text-[14px] text-[var(--text-primary)] shadow-[inset_0_0_0_1px_var(--border-strong)] outline-none placeholder:text-[var(--text-quaternary)] focus:shadow-[var(--shadow-focus)]"
       />
     </PopoverContent>
   );

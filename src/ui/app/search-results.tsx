@@ -300,7 +300,7 @@ export function SearchResults({
               kind: hit.kind,
             })
           }
-          className="easel-hover flex gap-2.5 rounded-[8px] px-2 py-2 hover:bg-[var(--bg-hover)] focus-visible:outline-offset-[-2px] data-[state=open]:bg-[var(--bg-hover)]"
+          className="easel-hover flex gap-2.5 rounded-[6px] px-2 py-2 hover:bg-[var(--bg-hover)] focus-visible:outline-offset-[-2px] data-[state=open]:bg-[var(--bg-hover)]"
         >
           <span className="flex h-[22px] shrink-0 items-center">
             <PageIcon icon={hit.icon} size={18} kind={hit.kind} />

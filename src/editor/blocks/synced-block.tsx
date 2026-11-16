@@ -90,7 +90,7 @@ function Bar({
 }
 
 function barButton(extra = "") {
-  return `easel-hover flex h-6 items-center gap-1 whitespace-nowrap rounded-[8px] px-1.5 text-[12px] text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] active:bg-[var(--bg-active)] data-[state=open]:bg-[var(--bg-hover)] ${extra}`;
+  return `easel-hover flex h-6 items-center gap-1 whitespace-nowrap rounded-[6px] px-1.5 text-[12px] text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] active:bg-[var(--bg-active)] data-[state=open]:bg-[var(--bg-hover)] ${extra}`;
 }
 
 function MoreMenu({ onUnsync }: { onUnsync: () => void }) {

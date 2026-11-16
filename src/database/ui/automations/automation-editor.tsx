@@ -47,7 +47,7 @@ const fieldSelectClass =
   "h-8 w-full justify-between overflow-hidden bg-[var(--bg-input)] shadow-[inset_0_0_0_1px_var(--border)]";
 
 const addRowClass =
-  "easel-hover flex h-7 items-center gap-1.5 self-start rounded-[8px] px-2 text-[14px] text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] data-[state=open]:bg-[var(--bg-hover)]";
+  "easel-hover flex h-7 items-center gap-1.5 self-start rounded-[6px] px-2 text-[14px] text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] data-[state=open]:bg-[var(--bg-hover)]";
 
 function Section({
   title,
@@ -76,7 +76,7 @@ function RemoveButton({ onClick, name }: { onClick: () => void; name: string }) 
       aria-label={name}
       title={name}
       onClick={onClick}
-      className="easel-hover flex h-7 w-7 shrink-0 items-center justify-center rounded-[8px] text-[var(--text-tertiary)] hover:bg-[var(--bg-hover)] hover:text-[var(--danger)]"
+      className="easel-hover flex h-7 w-7 shrink-0 items-center justify-center rounded-[6px] text-[var(--text-tertiary)] hover:bg-[var(--bg-hover)] hover:text-[var(--danger)]"
     >
       <Trash2 size={14} />
     </button>
@@ -292,7 +292,7 @@ function ActionCard({
   children: React.ReactNode;
 }) {
   return (
-    <div className="rounded-[12px] p-3 shadow-[inset_0_0_0_1px_var(--border)]">
+    <div className="rounded-[8px] p-3 shadow-[inset_0_0_0_1px_var(--border)]">
       <div className="mb-2 flex items-center gap-2 text-[14px] font-medium">
         <span className="flex shrink-0 text-[var(--text-secondary)]">{icon}</span>
         <span className="min-w-0 flex-1 truncate">{title}</span>
@@ -471,7 +471,7 @@ function NotifyAction({
             return (
               <span
                 key={id}
-                className="inline-flex h-6 max-w-full items-center gap-0.5 rounded-[8px] bg-[var(--bg-hover)] pl-2 pr-0.5 text-[13px]"
+                className="inline-flex h-6 max-w-full items-center gap-0.5 rounded-[6px] bg-[var(--bg-hover)] pl-2 pr-0.5 text-[13px]"
               >
                 <span className="truncate">{name}</span>
                 <button
@@ -491,7 +491,7 @@ function NotifyAction({
             <MenuTrigger asChild>
               <button
                 type="button"
-                className="easel-hover flex h-6 items-center gap-1 rounded-[8px] px-1.5 text-[13px] text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] data-[state=open]:bg-[var(--bg-hover)]"
+                className="easel-hover flex h-6 items-center gap-1 rounded-[6px] px-1.5 text-[13px] text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] data-[state=open]:bg-[var(--bg-hover)]"
               >
                 <Plus size={14} /> Add
               </button>

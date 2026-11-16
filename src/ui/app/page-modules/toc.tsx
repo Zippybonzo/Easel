@@ -222,7 +222,7 @@ export function TocInline({ headings, editable }: { headings: DocHeading[]; edit
         <a
           key={h.id}
           href={`#${h.id}`}
-          className="easel-hover block truncate rounded-[8px] px-1.5 py-[3px] text-[14px] leading-[21px] text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] active:bg-[var(--bg-active)]"
+          className="easel-hover block truncate rounded-[6px] px-1.5 py-[3px] text-[14px] leading-[21px] text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] active:bg-[var(--bg-active)]"
           style={{ marginLeft: indent(h.level, min) }}
           onClick={(e) => {
             e.preventDefault();

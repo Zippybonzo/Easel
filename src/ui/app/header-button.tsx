@@ -13,7 +13,7 @@ export function headerButtonClass({
   size?: "default" | "touch";
 }) {
   return cn(
-    "easel-hover relative flex shrink-0 items-center justify-center rounded-[8px] disabled:pointer-events-none disabled:opacity-40",
+    "easel-hover relative flex shrink-0 items-center justify-center rounded-[6px] disabled:pointer-events-none disabled:opacity-40",
     size === "touch" ? "easel-tap-target h-9 w-9" : "h-7 w-7",
     active
       ? "bg-[var(--sidebar-active)] text-[var(--text-primary)]"

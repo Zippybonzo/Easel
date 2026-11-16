@@ -111,19 +111,19 @@ export function WorkspaceSettingsForm({
               <PopoverTrigger asChild disabled={!canManage}>
                 <button
                   type="button"
-                  className="easel-hover flex h-11 w-11 items-center justify-center rounded-[12px] outline-none hover:bg-[var(--bg-hover)] focus-visible:shadow-[var(--shadow-focus)] active:bg-[var(--bg-active)] disabled:pointer-events-none data-[state=open]:bg-[var(--bg-hover)]"
+                  className="easel-hover flex h-11 w-11 items-center justify-center rounded-[8px] outline-none hover:bg-[var(--bg-hover)] focus-visible:shadow-[var(--shadow-focus)] active:bg-[var(--bg-active)] disabled:pointer-events-none data-[state=open]:bg-[var(--bg-hover)]"
                   aria-label="Change workspace icon"
                 >
                   {iconFileId ? (
                     <img
                       src={`/api/files/${iconFileId}?v=thumb`}
                       alt=""
-                      className="h-9 w-9 rounded-[8px] object-cover"
+                      className="h-9 w-9 rounded-[6px] object-cover"
                     />
                   ) : (
                     <span
                       aria-hidden
-                      className="flex h-9 w-9 items-center justify-center rounded-[8px] bg-[var(--bg-active)] text-[16px] font-semibold text-[var(--text-secondary)]"
+                      className="flex h-9 w-9 items-center justify-center rounded-[6px] bg-[var(--bg-active)] text-[16px] font-semibold text-[var(--text-secondary)]"
                     >
                       {(workspace.name.trim().slice(0, 1) || "?").toUpperCase()}
                     </span>

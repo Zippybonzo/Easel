@@ -46,7 +46,7 @@ import { FIELD_META } from "./meta";
 
 const tool = (on: boolean) =>
   cn(
-    "easel-hover flex h-7 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-[8px] px-2 text-[13px]",
+    "easel-hover flex h-7 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-[6px] px-2 text-[13px]",
     on
       ? "bg-[var(--accent-bg)] text-[var(--accent)] hover:bg-[rgba(35,131,226,0.18)] data-[state=open]:bg-[rgba(35,131,226,0.18)]"
       : "text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] active:bg-[var(--bg-active)] data-[state=open]:bg-[var(--bg-hover)]",
@@ -191,7 +191,7 @@ export function Toolbar({
                 <label
                   key={f.id}
                   className={cn(
-                    "easel-hover flex h-[30px] items-center gap-2 rounded-[8px] px-2 text-[14px]",
+                    "easel-hover flex h-[30px] items-center gap-2 rounded-[6px] px-2 text-[14px]",
                     f.id === table.primaryFieldId
                       ? "text-[var(--text-secondary)]"
                       : "cursor-pointer hover:bg-[var(--bg-hover)]",
@@ -310,7 +310,7 @@ export function Toolbar({
                       key={f.id}
                       type="button"
                       onClick={() => onConfig({ groupBy: { fieldId: f.id, dir: "asc" } })}
-                      className="easel-hover flex h-[30px] w-full items-center gap-2 rounded-[8px] px-2 text-left text-[14px] hover:bg-[var(--bg-hover)] active:bg-[var(--bg-active)]"
+                      className="easel-hover flex h-[30px] w-full items-center gap-2 rounded-[6px] px-2 text-left text-[14px] hover:bg-[var(--bg-hover)] active:bg-[var(--bg-active)]"
                     >
                       <Icon
                         name={FIELD_META[f.type].icon}
@@ -422,7 +422,7 @@ export function Toolbar({
       ) : null}
       <div className="ml-auto flex shrink-0 items-center gap-0.5 pl-2">
         {searchOpen ? (
-          <div className="flex h-7 items-center gap-1.5 rounded-[8px] bg-[var(--bg-input)] pl-2 pr-1 shadow-[inset_0_0_0_1px_var(--border)] focus-within:shadow-[var(--shadow-focus)]">
+          <div className="flex h-7 items-center gap-1.5 rounded-[6px] bg-[var(--bg-input)] pl-2 pr-1 shadow-[inset_0_0_0_1px_var(--border)] focus-within:shadow-[var(--shadow-focus)]">
             <Search size={14} aria-hidden className="shrink-0 text-[var(--text-tertiary)]" />
             <input
               ref={searchInput}
@@ -620,7 +620,7 @@ function ColorPopover({
         {mode === "rules" ? (
           <div className="flex flex-col gap-2">
             {rules.map((rule, i) => (
-              <div key={rule.id} className="rounded-[8px] border border-[var(--border)]">
+              <div key={rule.id} className="rounded-[6px] border border-[var(--border)]">
                 <div className="flex items-center gap-1.5 border-b border-[var(--border)] px-2 py-1.5">
                   {colors.map((c) => (
                     <button

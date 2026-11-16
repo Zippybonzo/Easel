@@ -564,7 +564,7 @@ function RowView({
           {row.widgets.length === 0 ? (
             <div
               className={cn(
-                "flex h-[96px] flex-1 items-center justify-center rounded-[12px] border border-dashed text-[13px] text-[var(--text-secondary)] transition-colors",
+                "flex h-[96px] flex-1 items-center justify-center rounded-[8px] border border-dashed text-[13px] text-[var(--text-secondary)] transition-colors",
                 isOver
                   ? "border-[var(--accent)] bg-[var(--accent-bg)]"
                   : "border-[var(--border-strong)]",
@@ -585,7 +585,7 @@ function RowView({
             <button
               type="button"
               aria-label="Add a widget to this row"
-              className="easel-hover easel-press flex h-6 w-6 items-center justify-center rounded-[8px] text-[var(--text-tertiary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-secondary)] active:bg-[var(--bg-active)] data-[state=open]:bg-[var(--bg-hover)] data-[state=open]:text-[var(--text-secondary)]"
+              className="easel-hover easel-press flex h-6 w-6 items-center justify-center rounded-[6px] text-[var(--text-tertiary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-secondary)] active:bg-[var(--bg-active)] data-[state=open]:bg-[var(--bg-hover)] data-[state=open]:text-[var(--text-secondary)]"
             >
               <Plus size={14} />
             </button>
@@ -706,14 +706,14 @@ function DashboardEmpty({
         icon={<LayoutDashboard size={16} />}
         title="This dashboard has no widgets yet"
         description="Charts, key numbers and compact views show up here once someone adds them."
-        className="rounded-[12px] border border-dashed border-[var(--border-strong)]"
+        className="rounded-[8px] border border-dashed border-[var(--border-strong)]"
       />
     );
 
   return (
     <div className="w-full">
-      <div className="flex flex-col items-center rounded-[12px] border border-dashed border-[var(--border-strong)] px-5 py-10 text-center sm:px-8">
-        <span className="flex h-10 w-10 items-center justify-center rounded-[12px] bg-[var(--bg-hover)] text-[var(--text-tertiary)]">
+      <div className="flex flex-col items-center rounded-[8px] border border-dashed border-[var(--border-strong)] px-5 py-10 text-center sm:px-8">
+        <span className="flex h-10 w-10 items-center justify-center rounded-[8px] bg-[var(--bg-hover)] text-[var(--text-tertiary)]">
           <LayoutDashboard size={18} />
         </span>
         <h3 className="mt-3 text-[16px] font-semibold text-[var(--text-primary)] [text-wrap:balance]">
@@ -731,9 +731,9 @@ function DashboardEmpty({
                 type="button"
                 data-suggestion={s.key}
                 onClick={() => onStart(insertWidget({ rows: [] }, s.widget, { newRowAt: 0 }))}
-                className="easel-hover flex min-w-0 items-start gap-2.5 rounded-[12px] border border-[var(--border)] bg-[var(--bg-primary)] px-3 py-2.5 text-left hover:border-[var(--border-strong)] hover:bg-[var(--bg-hover)] focus-visible:bg-[var(--bg-hover)] active:bg-[var(--bg-active)]"
+                className="easel-hover flex min-w-0 items-start gap-2.5 rounded-[8px] border border-[var(--border)] bg-[var(--bg-primary)] px-3 py-2.5 text-left hover:border-[var(--border-strong)] hover:bg-[var(--bg-hover)] focus-visible:bg-[var(--bg-hover)] active:bg-[var(--bg-active)]"
               >
-                <span className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-[8px] bg-[var(--bg-hover)] text-[var(--text-secondary)]">
+                <span className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-[6px] bg-[var(--bg-hover)] text-[var(--text-secondary)]">
                   {presetMeta[presetOf(s.widget)].icon(15)}
                 </span>
                 <span className="min-w-0">
@@ -851,7 +851,7 @@ function ExpandedWidget({
           <DialogPrimitive.Close
             aria-label="Close"
             className={cn(
-              "easel-hover easel-press flex h-7 w-7 shrink-0 items-center justify-center rounded-[8px] text-[var(--text-tertiary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-secondary)] active:bg-[var(--bg-active)]",
+              "easel-hover easel-press flex h-7 w-7 shrink-0 items-center justify-center rounded-[6px] text-[var(--text-tertiary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-secondary)] active:bg-[var(--bg-active)]",
               api.readOnly && "ml-auto",
             )}
           >

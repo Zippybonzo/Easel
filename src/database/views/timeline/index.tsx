@@ -854,7 +854,7 @@ export function TimelineView({ store }: { store: DatabaseStore }) {
         onScroll={onScroll}
         onKeyDown={onKeyDown}
         tabIndex={-1}
-        className="easel-scroll easel-touch-scroll relative overflow-auto overscroll-x-contain rounded-[12px] border border-[var(--border)] bg-[var(--bg-primary)] outline-none"
+        className="easel-scroll easel-touch-scroll relative overflow-auto overscroll-x-contain rounded-[8px] border border-[var(--border)] bg-[var(--bg-primary)] outline-none"
         style={{ maxHeight: "max(360px, calc(100vh - 240px))" }}
       >
         <div className="relative" style={{ width: panelWidth + contentWidth }}>
@@ -1055,7 +1055,7 @@ export function TimelineView({ store }: { store: DatabaseStore }) {
                         type="button"
                         data-undated=""
                         onClick={() => openRow(item.row.id)}
-                        className="easel-hover pointer-events-auto sticky left-0 flex h-full max-w-[min(280px,70%)] items-center gap-1.5 rounded-[8px] px-2 text-[13px] text-[var(--text-secondary)] hover:text-[var(--text-primary)] focus-visible:outline-offset-[-2px]"
+                        className="easel-hover pointer-events-auto sticky left-0 flex h-full max-w-[min(280px,70%)] items-center gap-1.5 rounded-[6px] px-2 text-[13px] text-[var(--text-secondary)] hover:text-[var(--text-primary)] focus-visible:outline-offset-[-2px]"
                       >
                         <PageIcon icon={item.row.icon} size={14} fallback={false} />
                         <span className="truncate">{title}</span>
@@ -1067,7 +1067,7 @@ export function TimelineView({ store }: { store: DatabaseStore }) {
                     <Fragment key={`ghost:${item.row.id}`}>
                       {label}
                       <div
-                        className="pointer-events-none absolute flex items-center rounded-[8px] border border-dashed border-[var(--border-strong)] bg-[var(--bg-hover)] px-2 text-[12px] tabular-nums text-[var(--text-secondary)]"
+                        className="pointer-events-none absolute flex items-center rounded-[6px] border border-dashed border-[var(--border-strong)] bg-[var(--bg-hover)] px-2 text-[12px] tabular-nums text-[var(--text-secondary)]"
                         style={{
                           left: (ghost.day - range.start) * dayWidth,
                           top: barTop(index),
@@ -1353,7 +1353,7 @@ const Bar = memo(function Bar({
           if (!(e.relatedTarget as HTMLElement | null)?.closest?.("[data-bar]")) onSelect(null);
         }}
         className={cn(
-          "group/bar absolute z-10 rounded-[8px]",
+          "group/bar absolute z-10 rounded-[6px]",
           !readOnly && "touch-none",
           dragging && "z-20",
         )}
@@ -1362,7 +1362,7 @@ const Bar = memo(function Bar({
         <div
           // The shadow is a class, not an inline style, so the selection ring can sit on top of it.
           className={cn(
-            "flex h-full items-center rounded-[8px] text-[13px] font-medium transition-shadow",
+            "flex h-full items-center rounded-[6px] text-[13px] font-medium transition-shadow",
             readOnly ? "cursor-pointer" : dragging ? "cursor-grabbing" : "cursor-grab",
             dragging
               ? "shadow-[var(--shadow-card-hover)]"
@@ -1513,7 +1513,7 @@ function SectionHeader({
         onClick={onToggle}
         aria-expanded={!collapsed}
         aria-label={collapsed ? `Expand ${label}` : `Collapse ${label}`}
-        className="easel-hover easel-press flex h-6 w-6 shrink-0 items-center justify-center rounded-[8px] text-[var(--text-tertiary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-secondary)] active:bg-[var(--bg-active)]"
+        className="easel-hover easel-press flex h-6 w-6 shrink-0 items-center justify-center rounded-[6px] text-[var(--text-tertiary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-secondary)] active:bg-[var(--bg-active)]"
       >
         <span className="easel-chevron flex" data-open={!collapsed}>
           <ChevronRight size={14} />

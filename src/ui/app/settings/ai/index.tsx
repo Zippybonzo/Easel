@@ -147,7 +147,7 @@ export function AiSettings({ canManage }: { canManage: boolean }) {
 function PendingNote({ data }: { data: AiSettingsData }) {
   if (!data.reason || data.reason === "over_budget") return null;
   return (
-    <p className="mb-1 mt-3 rounded-[8px] bg-[var(--bg-hover)] px-3 py-2 text-[13px] leading-[18px] text-[var(--text-secondary)]">
+    <p className="mb-1 mt-3 rounded-[6px] bg-[var(--bg-hover)] px-3 py-2 text-[13px] leading-[18px] text-[var(--text-secondary)]">
       AI isn’t available in this workspace yet, so these choices apply once it is.
     </p>
   );
@@ -186,7 +186,7 @@ function Overview({ data, go }: { data: AiSettingsData; go: (tab: Tab) => void }
       <div
         role="status"
         className={cn(
-          "mt-3 flex items-start gap-3 rounded-[12px] px-4 py-3.5",
+          "mt-3 flex items-start gap-3 rounded-[8px] px-4 py-3.5",
           on
             ? "bg-[var(--ai-bg)]"
             : reason === "over_budget"

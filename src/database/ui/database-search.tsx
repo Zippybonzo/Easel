@@ -20,7 +20,7 @@ export function DatabaseSearch({ store, iconClass }: { store: DatabaseStore; ico
     <div
       role="search"
       className={cn(
-        "flex h-7 shrink-0 items-center overflow-hidden rounded-[8px] transition-[width,background-color] duration-[var(--dur-panel)] ease-[var(--ease-out)] has-[input:focus]:shadow-[var(--shadow-focus)]",
+        "flex h-7 shrink-0 items-center overflow-hidden rounded-[6px] transition-[width,background-color] duration-[var(--dur-panel)] ease-[var(--ease-out)] has-[input:focus]:shadow-[var(--shadow-focus)]",
         expanded ? "w-[200px] bg-[var(--bg-hover)] max-sm:w-[150px]" : "w-7",
       )}
     >

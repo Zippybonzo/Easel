@@ -101,7 +101,7 @@ export function NeedsYou({
         hidden > 0 ? (
           <Link
             href={inboxHref}
-            className="easel-hover flex h-6 items-center gap-1 rounded-[6px] px-1.5 text-[12px] text-[var(--text-secondary)] hover:bg-[var(--bg-hover)]"
+            className="easel-hover flex h-6 items-center gap-1 rounded-[4px] px-1.5 text-[12px] text-[var(--text-secondary)] hover:bg-[var(--bg-hover)]"
           >
             Show all
             <ArrowRight size={12} />
@@ -110,20 +110,20 @@ export function NeedsYou({
       }
     >
       <ul
-        className="flex flex-col rounded-[12px] bg-[var(--bg-primary)] p-1"
+        className="flex flex-col rounded-[8px] bg-[var(--bg-primary)] p-1"
         style={{ boxShadow: "var(--shadow-card)" }}
       >
         {visible.map((row) => (
           <li
             key={row.key}
-            className="easel-hover group relative flex min-h-12 flex-wrap items-center gap-x-3 gap-y-1 rounded-[8px] px-2 py-1.5 hover:bg-[var(--bg-hover)] sm:flex-nowrap"
+            className="easel-hover group relative flex min-h-12 flex-wrap items-center gap-x-3 gap-y-1 rounded-[6px] px-2 py-1.5 hover:bg-[var(--bg-hover)] sm:flex-nowrap"
           >
             <Link
               href={row.href}
               prefetch={false}
               onClick={() => void read(row, false)}
               className={cn(
-                "flex min-w-0 flex-1 items-center gap-3 outline-none after:absolute after:inset-0 after:rounded-[8px] focus-visible:after:shadow-[var(--shadow-focus)]",
+                "flex min-w-0 flex-1 items-center gap-3 outline-none after:absolute after:inset-0 after:rounded-[6px] focus-visible:after:shadow-[var(--shadow-focus)]",
                 // On a phone a request's answer goes on its own line under the title.
                 row.request && "basis-full sm:basis-auto",
               )}

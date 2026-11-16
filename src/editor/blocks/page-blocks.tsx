@@ -124,7 +124,7 @@ function PageLinkInner({
     return (
       <span
         contentEditable={false}
-        className="flex min-w-0 items-center gap-1.5 rounded-[8px] py-1 pl-1 pr-2 text-[var(--text-tertiary)]"
+        className="flex min-w-0 items-center gap-1.5 rounded-[6px] py-1 pl-1 pr-2 text-[var(--text-tertiary)]"
         title="You don’t have access to this page, or it was deleted"
       >
         <span className="flex h-5 w-5 shrink-0 items-center justify-center">
@@ -143,7 +143,7 @@ function PageLinkInner({
         announcePageRef(page);
         router.push(`/${pageId}`);
       }}
-      className="easel-hover group flex min-w-0 items-center gap-1.5 rounded-[8px] py-1 pl-1 pr-2 hover:bg-[var(--bg-hover)] active:bg-[var(--bg-active)]"
+      className="easel-hover group flex min-w-0 items-center gap-1.5 rounded-[6px] py-1 pl-1 pr-2 hover:bg-[var(--bg-hover)] active:bg-[var(--bg-active)]"
     >
       <span className="flex h-5 w-5 shrink-0 items-center justify-center">
         <PageIcon icon={page?.icon} size={20} kind={page?.kind ?? "page"} />
@@ -270,7 +270,7 @@ function PageSearchPicker({
               <button
                 type="button"
                 key={r.id}
-                className="easel-hover flex min-h-[30px] w-full items-center gap-2 rounded-[8px] px-2 text-left text-[var(--text-primary)] hover:bg-[var(--bg-hover)] focus-visible:bg-[var(--bg-hover)] focus-visible:outline-none"
+                className="easel-hover flex min-h-[30px] w-full items-center gap-2 rounded-[6px] px-2 text-left text-[var(--text-primary)] hover:bg-[var(--bg-hover)] focus-visible:bg-[var(--bg-hover)] focus-visible:outline-none"
                 onClick={() => onSelect(r)}
               >
                 <PageIcon icon={r.icon} size={16} kind={r.kind} />
@@ -427,7 +427,7 @@ function PageEmbedPreview({ pageId }: { pageId: string }) {
     return (
       <div
         contentEditable={false}
-        className="flex min-h-[46px] items-center gap-2.5 rounded-[8px] border border-[var(--border)] px-3.5 text-[14px] text-[var(--text-secondary)]"
+        className="flex min-h-[46px] items-center gap-2.5 rounded-[6px] border border-[var(--border)] px-3.5 text-[14px] text-[var(--text-secondary)]"
       >
         <Lock size={16} aria-hidden className="shrink-0 text-[var(--text-tertiary)]" />
         <span className="font-medium">Private page</span>
@@ -453,7 +453,7 @@ function PageEmbedPreview({ pageId }: { pageId: string }) {
         announcePageRef(page);
         router.push(`/${pageId}`);
       }}
-      className="cursor-pointer overflow-hidden rounded-[8px] border border-[var(--border)] transition-[border-color,background-color] hover:border-[var(--border-strong)] hover:bg-[var(--bg-hover)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)]"
+      className="cursor-pointer overflow-hidden rounded-[6px] border border-[var(--border)] transition-[border-color,background-color] hover:border-[var(--border-strong)] hover:bg-[var(--bg-hover)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)]"
     >
       <div className="flex items-center gap-2 border-b border-[var(--border)] px-3 py-2">
         <PageIcon icon={page?.icon} size={18} kind={page?.kind ?? "page"} />

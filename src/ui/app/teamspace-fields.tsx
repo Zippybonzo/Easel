@@ -68,14 +68,14 @@ export function AccessPicker({
           key={option.value}
           value={option.value}
           className={cn(
-            "easel-hover flex w-full items-center gap-3 rounded-[12px] px-3 py-2.5 text-left outline-none focus-visible:shadow-[var(--shadow-focus)] disabled:cursor-not-allowed disabled:opacity-60",
+            "easel-hover flex w-full items-center gap-3 rounded-[8px] px-3 py-2.5 text-left outline-none focus-visible:shadow-[var(--shadow-focus)] disabled:cursor-not-allowed disabled:opacity-60",
             "shadow-[inset_0_0_0_1px_var(--border)] hover:bg-[var(--bg-hover)]",
             "data-[state=checked]:bg-[var(--accent-bg)] data-[state=checked]:shadow-[inset_0_0_0_1px_var(--accent)]",
           )}
         >
           <span
             aria-hidden
-            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-[8px] bg-[var(--bg-hover)] text-[var(--text-secondary)]"
+            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-[6px] bg-[var(--bg-hover)] text-[var(--text-secondary)]"
           >
             {option.icon}
           </span>
@@ -167,7 +167,7 @@ export function TeamspaceIconButton({
         <button
           type="button"
           aria-label="Change icon"
-          className="easel-hover flex shrink-0 items-center justify-center rounded-[8px] p-1 outline-none hover:bg-[var(--bg-hover)] focus-visible:shadow-[var(--shadow-focus)] active:bg-[var(--bg-active)] disabled:pointer-events-none data-[state=open]:bg-[var(--bg-hover)]"
+          className="easel-hover flex shrink-0 items-center justify-center rounded-[6px] p-1 outline-none hover:bg-[var(--bg-hover)] focus-visible:shadow-[var(--shadow-focus)] active:bg-[var(--bg-active)] disabled:pointer-events-none data-[state=open]:bg-[var(--bg-hover)]"
         >
           <TeamspaceTile name={name || "?"} icon={icon} color={color} size={size} />
         </button>

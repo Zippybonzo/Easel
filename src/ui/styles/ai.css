@@ -9,40 +9,36 @@
  *     under prefers-reduced-motion (the global rule in globals.css collapses the durations).
  */
 
-/* The mark: a four-point spark with a small companion. Gradient-filled when .ai-mark--color. */
-.ai-mark {
+/*
+ * Easel Agent's squiggle (src/ui/ai/squiggle/squiggle.tsx). The rest line is grey (or the text
+ * colour); the glow line is the same path in purple, revealed along its length while it works.
+ */
+.squiggle {
   display: inline-block;
   flex: none;
+  overflow: visible;
+  vertical-align: middle;
+}
+/* The AI mark sits on a line of text like a glyph. */
+.squiggle.ai-mark {
   vertical-align: -0.125em;
-  color: var(--ai);
 }
-.ai-mark--working .ai-mark__big {
-  transform-origin: 9.5px 12.5px;
-  animation: ai-mark-turn 2.4s var(--ease-in-out) infinite;
+.squiggle__rest {
+  stroke: var(--ai-squiggle-rest);
+  transition: stroke var(--dur-fade) var(--ease-out);
 }
-.ai-mark--working .ai-mark__small {
-  transform-origin: 18.5px 5.5px;
-  animation: ai-mark-pulse 1.2s var(--ease-in-out) infinite;
+.squiggle--current .squiggle__rest {
+  stroke: currentColor;
 }
-@keyframes ai-mark-turn {
-  0%,
-  100% {
-    transform: rotate(0deg) scale(1);
-  }
-  50% {
-    transform: rotate(90deg) scale(0.82);
-  }
+.squiggle__glow {
+  transition: opacity 120ms var(--ease-out);
 }
-@keyframes ai-mark-pulse {
-  0%,
-  100% {
-    opacity: 0.35;
-    transform: scale(0.7);
-  }
-  50% {
-    opacity: 1;
-    transform: scale(1.1);
-  }
+/* A strip that takes its container's width: the line under a prompt or along an AI block. */
+.squiggle-line {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  min-width: 0;
 }
 
 /* "Thinking…", "Searching the workspace…": a highlight that sweeps across the words. */
@@ -122,36 +118,15 @@
   }
 }
 
-/* A hairline that travels while work is in flight (top of a block, bottom of the prompt). */
-.ai-progress {
-  position: relative;
-  height: 2px;
-  overflow: hidden;
-  border-radius: 2px;
-  background: var(--ai-bg-strong);
-}
-.ai-progress::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  width: 40%;
-  border-radius: inherit;
-  background: var(--ai-gradient);
-  animation: ai-progress 1.25s var(--ease-in-out) infinite;
-}
-@keyframes ai-progress {
-  from {
-    transform: translateX(-110%);
-  }
-  to {
-    transform: translateX(260%);
-  }
+/* A working line's resting stroke is a faint lavender, so only the purple run reads. */
+.squiggle-line .squiggle__rest {
+  stroke: var(--ai-bg-strong);
 }
 
 /* The prompt box. */
 .ai-prompt {
   position: relative;
-  border-radius: 14px;
+  border-radius: 12px;
   background: var(--bg-primary);
   box-shadow: var(--shadow-popover);
   transition: box-shadow var(--dur-fade) var(--ease-out);
@@ -294,7 +269,7 @@
   margin: 0.7em 0;
   padding: 12px 14px;
   overflow-x: auto;
-  border-radius: 8px;
+  border-radius: 6px;
   background: var(--bg-secondary);
   font-family: var(--font-mono);
   font-size: 0.86em;
@@ -353,7 +328,7 @@
   height: 16px;
   margin: 0 1px;
   padding: 0 4px;
-  border-radius: 8px;
+  border-radius: 6px;
   background: var(--bg-hover);
   color: var(--text-secondary);
   font-size: 10.5px;
@@ -419,7 +394,7 @@
   align-items: center;
   gap: 3px;
   padding: 1px 6px 1px 4px;
-  border-radius: 6px 6px 6px 2px;
+  border-radius: 4px 4px 4px 2px;
   background: var(--ai-fill);
   color: white;
   font-size: 11px;
@@ -471,7 +446,7 @@
   height: 20px;
   align-items: center;
   justify-content: center;
-  border-radius: 6px;
+  border-radius: 4px;
   color: var(--text-secondary);
 }
 .ai-writing-back:hover {
@@ -486,7 +461,7 @@
   left: 0;
   width: min(320px, 100%);
   overflow: hidden;
-  border-radius: 12px;
+  border-radius: 8px;
   background: var(--bg-primary);
   animation: ai-rise 140ms var(--ease-out) backwards;
 }
@@ -515,7 +490,7 @@
   align-items: center;
   gap: 8px;
   padding: 0 8px;
-  border-radius: 8px;
+  border-radius: 6px;
   color: var(--text-primary);
   font-size: 14px;
   text-align: left;
@@ -536,7 +511,7 @@
   align-items: center;
   gap: 6px;
   padding: 0 9px;
-  border-radius: 8px;
+  border-radius: 6px;
   color: var(--text-secondary);
   font-size: 13px;
   font-weight: 500;
@@ -591,7 +566,7 @@
   gap: 8px;
   margin: 2px 0 8px;
   padding: 8px 10px;
-  border-radius: 10px;
+  border-radius: 8px;
   background: var(--bg-secondary);
   color: var(--text-secondary);
   font-size: 13.5px;
@@ -600,7 +575,7 @@
 .ai-writing-link {
   flex: none;
   padding: 2px 6px;
-  border-radius: 6px;
+  border-radius: 4px;
   color: var(--text-primary);
   font-weight: 500;
 }
@@ -627,7 +602,7 @@
   align-items: center;
   gap: 6px;
   padding: 0 4px 0 6px;
-  border-radius: 8px;
+  border-radius: 6px;
   color: var(--ai-text);
   opacity: 0;
   transition: opacity var(--dur-hover) var(--ease-out);
@@ -651,7 +626,7 @@
   min-width: 0;
   overflow: hidden;
   padding: 2px 4px;
-  border-radius: 6px;
+  border-radius: 4px;
   color: var(--text-secondary);
   font-size: 13px;
   text-overflow: ellipsis;
@@ -679,7 +654,7 @@ button.ai-block-prompt:hover {
   align-items: center;
   gap: 5px;
   padding: 0 7px;
-  border-radius: 7px;
+  border-radius: 5px;
   color: var(--text-secondary);
   font-size: 12.5px;
   font-weight: 500;
@@ -697,7 +672,7 @@ button.ai-block-prompt:hover {
   flex: none;
   align-items: center;
   justify-content: center;
-  border-radius: 7px;
+  border-radius: 5px;
   color: var(--text-tertiary);
 }
 .ai-block-ask {
@@ -707,8 +682,8 @@ button.ai-block-prompt:hover {
   position: relative;
   padding: 2px 6px 4px;
 }
-.ai-block-preview .ai-progress {
-  margin-bottom: 6px;
+.ai-block-preview .squiggle-line {
+  margin-bottom: 4px;
 }
 .ai-block-off {
   padding: 4px 6px;
@@ -718,7 +693,7 @@ button.ai-block-prompt:hover {
 .ai-starter {
   height: 24px;
   padding: 0 9px;
-  border-radius: 12px;
+  border-radius: 8px;
   background: var(--ai-bg);
   color: var(--ai-text);
   font-size: 12.5px;
@@ -738,7 +713,7 @@ button.ai-block-prompt:hover {
   align-items: center;
   gap: 6px;
   padding: 6px 8px;
-  border-radius: 8px;
+  border-radius: 6px;
   color: var(--text-tertiary);
   font-size: 14px;
 }
@@ -755,7 +730,7 @@ button.ai-block-prompt:hover {
   gap: 8px;
   margin-bottom: 8px;
   overflow: hidden;
-  border-radius: 10px;
+  border-radius: 8px;
   background: var(--ai-bg);
 }
 .ai-image-placeholder-prompt {
@@ -779,7 +754,7 @@ button.ai-block-prompt:hover {
 .ai-image-compare img {
   display: block;
   width: 100%;
-  border-radius: 8px;
+  border-radius: 6px;
   object-fit: cover;
 }
 .ai-image-compare figcaption {
@@ -793,7 +768,7 @@ button.ai-block-prompt:hover {
   align-items: center;
   gap: 5px;
   padding: 0 7px;
-  border-radius: 7px;
+  border-radius: 5px;
   color: var(--text-tertiary);
   font-size: 12px;
 }
@@ -826,7 +801,7 @@ button.ai-block-prompt:hover {
   justify-content: center;
   margin-bottom: 8px;
   overflow: hidden;
-  border-radius: 10px;
+  border-radius: 8px;
   background: var(--ai-bg);
 }
 .ai-noise--fill {
@@ -834,7 +809,7 @@ button.ai-block-prompt:hover {
   inset: 0;
   max-height: none;
   margin: 0;
-  border-radius: 8px;
+  border-radius: 6px;
   opacity: 0.92;
 }
 .ai-noise-canvas {
@@ -851,7 +826,7 @@ button.ai-block-prompt:hover {
   align-items: center;
   gap: 6px;
   padding: 10px 14px;
-  border-radius: 12px;
+  border-radius: 8px;
   background: color-mix(in srgb, var(--bg-primary) 62%, transparent);
   backdrop-filter: blur(8px);
   -webkit-backdrop-filter: blur(8px);
@@ -870,7 +845,7 @@ button.ai-block-prompt:hover {
   align-items: center;
   gap: 6px;
   padding: 6px 8px;
-  border-radius: 8px;
+  border-radius: 6px;
   color: var(--text-tertiary);
   font-size: 14px;
 }
@@ -889,7 +864,7 @@ button.ai-block-prompt:hover {
   display: block;
   max-width: 100%;
   max-height: 640px;
-  border-radius: 8px;
+  border-radius: 6px;
   transition: opacity var(--dur-fade) var(--ease-out);
 }
 .ai-image-figure--busy img {
@@ -902,7 +877,7 @@ button.ai-block-prompt:hover {
   align-items: center;
   justify-content: center;
   overflow: hidden;
-  border-radius: 8px;
+  border-radius: 6px;
 }
 .ai-image-tools {
   position: absolute;
@@ -911,7 +886,7 @@ button.ai-block-prompt:hover {
   display: flex;
   gap: 2px;
   padding: 2px;
-  border-radius: 9px;
+  border-radius: 6px;
   background: var(--bg-primary);
   box-shadow: var(--shadow-popover);
   opacity: 0;
@@ -933,7 +908,7 @@ button.ai-block-prompt:hover {
   align-items: center;
   gap: 5px;
   padding: 0 8px;
-  border-radius: 7px;
+  border-radius: 5px;
   color: var(--text-secondary);
   font-size: 12.5px;
   font-weight: 500;
@@ -984,7 +959,7 @@ button.ai-block-prompt:hover {
 .ai-suggest {
   margin: 2px 0 4px;
   overflow: hidden;
-  border-radius: 10px;
+  border-radius: 8px;
   box-shadow: inset 0 0 0 1px var(--border);
 }
 .ai-suggest--current {
@@ -1030,7 +1005,7 @@ button.ai-block-prompt:hover {
   align-items: center;
   gap: 5px;
   padding: 0 8px;
-  border-radius: 7px;
+  border-radius: 5px;
   color: var(--text-secondary);
   font-size: 13px;
   font-weight: 500;
@@ -1057,7 +1032,7 @@ button.ai-block-prompt:hover {
   align-items: center;
   gap: 4px;
   padding: 5px 6px 5px 12px;
-  border-radius: 14px;
+  border-radius: 12px;
   background: var(--bg-primary);
   box-shadow: var(--shadow-popover);
   transform: translateX(-50%);
@@ -1085,7 +1060,7 @@ button.ai-block-prompt:hover {
   height: 28px;
   align-items: center;
   justify-content: center;
-  border-radius: 8px;
+  border-radius: 6px;
   color: var(--text-secondary);
 }
 .ai-review-icon:hover {
@@ -1101,7 +1076,7 @@ button.ai-block-prompt:hover {
 .ai-review-button {
   height: 28px;
   padding: 0 10px;
-  border-radius: 8px;
+  border-radius: 6px;
   color: var(--text-secondary);
   font-weight: 500;
   white-space: nowrap;
@@ -1132,7 +1107,7 @@ button.ai-block-prompt:hover {
   gap: 6px;
   margin: 2px 0 4px;
   padding: 3px 6px 3px 10px;
-  border-radius: 10px;
+  border-radius: 8px;
   background: var(--bg-secondary);
   color: var(--text-secondary);
   font-size: 13px;
@@ -1156,45 +1131,65 @@ button.ai-block-prompt:hover {
   box-shadow: none;
 }
 
-/* Easel Agent's face (src/ui/ai/agent-avatar.tsx): it blinks now and then, and looks from side
-   to side while it is working. */
-.agent-face {
-  color: var(--text-primary);
-  overflow: visible;
+/*
+ * The floating way into Easel Agent: a round button with the squiggle in it. Hovering warms the
+ * line to purple; while any agent works, purple runs along it and a soft halo breathes behind.
+ */
+.agent-launcher {
+  background: color-mix(in srgb, var(--bg-primary) 92%, transparent);
+  backdrop-filter: blur(10px) saturate(1.4);
+  -webkit-backdrop-filter: blur(10px) saturate(1.4);
+  box-shadow: var(--shadow-popover);
 }
-.agent-face__eyes {
-  transform-box: fill-box;
-  transform-origin: center;
-  animation: agent-blink 5.2s var(--ease-in-out) infinite;
+.agent-launcher:hover .squiggle__rest {
+  stroke: var(--ai);
 }
-.agent-face__spark {
-  transform-box: fill-box;
-  transform-origin: center;
+.agent-launcher[data-working] {
+  box-shadow: var(--ai-glow);
 }
-.agent-face--working .agent-face__eyes {
-  animation: agent-look 1.8s var(--ease-in-out) infinite;
+.agent-launcher[data-working]::before {
+  content: "";
+  position: absolute;
+  inset: -6px;
+  z-index: -1;
+  border-radius: inherit;
+  background: radial-gradient(closest-side, var(--ai-bg-strong), transparent);
+  animation: agent-halo 2.4s var(--ease-in-out) infinite;
 }
-.agent-face--working .agent-face__spark {
-  animation: ai-mark-turn 2.4s var(--ease-in-out) infinite;
-}
-@keyframes agent-blink {
-  0%,
-  92%,
-  100% {
-    transform: scaleY(1);
-  }
-  95.500% {
-    transform: scaleY(0.12);
-  }
-}
-@keyframes agent-look {
+@keyframes agent-halo {
   0%,
   100% {
-    transform: translateX(-1.6px);
+    opacity: 0.5;
+    transform: scale(0.94);
   }
   50% {
-    transform: translateX(1.6px);
+    opacity: 1;
+    transform: scale(1.06);
   }
+}
+
+/* The greeting's starters: their icon warms to purple as the row is pointed at. */
+.agent-greeting {
+  animation: ai-rise 220ms var(--ease-out) backwards;
+}
+
+/*
+ * Easel Agent where a person would have an avatar (a comment, an inbox row, a cursor label): its
+ * squiggle on a soft round tile, so it lines up with the faces around it.
+ */
+.agent-tile {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  border-radius: 999px;
+  background: var(--bg-secondary);
+  box-shadow: inset 0 0 0 1px var(--border);
+}
+.agent-tile[data-working] {
+  background: var(--ai-bg);
+  box-shadow: inset 0 0 0 1px var(--ai-border);
+  transition: background var(--dur-fade) var(--ease-out), box-shadow var(--dur-fade) var(--ease-out);
 }
 
 /* The text a request is about, kept visibly selected while the prompt has focus. */
@@ -1205,9 +1200,22 @@ button.ai-block-prompt:hover {
   -webkit-box-decoration-break: clone;
 }
 
-/* The prompt's working line sits on its bottom edge. */
-.ai-prompt > .ai-progress {
+/*
+ * While the prompt works, its bottom edge becomes the squiggle: a seam purple runs along. It
+ * fades in and out so a quick reply doesn't flash it.
+ */
+.ai-prompt > .ai-prompt-seam {
   position: absolute;
+  left: 14px;
+  right: 14px;
+  bottom: -5px;
+  height: 10px;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 220ms var(--ease-out);
+}
+.ai-prompt > .ai-prompt-seam[data-working] {
+  opacity: 1;
 }
 
 /*

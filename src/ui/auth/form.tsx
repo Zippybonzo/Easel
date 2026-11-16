@@ -71,7 +71,7 @@ export function PasswordInput(props: Omit<ComponentProps<"input">, "type" | "cla
           aria-label="Show password"
           aria-pressed={visible}
           onClick={() => setVisible((v) => !v)}
-          className="easel-hover absolute inset-y-0 right-0 flex w-9 items-center justify-center rounded-[8px] text-[var(--text-tertiary)] hover:text-[var(--text-primary)] focus-visible:shadow-[var(--shadow-focus)] focus-visible:outline-none"
+          className="easel-hover absolute inset-y-0 right-0 flex w-9 items-center justify-center rounded-[6px] text-[var(--text-tertiary)] hover:text-[var(--text-primary)] focus-visible:shadow-[var(--shadow-focus)] focus-visible:outline-none"
         >
           {visible ? <EyeOff size={16} aria-hidden /> : <Eye size={16} aria-hidden />}
         </button>

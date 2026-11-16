@@ -12,6 +12,7 @@ import {
   useLayoutEffect,
   useRef,
 } from "react";
+import { Squiggle } from "./squiggle/squiggle";
 
 /**
  * The prompt every AI surface uses: the agent, the editor's inline ask, AI blocks, embedded
@@ -255,7 +256,9 @@ export const AiPromptBox = forwardRef<AiPromptBoxHandle, AiPromptBoxProps>(funct
           {button}
         </div>
       )}
-      {working ? <div className="ai-progress absolute inset-x-3 bottom-0" aria-hidden /> : null}
+      <div className="ai-prompt-seam squiggle-line" data-working={working || undefined} aria-hidden>
+        <Squiggle fill height={10} working={working} />
+      </div>
     </div>
   );
 });

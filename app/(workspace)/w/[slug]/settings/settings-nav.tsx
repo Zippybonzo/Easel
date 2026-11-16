@@ -64,7 +64,7 @@ export function SettingsNav({ slug, admin }: { slug: string; admin: boolean }) {
               href={href}
               aria-current={active ? "page" : undefined}
               className={cn(
-                "easel-hover flex min-h-[30px] shrink-0 items-center gap-2 rounded-[8px] px-2 text-[14px] outline-none focus-visible:shadow-[var(--shadow-focus)]",
+                "easel-hover flex min-h-[30px] shrink-0 items-center gap-2 rounded-[6px] px-2 text-[14px] outline-none focus-visible:shadow-[var(--shadow-focus)]",
                 active
                   ? "bg-[var(--bg-active)] font-medium text-[var(--text-primary)]"
                   : "text-[var(--text-secondary)] hover:bg-[var(--bg-hover)]",

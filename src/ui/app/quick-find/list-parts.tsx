@@ -165,7 +165,7 @@ export function ListStates({
       <div className="flex flex-col px-1 pt-7" aria-hidden>
         {[0, 1, 2, 3, 4].map((i) => (
           <div key={i} className="flex h-9 items-center gap-2.5 px-2">
-            <Skeleton className="h-[18px] w-[18px] rounded-[5px]" />
+            <Skeleton className="h-[18px] w-[18px] rounded-[4px]" />
             <Skeleton className="h-3.5 flex-1" style={{ maxWidth: `${62 - i * 9}%` }} />
           </div>
         ))}

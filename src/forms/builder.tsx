@@ -37,9 +37,9 @@ import { FormHeaderEditor, FormSettingsPanel } from "./settings-panel";
 import { QUESTION_PROPERTY_TYPES, buildFormSlashItems } from "./slash-menu";
 
 const TAB_CLASS =
-  "easel-hover h-7 rounded-[8px] px-2 text-[14px] font-medium capitalize hover:bg-[var(--bg-hover)] active:bg-[var(--bg-active)]";
+  "easel-hover h-7 rounded-[6px] px-2 text-[14px] font-medium capitalize hover:bg-[var(--bg-hover)] active:bg-[var(--bg-active)]";
 const MENU_ROW_CLASS =
-  "easel-hover flex min-h-[30px] w-full items-center gap-2 rounded-[8px] px-2 text-left text-[14px] hover:bg-[var(--bg-hover)] active:bg-[var(--bg-active)]";
+  "easel-hover flex min-h-[30px] w-full items-center gap-2 rounded-[6px] px-2 text-left text-[14px] hover:bg-[var(--bg-hover)] active:bg-[var(--bg-active)]";
 const MENU_LABEL_CLASS = "px-2 pb-1 pt-1.5 text-[12px] font-medium text-[var(--text-tertiary)]";
 
 const RETYPE_LABEL: Record<string, string> = {
@@ -269,7 +269,7 @@ export function FormBuilder({ viewId, store }: { viewId: string; store: Database
       {tab === "build" ? (
         <BuilderCanvas form={form} doc={doc} store={store} onDocumentChange={onDocumentChange} />
       ) : tab === "preview" ? (
-        <div className="rounded-[12px] border border-[var(--border)] p-4 sm:p-6">
+        <div className="rounded-[8px] border border-[var(--border)] p-4 sm:p-6">
           <FormRuntime form={{ ...form, document: doc }} preview />
         </div>
       ) : (
@@ -531,7 +531,7 @@ function BuilderCanvas({
 
   return (
     <FormSchemaProvider value={{ properties, questions, sections: sectionRefs }}>
-      <div className="easel-editor rounded-[12px] border border-[var(--border)] p-4">
+      <div className="easel-editor rounded-[8px] border border-[var(--border)] p-4">
         <BlockNoteView
           editor={editor}
           onChange={() => onDocumentChange(editor.document as any[])}

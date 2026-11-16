@@ -186,7 +186,7 @@ export function TrashList({
               },
             ]}
           >
-            <div className="easel-hover group flex min-h-9 items-center gap-1 rounded-[8px] pr-2 [@media(pointer:coarse)]:min-h-[52px] hover:bg-[var(--bg-hover)] data-[state=open]:bg-[var(--bg-hover)]">
+            <div className="easel-hover group flex min-h-9 items-center gap-1 rounded-[6px] pr-2 [@media(pointer:coarse)]:min-h-[52px] hover:bg-[var(--bg-hover)] data-[state=open]:bg-[var(--bg-hover)]">
               <Link
                 href={`/${page.id}`}
                 prefetch={false}
@@ -199,7 +199,7 @@ export function TrashList({
                   });
                   onOpenPage?.();
                 }}
-                className="flex min-w-0 flex-1 items-center gap-2.5 self-stretch rounded-[8px] py-1.5 pl-2 focus-visible:outline-offset-[-2px]"
+                className="flex min-w-0 flex-1 items-center gap-2.5 self-stretch rounded-[6px] py-1.5 pl-2 focus-visible:outline-offset-[-2px]"
               >
                 <PageIcon icon={parseIcon(page.icon_json)} size={18} kind={page.kind} />
                 <span className="min-w-0 flex-1">

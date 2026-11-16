@@ -136,7 +136,7 @@ function ListValue({
       <PopoverTrigger asChild>
         <button
           type="button"
-          className="easel-hover flex h-7 min-w-[96px] flex-1 items-center gap-1 overflow-hidden rounded-[8px] px-2 text-left text-[14px] shadow-[inset_0_0_0_1px_var(--border)] hover:bg-[var(--bg-hover)] data-[state=open]:bg-[var(--bg-hover)]"
+          className="easel-hover flex h-7 min-w-[96px] flex-1 items-center gap-1 overflow-hidden rounded-[6px] px-2 text-left text-[14px] shadow-[inset_0_0_0_1px_var(--border)] hover:bg-[var(--bg-hover)] data-[state=open]:bg-[var(--bg-hover)]"
         >
           {value.length ? (
             isUser ? (
@@ -167,7 +167,7 @@ function ListValue({
               <button
                 type="button"
                 aria-pressed={value.includes("me")}
-                className="easel-hover flex h-[30px] w-full items-center gap-2 rounded-[8px] px-2 text-left text-[14px] hover:bg-[var(--bg-hover)]"
+                className="easel-hover flex h-[30px] w-full items-center gap-2 rounded-[6px] px-2 text-left text-[14px] hover:bg-[var(--bg-hover)]"
                 onClick={() =>
                   onChange(
                     value.includes("me") ? value.filter((v) => v !== "me") : [...value, "me"],
@@ -223,7 +223,7 @@ function GroupEditor({
     });
   };
   return (
-    <div className={depth ? "rounded-[8px] bg-[var(--bg-hover)] p-2" : ""}>
+    <div className={depth ? "rounded-[6px] bg-[var(--bg-hover)] p-2" : ""}>
       <div className="flex flex-col gap-1.5">
         {group.conditions.map((c, i) => {
           const conj =

@@ -526,7 +526,7 @@ export function TemplateCard({
         onClick={onPick}
         disabled={busy}
         className={cn(
-          "group relative flex min-w-0 flex-col overflow-hidden rounded-[12px] text-left shadow-[inset_0_0_0_1px_var(--border)] outline-none transition-shadow disabled:pointer-events-none disabled:opacity-60",
+          "group relative flex min-w-0 flex-col overflow-hidden rounded-[8px] text-left shadow-[inset_0_0_0_1px_var(--border)] outline-none transition-shadow disabled:pointer-events-none disabled:opacity-60",
           "hover:shadow-[inset_0_0_0_1px_var(--border-strong),var(--shadow-card-hover)] focus-visible:shadow-[var(--shadow-focus)] data-[state=open]:shadow-[inset_0_0_0_1px_var(--border-strong),var(--shadow-card-hover)]",
         )}
       >
@@ -535,7 +535,7 @@ export function TemplateCard({
           style={{ background: tint ? bgColorVar(tint) : "var(--bg-secondary)" }}
           aria-hidden
         >
-          <div className="absolute bottom-0 left-5 right-0 top-5 overflow-hidden rounded-tl-[8px] bg-[var(--bg-primary)] px-3.5 pt-3 shadow-[inset_0_0_0_1px_var(--border),var(--shadow-card)] transition-transform duration-200 ease-[var(--ease-out)] group-hover:-translate-y-1 motion-reduce:transition-none">
+          <div className="absolute bottom-0 left-5 right-0 top-5 overflow-hidden rounded-tl-[6px] bg-[var(--bg-primary)] px-3.5 pt-3 shadow-[inset_0_0_0_1px_var(--border),var(--shadow-card)] transition-transform duration-200 ease-[var(--ease-out)] group-hover:-translate-y-1 motion-reduce:transition-none">
             {children}
           </div>
         </div>

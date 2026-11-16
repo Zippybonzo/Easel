@@ -111,7 +111,7 @@ export function ModelPicker({
         disabled={disabled}
         aria-label={ariaLabel}
         className={cn(
-          "easel-hover flex h-7 max-w-[200px] items-center gap-1 rounded-[8px] px-1.5 text-[12.5px] text-[var(--text-secondary)] outline-none hover:bg-[var(--bg-hover)] focus-visible:shadow-[var(--shadow-focus)] disabled:opacity-50 data-[state=open]:bg-[var(--bg-hover)]",
+          "easel-hover flex h-7 max-w-[200px] items-center gap-1 rounded-[6px] px-1.5 text-[12.5px] text-[var(--text-secondary)] outline-none hover:bg-[var(--bg-hover)] focus-visible:shadow-[var(--shadow-focus)] disabled:opacity-50 data-[state=open]:bg-[var(--bg-hover)]",
           className,
         )}
       >
@@ -126,7 +126,7 @@ export function ModelPicker({
         disabled={disabled}
         aria-label={ariaLabel}
         className={cn(
-          "easel-hover flex h-8 w-full min-w-0 items-center gap-2 rounded-[8px] bg-[var(--bg-input)] px-2 text-left text-[14px] outline-none shadow-[inset_0_0_0_1px_var(--border-strong)] hover:bg-[var(--bg-hover)] focus-visible:shadow-[var(--shadow-focus)] disabled:opacity-50",
+          "easel-hover flex h-8 w-full min-w-0 items-center gap-2 rounded-[6px] bg-[var(--bg-input)] px-2 text-left text-[14px] outline-none shadow-[inset_0_0_0_1px_var(--border-strong)] hover:bg-[var(--bg-hover)] focus-visible:shadow-[var(--shadow-focus)] disabled:opacity-50",
           className,
         )}
       >
@@ -155,14 +155,14 @@ export function ModelPicker({
         onMouseMove={() => setActive(i)}
         onClick={() => choose(model)}
         className={cn(
-          "flex cursor-pointer items-center gap-2.5 rounded-[8px] px-2 py-1.5",
+          "flex cursor-pointer items-center gap-2.5 rounded-[6px] px-2 py-1.5",
           active === i && "bg-[var(--bg-hover)]",
         )}
       >
         {model ? (
           <ProviderGlyph provider={model.provider} name={model.providerName} size={22} />
         ) : (
-          <span className="flex h-[22px] w-[22px] shrink-0 items-center justify-center rounded-[7px] bg-[var(--bg-hover)] text-[11px] font-semibold text-[var(--text-secondary)]">
+          <span className="flex h-[22px] w-[22px] shrink-0 items-center justify-center rounded-[5px] bg-[var(--bg-hover)] text-[11px] font-semibold text-[var(--text-secondary)]">
             A
           </span>
         )}

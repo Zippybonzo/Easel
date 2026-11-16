@@ -174,7 +174,7 @@ export function TestChat({
               type="button"
               aria-label="Hide test chat"
               onClick={onClose}
-              className="easel-hover flex h-8 w-8 items-center justify-center rounded-[8px] text-[var(--text-tertiary)] outline-none hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] focus-visible:shadow-[var(--shadow-focus)]"
+              className="easel-hover flex h-8 w-8 items-center justify-center rounded-[6px] text-[var(--text-tertiary)] outline-none hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] focus-visible:shadow-[var(--shadow-focus)]"
             >
               <X size={16} />
             </button>
@@ -208,7 +208,7 @@ export function TestChat({
           <div className="space-y-5 pt-1">
             {turns.map((t) => (
               <div key={t.id} className="space-y-2.5">
-                <div className="ml-auto w-fit max-w-[88%] rounded-[12px] bg-[var(--bg-hover)] px-3 py-1.5 text-[14px] leading-[20px] [overflow-wrap:anywhere]">
+                <div className="ml-auto w-fit max-w-[88%] rounded-[8px] bg-[var(--bg-hover)] px-3 py-1.5 text-[14px] leading-[20px] [overflow-wrap:anywhere]">
                   {t.prompt}
                 </div>
                 <TurnView turn={t.turn} running={t.running} />

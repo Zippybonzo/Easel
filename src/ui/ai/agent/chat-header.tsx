@@ -70,7 +70,7 @@ export function ChatHeader({
       )?.name ?? null);
 
   const quiet =
-    "easel-hover easel-press easel-tap-target flex h-8 shrink-0 items-center gap-1 rounded-[8px] px-2 text-[14px] text-[var(--text-secondary)] outline-none hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] focus-visible:shadow-[var(--shadow-focus)]";
+    "easel-hover easel-press easel-tap-target flex h-8 shrink-0 items-center gap-1 rounded-[6px] px-2 text-[14px] text-[var(--text-secondary)] outline-none hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] focus-visible:shadow-[var(--shadow-focus)]";
 
   return (
     <header className="shrink-0 px-2 sm:px-6">
@@ -106,7 +106,7 @@ export function ChatHeader({
                 }
               }}
               aria-label="Conversation title"
-              className="h-8 min-w-0 flex-1 rounded-[8px] bg-[var(--bg-primary)] px-2 text-[14px] font-medium outline-none shadow-[var(--shadow-focus)] [@media(pointer:coarse)]:text-[16px]"
+              className="h-8 min-w-0 flex-1 rounded-[6px] bg-[var(--bg-primary)] px-2 text-[14px] font-medium outline-none shadow-[var(--shadow-focus)] [@media(pointer:coarse)]:text-[16px]"
             />
           ) : single && agent ? (
             <span className="flex min-w-0 items-center gap-2 px-2 text-[14px] font-medium">
@@ -121,7 +121,7 @@ export function ChatHeader({
                 setEditing(true);
               }}
               title="Rename"
-              className="easel-hover min-w-0 truncate rounded-[8px] px-2 py-1 text-left text-[14px] font-medium outline-none hover:bg-[var(--bg-hover)] focus-visible:shadow-[var(--shadow-focus)]"
+              className="easel-hover min-w-0 truncate rounded-[6px] px-2 py-1 text-left text-[14px] font-medium outline-none hover:bg-[var(--bg-hover)] focus-visible:shadow-[var(--shadow-focus)]"
             >
               {shown}
             </button>

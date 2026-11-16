@@ -88,7 +88,7 @@ export function PageAnalyticsPanel({ pageId }: { pageId: string }) {
             onClick={() => setRange(r.value)}
             aria-pressed={range === r.value}
             className={cn(
-              "easel-hover h-7 rounded-[8px] px-2 text-[14px] tabular-nums",
+              "easel-hover h-7 rounded-[6px] px-2 text-[14px] tabular-nums",
               range === r.value
                 ? "bg-[var(--bg-active)] font-medium text-[var(--text-primary)]"
                 : "text-[var(--text-secondary)] hover:bg-[var(--bg-hover)]",
@@ -111,7 +111,7 @@ export function PageAnalyticsPanel({ pageId }: { pageId: string }) {
           {data.totals.views ? (
             <ViewsChart daily={data.daily} />
           ) : (
-            <div className="flex h-[120px] items-center justify-center rounded-[8px] bg-[var(--bg-secondary)] px-4 text-center text-[13px] text-[var(--text-secondary)]">
+            <div className="flex h-[120px] items-center justify-center rounded-[6px] bg-[var(--bg-secondary)] px-4 text-center text-[13px] text-[var(--text-secondary)]">
               No views in the last {range} days
             </div>
           )}

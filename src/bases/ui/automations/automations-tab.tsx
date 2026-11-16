@@ -172,7 +172,7 @@ function TemplateInput({
               <button
                 type="button"
                 aria-label="Insert a value"
-                className="easel-hover absolute right-1 top-1 flex h-6 w-6 items-center justify-center rounded-[8px] text-[var(--text-tertiary)] hover:bg-[var(--bg-hover)] hover:text-[var(--accent)] data-[state=open]:bg-[var(--bg-hover)] data-[state=open]:text-[var(--accent)]"
+                className="easel-hover absolute right-1 top-1 flex h-6 w-6 items-center justify-center rounded-[6px] text-[var(--text-tertiary)] hover:bg-[var(--bg-hover)] hover:text-[var(--accent)] data-[state=open]:bg-[var(--bg-hover)] data-[state=open]:text-[var(--accent)]"
               >
                 <Braces size={14} aria-hidden />
               </button>
@@ -192,7 +192,7 @@ function TemplateInput({
                         key={t.path}
                         type="button"
                         onClick={() => insert(t.path)}
-                        className="easel-hover flex min-h-[30px] w-full items-center gap-2 rounded-[8px] px-2 text-left text-[14px] hover:bg-[var(--bg-hover)]"
+                        className="easel-hover flex min-h-[30px] w-full items-center gap-2 rounded-[6px] px-2 text-left text-[14px] hover:bg-[var(--bg-hover)]"
                       >
                         <span className="min-w-0 truncate">{t.label}</span>
                         <code className="ml-auto max-w-[110px] shrink-0 truncate text-[11px] text-[var(--text-tertiary)]">
@@ -575,7 +575,7 @@ function StepCard({
           </div>
           <div>
             <span className={label}>Conditions (values may use {"{{tokens}}"})</span>
-            <div className="rounded-[8px] border border-[var(--border)]">
+            <div className="rounded-[6px] border border-[var(--border)]">
               <FilterEditor
                 fields={fieldsOf(step.tableId)}
                 value={step.filter}
@@ -718,7 +718,7 @@ function StepCard({
       body = (
         <div className="flex flex-col gap-3">
           {step.branches.map((b, bi) => (
-            <div key={bi} className="rounded-[8px] border border-[var(--border)] p-2.5">
+            <div key={bi} className="rounded-[6px] border border-[var(--border)] p-2.5">
               <div className="mb-2 flex h-6 items-center">
                 <span className="text-[12px] font-medium text-[var(--text-secondary)]">
                   {bi === 0 ? "If" : "Otherwise, if"}
@@ -788,7 +788,7 @@ function StepCard({
               <Plus size={14} aria-hidden /> Otherwise if
             </Button>
           ) : null}
-          <div className="rounded-[8px] border border-dashed border-[var(--border)] p-2.5">
+          <div className="rounded-[6px] border border-dashed border-[var(--border)] p-2.5">
             <span className="mb-2 block text-[12px] font-medium text-[var(--text-secondary)]">
               Otherwise
             </span>
@@ -933,7 +933,7 @@ function StepCard({
   return (
     <section
       className={cn(
-        "rounded-[12px] border bg-[var(--bg-primary)]",
+        "rounded-[8px] border bg-[var(--bg-primary)]",
         result?.status === "error" ? "border-[var(--danger)]" : "border-[var(--border)]",
       )}
     >
@@ -1077,10 +1077,10 @@ function StepResult({ entry }: { entry: RunDTO["log"][number] }) {
         {entry.status === "error" ? entry.error : "Input and output"}
       </summary>
       <div className="mt-2 grid gap-2 md:grid-cols-2">
-        <pre className="easel-scroll max-h-[220px] overflow-auto rounded-[8px] bg-[var(--bg-hover)] p-2 font-mono text-[11.5px]">
+        <pre className="easel-scroll max-h-[220px] overflow-auto rounded-[6px] bg-[var(--bg-hover)] p-2 font-mono text-[11.5px]">
           {JSON.stringify(entry.input ?? null, null, 2)}
         </pre>
-        <pre className="easel-scroll max-h-[220px] overflow-auto rounded-[8px] bg-[var(--bg-hover)] p-2 font-mono text-[11.5px]">
+        <pre className="easel-scroll max-h-[220px] overflow-auto rounded-[6px] bg-[var(--bg-hover)] p-2 font-mono text-[11.5px]">
           {JSON.stringify(entry.output ?? null, null, 2)}
         </pre>
       </div>
@@ -1131,7 +1131,7 @@ function TriggerEditor({
   const setSchedule = (s: Schedule) =>
     trigger.type === "schedule" && onChange({ ...trigger, schedule: s });
   return (
-    <section className="rounded-[12px] border border-[var(--accent)]/40 bg-[var(--accent-bg)] p-3">
+    <section className="rounded-[8px] border border-[var(--accent)]/40 bg-[var(--accent-bg)] p-3">
       <div className="mb-2 flex items-center gap-2 text-[13px] font-medium text-[var(--accent)]">
         <Zap size={14} aria-hidden /> Trigger
       </div>
@@ -1199,7 +1199,7 @@ function TriggerEditor({
           </div>
         ) : null}
         {trigger.type === "record_matches" ? (
-          <div className="rounded-[8px] bg-[var(--bg-primary)]">
+          <div className="rounded-[6px] bg-[var(--bg-primary)]">
             <FilterEditor
               fields={fieldsOf(trigger.tableId)}
               value={trigger.filter.conditions.length ? trigger.filter : null}
@@ -1513,7 +1513,7 @@ export function AutomationsTab({
                   onClick={() => onSelect(a.id)}
                   aria-current={current?.id === a.id ? "true" : undefined}
                   className={cn(
-                    "easel-hover mb-0.5 flex w-full min-w-0 flex-col gap-0.5 rounded-[8px] px-2 py-1.5 text-left",
+                    "easel-hover mb-0.5 flex w-full min-w-0 flex-col gap-0.5 rounded-[6px] px-2 py-1.5 text-left",
                     current?.id === a.id ? "bg-[var(--bg-active)]" : "hover:bg-[var(--bg-hover)]",
                   )}
                 >
@@ -1745,7 +1745,7 @@ function AutomationEditor({
         </label>
       </div>
       {automation.failureStreak > 0 || automation.lastError ? (
-        <div className="mb-4 flex items-start gap-2 rounded-[8px] bg-[var(--color-bg-orange)] px-3 py-2 text-[13px]">
+        <div className="mb-4 flex items-start gap-2 rounded-[6px] bg-[var(--color-bg-orange)] px-3 py-2 text-[13px]">
           <AlertCircle
             size={15}
             aria-hidden
@@ -1768,7 +1768,7 @@ function AutomationEditor({
           type="button"
           aria-expanded={showRuns}
           className={cn(
-            "easel-hover -mx-1 flex h-6 items-center gap-1 rounded-[8px] px-1 hover:bg-[var(--bg-hover)] hover:text-[var(--text-secondary)]",
+            "easel-hover -mx-1 flex h-6 items-center gap-1 rounded-[6px] px-1 hover:bg-[var(--bg-hover)] hover:text-[var(--text-secondary)]",
             showRuns && "text-[var(--text-secondary)]",
           )}
           onClick={() => {
@@ -1891,7 +1891,7 @@ function RunHistory({
   onRefresh,
 }: { runs: RunDTO[] | null; onPick: (r: RunDTO) => void; onRefresh: () => void }) {
   return (
-    <div className="mb-4 rounded-[12px] border border-[var(--border)]">
+    <div className="mb-4 rounded-[8px] border border-[var(--border)]">
       <div className="flex h-9 items-center border-b border-[var(--border)] px-3 text-[13px] font-medium">
         Recent runs
         <Button size="xs" variant="subtle" className="ml-auto" onClick={onRefresh}>

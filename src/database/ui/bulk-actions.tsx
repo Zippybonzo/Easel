@@ -39,7 +39,7 @@ const MoveToDialog = dynamic(() => import("@/ui/app/move-to").then((m) => m.Move
 const EXIT_MS = 90;
 
 const barButton =
-  "easel-hover flex h-7 shrink-0 items-center gap-1.5 rounded-[6px] px-2 text-[14px] text-[var(--text-secondary)] outline-none hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] focus-visible:shadow-[var(--shadow-focus)] data-[open=true]:bg-[var(--bg-hover)] data-[state=open]:bg-[var(--bg-hover)]";
+  "easel-hover flex h-7 shrink-0 items-center gap-1.5 rounded-[4px] px-2 text-[14px] text-[var(--text-secondary)] outline-none hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] focus-visible:shadow-[var(--shadow-focus)] data-[open=true]:bg-[var(--bg-hover)] data-[state=open]:bg-[var(--bg-hover)]";
 const iconButton = cn(barButton, "w-7 justify-center px-0");
 
 type Editing = { property: PropertyDTO; slot: "quick" | "more" };
@@ -155,7 +155,7 @@ function Bar({
       aria-label={`${ids.length} selected`}
       data-no-marquee
       className={cn(
-        "flex h-8 max-w-full items-center rounded-[8px] bg-[var(--bg-primary)] px-1 text-[14px]",
+        "flex h-8 max-w-full items-center rounded-[6px] bg-[var(--bg-primary)] px-1 text-[14px]",
         className,
       )}
       style={{

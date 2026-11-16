@@ -47,7 +47,7 @@ export default async function UserDetailPage({ params }: { params: Promise<{ id:
       {user.banned_at ? (
         <p
           role="status"
-          className="mb-8 rounded-[8px] bg-[var(--color-bg-red)] px-3 py-2 text-[14px] [text-wrap:pretty]"
+          className="mb-8 rounded-[6px] bg-[var(--color-bg-red)] px-3 py-2 text-[14px] [text-wrap:pretty]"
         >
           <span className="font-medium">Banned</span> <When at={user.banned_at} />
           {user.banned_reason ? (

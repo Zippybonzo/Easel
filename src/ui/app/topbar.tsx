@@ -153,7 +153,7 @@ function CrumbMenu({
 }
 
 const topbarIconClass =
-  "easel-hover easel-press relative flex h-7 w-7 shrink-0 items-center justify-center rounded-[8px] text-[var(--tb-text)] hover:bg-[var(--tb-hover)] data-[state=open]:bg-[var(--tb-hover)]";
+  "easel-hover easel-press relative flex h-7 w-7 shrink-0 items-center justify-center rounded-[6px] text-[var(--tb-text)] hover:bg-[var(--tb-hover)] data-[state=open]:bg-[var(--tb-hover)]";
 
 function TopbarImpl({
   breadcrumbs,
@@ -383,7 +383,7 @@ function TopbarImpl({
                     <button
                       type="button"
                       aria-label="Show hidden pages in path"
-                      className="easel-hover rounded-[8px] px-1.5 py-1 text-[var(--tb-text)] hover:bg-[var(--tb-hover)]"
+                      className="easel-hover rounded-[6px] px-1.5 py-1 text-[var(--tb-text)] hover:bg-[var(--tb-hover)]"
                     >
                       …
                     </button>
@@ -429,7 +429,7 @@ function TopbarImpl({
                     onPointerEnter={() => router.prefetch(entry.href ?? `/${entry.id}`)}
                     onFocus={() => router.prefetch(entry.href ?? `/${entry.id}`)}
                     onNavigate={() => openCrumb(entry)}
-                    className="easel-hover flex min-w-0 items-center gap-1 rounded-[8px] px-1.5 py-1 text-[var(--tb-text)] hover:bg-[var(--tb-hover)]"
+                    className="easel-hover flex min-w-0 items-center gap-1 rounded-[6px] px-1.5 py-1 text-[var(--tb-text)] hover:bg-[var(--tb-hover)]"
                   >
                     {entry.href && !entry.icon && SCREEN_GLYPHS[entry.id] ? (
                       <span className="shrink-0 text-[var(--tb-text)] opacity-70">
@@ -587,7 +587,7 @@ function TopbarImpl({
                           onClick={() => void setLookKey("font", option)}
                           aria-pressed={font === option}
                           className={cn(
-                            "easel-hover flex flex-col items-center gap-0.5 rounded-[8px] py-1.5 hover:bg-[var(--bg-hover)]",
+                            "easel-hover flex flex-col items-center gap-0.5 rounded-[6px] py-1.5 hover:bg-[var(--bg-hover)]",
                             font === option && "text-[var(--accent)]",
                           )}
                         >

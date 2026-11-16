@@ -270,7 +270,7 @@ function QuickAddChips({
       onDoubleClick={stop}
       onContextMenu={stop}
       className={cn(
-        "easel-popper fixed z-[60] flex max-w-[calc(100vw-16px)] flex-wrap items-center gap-1 rounded-[8px] border border-[var(--border)] bg-[var(--bg-primary)] p-1 text-[12px] leading-[16px]",
+        "easel-popper fixed z-[60] flex max-w-[calc(100vw-16px)] flex-wrap items-center gap-1 rounded-[6px] border border-[var(--border)] bg-[var(--bg-primary)] p-1 text-[12px] leading-[16px]",
         !place && "invisible",
       )}
       style={{ top: place?.top ?? 0, left: place?.left ?? 0, boxShadow: "var(--shadow-card)" }}
@@ -278,7 +278,7 @@ function QuickAddChips({
       {pieces.map((piece) => (
         <span
           key={piece.key}
-          className="inline-flex h-6 min-w-0 items-center gap-1 rounded-[6px] bg-[var(--bg-hover)] pl-2 pr-0.5"
+          className="inline-flex h-6 min-w-0 items-center gap-1 rounded-[4px] bg-[var(--bg-hover)] pl-2 pr-0.5"
         >
           <span className="shrink-0 text-[var(--text-secondary)]">{piece.propertyName}</span>
           <span

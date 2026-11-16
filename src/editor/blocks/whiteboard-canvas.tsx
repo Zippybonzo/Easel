@@ -434,7 +434,7 @@ function ToolButton({
       disabled={disabled}
       onClick={onClick}
       className={cn(
-        "flex h-7 min-w-7 shrink-0 items-center justify-center rounded-[8px] px-1 text-[var(--text-secondary)] outline-none hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] active:bg-[var(--bg-active)] focus-visible:shadow-[var(--shadow-focus)] disabled:pointer-events-none disabled:opacity-40 motion-safe:transition-colors",
+        "flex h-7 min-w-7 shrink-0 items-center justify-center rounded-[6px] px-1 text-[var(--text-secondary)] outline-none hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] active:bg-[var(--bg-active)] focus-visible:shadow-[var(--shadow-focus)] disabled:pointer-events-none disabled:opacity-40 motion-safe:transition-colors",
         active &&
           "bg-[var(--accent-bg)] text-[var(--accent)] hover:bg-[var(--accent-bg)] hover:text-[var(--accent)]",
         className,
@@ -448,7 +448,7 @@ function ToolButton({
 const Divider = () => <span className="mx-0.5 h-5 w-px shrink-0 bg-[var(--border)]" aria-hidden />;
 
 const panelClass =
-  "rounded-[12px] bg-[var(--bg-primary)] shadow-[var(--shadow-popover)] text-[var(--text-primary)]";
+  "rounded-[8px] bg-[var(--bg-primary)] shadow-[var(--shadow-popover)] text-[var(--text-primary)]";
 
 /* --------------------------------------------------------------- component ---- */
 
@@ -1074,7 +1074,7 @@ export function WhiteboardCanvas({
       onCopy={(event) => event.stopPropagation()}
       onCut={(event) => event.stopPropagation()}
       onDragStart={(event) => event.preventDefault()}
-      className="easel-wb relative h-full w-full select-none overflow-hidden rounded-[8px] border border-[var(--border)] bg-[var(--bg-primary)] outline-none focus-visible:border-[var(--accent-ring)]"
+      className="easel-wb relative h-full w-full select-none overflow-hidden rounded-[6px] border border-[var(--border)] bg-[var(--bg-primary)] outline-none focus-visible:border-[var(--accent-ring)]"
     >
       <svg
         ref={svgRef}
@@ -1335,7 +1335,7 @@ export function WhiteboardCanvas({
       </div>
 
       {!sharedDoc && canEdit ? (
-        <div className="pointer-events-none absolute bottom-3 left-3 z-[3] rounded-[8px] bg-[var(--bg-hover)] px-2 py-1 text-[12px] text-[var(--text-secondary)]">
+        <div className="pointer-events-none absolute bottom-3 left-3 z-[3] rounded-[6px] bg-[var(--bg-hover)] px-2 py-1 text-[12px] text-[var(--text-secondary)]">
           Not synced. Drawings here aren’t saved.
         </div>
       ) : null}
@@ -1461,7 +1461,7 @@ function TextEditor({
       onKeyUp={(event) => event.stopPropagation()}
       className={cn(
         "absolute left-0 top-0 z-[2] resize-none overflow-hidden border-0 bg-transparent outline-none",
-        sticky ? "rounded-[6px]" : "rounded-[2px] ring-1 ring-[var(--accent-ring)]",
+        sticky ? "rounded-[4px]" : "rounded-[2px] ring-1 ring-[var(--accent-ring)]",
       )}
       style={{
         transform: `translate(${at.x}px, ${at.y}px)`,

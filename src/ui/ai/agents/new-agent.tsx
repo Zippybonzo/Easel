@@ -92,7 +92,7 @@ export function NewAgent() {
     <AiHubScreen width="narrow" nav={false}>
       <Link
         href={base}
-        className="easel-hover mt-6 flex h-8 w-fit items-center gap-1 rounded-[8px] pl-1 pr-2 text-[14px] text-[var(--text-secondary)] outline-none hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] focus-visible:shadow-[var(--shadow-focus)]"
+        className="easel-hover mt-6 flex h-8 w-fit items-center gap-1 rounded-[6px] pl-1 pr-2 text-[14px] text-[var(--text-secondary)] outline-none hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] focus-visible:shadow-[var(--shadow-focus)]"
       >
         <ArrowLeft size={15} /> Agents
       </Link>

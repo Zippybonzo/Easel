@@ -155,7 +155,7 @@ export function UnsplashPicker({ onChange }: { onChange: (cover: CoverValue) => 
               {photos.map((photo) => (
                 <div
                   key={photo.id}
-                  className="group relative aspect-[16/10] overflow-hidden rounded-[8px]"
+                  className="group relative aspect-[16/10] overflow-hidden rounded-[6px]"
                   style={{ background: photo.color }}
                 >
                   <button

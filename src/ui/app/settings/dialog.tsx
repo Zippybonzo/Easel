@@ -786,7 +786,7 @@ export function SettingsDialog({
                   <button
                     type="button"
                     onClick={() => setShowNav(true)}
-                    className="easel-hover -ml-1.5 flex h-9 items-center gap-1 rounded-[8px] px-1.5 text-[14px] font-medium text-[var(--text-secondary)] outline-none hover:bg-[var(--bg-hover)] focus-visible:shadow-[var(--shadow-focus)] active:bg-[var(--bg-active)]"
+                    className="easel-hover -ml-1.5 flex h-9 items-center gap-1 rounded-[6px] px-1.5 text-[14px] font-medium text-[var(--text-secondary)] outline-none hover:bg-[var(--bg-hover)] focus-visible:shadow-[var(--shadow-focus)] active:bg-[var(--bg-active)]"
                   >
                     <ChevronLeft size={16} />
                     Settings
@@ -803,7 +803,7 @@ export function SettingsDialog({
             </div>
           </div>
           <DialogPrimitive.Close
-            className="easel-hover easel-tap-target absolute right-3 z-10 flex h-7 w-7 items-center justify-center rounded-[8px] text-[var(--text-secondary)] outline-none hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] focus-visible:shadow-[var(--shadow-focus)] active:bg-[var(--bg-active)]"
+            className="easel-hover easel-tap-target absolute right-3 z-10 flex h-7 w-7 items-center justify-center rounded-[6px] text-[var(--text-secondary)] outline-none hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] focus-visible:shadow-[var(--shadow-focus)] active:bg-[var(--bg-active)]"
             style={{ top: isMobile ? "calc(var(--safe-top) + 12px)" : "12px" }}
             aria-label="Close settings"
           >

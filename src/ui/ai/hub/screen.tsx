@@ -64,7 +64,7 @@ export function AiHubNav({ className }: { className?: string }) {
               href={tab.href}
               aria-current={current ? "page" : undefined}
               className={cn(
-                "easel-hover flex h-8 shrink-0 select-none items-center gap-1.5 whitespace-nowrap rounded-[8px] px-2.5 text-[14px] font-medium outline-none transition-[background-color,color] focus-visible:shadow-[var(--shadow-focus)]",
+                "easel-hover flex h-8 shrink-0 select-none items-center gap-1.5 whitespace-nowrap rounded-[6px] px-2.5 text-[14px] font-medium outline-none transition-[background-color,color] focus-visible:shadow-[var(--shadow-focus)]",
                 current
                   ? "bg-[var(--bg-hover)] text-[var(--text-primary)]"
                   : "text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]",

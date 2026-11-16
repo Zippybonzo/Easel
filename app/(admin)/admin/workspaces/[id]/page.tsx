@@ -84,7 +84,7 @@ export default async function WorkspaceDetailPage({ params }: { params: Promise<
       {ws.status !== "active" ? (
         <p
           role="status"
-          className={`mb-8 rounded-[10px] px-3 py-2.5 text-[14px] leading-[20px] [text-wrap:pretty] ${ws.status === "deleted" ? "bg-[var(--color-bg-red)]" : "bg-[var(--color-bg-orange)]"}`}
+          className={`mb-8 rounded-[8px] px-3 py-2.5 text-[14px] leading-[20px] [text-wrap:pretty] ${ws.status === "deleted" ? "bg-[var(--color-bg-red)]" : "bg-[var(--color-bg-orange)]"}`}
         >
           <span className="font-medium">{ws.status === "suspended" ? "Suspended" : "Deleted"}</span>{" "}
           <When at={ws.statusChangedAt} />
@@ -135,7 +135,7 @@ export default async function WorkspaceDetailPage({ params }: { params: Promise<
         ) : null}
         {usage.length ? (
           <details className="group">
-            <summary className="easel-hover inline-flex h-7 cursor-pointer select-none items-center rounded-[8px] px-2 text-[13px] font-medium text-[var(--text-secondary)] hover:bg-[var(--bg-hover)]">
+            <summary className="easel-hover inline-flex h-7 cursor-pointer select-none items-center rounded-[6px] px-2 text-[13px] font-medium text-[var(--text-secondary)] hover:bg-[var(--bg-hover)]">
               Daily numbers
             </summary>
             <Table className="mt-2 max-h-[320px]">

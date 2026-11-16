@@ -77,7 +77,7 @@ export function ConfirmProvider({ children }: { children: ReactNode }) {
           <DialogPrimitive.Content
             role="alertdialog"
             aria-describedby={options?.description ? undefined : ""}
-            className="easel-modal fixed left-1/2 top-1/2 z-[91] w-[calc(100vw-32px)] max-w-[340px] rounded-[14px] bg-[var(--bg-primary)] p-5"
+            className="easel-modal fixed left-1/2 top-1/2 z-[91] w-[calc(100vw-32px)] max-w-[340px] rounded-[12px] bg-[var(--bg-primary)] p-5"
             style={{ boxShadow: "var(--shadow-popover)", translate: "-50% -50%" }}
             // The confirming button takes focus, so Enter confirms and Escape cancels.
             onOpenAutoFocus={(event) => {

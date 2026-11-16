@@ -129,7 +129,7 @@ function ChartPicker({ block, editor }: { block: any; editor: any }) {
                   aria-selected={false}
                   disabled={busy}
                   onClick={() => void create(picked, type)}
-                  className="easel-hover flex h-[64px] flex-col items-center justify-center gap-1.5 rounded-[8px] text-[12px] font-medium text-[var(--text-secondary)] shadow-[inset_0_0_0_1px_var(--border)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] active:bg-[var(--bg-active)] disabled:opacity-40"
+                  className="easel-hover flex h-[64px] flex-col items-center justify-center gap-1.5 rounded-[6px] text-[12px] font-medium text-[var(--text-secondary)] shadow-[inset_0_0_0_1px_var(--border)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] active:bg-[var(--bg-active)] disabled:opacity-40"
                 >
                   <Icon size={16} />
                   {label}

@@ -93,11 +93,11 @@ export function ImportSettings({ teamspaces }: { teamspaces: { id: string; name:
       <label
         aria-busy={uploading || undefined}
         className={cn(
-          "easel-hover mt-2 flex flex-col items-center gap-1.5 rounded-[12px] border border-dashed border-[var(--border-strong)] px-6 py-10 text-center focus-within:shadow-[var(--shadow-focus)]",
+          "easel-hover mt-2 flex flex-col items-center gap-1.5 rounded-[8px] border border-dashed border-[var(--border-strong)] px-6 py-10 text-center focus-within:shadow-[var(--shadow-focus)]",
           uploading ? "cursor-progress" : "cursor-pointer hover:bg-[var(--bg-hover)]",
         )}
       >
-        <span className="mb-0.5 flex h-10 w-10 items-center justify-center rounded-[12px] bg-[var(--bg-hover)] text-[var(--text-tertiary)]">
+        <span className="mb-0.5 flex h-10 w-10 items-center justify-center rounded-[8px] bg-[var(--bg-hover)] text-[var(--text-tertiary)]">
           {uploading ? <Loader2 size={16} className="easel-spin" /> : <Upload size={16} />}
         </span>
         <span className="text-[14px] font-medium text-[var(--text-secondary)]">
@@ -149,7 +149,7 @@ export function ImportSettings({ teamspaces }: { teamspaces: { id: string; name:
       {pollError ? (
         <div
           role="alert"
-          className="mt-4 flex items-center gap-3 rounded-[8px] border border-[var(--border)] px-3 py-2.5 text-[14px] text-[var(--text-secondary)]"
+          className="mt-4 flex items-center gap-3 rounded-[6px] border border-[var(--border)] px-3 py-2.5 text-[14px] text-[var(--text-secondary)]"
         >
           <p className="min-w-0 flex-1 [text-wrap:pretty]">{pollError}</p>
           <Button size="sm" variant="outline" onClick={() => setPollAttempt((n) => n + 1)}>
@@ -161,7 +161,7 @@ export function ImportSettings({ teamspaces }: { teamspaces: { id: string; name:
       {job ? (
         <div
           role="status"
-          className="mt-4 rounded-[8px] border border-[var(--border)] px-3 py-2.5 text-[14px]"
+          className="mt-4 rounded-[6px] border border-[var(--border)] px-3 py-2.5 text-[14px]"
         >
           <div className="mb-2 flex items-baseline justify-between gap-3">
             <span className="font-medium capitalize">{job.status}</span>

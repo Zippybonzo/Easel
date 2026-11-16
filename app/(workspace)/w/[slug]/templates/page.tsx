@@ -44,7 +44,7 @@ export default async function TemplatesPage() {
           <TemplateGallery
             target={{ parentType: "workspace_private", parentId: null }}
             hideTitle
-            className="mb-10 h-[min(680px,80vh)] overflow-hidden rounded-[12px] border border-[var(--border)]"
+            className="mb-10 h-[min(680px,80vh)] overflow-hidden rounded-[8px] border border-[var(--border)]"
           />
         </Dialog>
         <ScreenSection title="Database templates">
@@ -59,7 +59,7 @@ export default async function TemplatesPage() {
                   <li key={t.id}>
                     <PageLink
                       intent={{ id: t.id, title: t.title ?? "", icon }}
-                      className="easel-hover -mx-1.5 flex min-h-9 items-center gap-2.5 rounded-[8px] px-2 py-1.5 hover:bg-[var(--bg-hover)]"
+                      className="easel-hover -mx-1.5 flex min-h-9 items-center gap-2.5 rounded-[6px] px-2 py-1.5 hover:bg-[var(--bg-hover)]"
                     >
                       <PageIcon icon={icon} size={18} />
                       <span className="min-w-0 flex-1 truncate text-[14px]">

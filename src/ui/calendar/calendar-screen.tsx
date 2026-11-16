@@ -226,7 +226,7 @@ export function CalendarScreen() {
             <div
               role="group"
               aria-label="Calendar view"
-              className="ml-2 flex rounded-[8px] bg-[var(--bg-hover)] p-0.5"
+              className="ml-2 flex rounded-[6px] bg-[var(--bg-hover)] p-0.5"
             >
               {(["month", "week"] as const).map((m) => (
                 <button
@@ -235,7 +235,7 @@ export function CalendarScreen() {
                   aria-pressed={mode === m}
                   onClick={() => update({ ...prefs, mode: m })}
                   className={cn(
-                    "easel-hover h-6 rounded-[6px] px-2.5 text-[13px] font-medium",
+                    "easel-hover h-6 rounded-[4px] px-2.5 text-[13px] font-medium",
                     mode === m
                       ? "bg-[var(--bg-primary)] text-[var(--text-primary)] shadow-[var(--shadow-card)]"
                       : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]",

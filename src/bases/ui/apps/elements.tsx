@@ -591,7 +591,7 @@ function ListElement({ el }: { el: PublicElement }) {
                 type="button"
                 aria-label="Clear search"
                 onClick={() => setTyped("")}
-                className="easel-hover absolute right-1 flex h-5 w-5 items-center justify-center rounded-[6px] text-[var(--text-tertiary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
+                className="easel-hover absolute right-1 flex h-5 w-5 items-center justify-center rounded-[4px] text-[var(--text-tertiary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
               >
                 <X size={12} aria-hidden />
               </button>
@@ -734,7 +734,7 @@ function KanbanElement({ el }: { el: PublicElement }) {
           return (
             <div
               key={key ?? "none"}
-              className="flex w-[232px] shrink-0 flex-col rounded-[8px] bg-[var(--bg-sidebar)] p-1.5"
+              className="flex w-[232px] shrink-0 flex-col rounded-[6px] bg-[var(--bg-sidebar)] p-1.5"
             >
               <div className="mb-1 flex h-6 items-center gap-2 px-1 text-[12px]">
                 {o ? (
@@ -750,7 +750,7 @@ function KanbanElement({ el }: { el: PublicElement }) {
                   const chosen = page.selected[el.id] === r.id;
                   const card = <KanbanCard key="card" el={el} record={r} />;
                   const cardClass = cn(
-                    "rounded-[8px] bg-[var(--bg-primary)] px-2 py-1.5 text-left text-[13px]",
+                    "rounded-[6px] bg-[var(--bg-primary)] px-2 py-1.5 text-left text-[13px]",
                     chosen ? "shadow-[0_0_0_2px_var(--accent)]" : "shadow-[var(--shadow-card)]",
                   );
                   return open ? (
@@ -1265,7 +1265,7 @@ export function PageGrid({ page, stacked = false }: { page: PublicPage; stacked?
             className={cn(
               "min-w-0",
               CARD_TYPES.has(el.type) &&
-                "overflow-hidden rounded-[12px] bg-[var(--bg-primary)] shadow-[0_0_0_1px_var(--border)]",
+                "overflow-hidden rounded-[8px] bg-[var(--bg-primary)] shadow-[0_0_0_1px_var(--border)]",
               // In one column a chart or kanban needs a height of its own; a list is as tall
               // as its rows, up to most of the screen.
               (el.type === "chart" || el.type === "kanban") && "h-[320px]",

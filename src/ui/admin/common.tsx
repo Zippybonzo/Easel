@@ -85,7 +85,7 @@ export function Stat({
     </>
   );
   const className =
-    "block min-w-0 rounded-[12px] bg-[var(--bg-primary)] px-3.5 py-3 shadow-[var(--shadow-card)]";
+    "block min-w-0 rounded-[8px] bg-[var(--bg-primary)] px-3.5 py-3 shadow-[var(--shadow-card)]";
   return href ? (
     <Link
       href={href}
@@ -117,7 +117,7 @@ export function FilterTabs({
           href={tab.href}
           aria-current={tab.active ? "page" : undefined}
           className={cn(
-            "easel-hover flex h-7 items-center rounded-[8px] px-2 text-[14px] outline-none focus-visible:shadow-[var(--shadow-focus)]",
+            "easel-hover flex h-7 items-center rounded-[6px] px-2 text-[14px] outline-none focus-visible:shadow-[var(--shadow-focus)]",
             tab.active
               ? "bg-[var(--bg-active)] font-medium text-[var(--text-primary)]"
               : "text-[var(--text-secondary)] hover:bg-[var(--bg-hover)]",

@@ -57,7 +57,7 @@ function ChartTooltip({ active, payload }: { active?: boolean; payload?: { paylo
   const point = payload?.[0]?.payload;
   if (!active || !point) return null;
   return (
-    <div className="rounded-[8px] bg-[var(--bg-tooltip)] px-2 py-[5px] text-[12px] leading-[16px] tabular-nums text-white/90 shadow-[var(--shadow-popover)]">
+    <div className="rounded-[6px] bg-[var(--bg-tooltip)] px-2 py-[5px] text-[12px] leading-[16px] tabular-nums text-white/90 shadow-[var(--shadow-popover)]">
       <div className="text-white/60">{shortDay(point.day)}</div>
       <div className="font-medium">
         {formatMicros(point.costMicros)} · {formatCredits(point.costMicros)} credits
@@ -107,7 +107,7 @@ function SpendChart({ days }: { days: Point[] }) {
 
 function Tile({ label, value, hint }: { label: string; value: ReactNode; hint?: ReactNode }) {
   return (
-    <div className="min-w-0 rounded-[12px] bg-[var(--bg-primary)] px-3.5 py-3 shadow-[var(--shadow-card)]">
+    <div className="min-w-0 rounded-[8px] bg-[var(--bg-primary)] px-3.5 py-3 shadow-[var(--shadow-card)]">
       <div className="truncate text-[12px] font-medium text-[var(--text-secondary)]">{label}</div>
       <div className="mt-1 truncate text-[20px] font-semibold leading-7 tabular-nums">{value}</div>
       <div className="truncate text-[12px] tabular-nums text-[var(--text-tertiary)]">
@@ -231,7 +231,7 @@ export function UsageReport({
           )
         }
         className={cn(
-          "easel-hover flex h-6 items-center gap-0.5 rounded-[6px] px-1 text-[12px] font-medium outline-none hover:text-[var(--text-primary)] focus-visible:shadow-[var(--shadow-focus)]",
+          "easel-hover flex h-6 items-center gap-0.5 rounded-[4px] px-1 text-[12px] font-medium outline-none hover:text-[var(--text-primary)] focus-visible:shadow-[var(--shadow-focus)]",
           align === "right" && "ml-auto",
           on ? "text-[var(--text-primary)]" : "text-[var(--text-tertiary)]",
         )}

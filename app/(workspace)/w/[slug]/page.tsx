@@ -228,7 +228,7 @@ export default async function HomePage() {
                   icon: parse(page.icon_json),
                   kind: page.kind as never,
                 }}
-                className="group relative flex h-[144px] w-[144px] shrink-0 flex-col overflow-hidden rounded-[12px] bg-[var(--bg-primary)] transition-shadow hover:shadow-[var(--shadow-card-hover)]"
+                className="group relative flex h-[144px] w-[144px] shrink-0 flex-col overflow-hidden rounded-[8px] bg-[var(--bg-primary)] transition-shadow hover:shadow-[var(--shadow-card-hover)]"
                 style={{ boxShadow: "var(--shadow-card)" }}
               >
                 <div
@@ -283,7 +283,7 @@ export default async function HomePage() {
     upcoming: () => (
       <ScreenSection title="Upcoming" icon={<CalendarDays size={14} />}>
         <div
-          className="flex flex-col rounded-[12px] bg-[var(--bg-primary)] p-1"
+          className="flex flex-col rounded-[8px] bg-[var(--bg-primary)] p-1"
           style={{ boxShadow: "var(--shadow-card)" }}
         >
           {upcoming.map((page) => {
@@ -293,7 +293,7 @@ export default async function HomePage() {
               <PageLink
                 key={`${page.id}-${page.value_date}`}
                 intent={{ id: page.id, title: page.title ?? "", icon: parse(page.icon_json) }}
-                className="easel-hover flex min-h-9 items-center gap-3 rounded-[8px] px-2 py-1.5 hover:bg-[var(--bg-hover)]"
+                className="easel-hover flex min-h-9 items-center gap-3 rounded-[6px] px-2 py-1.5 hover:bg-[var(--bg-hover)]"
               >
                 <span className="flex w-10 shrink-0 flex-col items-center leading-none">
                   <span className="text-[11px] font-medium uppercase text-[var(--text-secondary)]">
@@ -334,7 +334,7 @@ export default async function HomePage() {
     edits: () => (
       <ScreenSection title="Edited by teammates" icon={<Pencil size={14} />}>
         <div
-          className="flex flex-col rounded-[12px] bg-[var(--bg-primary)] p-1"
+          className="flex flex-col rounded-[8px] bg-[var(--bg-primary)] p-1"
           style={{ boxShadow: "var(--shadow-card)" }}
         >
           {edits.map((page: any) => (
@@ -346,7 +346,7 @@ export default async function HomePage() {
                 icon: parse(page.icon_json),
                 kind: page.kind,
               }}
-              className="easel-hover flex min-h-9 items-center gap-3 rounded-[8px] px-2 py-1.5 hover:bg-[var(--bg-hover)]"
+              className="easel-hover flex min-h-9 items-center gap-3 rounded-[6px] px-2 py-1.5 hover:bg-[var(--bg-hover)]"
             >
               <PageIcon icon={parse(page.icon_json)} size={16} kind={page.kind} />
               <PageTitle
@@ -375,7 +375,7 @@ export default async function HomePage() {
                 icon: parse(page.icon_json),
                 kind: page.kind,
               }}
-              className="easel-hover flex h-10 items-center gap-2 rounded-[12px] bg-[var(--bg-primary)] px-3 hover:bg-[var(--bg-hover)]"
+              className="easel-hover flex h-10 items-center gap-2 rounded-[8px] bg-[var(--bg-primary)] px-3 hover:bg-[var(--bg-hover)]"
               style={{ boxShadow: "var(--shadow-card)" }}
             >
               <PageIcon icon={parse(page.icon_json)} size={18} kind={page.kind} />
@@ -411,7 +411,7 @@ export default async function HomePage() {
               <Link
                 key={item.label}
                 href={item.href}
-                className="easel-hover flex h-10 items-center gap-2 rounded-[12px] bg-[var(--bg-primary)] px-3 text-[14px] hover:bg-[var(--bg-hover)]"
+                className="easel-hover flex h-10 items-center gap-2 rounded-[8px] bg-[var(--bg-primary)] px-3 text-[14px] hover:bg-[var(--bg-hover)]"
                 style={{ boxShadow: "var(--shadow-card)" }}
               >
                 <span className="text-[var(--text-tertiary)]">{item.icon}</span>

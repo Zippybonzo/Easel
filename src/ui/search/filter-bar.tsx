@@ -64,13 +64,13 @@ export type FilterBarContext = {
 export const TYPE_ORDER: SearchType[] = ["", "page", "row", "database", "base"];
 
 /** Menus opened from inside quick find sit above its dialog. */
-const LAYER = "z-[80]";
+export const LAYER = "z-[80]";
 
-const pillBase =
-  "easel-hover flex h-7 shrink-0 items-center gap-1.5 rounded-full border px-2.5 text-[12.5px] leading-none outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] focus-visible:ring-offset-0";
-const pillIdle =
+export const pillBase =
+  "easel-hover flex h-7 shrink-0 items-center gap-1.5 rounded-[6px] border px-2.5 text-[12.5px] leading-none outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] focus-visible:ring-offset-0";
+export const pillIdle =
   "border-[var(--border)] text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] data-[state=open]:bg-[var(--bg-hover)]";
-const pillOn =
+export const pillOn =
   "border-transparent bg-[var(--accent-bg)] text-[var(--accent-text)] hover:brightness-[0.97]";
 
 function formatCount(n: number, capped: boolean) {
@@ -220,7 +220,7 @@ export function FilterBar({
                 onMouseDown={keepFocus}
                 onClick={() => set("type", { type })}
                 className={cn(
-                  "easel-hover relative flex h-7 shrink-0 items-center gap-1.5 rounded-[8px] px-2.5 text-[13px] outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]",
+                  "easel-hover relative flex h-7 shrink-0 items-center gap-1.5 rounded-[6px] px-2.5 text-[13px] outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]",
                   selected
                     ? "bg-[var(--bg-active)] font-medium text-[var(--text-primary)]"
                     : "text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]",
@@ -247,7 +247,7 @@ export function FilterBar({
             <button
               type="button"
               aria-label={`Sort: ${SORT_LABELS[filters.sort]}`}
-              className="easel-hover flex h-7 shrink-0 items-center gap-1 rounded-[8px] px-2 text-[12.5px] text-[var(--text-secondary)] outline-none hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] focus-visible:ring-2 focus-visible:ring-[var(--accent)] data-[state=open]:bg-[var(--bg-hover)]"
+              className="easel-hover flex h-7 shrink-0 items-center gap-1 rounded-[6px] px-2 text-[12.5px] text-[var(--text-secondary)] outline-none hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] focus-visible:ring-2 focus-visible:ring-[var(--accent)] data-[state=open]:bg-[var(--bg-hover)]"
             >
               <ArrowDownUp size={13} aria-hidden />
               <span className="hidden sm:inline">{SORT_LABELS[filters.sort]}</span>
@@ -484,7 +484,7 @@ export function FilterBar({
             type="button"
             onMouseDown={keepFocus}
             onClick={() => onChange(withoutFilters(filters), null)}
-            className="easel-hover ml-auto h-7 shrink-0 rounded-[8px] px-2 text-[12.5px] text-[var(--text-secondary)] outline-none hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] focus-visible:ring-2 focus-visible:ring-[var(--accent)]"
+            className="easel-hover ml-auto h-7 shrink-0 rounded-[6px] px-2 text-[12.5px] text-[var(--text-secondary)] outline-none hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] focus-visible:ring-2 focus-visible:ring-[var(--accent)]"
           >
             Clear
           </button>
@@ -495,7 +495,7 @@ export function FilterBar({
 }
 
 /** A set filter: its label reopens its menu to change it; the × takes it off. */
-function ActiveChip({
+export function ActiveChip({
   icon,
   label,
   title,
@@ -512,7 +512,7 @@ function ActiveChip({
         <button
           type="button"
           title={title}
-          className="flex h-full min-w-0 items-center gap-1.5 rounded-l-full pl-2.5 pr-1 outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]"
+          className="flex h-full min-w-0 items-center gap-1.5 rounded-l-[6px] pl-2.5 pr-1 outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]"
         >
           {icon}
           <span className="truncate">{label}</span>
@@ -524,7 +524,7 @@ function ActiveChip({
         onMouseDown={(e) => e.preventDefault()}
         onClick={onClear}
         aria-label={`Remove filter: ${label}`}
-        className="easel-hover mr-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full outline-none hover:bg-[var(--accent-bg)] hover:brightness-90 focus-visible:ring-2 focus-visible:ring-[var(--accent)]"
+        className="easel-hover mr-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-[4px] outline-none hover:bg-[var(--accent-bg)] hover:brightness-90 focus-visible:ring-2 focus-visible:ring-[var(--accent)]"
       >
         <X size={12} aria-hidden />
       </button>
@@ -532,7 +532,7 @@ function ActiveChip({
   );
 }
 
-function TogglePill({
+export function TogglePill({
   on,
   onToggle,
   onMouseDown,

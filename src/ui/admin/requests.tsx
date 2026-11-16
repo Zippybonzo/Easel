@@ -291,7 +291,7 @@ function PendingCard({
     <li
       id={`request-${r.id}`}
       className={cn(
-        "scroll-mt-24 rounded-[12px] border border-[var(--border)] bg-[var(--bg-primary)] p-4 transition-shadow",
+        "scroll-mt-24 rounded-[8px] border border-[var(--border)] bg-[var(--bg-primary)] p-4 transition-shadow",
         highlighted && "shadow-[var(--shadow-focus)]",
       )}
     >
@@ -329,7 +329,7 @@ function PendingCard({
             <When at={r.created_at} />
           </div>
           {r.message ? (
-            <p className="mt-2 rounded-[8px] bg-[var(--bg-hover)] px-3 py-2 text-[14px] leading-[20px] [overflow-wrap:anywhere]">
+            <p className="mt-2 rounded-[6px] bg-[var(--bg-hover)] px-3 py-2 text-[14px] leading-[20px] [overflow-wrap:anywhere]">
               {r.message}
             </p>
           ) : null}
@@ -374,7 +374,7 @@ function HandledRow({ r }: { r: RequestRow }) {
   return (
     <li
       id={`request-${r.id}`}
-      className="flex flex-wrap items-start gap-3 rounded-[12px] border border-[var(--border)] px-4 py-3"
+      className="flex flex-wrap items-start gap-3 rounded-[8px] border border-[var(--border)] px-4 py-3"
     >
       <WorkspaceIcon name={r.requested_name} iconFileId={null} guildIcon={r.guild_icon} size={28} />
       <div className="min-w-0 flex-1">

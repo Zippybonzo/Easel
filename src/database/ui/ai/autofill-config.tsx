@@ -278,7 +278,7 @@ export function AutofillConfigEditor({
               onClick={fill}
               disabled={!ready || !total}
               aria-busy={filling || undefined}
-              className="easel-hover easel-press flex h-8 w-full items-center justify-center gap-1.5 rounded-[8px] bg-[var(--ai-bg)] px-2 text-[14px] font-medium text-[var(--ai-text)] outline-none hover:bg-[var(--ai-bg-strong)] focus-visible:shadow-[var(--shadow-focus)] disabled:pointer-events-none disabled:opacity-50"
+              className="easel-hover easel-press flex h-8 w-full items-center justify-center gap-1.5 rounded-[6px] bg-[var(--ai-bg)] px-2 text-[14px] font-medium text-[var(--ai-text)] outline-none hover:bg-[var(--ai-bg-strong)] focus-visible:shadow-[var(--shadow-focus)] disabled:pointer-events-none disabled:opacity-50"
             >
               {filling ? (
                 <AiThinking label="Filling" mark={false} className="text-[14px]" />

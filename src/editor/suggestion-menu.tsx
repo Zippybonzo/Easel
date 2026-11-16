@@ -31,7 +31,7 @@ export type MentionItem = {
 function MentionIcon({ item }: { item: MentionItem }) {
   if (item.kind === "agent")
     return item.agentId === "easel" ? (
-      <EaselAgentFace size={20} className="text-[var(--text-secondary)]" />
+      <EaselAgentFace size={20} tile />
     ) : (
       <AgentAvatar icon={item.agentIcon} seed={item.agentId ?? item.title} size={20} />
     );
@@ -189,7 +189,7 @@ export function SlashMenu({ items, loadingState, onItemClick }: SuggestionMenuPr
         listRef={listRef}
         selectedIndex={selectedIndex}
       />
-      <div className="easel-suggestion-menu w-[324px] overflow-hidden rounded-[12px] bg-[var(--bg-primary)] easel-popper">
+      <div className="easel-suggestion-menu w-[324px] overflow-hidden rounded-[8px] bg-[var(--bg-primary)] easel-popper">
         <div
           ref={listRef}
           className="easel-scroll max-h-[min(380px,var(--radix-popper-available-height,380px))] overflow-y-auto p-1"
@@ -219,7 +219,7 @@ export function SlashMenu({ items, loadingState, onItemClick }: SuggestionMenuPr
                   aria-selected={index === selectedIndex}
                   title={item.subtext}
                   className={cn(
-                    "flex min-h-[30px] w-full cursor-pointer items-center gap-2 rounded-[8px] px-2 text-left text-[14px] text-[var(--text-primary)]",
+                    "flex min-h-[30px] w-full cursor-pointer items-center gap-2 rounded-[6px] px-2 text-left text-[14px] text-[var(--text-primary)]",
                     index === selectedIndex && "bg-[var(--bg-hover)]",
                   )}
                   onMouseDown={(e) => e.preventDefault()}
@@ -257,7 +257,7 @@ export function EmojiMenu({ items, loadingState, onItemClick }: SuggestionMenuPr
   const listRef = useScrollIntoView(selectedIndex);
   if (!items.length && loadingState !== "loading-initial") return null;
   return (
-    <div className="easel-suggestion-menu w-[260px] overflow-hidden rounded-[12px] bg-[var(--bg-primary)] easel-popper">
+    <div className="easel-suggestion-menu w-[260px] overflow-hidden rounded-[8px] bg-[var(--bg-primary)] easel-popper">
       <div
         className="flex h-[26px] items-center px-2 text-[12px] font-medium text-[var(--text-tertiary)] mx-1 mt-1"
         aria-hidden
@@ -283,7 +283,7 @@ export function EmojiMenu({ items, loadingState, onItemClick }: SuggestionMenuPr
             data-index={index}
             aria-selected={index === selectedIndex}
             className={cn(
-              "flex min-h-[30px] w-full cursor-pointer items-center gap-2 rounded-[8px] px-2 text-left text-[14px]",
+              "flex min-h-[30px] w-full cursor-pointer items-center gap-2 rounded-[6px] px-2 text-left text-[14px]",
               index === selectedIndex && "bg-[var(--bg-hover)]",
             )}
             onMouseDown={(e) => e.preventDefault()}
@@ -311,7 +311,7 @@ export function MentionMenu({
   const { active: selectedIndex, hover } = useMenuNavigation(items, onItemClick);
   const listRef = useScrollIntoView(selectedIndex);
   return (
-    <div className="easel-suggestion-menu w-[320px] overflow-hidden rounded-[12px] bg-[var(--bg-primary)] easel-popper">
+    <div className="easel-suggestion-menu w-[320px] overflow-hidden rounded-[8px] bg-[var(--bg-primary)] easel-popper">
       <div ref={listRef} className="easel-scroll max-h-[300px] overflow-y-auto p-1" role="listbox">
         {!items.length ? (
           <div className="flex min-h-[30px] items-center px-2 text-[14px] text-[var(--text-tertiary)]">
@@ -343,7 +343,7 @@ export function MentionMenu({
                 data-index={index}
                 aria-selected={index === selectedIndex}
                 className={cn(
-                  "flex min-h-[30px] w-full cursor-pointer items-center gap-2 rounded-[8px] px-2 text-left text-[14px] text-[var(--text-primary)]",
+                  "flex min-h-[30px] w-full cursor-pointer items-center gap-2 rounded-[6px] px-2 text-left text-[14px] text-[var(--text-primary)]",
                   index === selectedIndex && "bg-[var(--bg-hover)]",
                 )}
                 onMouseDown={(e) => e.preventDefault()}

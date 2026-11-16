@@ -255,7 +255,7 @@ function ListRow({
         data-marquee-id={row.id}
         style={{ transform: CSS.Transform.toString(transform), transition }}
         className={cn(
-          "easel-hover easel-row-in group flex w-full items-center gap-1 rounded-[8px] pr-2 has-[input:focus]:shadow-[var(--shadow-focus)]",
+          "easel-hover easel-row-in group flex w-full items-center gap-1 rounded-[6px] pr-2 has-[input:focus]:shadow-[var(--shadow-focus)]",
           selected
             ? "bg-[var(--accent-bg)]"
             : "hover:bg-[var(--bg-hover)] data-[state=open]:bg-[var(--bg-hover)]",
@@ -286,7 +286,7 @@ function ListRow({
             e.preventDefault();
             openRow(row.id);
           }}
-          className="easel-list-row-main flex min-h-[34px] min-w-0 flex-1 cursor-pointer items-center gap-2 rounded-[8px] px-1 py-1 text-left focus-visible:outline-offset-[-2px]"
+          className="easel-list-row-main flex min-h-[34px] min-w-0 flex-1 cursor-pointer items-center gap-2 rounded-[6px] px-1 py-1 text-left focus-visible:outline-offset-[-2px]"
         >
           {icons ? <PageIcon icon={row.icon} size={18} /> : null}
           {naming ? (

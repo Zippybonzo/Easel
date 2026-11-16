@@ -11,7 +11,7 @@ import { Highlight, matchParts } from "../../search/highlight";
 import { PageContextMenu } from "../page-actions";
 
 export const itemClass =
-  "group/row relative flex cursor-pointer items-start gap-2.5 rounded-[8px] px-2 py-2 outline-none data-[selected=true]:bg-[var(--bg-hover)] [@media(pointer:coarse)]:py-3";
+  "group/row relative flex cursor-pointer items-start gap-2.5 rounded-[6px] px-2 py-2 outline-none data-[selected=true]:bg-[var(--bg-hover)] [@media(pointer:coarse)]:py-3";
 
 export const groupClass =
   "[&_[cmdk-group-heading]]:flex [&_[cmdk-group-heading]]:h-7 [&_[cmdk-group-heading]]:items-end [&_[cmdk-group-heading]]:px-2 [&_[cmdk-group-heading]]:pb-1 [&_[cmdk-group-heading]]:text-[11.5px] [&_[cmdk-group-heading]]:font-medium [&_[cmdk-group-heading]]:text-[var(--text-secondary)]";

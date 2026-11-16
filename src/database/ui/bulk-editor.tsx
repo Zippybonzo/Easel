@@ -106,7 +106,7 @@ function FieldEditor({ property, rows, onApply, onClose, className, style }: Bul
             {rowCountLabel(rows.length)}
           </span>
         </div>
-        <div className="flex min-h-[32px] items-center rounded-[8px] bg-[var(--bg-input)] px-2 text-[14px] shadow-[inset_0_0_0_1px_var(--border)]">
+        <div className="flex min-h-[32px] items-center rounded-[6px] bg-[var(--bg-input)] px-2 text-[14px] shadow-[inset_0_0_0_1px_var(--border)]">
           <PropertyCell
             property={property}
             row={sampleOf(rows, property, value)}

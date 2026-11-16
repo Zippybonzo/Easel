@@ -121,7 +121,7 @@ export function TeamspaceHome({
       )}
       <div className="mx-auto w-full max-w-[960px] px-4 sm:px-12">
         <div className={banner ? "-mt-9" : ""}>
-          <div className="inline-flex rounded-[14px] bg-[var(--bg-primary)] p-1">
+          <div className="inline-flex rounded-[12px] bg-[var(--bg-primary)] p-1">
             <TeamspaceTile
               name={teamspace.name}
               icon={teamspace.icon}
@@ -143,7 +143,7 @@ export function TeamspaceHome({
           <button
             type="button"
             onClick={() => openTeamspaceSettings(teamspace.id, "members")}
-            className="easel-hover -ml-1 flex items-center gap-2 rounded-[8px] px-1 py-0.5 text-[13px] text-[var(--text-secondary)] hover:bg-[var(--bg-hover)]"
+            className="easel-hover -ml-1 flex items-center gap-2 rounded-[6px] px-1 py-0.5 text-[13px] text-[var(--text-secondary)] hover:bg-[var(--bg-hover)]"
           >
             <AvatarStack users={members} max={5} size={22} />
             <span>
@@ -200,7 +200,7 @@ export function TeamspaceHome({
                 <PageLink
                   key={p.id}
                   intent={intent(p)}
-                  className="easel-hover flex h-[84px] flex-col justify-between rounded-[12px] bg-[var(--bg-primary)] p-3 transition-shadow hover:shadow-[var(--shadow-card-hover)]"
+                  className="easel-hover flex h-[84px] flex-col justify-between rounded-[8px] bg-[var(--bg-primary)] p-3 transition-shadow hover:shadow-[var(--shadow-card-hover)]"
                   style={{ boxShadow: "var(--shadow-card)" }}
                 >
                   <PageIcon icon={p.icon} size={22} kind={p.kind} />
@@ -224,7 +224,7 @@ export function TeamspaceHome({
                   <li key={p.id}>
                     <PageLink
                       intent={intent(p)}
-                      className="easel-hover flex h-[34px] items-center gap-2 rounded-[8px] px-2 text-[14px] hover:bg-[var(--bg-hover)]"
+                      className="easel-hover flex h-[34px] items-center gap-2 rounded-[6px] px-2 text-[14px] hover:bg-[var(--bg-hover)]"
                     >
                       <span className="flex h-5 w-5 items-center justify-center text-[var(--text-tertiary)]">
                         <PageIcon icon={p.icon} size={16} kind={p.kind} />
@@ -246,7 +246,7 @@ export function TeamspaceHome({
                 type="button"
                 disabled={creating}
                 onClick={newPage}
-                className="easel-hover -mx-2 mt-1 flex h-[34px] w-[calc(100%+16px)] items-center gap-2 rounded-[8px] px-2 text-[14px] text-[var(--text-tertiary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-secondary)] disabled:opacity-60"
+                className="easel-hover -mx-2 mt-1 flex h-[34px] w-[calc(100%+16px)] items-center gap-2 rounded-[6px] px-2 text-[14px] text-[var(--text-tertiary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-secondary)] disabled:opacity-60"
               >
                 <span className="flex h-5 w-5 items-center justify-center">
                   <Plus size={16} />
@@ -263,7 +263,7 @@ export function TeamspaceHome({
                   <li key={p.id}>
                     <PageLink
                       intent={intent(p)}
-                      className="easel-hover flex h-[34px] items-center gap-2 rounded-[8px] px-2 text-[14px] hover:bg-[var(--bg-hover)]"
+                      className="easel-hover flex h-[34px] items-center gap-2 rounded-[6px] px-2 text-[14px] hover:bg-[var(--bg-hover)]"
                     >
                       <span className="flex h-5 w-5 items-center justify-center text-[var(--text-tertiary)]">
                         <PageIcon icon={p.icon} size={16} kind={p.kind} />
