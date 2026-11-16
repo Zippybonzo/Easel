@@ -981,6 +981,13 @@ button.ai-block-prompt:hover {
 [data-ai-session] .bn-toolbar {
   display: none !important;
 }
+/* On a narrow screen the prompt's menu reaches the corner the agent's launcher floats in. */
+@media (max-width: 768px) {
+  [data-ai-session] [data-agent-launcher] {
+    visibility: hidden;
+    pointer-events: none;
+  }
+}
 
 /* The prompt draws its own focus (the glow), so its field needs no second ring. */
 .ai-prompt textarea:focus-visible {
