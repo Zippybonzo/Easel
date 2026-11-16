@@ -286,11 +286,25 @@ open their conversation before they start: the question first, then the reply as
 saved at most every few seconds with only the steps that have finished, so a run that dies
 mid-step leaves what it did and never a step that looks busy forever. Opening one while it runs
 shows "still working" and reads it again every few seconds (from D1 alone, paused while the tab
-is hidden) until the run is done. A run with nothing to do is kept but archived, out of the
-list and not unread; in a continuing conversation it is taken back out, since every later run
-pays to read that history again. The agent's Activity shows each run its own question and reply
+is hidden) until the run is done. The agent's Activity shows each run its own question and reply
 (found by the reply's `run_id`, not the conversation's first turn), what it has done so far
 while it is running, and a link to the conversation for the person it belongs to.
+
+**Runs as sections, and quiet runs.** A run's question is stored with a run mark (its kind,
+heading and time), so a conversation draws it as a slim, collapsible section of the agent's own
+work ("Check-in · 14:00 · 3 steps") rather than as something the person said, and a check-in's
+standing orders are never shown; what it was asked to look at is, if the person wrote anything.
+What the run said to the person stays in view under the heading, and its steps fold away. A
+check-in or watch that has nothing to say is quiet: its reply is the quiet word, or nothing once
+tool calls the model wrote out as text are taken away (they never ran), or some thinking aloud
+that ends on the quiet word, which is kept as its notes. A quiet run is never unread and never
+notifies. In its own thread it is archived; in a continuing conversation it stays as a
+collapsed section ("Looked, nothing to raise"), a stretch of them folds into one line ("5
+check-ins · 9:00 – 14:00"), it doesn't move the thread up the list, it stores no model context
+(so later runs never pay to read it again, and it doesn't use up one of the turns a conversation
+keeps), and it is removed after seven days. Such runs are reminded of the quiet word, and that
+tools are off, on their last step, and are never nudged into writing a reply they didn't write.
+A conversation opens on its newest 200 messages, with "Show earlier" for the rest.
 
 ### Personality and memory
 
@@ -530,8 +544,9 @@ OPENROUTER_BASE_URL=http://127.0.0.1:8790/api/v1
 The mock (`scripts/mock-openrouter.ts`) serves the real model list when it can reach OpenRouter
 and a built-in one when it cannot, and answers chat completions (streamed or not, with tool calls
 and JSON mode) and image requests with canned replies of the right shape, including usage and
-cost, so metering and budgets can be exercised. Put `[[error]]`, `[[429]]`, `[[slow]]`, `[[long]]`
-or `[[tool:NAME {"arg":1}]]` in a prompt to steer it.
+cost, so metering and budgets can be exercised. Put `[[error]]`, `[[429]]`, `[[slow]]`, `[[long]]`,
+`[[quiet]]` (a check-in with nothing to say), `[[leak]]` (a tool call written out as text) or
+`[[tool:NAME {"arg":1}]]` in a prompt to steer it.
 
 ## Where things are
 

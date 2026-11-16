@@ -20,8 +20,8 @@ import { type AgentTurn, type UserTurn, emptyTurn, foldEvent, settleTurn } from 
  */
 
 export type ChatMessage =
-  | { id: string; role: "user"; turn: UserTurn }
-  | { id: string; role: "assistant"; turn: AgentTurn; streaming?: boolean };
+  | { id: string; role: "user"; turn: UserTurn; createdAt?: string }
+  | { id: string; role: "assistant"; turn: AgentTurn; streaming?: boolean; createdAt?: string };
 
 export type AgentInfo = { id: string; name: string; icon: string | null; description?: string };
 
@@ -40,7 +40,13 @@ export type ConversationState = {
    * agent asked for help): it is read again every few seconds until that run is done.
    */
   following?: boolean;
+  /** Older messages than these are stored ("Show earlier" reads them). */
+  hasEarlier?: boolean;
+  loadingEarlier?: boolean;
 };
+
+/** Ids made in this tab before the server has saved the message (`u-…`, `a-…`). */
+const isLocalId = (id: string) => /^[ua]-/.test(id);
 
 /** How often a conversation another run is writing is read again while it works. */
 const FOLLOW_EVERY_MS = 3000;
@@ -215,6 +221,8 @@ export class Conversation {
       loadError: null,
       reconnecting: false,
       following: false,
+      hasEarlier: false,
+      loadingEarlier: false,
     });
   }
 
@@ -231,6 +239,8 @@ export class Conversation {
       loadError: null,
       reconnecting: false,
       following: false,
+      hasEarlier: false,
+      loadingEarlier: false,
       agent: null,
     });
     try {
@@ -238,6 +248,7 @@ export class Conversation {
         thread: { id: string; title: string };
         agent: AgentInfo | null;
         working?: boolean;
+        hasEarlier?: boolean;
         messages: (
           | { id: string; role: "user"; turn: UserTurn }
           | { id: string; role: "assistant"; turn: AgentTurn }
@@ -248,6 +259,7 @@ export class Conversation {
         title: data.thread.title,
         agent: data.agent,
         messages: data.messages.map((m) => ({ ...m }) as ChatMessage),
+        hasEarlier: !!data.hasEarlier,
         status: "idle",
       });
       announceThreadsChanged();
@@ -269,6 +281,29 @@ export class Conversation {
     }
   }
 
+  /** Reads the page of messages before the first one shown ("Show earlier"). */
+  async loadEarlier() {
+    const { threadId, messages, hasEarlier, loadingEarlier } = this.state;
+    const oldest = messages.find((m) => !isLocalId(m.id));
+    if (!threadId || !hasEarlier || loadingEarlier || !oldest) return;
+    const token = this.loadToken;
+    this.set({ loadingEarlier: true });
+    try {
+      const data = await apiGet<{ messages: ChatMessage[]; hasEarlier: boolean }>(
+        `/api/ai/threads/${threadId}?before=${encodeURIComponent(oldest.id)}`,
+      );
+      if (token !== this.loadToken || this.state.threadId !== threadId) return;
+      const shown = new Set(this.state.messages.map((m) => m.id));
+      this.set({
+        messages: [...data.messages.filter((m) => !shown.has(m.id)), ...this.state.messages],
+        hasEarlier: data.hasEarlier,
+        loadingEarlier: false,
+      });
+    } catch {
+      if (token === this.loadToken) this.set({ loadingEarlier: false });
+    }
+  }
+
   /** The person pressed Stop: ends the reply on the server too, not just this view of it. */
   stop() {
     const threadId = this.state.threadId;
@@ -287,11 +322,14 @@ export class Conversation {
    * history, the stored message read back, so Regenerate and Edit work on either.
    */
   private lastAsk(): SendInput | null {
-    if (this.lastSend) return this.lastSend;
     for (let i = this.state.messages.length - 1; i >= 0; i--) {
       const message = this.state.messages[i];
       if (message?.role !== "user") continue;
       const turn = message.turn;
+      // A background run asked the last question: resending would replace its section, and
+      // there is nothing of the person's to send.
+      if (turn.run) return null;
+      if (this.lastSend) return this.lastSend;
       return {
         prompt: turn.text,
         mode: turn.mode ?? "ask",
@@ -301,7 +339,7 @@ export class Conversation {
         mentions: turn.mentions ?? [],
       };
     }
-    return null;
+    return this.lastSend;
   }
 
   /** Whether there is a last message to send again (Regenerate, Edit). */
@@ -606,6 +644,7 @@ export class Conversation {
         const data = await apiGet<{
           thread: { id: string; title: string };
           working?: boolean;
+          hasEarlier?: boolean;
           messages: (
             | { id: string; role: "user"; turn: UserTurn }
             | { id: string; role: "assistant"; turn: AgentTurn }
@@ -613,7 +652,16 @@ export class Conversation {
         }>(`/api/ai/threads/${threadId}`);
         if (token !== this.loadToken || this.state.threadId !== threadId) return;
         if (this.working) return this.follow(threadId, token, true);
-        this.set({ title: data.thread.title, messages: data.messages.map((m) => ({ ...m })) });
+        // The newest page again, under anything older the person already brought in.
+        const first = data.messages[0]?.id;
+        const kept = first
+          ? this.state.messages.filter((m) => !isLocalId(m.id) && m.id < first)
+          : [];
+        this.set({
+          title: data.thread.title,
+          messages: [...kept, ...data.messages.map((m) => ({ ...m }))],
+          hasEarlier: kept.length ? this.state.hasEarlier : !!data.hasEarlier,
+        });
         if (!data.working) announceThreadsChanged();
         this.follow(threadId, token, !!data.working);
       } catch {

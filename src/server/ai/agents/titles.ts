@@ -85,3 +85,29 @@ export function runTitle(input: {
       return `Run now · ${stamp(at, input.timeZone, true)}`;
   }
 }
+
+/**
+ * A run's heading inside a conversation it shares with others (an agent's one continuing
+ * thread): what happened, without the date, since the section shows its own time.
+ */
+export function runLabel(input: {
+  kind: RunKind;
+  subject?: string | null;
+  from?: string | null;
+}): string {
+  const subject = input.subject?.replace(/\s+/g, " ").trim().slice(0, 80) || null;
+  switch (input.kind) {
+    case "check_in":
+      return "Check-in";
+    case "schedule":
+      return "Scheduled run";
+    case "watch":
+      return "Changes";
+    case "webhook":
+      return "Webhook";
+    case "manual":
+      return "Run now";
+    default:
+      return runTitle({ kind: input.kind, subject, from: input.from });
+  }
+}

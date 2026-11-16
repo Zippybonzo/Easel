@@ -29,6 +29,8 @@ import {
   useConversation,
 } from "./conversation-store";
 import { draftKey } from "./drafts";
+import { QuietRuns, RunSection } from "./run-section";
+import { conversationRows } from "./runs";
 import { distanceFromEnd, readScroll, shouldSnapToEnd } from "./scroll";
 import { AgentMessage, UserMessage } from "./turn-view";
 
@@ -180,12 +182,34 @@ export const ConversationView = forwardRef<
     [toast],
   );
   const edit = useCallback((text: string) => conversation.editLast(text), [conversation]);
+  // Only the person's own last message can be edited: never a background run's question, and
+  // never once a run has written after it.
   let lastUser = -1;
-  for (let i = state.messages.length - 1; i >= 0; i--)
-    if (state.messages[i]?.role === "user") {
-      lastUser = i;
-      break;
-    }
+  for (let i = state.messages.length - 1; i >= 0; i--) {
+    const message = state.messages[i];
+    if (message?.role !== "user") continue;
+    if (!message.turn.run) lastUser = i;
+    break;
+  }
+  const rows = conversationRows(state.messages);
+  const lastRow = rows[rows.length - 1];
+  const runWorking = state.following && !working && lastRow?.kind === "run";
+
+  // "Show earlier": older messages arrive above, and the view stays on what the person was
+  // reading instead of jumping by the height of what was added.
+  const anchor = useRef<{ height: number; top: number } | null>(null);
+  const showEarlier = () => {
+    const el = scroller.current;
+    if (el) anchor.current = { height: el.scrollHeight, top: el.scrollTop };
+    void conversation.loadEarlier();
+  };
+  useLayoutEffect(() => {
+    const el = scroller.current;
+    const at = anchor.current;
+    if (!el || !at || state.loadingEarlier) return;
+    anchor.current = null;
+    el.scrollTop = at.top + (el.scrollHeight - at.height);
+  }, [state.messages, state.loadingEarlier]);
 
   const blocked = !ai.enabled && ai.reason !== "over_budget";
   const overBudget = ai.reason === "over_budget";
@@ -228,9 +252,38 @@ export const ConversationView = forwardRef<
               {state.loadError}
             </p>
           ) : null}
-          {state.agent && state.threadId ? <AgentThreadBar agent={state.agent} /> : null}
+          {state.hasEarlier ? (
+            <button
+              type="button"
+              onClick={showEarlier}
+              disabled={state.loadingEarlier}
+              className="easel-hover mx-auto flex h-7 items-center rounded-full px-3 text-[12px] font-medium text-[var(--text-secondary)] outline-none hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] focus-visible:shadow-[var(--shadow-focus)] disabled:opacity-60"
+            >
+              {state.loadingEarlier ? "Loading…" : "Show earlier messages"}
+            </button>
+          ) : null}
+          {state.agent && state.threadId && !state.hasEarlier ? (
+            <AgentThreadBar agent={state.agent} />
+          ) : null}
           {!state.messages.length && state.status !== "loading" && !state.loadError ? empty : null}
-          {state.messages.map((message, index) => {
+          {rows.map((row, rowIndex) => {
+            const isLastRow = rowIndex === rows.length - 1;
+            if (row.kind === "quiet")
+              return (
+                <QuietRuns key={row.entries[0]!.id} entries={row.entries} onNavigate={navigate} />
+              );
+            if (row.kind === "run")
+              return (
+                <RunSection
+                  key={row.entry.id}
+                  entry={row.entry}
+                  working={isLastRow && !!runWorking && !row.entry.reply?.turn.finish}
+                  last={isLastRow}
+                  onNavigate={navigate}
+                  onAddToPage={canInsert && !working ? addToPage : undefined}
+                />
+              );
+            const { message, index } = row;
             const isLast = index === state.messages.length - 1;
             return (
               <MessageRow
@@ -251,7 +304,7 @@ export const ConversationView = forwardRef<
               />
             );
           })}
-          {state.following && !working ? (
+          {state.following && !working && !runWorking ? (
             // A run nobody here is streaming (a schedule, an agent another agent asked) is still
             // writing this conversation; what it has done so far is above, and fills in.
             <p

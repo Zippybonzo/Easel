@@ -136,6 +136,70 @@ describe("conversations", () => {
     expect((await call(unread.GET)).body).toEqual({ count: 0, agents: {} });
   });
 
+  it("opens on the newest messages, and reads earlier pages on request", async () => {
+    await env.DB.prepare(
+      "INSERT INTO ai_threads (id, workspace_id, user_id, kind, title, last_message_at, created_at, updated_at) VALUES ('long', ?, 'ada', 'chat', 'Long', '2026-01-01', '2026-01-01', '2026-01-01')",
+    )
+      .bind(DEFAULT_WORKSPACE)
+      .run();
+    const insert = env.DB.prepare(
+      "INSERT INTO ai_messages (id, thread_id, workspace_id, role, parts_json, context_json, created_at) VALUES (?, 'long', ?, ?, ?, '[]', '2026-01-01')",
+    );
+    const batch = [];
+    for (let i = 0; i < 205; i++) {
+      const role = i % 2 ? "assistant" : "user";
+      const turn = role === "user" ? { text: `q${i}` } : { parts: [], cites: [] };
+      batch.push(
+        insert.bind(
+          `m${String(i).padStart(3, "0")}`,
+          DEFAULT_WORKSPACE,
+          role,
+          JSON.stringify([turn]),
+        ),
+      );
+    }
+    await env.DB.batch(batch);
+    signIn("ada");
+    const opened = await call(thread.GET, { params: { threadId: "long" } });
+    const ids: string[] = opened.body.messages.map((m: { id: string }) => m.id);
+    expect(ids.at(-1)).toBe("m204");
+    expect(opened.body.hasEarlier).toBe(true);
+    // A page starts on a question, never on an answer cut off from it.
+    expect(opened.body.messages[0].role).toBe("user");
+    const earlier = await call(thread.GET, {
+      params: { threadId: "long" },
+      path: `/?before=${ids[0]}`,
+    });
+    const earlierIds: string[] = earlier.body.messages.map((m: { id: string }) => m.id);
+    expect(earlierIds[0]).toBe("m000");
+    expect(earlierIds.at(-1)! < ids[0]!).toBe(true);
+    expect(earlier.body.hasEarlier).toBe(false);
+    expect(new Set([...earlierIds, ...ids]).size).toBe(205);
+  });
+
+  it("never reads a quiet run back to the model", async () => {
+    const { threadHistory } = await import("@/server/ai/threads");
+    await env.DB.prepare(
+      "INSERT INTO ai_threads (id, workspace_id, user_id, kind, title, last_message_at, created_at, updated_at) VALUES ('t1', ?, 'ada', 'agent', 'Bot', '2026-01-01', '2026-01-01', '2026-01-01')",
+    )
+      .bind(DEFAULT_WORKSPACE)
+      .run();
+    const rowsToAdd: [string, string, unknown[]][] = [
+      ["m1", "user", [{ role: "user", content: "Plan the launch" }]],
+      ["m2", "assistant", [{ role: "assistant", content: "Here's the plan." }]],
+      ["m3", "user", []],
+      ["m4", "assistant", []],
+    ];
+    for (const [id, role, context] of rowsToAdd)
+      await env.DB.prepare(
+        "INSERT INTO ai_messages (id, thread_id, workspace_id, role, parts_json, context_json, created_at) VALUES (?, 't1', ?, ?, '[]', ?, '2026-01-01')",
+      )
+        .bind(id, DEFAULT_WORKSPACE, role, JSON.stringify(context))
+        .run();
+    const history = await threadHistory("t1");
+    expect(history.map((m) => m.role)).toEqual(["user", "assistant"]);
+  });
+
   it("deletes a conversation for good", async () => {
     fakeOpenRouter([{ text: "Ok." }], { oneShot: "T" });
     signIn("ada");

@@ -16,11 +16,14 @@ import { z } from "zod";
  * a run is still writing it (from D1 alone, never waking anything), so a conversation another
  * run writes (a schedule, an agent another agent asked) can be followed by reading it again.
  */
-export const GET = route(async (_request, { params }) => {
+export const GET = route(async (request, { params }) => {
   const { threadId } = await params;
   const ctx = await requireWorkspaceContext();
   await requireAi(ctx, "agent");
-  const data = await threadWithMessages(ctx.workspace.id, ctx.user.id, threadId);
+  // `?before=<message id>`: the page of messages before it ("Show earlier").
+  const before = new URL(request.url).searchParams.get("before")?.slice(0, 64) || null;
+  const data = await threadWithMessages(ctx.workspace.id, ctx.user.id, threadId, before);
+  if (before) return json({ messages: data.messages, hasEarlier: data.hasEarlier });
   if (data.thread.unread) await markThreadRead(ctx.workspace.id, ctx.user.id, threadId);
   const [agent, working] = await Promise.all([
     data.thread.agentId ? agentHeader(ctx.workspace.id, data.thread.agentId) : null,

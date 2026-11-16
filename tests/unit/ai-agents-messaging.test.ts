@@ -469,17 +469,69 @@ describe("check-ins", () => {
     expect(await rows(env, "SELECT id FROM notifications")).toHaveLength(0);
   });
 
-  it("takes a quiet check-in back out of a continuing conversation", async () => {
+  it("keeps a quiet check-in as a collapsed section of a continuing conversation, never news", async () => {
     const id = await insertAgent(env, {
       triggers: [checkIn],
       nextRunAt: DUE,
       config: { ...withMessages, conversation: "continuous" },
     });
-    script = async () => ({ text: "NOTHING_TO_DO" });
+    script = async () => ({ text: "Checked the launch tracker.\n\n**NOTHING_TO_DO**" });
     await jobs.handleAgentRunJob(due(id));
     expect(calls).toHaveLength(1);
-    // Its history is read again by every later run, so a quiet run adds nothing to it.
-    expect(await rows(env, "SELECT id FROM ai_messages")).toHaveLength(0);
+    expect(calls[0]?.quietReply).toBe("NOTHING_TO_DO");
+    // In the conversation, not unread, not archived: the thread is the agent's main one.
+    expect(await rows(env, "SELECT archived, unread FROM ai_threads")).toEqual([
+      { archived: 0, unread: 0 },
+    ]);
+    const messages = await rows<{ role: string; parts_json: string; context_json: string }>(
+      env,
+      "SELECT role, parts_json, context_json FROM ai_messages ORDER BY id",
+    );
+    expect(messages.map((m) => m.role)).toEqual(["user", "assistant"]);
+    const [question] = JSON.parse(messages[0]!.parts_json);
+    const [reply] = JSON.parse(messages[1]!.parts_json);
+    // A section, not something the person said, and not the model's standing orders.
+    expect(question.run).toMatchObject({ kind: "check_in", label: "Check-in", quiet: true });
+    expect(question.text).toBe("Check-in");
+    // What it thought on the way is its notes; the quiet word itself is never shown.
+    expect(reply.quiet).toBe(true);
+    expect(JSON.stringify(reply)).not.toContain("NOTHING_TO_DO");
+    expect(JSON.stringify(reply)).toContain("Checked the launch tracker.");
+    // Shown, never replayed: later runs don't pay to read it again.
+    expect(messages.map((m) => JSON.parse(m.context_json))).toEqual([[], []]);
+    expect(await rows(env, "SELECT id FROM notifications")).toHaveLength(0);
+  });
+
+  it("treats a reply that is only a written-out tool call as quiet, not as a message", async () => {
+    const id = await insertAgent(env, {
+      triggers: [checkIn],
+      nextRunAt: DUE,
+      config: { ...withMessages, conversation: "continuous" },
+    });
+    script = async () => ({
+      text: '<function_calls>\n<invoke name="search">\n<parameter name="query">launch</parameter>\n</invoke>\n</function_calls>',
+    });
+    await jobs.handleAgentRunJob(due(id));
+    expect(await rows(env, "SELECT unread FROM ai_threads")).toEqual([{ unread: 0 }]);
+    const reply = await rows<{ parts_json: string }>(
+      env,
+      "SELECT parts_json FROM ai_messages WHERE role = 'assistant'",
+    );
+    expect(JSON.parse(reply[0]!.parts_json)[0].quiet).toBe(true);
+    expect(reply[0]!.parts_json).not.toContain("function_calls");
+  });
+
+  it("leaves no trace of the quiet word in a check-in that did have something to say", async () => {
+    const id = await insertAgent(env, { triggers: [checkIn], nextRunAt: DUE });
+    script = async () => ({ text: "Sam's review is due today. NOTHING_TO_DO else." });
+    await jobs.handleAgentRunJob(due(id));
+    expect(await rows(env, "SELECT unread FROM ai_threads")).toEqual([{ unread: 1 }]);
+    const reply = await rows<{ parts_json: string }>(
+      env,
+      "SELECT parts_json FROM ai_messages WHERE role = 'assistant'",
+    );
+    expect(reply[0]!.parts_json).not.toContain("NOTHING_TO_DO");
+    expect(reply[0]!.parts_json).toContain("Sam's review is due today.");
   });
 
   it("leaves a thread when it did act, unread, since a check-in nobody sees is no use", async () => {

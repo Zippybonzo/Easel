@@ -1,3 +1,4 @@
+import { readQuietReply } from "@/ai/leaked-tools";
 import { AppError } from "@/lib/errors";
 import { newId } from "@/lib/ids";
 import { nowIso } from "@/lib/time";
@@ -39,7 +40,7 @@ import {
 } from "./schedule";
 import { DEFAULT_DAILY_RUN_CAP, invalidateAgentEvents, normaliseConfig } from "./store";
 import { type RunThread, startRunThread } from "./thread";
-import { type RunKind, runTitle } from "./titles";
+import { type RunKind, runLabel, runTitle } from "./titles";
 import {
   WATCH_DONE_QUIETLY,
   WATCH_MAX_STEPS,
@@ -544,6 +545,12 @@ async function execute(input: {
   // The conversation is opened before the run starts, so it can be followed while it works and
   // what it was asked survives even a run that never gets to the end.
   let thread: RunThread | null = null;
+  const kind = runKindOf(job, input.checkIn);
+  // A check-in's question is mostly standing orders for the model; the person reads only what
+  // they asked it to look at, if they wrote anything.
+  const checkInAsked = input.checkIn
+    ? triggerDueAt(triggers, job.scheduledFor ?? "")?.prompt?.trim() || "Check-in"
+    : undefined;
   try {
     thread = await startRunThread({
       workspaceId: agent.workspaceId,
@@ -554,15 +561,17 @@ async function execute(input: {
         : config.conversation === "continuous"
           ? agent.name
           : runTitle({
-              kind: runKindOf(job, input.checkIn),
+              kind,
               subject: input.title,
               from: job.from?.name,
               timeZone,
             }),
       model: agent.model,
       prompt,
+      run: { kind, label: runLabel({ kind, subject: input.title, from: job.from?.name }) },
       displayPrompt:
         look?.display ??
+        checkInAsked ??
         (job.source === "message"
           ? `Message from ${job.from?.name ?? "another agent"}: ${(job.message ?? "").slice(0, 2000)}`
           : job.source === "webhook"
@@ -595,6 +604,7 @@ async function execute(input: {
       // A watch's whole job is to tell someone or leave a comment about what changed.
       preload: look ? WATCH_PRELOAD : input.checkIn ? CHECK_IN_PRELOAD : undefined,
       maxSteps: input.checkIn ? CHECK_IN_MAX_STEPS : look ? WATCH_MAX_STEPS : undefined,
+      quietReply: input.checkIn || look ? NOTHING_TO_DO : undefined,
       message:
         job.source === "message"
           ? {
@@ -625,13 +635,15 @@ async function execute(input: {
     });
   }
 
-  // A check-in that found nothing to do is silent: it is on `ai_runs` and nowhere else.
-  const silent =
-    (input.checkIn || !!look) &&
-    !thrown &&
-    result?.status === "done" &&
-    result.text.trim().startsWith(NOTHING_TO_DO) &&
-    result.text.trim().length < NOTHING_TO_DO.length + 8;
+  // A check-in or watch that found nothing to do is quiet: no message, nothing unread. Read
+  // generously: a reply that is only leaked tool-call text, or that thinks aloud and then ends
+  // on the quiet word, is quiet too, and the quiet word never reaches anyone as text.
+  const reply =
+    (input.checkIn || !!look) && !thrown && result?.status === "done"
+      ? readQuietReply(result.text, NOTHING_TO_DO)
+      : null;
+  const silent = !!reply?.quiet;
+  if (reply && result) result = { ...result, text: reply.text };
   const label = silent
     ? look
       ? WATCH_DONE_QUIETLY
@@ -648,23 +660,22 @@ async function execute(input: {
       () => {},
     );
 
-  // A quiet run is still kept, out of the way: archived when it has a conversation of its own,
-  // taken back out of a continuing one (whose history every later run pays to read again; on
-  // the agent's first run that removes the thread it would have started).
-  if (silent && config.conversation === "continuous") await thread?.discard();
-  else
-    await thread?.finish({
-      result,
-      errorText: thrown ?? result?.error ?? null,
-      model,
-      // A background run in a continuing thread is news to the person who owns it, and so is a
-      // check-in that had something to say (a teammate checking back is no use unseen).
-      unread:
-        !silent &&
-        BACKGROUND.includes(trigger) &&
-        (config.conversation === "continuous" || input.checkIn),
-      archive: silent,
-    });
+  // A quiet run is still kept, out of the way: archived when it has a conversation of its own;
+  // in a continuing one, a collapsed section of the agent's own work that is never unread, never
+  // moves the thread up the list, and is never read back to the model (see `RunThread.finish`).
+  await thread?.finish({
+    result,
+    errorText: thrown ?? result?.error ?? null,
+    model,
+    // A background run in a continuing thread is news to the person who owns it, and so is a
+    // check-in that had something to say (a teammate checking back is no use unseen).
+    unread:
+      !silent &&
+      BACKGROUND.includes(trigger) &&
+      (config.conversation === "continuous" || input.checkIn),
+    archive: silent && config.conversation !== "continuous",
+    quiet: silent,
+  });
 
   const failed = !!thrown || result?.status === "error";
   // The look counts as made only when the run finished: otherwise the same changes come round

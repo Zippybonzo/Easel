@@ -2,7 +2,7 @@ import { notFound } from "@/lib/errors";
 import { newId } from "@/lib/ids";
 import { nowIso } from "@/lib/time";
 import type { AgentTurn, UserTurn } from "@/ui/ai/agent/parts";
-import { and, desc, eq, inArray, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, lt, sql } from "drizzle-orm";
 import { all, db, first } from "../db/client";
 import { type AiThreadKind, aiMessages, aiThreads } from "../db/schema";
 import { compactHistory, forStorage, wellFormed } from "./agent/context";
@@ -119,13 +119,19 @@ export async function requireThread(
 
 const MESSAGE_PAGE = 200;
 
+/**
+ * A conversation and its newest messages, oldest first: the end is what a person opens it for,
+ * and a continuing thread an agent writes to every hour outgrows any first page in days.
+ * `before` (a message id) reads the page before it, for "Show earlier".
+ */
 export async function threadWithMessages(
   workspaceId: string,
   userId: string,
   threadId: string,
-): Promise<{ thread: ThreadSummary; messages: ThreadMessage[] }> {
+  before?: string | null,
+): Promise<{ thread: ThreadSummary; messages: ThreadMessage[]; hasEarlier: boolean }> {
   const thread = await requireThread(workspaceId, userId, threadId);
-  const rows = await db()
+  const newest = await db()
     .select({
       id: aiMessages.id,
       role: aiMessages.role,
@@ -134,11 +140,20 @@ export async function threadWithMessages(
       createdAt: aiMessages.createdAt,
     })
     .from(aiMessages)
-    .where(eq(aiMessages.threadId, threadId))
-    .orderBy(aiMessages.id)
-    .limit(MESSAGE_PAGE);
+    .where(
+      before
+        ? and(eq(aiMessages.threadId, threadId), lt(aiMessages.id, before))
+        : eq(aiMessages.threadId, threadId),
+    )
+    .orderBy(desc(aiMessages.id))
+    .limit(MESSAGE_PAGE + 1);
+  const hasEarlier = newest.length > MESSAGE_PAGE;
+  const rows = newest.slice(0, MESSAGE_PAGE).reverse();
+  // A page never starts on an answer whose question is on the page before: it comes with it.
+  if (hasEarlier && rows[0]?.role === "assistant") rows.shift();
   return {
     thread: summary(thread),
+    hasEarlier,
     messages: rows.map((r): ThreadMessage => {
       const stored = (r.partsJson ?? []) as unknown;
       if (r.role === "user")
@@ -316,8 +331,9 @@ export async function threadHistory(threadId: string): Promise<ChatMessage[]> {
     else if (turns.length) turns[turns.length - 1]!.push(...context);
   }
   // A user message with no reply (a failed turn) would leave two user messages in a row; that
-  // is valid for providers, so it stays.
-  return compactHistory(turns.slice(-HISTORY_TURNS));
+  // is valid for providers, so it stays. A quiet run stores no context: it is shown, never
+  // replayed, and doesn't take one of the turns a conversation keeps.
+  return compactHistory(turns.filter((t) => t.length).slice(-HISTORY_TURNS));
 }
 
 /** One cheap call to the fast model for a short title. Never throws. */

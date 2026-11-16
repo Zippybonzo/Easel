@@ -1,5 +1,6 @@
 "use client";
 
+import { stripLeakedToolCalls } from "@/ai/leaked-tools";
 import { addSuggestions } from "@/ai/suggestions";
 import { cn } from "@/lib/cn";
 import { workspacePath } from "@/lib/paths";
@@ -612,7 +613,11 @@ export const AgentMessage = memo(function AgentMessage({
 }) {
   const router = useRouter();
   const [copied, setCopied] = useState(false);
-  const text = useMemo(() => turnText(turn), [turn]);
+  // Tool calls a model wrote out as text (saved before they were caught) are never shown.
+  const text = useMemo(
+    () => (streaming ? turnText(turn) : stripLeakedToolCalls(turnText(turn))),
+    [turn, streaming],
+  );
   const citeOf = useCallback(
     (n: number) => {
       const c = turn.cites.find((s) => s.n === n);
@@ -654,17 +659,19 @@ export const AgentMessage = memo(function AgentMessage({
       ) : null}
       {turn.parts.map((part, index) => {
         switch (part.type) {
-          case "text":
-            return part.text.trim() ? (
+          case "text": {
+            const shown = streaming ? part.text : stripLeakedToolCalls(part.text);
+            return shown.trim() ? (
               <div key={index} className="ai-ink">
                 <AiMarkdown
-                  text={part.text}
+                  text={shown}
                   streaming={streaming && index === lastText && index === turn.parts.length - 1}
                   onCite={citeOf}
                   onCiteClick={openCite}
                 />
               </div>
             ) : null;
+          }
           case "tools":
             return <ToolSteps key={index} steps={part.steps} live={streaming} />;
           case "artifact":

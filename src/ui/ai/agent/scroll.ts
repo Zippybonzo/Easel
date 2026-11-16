@@ -39,8 +39,11 @@ export function shouldSnapToEnd(
   if (after.messages.length === before.messages.length && before.threadId === after.threadId)
     return false;
   if (!before.messages.length) return true;
-  // Wholesale replacement (another conversation opened in the same view).
-  if (before.messages[0]?.id !== after.messages[0]?.id) return true;
+  // Wholesale replacement (another conversation opened in the same view). Older messages
+  // brought in above ("Show earlier") keep what was first, so they don't count.
+  const firstBefore = before.messages[0]?.id;
+  if (firstBefore !== after.messages[0]?.id && !after.messages.some((m) => m.id === firstBefore))
+    return true;
   const known = new Set(before.messages.map((m) => m.id));
   const added = after.messages.filter((m) => !known.has(m.id));
   // Only what the reader typed themselves snaps; an interjection is theirs too, and shows

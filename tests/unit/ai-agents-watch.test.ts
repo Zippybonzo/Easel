@@ -596,9 +596,19 @@ describe("a look at a watch", () => {
     script = async () => ({ text: "NOTHING_TO_DO" });
     await jobs.handleAgentRunJob(watchJob(id));
     expect(calls).toHaveLength(1);
-    // Its history is read again by every later run, so a quiet look leaves no trace in it.
-    expect(await rows(env, "SELECT id FROM ai_threads")).toHaveLength(0);
-    expect(await rows(env, "SELECT id FROM ai_messages")).toHaveLength(0);
+    // It stays as a quiet section of the conversation: not unread, and with no context, so
+    // later runs (which read the history again) never pay for it.
+    expect(await rows(env, "SELECT unread FROM ai_threads")).toEqual([{ unread: 0 }]);
+    const messages = await rows<{ parts_json: string; context_json: string }>(
+      env,
+      "SELECT parts_json, context_json FROM ai_messages ORDER BY id",
+    );
+    expect(messages).toHaveLength(2);
+    expect(JSON.parse(messages[0]!.parts_json)[0].run).toMatchObject({
+      kind: "watch",
+      quiet: true,
+    });
+    expect(messages.every((m) => m.context_json === "[]")).toBe(true);
   });
 
   it("does not look when the agent was switched off, or its trigger is no longer a ‘soon’ watch", async () => {
