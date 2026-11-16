@@ -24,41 +24,73 @@ export type Drift = {
   phase: number;
 };
 
-const SAMPLES = 72;
 const TAU = Math.PI * 2;
 
-/** How many loops, how round they are, and how far the stroke travels, for a frame's aspect. */
-function pose(aspect: number) {
-  const a = Math.max(1, Math.min(14, aspect));
+type Pose = {
+  turns: number;
+  loop: number;
+  span: number;
+  bow: number;
+  tilt: number;
+  /** How sharply the loops swell towards the middle (higher keeps the ends flatter). */
+  swell: number;
+  /** How much it may sway: a long strip tilting even slightly would leave its frame. */
+  sway: number;
+};
+
+/**
+ * The squiggle's form for a frame. Three, like a typeface's optical sizes:
+ *   small    one clear loop with a tail either side, so it still reads at 12–18px
+ *   square   a big loop and a small curl, the agent's face
+ *   strip    a hand-drawn wavy line the full width of the frame, for working lines
+ */
+function pose(frame: SquiggleFrame): Pose {
+  const aspect = frame.width / frame.height;
+  if (aspect >= 3) {
+    const a = Math.min(80, aspect);
+    return { turns: a * 0.42, loop: 0.3, span: a, bow: 0, tilt: 0, swell: 0.35, sway: 0 };
+  }
+  const a = Math.max(1, aspect);
   const wide = Math.min(1, (a - 1) / 2);
+  if (Math.min(frame.width, frame.height) <= 18)
+    return {
+      turns: 1.62 + (a - 1) * 0.9,
+      loop: 0.42 - wide * 0.08,
+      span: 0.82 + (a - 1),
+      bow: 0.06,
+      tilt: -0.12 * (1 - wide),
+      swell: 0.7,
+      sway: 1,
+    };
   return {
-    // A square frame gets a couple of loops; a strip loops all the way along, like a cord.
     turns: 2.35 + (a - 1) * 0.95,
     loop: 0.34 - wide * 0.06,
     span: 0.92 + (a - 1),
     // A small bow, so the line feels drawn by a hand rather than plotted.
     bow: 0.1 - wide * 0.06,
     tilt: -0.16 * (1 - wide),
+    swell: 0.8,
+    sway: 1,
   };
 }
 
-/** The envelope: the loops swell in the middle and the ends trail out flat. */
-const envelope = (t: number) => Math.sin(Math.PI * t) ** 0.8;
-
-function centerline(aspect: number, drift: Drift): Point[] {
-  const p = pose(aspect);
+function centerline(frame: SquiggleFrame, drift: Drift): Point[] {
+  const p = pose(frame);
   const { time, phase } = drift;
   // Slow, small, and never in sync: the loops breathe, the line sways, the start wanders.
-  const breathe = 1 + 0.06 * Math.sin(time * 0.9 + phase) + 0.03 * Math.sin(time * 1.7 + phase * 2);
-  const sway = 0.045 * Math.sin(time * 0.55 + phase * 1.3);
+  const breathe =
+    1 + p.sway * (0.06 * Math.sin(time * 0.9 + phase) + 0.03 * Math.sin(time * 1.7 + phase * 2));
+  const sway = p.sway * 0.045 * Math.sin(time * 0.55 + phase * 1.3);
   const roll = 0.35 * Math.sin(time * 0.4 + phase * 0.7);
   const cos = Math.cos(p.tilt + sway);
   const sin = Math.sin(p.tilt + sway);
+  // Enough samples for every turn to stay round.
+  const samples = Math.max(72, Math.ceil(p.turns * 18));
   const points: Point[] = [];
-  for (let i = 0; i <= SAMPLES; i++) {
-    const t = i / SAMPLES;
+  for (let i = 0; i <= samples; i++) {
+    const t = i / samples;
     const theta = TAU * p.turns * t + roll - Math.PI / 2;
-    const r = p.loop * breathe * envelope(t);
+    const r = p.loop * breathe * Math.sin(Math.PI * t) ** p.swell;
     const x = p.span * (t - 0.5) - r * Math.cos(theta);
     const y = -r * Math.sin(theta) - p.bow * Math.sin(Math.PI * t) + p.bow * 0.5;
     points.push([x * cos - y * sin, x * sin + y * cos]);
@@ -69,7 +101,8 @@ function centerline(aspect: number, drift: Drift): Point[] {
 /** Stroke width for a frame: sturdy when small, finer as it grows. */
 export function strokeFor(frame: SquiggleFrame): number {
   const short = Math.min(frame.width, frame.height);
-  return Math.max(1.5, Math.min(4.2, short * 0.105 + 0.15));
+  if (frame.width / frame.height >= 3) return Math.max(1.5, Math.min(2.4, short * 0.2));
+  return Math.max(1.45, Math.min(4.2, short * 0.1 + 0.1));
 }
 
 type Fit = { scale: number; dx: number; dy: number };
@@ -84,7 +117,7 @@ function fitFor(frame: SquiggleFrame, stroke: number): Fit {
   const key = `${frame.width}x${frame.height}:${stroke}`;
   const cached = fits.get(key);
   if (cached) return cached;
-  const points = centerline(frame.width / frame.height, { time: 0, phase: 0 });
+  const points = centerline(frame, { time: 0, phase: 0 });
   let minX = Number.POSITIVE_INFINITY;
   let minY = Number.POSITIVE_INFINITY;
   let maxX = Number.NEGATIVE_INFINITY;
@@ -119,9 +152,7 @@ const r2 = (n: number) => Math.round(n * 100) / 100;
 export function squigglePath(frame: SquiggleFrame, drift: Drift = { time: 0, phase: 0 }): string {
   const stroke = strokeFor(frame);
   const { scale, dx, dy } = fitFor(frame, stroke);
-  const pts = centerline(frame.width / frame.height, drift).map(
-    ([x, y]) => [x * scale + dx, y * scale + dy] as const,
-  );
+  const pts = centerline(frame, drift).map(([x, y]) => [x * scale + dx, y * scale + dy] as const);
   const first = pts[0]!;
   let d = `M${r2(first[0])} ${r2(first[1])}`;
   for (let i = 1; i < pts.length - 1; i++) {

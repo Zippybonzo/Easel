@@ -37,7 +37,7 @@ export function Tooltip({
           align={align}
           sideOffset={6}
           collisionPadding={8}
-          className="easel-tooltip z-[60] max-w-[260px] rounded-[6px] bg-[var(--bg-tooltip)] px-2 py-[5px] text-[12px] leading-[16px] text-white/90 [text-wrap:pretty]"
+          className="easel-tooltip z-[60] max-w-[260px] rounded-[5px] bg-[var(--bg-tooltip)] px-2 py-[5px] text-[12px] leading-[16px] text-white/90 [text-wrap:pretty]"
           style={{ boxShadow: "var(--shadow-popover)" }}
         >
           <span className="font-medium">{label}</span>

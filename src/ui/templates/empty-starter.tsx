@@ -1,5 +1,7 @@
 "use client";
 
+import { useAi } from "@/ai/context";
+import { openAgent } from "@/ai/open";
 import { cn } from "@/lib/cn";
 import { apiGet, apiPost } from "@/lib/fetcher";
 import type { DatabaseLayout } from "@/templates/databases";
@@ -18,6 +20,7 @@ import {
   Table2,
 } from "@/ui/icons";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { AiMark } from "../ai/mark";
 import { useWorkspace } from "../app/providers";
 import { Menu, MenuContent, MenuItem, MenuLabel, MenuSeparator, MenuTrigger } from "../menu";
 import { PageIcon, type PageIconValue } from "../page-icon";
@@ -36,7 +39,7 @@ const LAYOUTS: { layout: DatabaseLayout; label: string; icon: React.ReactNode }[
 ];
 
 const chipClass =
-  "easel-hover easel-press flex h-9 shrink-0 items-center gap-2 rounded-full bg-[var(--bg-hover)] px-3.5 text-[14px] font-medium text-[var(--text-primary)] hover:bg-[var(--bg-active)] disabled:pointer-events-none disabled:opacity-60 data-[state=open]:bg-[var(--bg-active)]";
+  "easel-hover easel-press flex h-9 shrink-0 items-center gap-2 rounded-[8px] bg-[var(--bg-hover)] px-3 text-[14px] font-medium text-[var(--text-primary)] hover:bg-[var(--bg-active)] disabled:pointer-events-none disabled:opacity-60 data-[state=open]:bg-[var(--bg-active)]";
 
 function useDock(anchor: React.RefObject<HTMLDivElement | null>) {
   const [box, setBox] = useState<{ left: number; width: number } | null>(null);
@@ -126,6 +129,8 @@ export function EmptyPageStarter({ pageId, title = "" }: { pageId: string; title
   const anchor = useRef<HTMLDivElement | null>(null);
   const box = useDock(anchor);
   const suggestion = useTitleTemplate(pageId, title);
+  const liveTitle = useLiveTitle(pageId, title).trim();
+  const ai = useAi();
 
   const convert = async (layout: DatabaseLayout) => {
     if (busy) return;
@@ -154,6 +159,23 @@ export function EmptyPageStarter({ pageId, title = "" }: { pageId: string; title
         </p>
         {/* One row that scrolls sideways on a phone; wrapping pushed the last chip off screen. */}
         <div className="easel-scroll easel-touch-scroll -mx-1 flex items-center gap-2 overflow-x-auto px-1 pb-1 sm:flex-wrap sm:overflow-visible">
+          {ai.can("agent") ? (
+            <button
+              type="button"
+              className={cn(chipClass, "ai-start-chip")}
+              onClick={() =>
+                openAgent({
+                  pageId,
+                  prompt: liveTitle
+                    ? `Draft this page, “${liveTitle}”, for me. `
+                    : "Draft this page for me. It’s about ",
+                })
+              }
+            >
+              <AiMark size={16} />
+              Draft with Easel Agent
+            </button>
+          ) : null}
           {suggestion ? (
             <button
               type="button"

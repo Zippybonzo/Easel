@@ -302,12 +302,6 @@ function Starters({
         },
       ]
     : [
-        ...recent.slice(0, 1).map((r) => ({
-          label: `Catch me up on “${r.title}”`,
-          prompt: `Catch me up on the page “${r.title}” (id ${r.id}): what it says and what changed lately.`,
-          send: true,
-          icon: <FileText size={16} />,
-        })),
         {
           label: "What changed this week?",
           prompt: "What changed in the workspace this week? Group it by project.",
@@ -327,6 +321,13 @@ function Starters({
           send: false,
           icon: <PenLine size={16} />,
         },
+        // Last, so the rows above don't move when the reader's recent pages arrive.
+        ...recent.slice(0, 1).map((r) => ({
+          label: `Catch me up on “${r.title}”`,
+          prompt: `Catch me up on the page “${r.title}” (id ${r.id}): what it says and what changed lately.`,
+          send: true,
+          icon: <FileText size={16} />,
+        })),
       ];
 
   const earlier = (threads ?? []).filter((t) => t.title?.trim()).slice(0, 3);

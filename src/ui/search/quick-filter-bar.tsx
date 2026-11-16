@@ -12,7 +12,6 @@ import {
   Plus,
   Share2,
   Star,
-  Type,
   User,
 } from "@/ui/icons";
 import { Avatar } from "../avatar";
@@ -258,7 +257,9 @@ export function QuickFilterBar({
                 : quiet,
             )}
           >
-            <Type size={15} aria-hidden />
+            <span aria-hidden className="text-[13px] font-medium leading-none tracking-[-0.02em]">
+              Aa
+            </span>
             Title only
           </button>
 

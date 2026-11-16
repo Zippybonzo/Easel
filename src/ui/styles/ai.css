@@ -1235,3 +1235,12 @@ button.ai-block-prompt:hover {
     animation: none;
   }
 }
+
+/* "Draft with Easel Agent" on an empty page: the one starter tinted purple, since it is AI's. */
+.ai-start-chip {
+  background: var(--ai-bg);
+  color: var(--ai-text);
+}
+.ai-start-chip:hover {
+  background: var(--ai-bg-strong);
+}
