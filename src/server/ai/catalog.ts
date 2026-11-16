@@ -13,7 +13,9 @@ import { fetchModelList } from "./openrouter";
  * workspace's grant and never touch the catalog.
  */
 
-const EDGE_KEY = "ai:catalog:v1";
+// v2: the list includes image-only models. A new key, so a deploy doesn't serve the old,
+// text-only list from the edge for up to six hours.
+const EDGE_KEY = "ai:catalog:v2";
 const EDGE_TTL_S = 6 * 3600;
 const LOCAL_KEY = "ai:catalog";
 const LOCAL_TTL_MS = 10 * 60_000;

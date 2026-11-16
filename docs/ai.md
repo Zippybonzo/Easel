@@ -29,7 +29,9 @@ reason: not configured, platform off, workspace off, no models, admins only, or 
 
 ### The model catalog
 
-Admin console → AI → Models loads OpenRouter's public model list once (cached at the edge for six
+Admin console → AI → Models loads OpenRouter's public model list (text and image models: asked
+for with `output_modalities=text,image`, since by default OpenRouter lists only models that
+write text, which leaves out image models that only draw, such as FLUX, Recraft and Seedream) once (cached at the edge for six
 hours, in the isolate for ten minutes) and searches, filters and sorts it in the browser. A
 platform admin picks a workspace's models there. The picked models are saved **with a snapshot of
 their price and capabilities**, so everyday requests never load the catalog; the daily cron

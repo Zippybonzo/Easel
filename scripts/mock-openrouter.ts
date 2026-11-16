@@ -86,7 +86,7 @@ async function catalog(): Promise<Raw[]> {
   if (!LIVE_CATALOG) return FALLBACK_MODELS;
   if (liveCatalog && Date.now() - liveCatalog.at < 3_600_000) return liveCatalog.data;
   try {
-    const res = await fetch("https://openrouter.ai/api/v1/models", {
+    const res = await fetch("https://openrouter.ai/api/v1/models?output_modalities=text,image", {
       signal: AbortSignal.timeout(8000),
     });
     const body = (await res.json()) as { data?: Raw[] };

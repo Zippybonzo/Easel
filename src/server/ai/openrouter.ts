@@ -409,8 +409,12 @@ function sniffImageType(b64: string): string {
 export async function fetchModelList(): Promise<unknown[]> {
   let res: Response;
   try {
-    // Public endpoint: no key needed, so the catalog loads before AI is configured.
-    res = await fetch(`${baseUrl()}/models`, { headers: { accept: "application/json" } });
+    // Public endpoint: no key needed, so the catalog loads before AI is configured. Without a
+    // filter it lists only models that write text, which leaves out every image model that
+    // only draws (FLUX, Recraft, Seedream, GPT Image…); asking for both brings them in.
+    res = await fetch(`${baseUrl()}/models?output_modalities=text,image`, {
+      headers: { accept: "application/json" },
+    });
   } catch {
     throw new AppError("upstream_failed", "Couldn’t reach OpenRouter to load the model list.");
   }

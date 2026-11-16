@@ -62,9 +62,9 @@ function stubOpenRouter(
   vi.stubGlobal(
     "fetch",
     vi.fn(async (url: string) =>
-      String(url).endsWith("/models")
+      new URL(String(url)).pathname.endsWith("/models")
         ? Response.json({ data: models })
-        : String(url).endsWith("/key")
+        : new URL(String(url)).pathname.endsWith("/key")
           ? Response.json(key)
           : new Response("{}", { status: 404 }),
     ),
@@ -259,6 +259,18 @@ describe("the console", () => {
       { params: Promise.resolve({}) },
     );
     expect(again.status).toBe(304);
+  });
+
+  it("asks for image models too, so ones that only draw are offered", async () => {
+    const fetchSpy = vi.mocked(fetch);
+    const first = await call(adminCatalog.GET);
+    // OpenRouter lists only text models unless asked: image-only ones (FLUX, Recraft…) need this.
+    const asked = fetchSpy.mock.calls
+      .map(([url]) => String(url))
+      .find((u) => u.includes("/models"));
+    expect(new URL(asked!).searchParams.get("output_modalities")).toBe("text,image");
+    const pic = first.body.models.find((m: any) => m.id === "acme/pic");
+    expect(pic).toMatchObject({ imageOut: true, tools: false, outputModalities: ["image"] });
   });
 });
 
