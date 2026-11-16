@@ -156,7 +156,7 @@ export function NotificationSettings({ prefs }: { prefs: any }) {
     <>
       <div role="status" className="pointer-events-none sticky top-2 z-10 flex h-0 justify-end">
         {saved ? (
-          <span className="rounded-full bg-[var(--bg-primary)] px-2.5 py-0.5 text-[12px] text-[var(--text-secondary)] shadow-[var(--shadow-popover)]">
+          <span className="rounded-[6px] bg-[var(--bg-primary)] px-2 py-0.5 text-[12px] text-[var(--text-secondary)] shadow-[var(--shadow-popover)]">
             Saved
           </span>
         ) : null}

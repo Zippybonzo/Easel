@@ -102,7 +102,7 @@ function FilterButton({
           className={cn(
             "easel-hover flex h-7 shrink-0 items-center gap-1.5 rounded-[6px] px-2 text-[13px] data-[state=open]:bg-[var(--bg-hover)]",
             count
-              ? "bg-[var(--accent-bg)] text-[var(--accent)]"
+              ? "bg-[var(--accent-bg)] text-[var(--accent-text)]"
               : "text-[var(--text-secondary)] hover:bg-[var(--bg-hover)]",
           )}
         >
@@ -687,7 +687,7 @@ export function QueryDialog({
                           className={cn(
                             "easel-hover flex h-6 items-center gap-1 rounded-[6px] border px-1.5 text-[12px]",
                             on
-                              ? "border-transparent bg-[var(--accent-bg)] text-[var(--accent)]"
+                              ? "border-transparent bg-[var(--accent-bg)] text-[var(--accent-text)]"
                               : "border-[var(--border)] text-[var(--text-secondary)] hover:bg-[var(--bg-hover)]",
                           )}
                         >

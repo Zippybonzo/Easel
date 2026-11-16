@@ -62,7 +62,6 @@ import {
   List,
   ListTree,
   MessageSquare,
-  Palette,
   RotateCcw,
   Star,
   X,
@@ -1091,13 +1090,12 @@ export function PageLayoutPanel({
               aria-selected={tab === id}
               onClick={() => setTab(id)}
               className={cn(
-                "easel-hover flex h-[26px] flex-1 items-center justify-center gap-1.5 rounded-[4px] text-[13px] font-medium",
+                "easel-hover flex h-[26px] flex-1 items-center justify-center rounded-[4px] text-[13px] font-medium",
                 tab === id
                   ? "bg-[var(--bg-primary)] text-[var(--text-primary)] shadow-[var(--shadow-card)]"
                   : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]",
               )}
             >
-              {id === "style" ? <Palette size={14} /> : null}
               {label}
             </button>
           ))}

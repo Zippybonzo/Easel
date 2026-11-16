@@ -89,7 +89,7 @@ export function TeamspaceHome({
       refreshSidebar();
       router.refresh();
     } catch (e) {
-      toast((e as Error).message || "Couldn't join the teamspace", { tone: "error" });
+      toast((e as Error).message || "Couldn’t join the teamspace", { tone: "error" });
     } finally {
       setJoining(false);
     }
@@ -130,11 +130,11 @@ export function TeamspaceHome({
             />
           </div>
         </div>
-        <h1 className="mt-3 text-[32px] font-bold leading-tight tracking-[-0.01em] [text-wrap:balance]">
+        <h1 className="mt-3 text-[32px] font-semibold leading-tight tracking-[-0.01em] [text-wrap:balance]">
           {teamspace.name}
         </h1>
         {teamspace.description ? (
-          <p className="mt-2 max-w-[640px] whitespace-pre-line text-[15px] text-[var(--text-secondary)]">
+          <p className="mt-2 max-w-[640px] whitespace-pre-line text-[14px] leading-[20px] text-[var(--text-secondary)] [text-wrap:pretty]">
             {teamspace.description}
           </p>
         ) : null}
@@ -224,7 +224,7 @@ export function TeamspaceHome({
                   <li key={p.id}>
                     <PageLink
                       intent={intent(p)}
-                      className="easel-hover flex h-[34px] items-center gap-2 rounded-[6px] px-2 text-[14px] hover:bg-[var(--bg-hover)]"
+                      className="easel-hover flex h-8 items-center gap-2 rounded-[6px] px-2 text-[14px] hover:bg-[var(--bg-hover)]"
                     >
                       <span className="flex h-5 w-5 items-center justify-center text-[var(--text-tertiary)]">
                         <PageIcon icon={p.icon} size={16} kind={p.kind} />
@@ -246,7 +246,7 @@ export function TeamspaceHome({
                 type="button"
                 disabled={creating}
                 onClick={newPage}
-                className="easel-hover -mx-2 mt-1 flex h-[34px] w-[calc(100%+16px)] items-center gap-2 rounded-[6px] px-2 text-[14px] text-[var(--text-tertiary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-secondary)] disabled:opacity-60"
+                className="easel-hover -mx-2 mt-1 flex h-8 w-[calc(100%+16px)] items-center gap-2 rounded-[6px] px-2 text-[14px] text-[var(--text-tertiary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-secondary)] disabled:opacity-60"
               >
                 <span className="flex h-5 w-5 items-center justify-center">
                   <Plus size={16} />
@@ -263,7 +263,7 @@ export function TeamspaceHome({
                   <li key={p.id}>
                     <PageLink
                       intent={intent(p)}
-                      className="easel-hover flex h-[34px] items-center gap-2 rounded-[6px] px-2 text-[14px] hover:bg-[var(--bg-hover)]"
+                      className="easel-hover flex h-8 items-center gap-2 rounded-[6px] px-2 text-[14px] hover:bg-[var(--bg-hover)]"
                     >
                       <span className="flex h-5 w-5 items-center justify-center text-[var(--text-tertiary)]">
                         <PageIcon icon={p.icon} size={16} kind={p.kind} />

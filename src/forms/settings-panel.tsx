@@ -331,7 +331,7 @@ export function FormSettingsPanel({
               onBlur={(e) => onChange({ redirectUrl: e.target.value })}
             />
             {redirectInvalid ? (
-              <p role="alert" className="text-[12px] leading-[16px] text-[var(--danger)]">
+              <p role="alert" className="text-[12px] leading-[16px] text-[var(--danger-text)]">
                 The link must start with https://
               </p>
             ) : null}

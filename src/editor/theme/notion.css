@@ -864,7 +864,7 @@ button.easel-code-lang:hover,
   display: flex;
   align-items: center;
   justify-content: center;
-  border-radius: 4px;
+  border-radius: 6px;
   transition: background-color var(--dur-hover) var(--ease-out);
 }
 
@@ -1141,7 +1141,7 @@ button.easel-code-lang:hover,
 .easel-editor .bn-menu-dropdown [role="menuitemcheckbox"],
 .easel-editor .bn-menu-dropdown [role="option"] {
   border-radius: 6px;
-  min-height: 30px;
+  min-height: 28px;
   font-size: 14px;
   transition: background-color var(--dur-hover) var(--ease-out);
 }
@@ -1311,7 +1311,7 @@ button.easel-code-lang:hover,
   display: flex;
   align-items: center;
   gap: 8px;
-  min-height: 30px;
+  min-height: 28px;
   padding: 2px 8px;
   border-radius: 6px;
   font-size: 14px;
@@ -1360,7 +1360,7 @@ button.easel-code-lang:hover,
   padding: 0 8px;
   font-size: 12px;
   font-weight: 500;
-  color: var(--text-tertiary);
+  color: var(--text-secondary);
 }
 
 .bn-menu-dropdown .easel-menu-danger,
@@ -2121,7 +2121,7 @@ html[data-easel-marquee] .bn-side-menu {
   height: 24px;
   height: 1lh;
   padding: 0;
-  border-radius: 4px;
+  border-radius: 6px;
 }
 
 .easel-editor .bn-editor .bn-toggle-button > svg {

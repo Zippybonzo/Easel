@@ -897,10 +897,10 @@ function CanvasSkeleton() {
       <Skeleton className="mb-4 h-7 w-[220px]" />
       <div className="grid grid-cols-4 gap-3">
         {[0, 1, 2, 3].map((i) => (
-          <Skeleton key={i} className="h-[120px] w-full" radius={12} />
+          <Skeleton key={i} className="h-[120px] w-full" radius={8} />
         ))}
       </div>
-      <Skeleton className="mt-3 h-[300px] w-full" radius={12} />
+      <Skeleton className="mt-3 h-[300px] w-full" radius={8} />
     </div>
   );
 }

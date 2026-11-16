@@ -103,7 +103,7 @@ export function NoAccess({
       // Access arrived in the meantime: show the page.
       if (e instanceof ApiError && e.status === 409) router.refresh();
       else
-        toast(e instanceof ApiError ? e.message : "Couldn't send the request", { tone: "error" });
+        toast(e instanceof ApiError ? e.message : "Couldn’t send the request", { tone: "error" });
     } finally {
       setSending(false);
     }

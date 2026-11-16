@@ -142,7 +142,7 @@ export default function DescribeDatabase({
                 disabled={working || busy}
                 onClick={() => (draft ? void submit(suggestion) : setText(suggestion))}
                 className={cn(
-                  "easel-press inline-flex min-h-8 select-none items-center rounded-full px-3 py-1 text-left text-[14px] leading-[20px] outline-none",
+                  "easel-press inline-flex min-h-8 select-none items-center rounded-[6px] px-3 py-1 text-left text-[14px] leading-[20px] outline-none",
                   "text-[var(--text-secondary)] shadow-[inset_0_0_0_1px_var(--border-strong)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]",
                   "focus-visible:ring-2 focus-visible:ring-[var(--accent)] disabled:pointer-events-none disabled:opacity-40",
                 )}

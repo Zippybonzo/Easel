@@ -43,7 +43,7 @@ export function IndexSkeleton() {
       </div>
       <div className="grid grid-cols-[repeat(auto-fill,minmax(220px,1fr))] gap-3" aria-hidden>
         {Array.from({ length: 6 }).map((_, i) => (
-          <Skeleton key={i} className="h-[112px] w-full" radius={12} />
+          <Skeleton key={i} className="h-[112px] w-full" radius={8} />
         ))}
       </div>
     </Screen>

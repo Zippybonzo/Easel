@@ -144,7 +144,7 @@ export function CalendarScreen() {
     return (
       <div className="flex flex-col gap-3 px-4 py-4 md:px-6 md:py-6">
         <Skeleton className="h-7 w-48" />
-        <Skeleton className="h-[480px] w-full" radius={12} />
+        <Skeleton className="h-[480px] w-full" radius={8} />
       </div>
     );
 

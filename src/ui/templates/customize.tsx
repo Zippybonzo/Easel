@@ -34,7 +34,7 @@ function FeatureChip({
         aria-pressed={on}
         onClick={onToggle}
         className={cn(
-          "easel-press inline-flex h-8 select-none items-center gap-1.5 rounded-full px-3 text-[14px] font-medium outline-none",
+          "easel-press inline-flex h-8 select-none items-center gap-1.5 rounded-[6px] px-3 text-[14px] font-medium outline-none",
           "focus-visible:ring-2 focus-visible:ring-[var(--accent)] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--bg-primary)]",
           on
             ? "text-[var(--accent)] shadow-[inset_0_0_0_1px_var(--accent)] hover:bg-[var(--accent-bg)]"

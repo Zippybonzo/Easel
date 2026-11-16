@@ -443,7 +443,7 @@ export function BoardView({ store }: { store: DatabaseStore }) {
                   await apiPost(`/api/properties/${groupProperty.id}/options`, { name });
                   refresh();
                 } catch (e) {
-                  toast((e as Error).message || "Couldn't add the group", { tone: "error" });
+                  toast((e as Error).message || "Couldn’t add the group", { tone: "error" });
                 }
               }}
             />
@@ -548,7 +548,7 @@ function BoardColumn({
       await apiPatch(optionUrl, body);
       store.refresh();
     } catch (e) {
-      toast((e as Error).message || "Couldn't update the group", { tone: "error" });
+      toast((e as Error).message || "Couldn’t update the group", { tone: "error" });
     }
   };
   const deleteGroup = async () => {
@@ -569,7 +569,7 @@ function BoardColumn({
       await apiDelete(optionUrl);
       store.refresh();
     } catch (e) {
-      toast((e as Error).message || "Couldn't delete the group", { tone: "error" });
+      toast((e as Error).message || "Couldn’t delete the group", { tone: "error" });
     }
   };
 

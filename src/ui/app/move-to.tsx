@@ -288,8 +288,8 @@ export function MoveToDialog({
             error instanceof Error && error.message
               ? error.message
               : made.length > 1
-                ? "Couldn't move the pages back"
-                : "Couldn't move the page back",
+                ? "Couldn’t move the pages back"
+                : "Couldn’t move the page back",
             { tone: "error" },
           );
         }
@@ -313,8 +313,8 @@ export function MoveToDialog({
         error instanceof Error && error.message
           ? error.message
           : ids.length > 1
-            ? "Couldn't move the pages"
-            : "Couldn't move the page",
+            ? "Couldn’t move the pages"
+            : "Couldn’t move the page",
         { tone: "error" },
       );
     } finally {

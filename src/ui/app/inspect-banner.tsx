@@ -77,7 +77,7 @@ export function InspectBanner({
         type="button"
         onClick={end}
         disabled={ending}
-        className="easel-hover h-6 shrink-0 rounded-[4px] px-2 text-[12px] font-medium hover:bg-[var(--inspect-hover,rgba(91,63,0,0.12))] disabled:opacity-50"
+        className="easel-hover h-6 shrink-0 rounded-[6px] px-2 text-[12px] font-medium hover:bg-[var(--inspect-hover,rgba(91,63,0,0.12))] disabled:opacity-50"
         style={{ border: "1px solid var(--inspect-border, #e8cf85)" }}
       >
         {ending ? "Ending…" : "End"}

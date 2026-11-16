@@ -889,7 +889,7 @@ function CollaborativeEditor({
         >
           {status === "disconnected" ? (
             <div
-              className="fixed bottom-4 left-1/2 z-40 flex -translate-x-1/2 items-center gap-2 rounded-full bg-[var(--bg-tooltip)] px-3 py-1.5 text-[13px] text-white/90 easel-fade-up"
+              className="fixed bottom-4 left-1/2 z-40 flex -translate-x-1/2 items-center gap-2 rounded-[8px] bg-[var(--bg-tooltip)] px-3 py-1.5 text-[13px] text-white/90 easel-fade-up"
               role="status"
             >
               <WifiOff size={14} className="shrink-0" />
@@ -1195,7 +1195,7 @@ function PlainDocument({ content, font = "default", smallText = false }: ReadOnl
   const lines = blockLines(content);
   return (
     <div className="easel-editor" data-font={font} data-small-text={smallText}>
-      <div className="flex flex-col gap-2 px-[54px] py-1 text-[var(--text-primary)]">
+      <div className="flex flex-col gap-2 py-1 text-[var(--text-primary)]">
         {lines.map((line, index) => (
           <p key={`${index}-${line.slice(0, 16)}`} className="whitespace-pre-wrap">
             {line}

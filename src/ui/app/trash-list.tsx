@@ -92,7 +92,7 @@ export function TrashList({
       await apiPost(`/api/pages/${page.id}/restore`);
     } catch {
       busy.current.delete(page.id);
-      toast("Couldn't restore the page", { tone: "error" });
+      toast("Couldn’t restore the page", { tone: "error" });
       return;
     }
     removeRow(page.id);
@@ -114,7 +114,7 @@ export function TrashList({
       await apiDelete(`/api/trash/${page.id}`);
     } catch {
       busy.current.delete(page.id);
-      toast("Couldn't delete the page", { tone: "error" });
+      toast("Couldn’t delete the page", { tone: "error" });
       return;
     }
     removeRow(page.id);

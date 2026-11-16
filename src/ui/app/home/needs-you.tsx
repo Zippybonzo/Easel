@@ -70,7 +70,7 @@ export function NeedsYou({
     } catch {
       if (withUndo) {
         hide(row.key, false);
-        toast("Couldn't mark it as read", { tone: "error" });
+        toast("Couldn’t mark it as read", { tone: "error" });
       }
       return;
     }
@@ -85,7 +85,7 @@ export function NeedsYou({
               hide(row.key, false);
               setUnreadCount(unreadRef.current + ids.length);
             })
-            .catch(() => toast("Couldn't mark it as unread again", { tone: "error" })),
+            .catch(() => toast("Couldn’t mark it as unread again", { tone: "error" })),
       },
     });
   };
@@ -101,7 +101,7 @@ export function NeedsYou({
         hidden > 0 ? (
           <Link
             href={inboxHref}
-            className="easel-hover flex h-6 items-center gap-1 rounded-[4px] px-1.5 text-[12px] text-[var(--text-secondary)] hover:bg-[var(--bg-hover)]"
+            className="easel-hover flex h-6 items-center gap-1 rounded-[6px] px-1.5 text-[12px] text-[var(--text-secondary)] hover:bg-[var(--bg-hover)]"
           >
             Show all
             <ArrowRight size={12} />

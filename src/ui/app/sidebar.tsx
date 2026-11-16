@@ -852,7 +852,7 @@ export const Sidebar = memo(function Sidebar({
     try {
       await apiPost("/api/notifications/read", {});
     } catch {
-      toast("Couldn't mark notifications as read", { tone: "error" });
+      toast("Couldn’t mark notifications as read", { tone: "error" });
       return;
     }
     patchInbox(workspace.id);
@@ -1427,7 +1427,7 @@ function AddMenu({
 const navRowClass = (active?: boolean) =>
   cn(
     rowClass,
-    "w-full cursor-pointer select-none gap-2 px-1 text-left text-[14px] focus-visible:outline-offset-[-2px]",
+    "w-full cursor-pointer select-none gap-1.5 px-1 text-left text-[14px] focus-visible:outline-offset-[-2px]",
     active
       ? "bg-[var(--sidebar-active)] font-medium text-[var(--text-primary)]"
       : "text-[var(--sidebar-text)] hover:bg-[var(--sidebar-hover)] data-[state=open]:bg-[var(--sidebar-hover)]",
@@ -1449,7 +1449,7 @@ function NavBody({
       <span className="flex h-5 w-5 shrink-0 items-center justify-center">{icon}</span>
       <span className="min-w-0 flex-1 truncate">{label}</span>
       {badge ? (
-        <span className="flex h-[18px] min-w-[18px] shrink-0 items-center justify-center rounded-full bg-[var(--danger-fill)] px-1 text-[11px] font-semibold leading-none tabular-nums text-white">
+        <span className="flex h-[18px] min-w-[18px] shrink-0 items-center justify-center rounded-[4px] bg-[var(--danger-fill)] px-1 text-[11px] font-semibold leading-none tabular-nums text-white">
           {badge > 99 ? "99+" : badge}
         </span>
       ) : hint ? (
@@ -1690,7 +1690,7 @@ function SidebarRow({
       type="button"
       className={cn(
         rowClass,
-        "w-full cursor-pointer select-none gap-2 px-1 text-[14px] hover:bg-[var(--sidebar-hover)]",
+        "w-full cursor-pointer select-none gap-1.5 px-1 text-[14px] hover:bg-[var(--sidebar-hover)]",
         muted ? "text-[var(--text-secondary)]" : "text-[var(--sidebar-text)]",
       )}
       onClick={onClick}
@@ -1867,7 +1867,7 @@ function Section({
                   )}
                 />
                 {count !== undefined ? (
-                  <span className="ml-auto pr-1 text-[11px] tabular-nums text-[var(--text-secondary)] group-hover:hidden group-focus-within:hidden">
+                  <span className="ml-auto pr-1 text-[12px] tabular-nums text-[var(--text-tertiary)] group-hover:hidden group-focus-within:hidden">
                     {count}
                   </span>
                 ) : null}
@@ -2220,7 +2220,7 @@ function TeamspaceRow({
                 ) : null}
               </Link>
               {showCounts && ts.pages.length ? (
-                <span className="shrink-0 px-1 text-[11px] tabular-nums text-[var(--text-secondary)] group-hover:hidden group-focus-within:hidden">
+                <span className="shrink-0 px-1 text-[12px] tabular-nums text-[var(--text-tertiary)] group-hover:hidden group-focus-within:hidden">
                   {ts.pages.length}
                 </span>
               ) : null}
@@ -2570,7 +2570,7 @@ const TreeItem = memo(function TreeItem({
       try {
         await loadChildren();
       } catch {
-        toast("Couldn't load the pages inside", { tone: "error" });
+        toast("Couldn’t load the pages inside", { tone: "error" });
         return;
       }
     }
@@ -2704,7 +2704,7 @@ const TreeItem = memo(function TreeItem({
     try {
       await loadChildren();
     } catch {
-      toast("Couldn't refresh the pages inside", { tone: "error" });
+      toast("Couldn’t refresh the pages inside", { tone: "error" });
     }
   };
 
@@ -2950,7 +2950,7 @@ function RenamePopover({
       );
       // A locked page says so ("Unlock it to make changes"); anything else stays generic.
       const message = (e as Error).message ?? "";
-      toast(/locked/i.test(message) ? message : "Couldn't rename the page", { tone: "error" });
+      toast(/locked/i.test(message) ? message : "Couldn’t rename the page", { tone: "error" });
     }
   };
 

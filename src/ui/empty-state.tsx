@@ -29,15 +29,15 @@ export function EmptyState({
           {icon}
         </span>
       ) : null}
-      <div className="text-[14px] font-medium text-[var(--text-secondary)] [text-wrap:balance]">
+      <div className="text-[14px] font-medium leading-5 text-[var(--text-secondary)] [text-wrap:balance]">
         {title}
       </div>
       {description ? (
-        <div className="max-w-[320px] text-[13px] text-[var(--text-secondary)] [text-wrap:pretty]">
+        <div className="-mt-1 max-w-[320px] text-[13px] leading-[18px] text-[var(--text-secondary)] [text-wrap:pretty]">
           {description}
         </div>
       ) : null}
-      {action ? <div className="mt-1">{action}</div> : null}
+      {action ? <div className="mt-2">{action}</div> : null}
     </div>
   );
 }

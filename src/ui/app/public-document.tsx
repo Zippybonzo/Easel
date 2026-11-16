@@ -1,17 +1,12 @@
 "use client";
 
 import dynamic from "next/dynamic";
-import { Skeleton } from "../skeleton";
+import { PageBodySkeleton } from "../skeleton";
 
+// The same placeholder as a page loading inside the app, so a published page settles the same way.
 const ReadOnlyEditor = dynamic(() => import("@/editor/editor").then((m) => m.ReadOnlyEditor), {
   ssr: false,
-  loading: () => (
-    <div className="flex flex-col gap-3">
-      <Skeleton className="h-[20px] w-full" />
-      <Skeleton className="h-[20px] w-[92%]" />
-      <Skeleton className="h-[20px] w-[70%]" />
-    </div>
-  ),
+  loading: () => <PageBodySkeleton />,
 });
 
 export function PublicDocument({

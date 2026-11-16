@@ -48,7 +48,7 @@ export function VerificationCell({
     ) : (
       <span
         className={cn(
-          "inline-flex h-5 min-w-0 max-w-full items-center gap-1 whitespace-nowrap rounded-full px-1.5 text-[12px] font-medium",
+          "inline-flex h-5 min-w-0 max-w-full items-center gap-1 whitespace-nowrap rounded-[4px] px-1.5 text-[12px] font-medium",
           status === "expired"
             ? "bg-[var(--color-bg-orange)] text-[var(--color-text-orange)]"
             : "bg-[var(--color-bg-blue)] text-[var(--color-text-blue)]",

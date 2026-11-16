@@ -114,7 +114,7 @@ export function GettingStarted({
       setOpen(false);
       setFlash(null);
       setPhase((p) => (p === "idle" ? "all-set" : p));
-      setAnnouncement("You're all set. Every getting started step is done.");
+      setAnnouncement("You’re all set. Every getting started step is done.");
       return;
     }
     setFlash(step);
@@ -185,7 +185,7 @@ export function GettingStarted({
                   </span>
                   <span className="min-w-0 flex-1">
                     <span className="block text-[14px] font-medium leading-5 text-[var(--text-primary)]">
-                      You're all set
+                      You’re all set
                     </span>
                     <span className="block text-[12px] leading-4 text-[var(--text-secondary)] [text-wrap:pretty]">
                       Your Getting started page stays in Private.

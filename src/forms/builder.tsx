@@ -220,8 +220,8 @@ export function FormBuilder({ viewId, store }: { viewId: string; store: Database
           <Skeleton className="h-7 w-20" />
         </div>
         <Skeleton className="mt-2 h-8 w-56" />
-        <Skeleton className="h-24 w-full max-w-[280px]" radius={12} />
-        <Skeleton className="h-24 w-full max-w-[280px]" radius={12} />
+        <Skeleton className="h-24 w-full max-w-[280px]" radius={8} />
+        <Skeleton className="h-24 w-full max-w-[280px]" radius={8} />
       </div>
     );
 

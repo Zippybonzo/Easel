@@ -261,7 +261,11 @@ export function Question({
       ) : null}
       {control}
       {error ? (
-        <p id={errorId} role="alert" className="text-[13px] leading-[18px] text-[var(--danger)]">
+        <p
+          id={errorId}
+          role="alert"
+          className="text-[13px] leading-[18px] text-[var(--danger-text)]"
+        >
           {error}
         </p>
       ) : null}
@@ -399,7 +403,7 @@ export function FormRenderer({
         </div>
         {footer}
         {errors._form ? (
-          <p role="alert" className="mt-6 text-[14px] text-[var(--danger)]">
+          <p role="alert" className="mt-6 text-[14px] text-[var(--danger-text)]">
             {errors._form}
           </p>
         ) : null}

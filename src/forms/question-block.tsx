@@ -74,7 +74,7 @@ export const QuestionBlock = createReactBlockSpec(
               <span className="min-w-0 truncate">{property?.name ?? "No property chosen"}</span>
             </span>
             {block.props.required ? (
-              <span className="shrink-0 text-[12px] text-[var(--danger)]">Required</span>
+              <span className="shrink-0 text-[12px] text-[var(--danger-text)]">Required</span>
             ) : null}
             <Popover>
               <Tooltip label="Question settings">

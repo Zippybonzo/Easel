@@ -68,7 +68,7 @@ const SUGGESTED_KEYS = [
 ];
 
 const CATEGORY_ICONS: Record<string, string> = {
-  [SUGGESTED]: "Sparkles",
+  [SUGGESTED]: "ThumbsUp",
   projects: "SquareKanban",
   docs: "BookOpen",
   meetings: "CalendarDays",
@@ -116,8 +116,8 @@ function BuiltInPreview({ template }: { template: BuiltInTemplate }) {
     [template],
   );
   return (
-    <div className="px-2 pt-8">
-      <div className="mb-4 px-[54px] text-[36px] leading-[1.2] font-bold tracking-[-0.01em]">
+    <div className="px-6 pt-8 sm:px-[54px]">
+      <div className="mb-4 text-[30px] leading-[1.2] font-bold tracking-[-0.01em] [text-wrap:balance] sm:text-[36px]">
         <span className="mr-2 text-[var(--emoji-ink)]">{template.emoji}</span>
         {template.title}
       </div>
@@ -139,17 +139,15 @@ function WorkspacePreview({ template }: { template: WorkspaceTemplate }) {
     };
   }, [template.id]);
   return (
-    <div className="px-2 pt-8">
-      <div className="mb-4 flex items-center gap-2 px-[54px] text-[36px] leading-[1.2] font-bold tracking-[-0.01em]">
+    <div className="px-6 pt-8 sm:px-[54px]">
+      <div className="mb-4 flex items-center gap-2 text-[30px] leading-[1.2] font-bold tracking-[-0.01em] sm:text-[36px]">
         <PageIcon icon={template.icon} size={34} />
         {template.title || "Untitled"}
       </div>
       {blocks ? (
         <ReadOnlyEditor key={template.id} content={blocks} />
       ) : (
-        <div className="px-[54px]">
-          <Skeleton className="h-32 w-full" />
-        </div>
+        <Skeleton className="h-32 w-full" />
       )}
     </div>
   );
@@ -158,7 +156,7 @@ function WorkspacePreview({ template }: { template: WorkspaceTemplate }) {
 function WorkspaceThumbnail({ template }: { template: WorkspaceTemplate }) {
   return (
     <div className="flex flex-col gap-2">
-      <div className="flex min-w-0 items-center gap-1.5 text-[14px] font-bold">
+      <div className="flex min-w-0 items-center gap-1.5 text-[14px] font-semibold">
         <PageIcon icon={template.icon} size={14} />
         <span className="truncate">{template.title || "Untitled"}</span>
       </div>
@@ -548,7 +546,7 @@ export function TemplateGallery({
           })}
         </nav>
         <div className="easel-scroll min-h-0 flex-1 overflow-y-auto">
-          <div className="px-4 pb-10 pt-4 sm:px-6 sm:pt-5">
+          <div className="@container px-4 pb-10 pt-4 sm:px-6 sm:pt-5">
             {!needle && category === SUGGESTED ? (
               <DescribeBanner className="mb-4" onPick={() => setDescribing(true)} />
             ) : null}
@@ -559,12 +557,12 @@ export function TemplateGallery({
               {heading}
             </h2>
             {category === WORKSPACE && !needle && workspaceTemplates === null ? (
-              <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
-                <Skeleton className="h-[222px]" radius={12} />
-                <Skeleton className="h-[222px]" radius={12} />
+              <div className="grid gap-4 @lg:grid-cols-2 @3xl:grid-cols-3">
+                <Skeleton className="h-[222px]" radius={8} />
+                <Skeleton className="h-[222px]" radius={8} />
               </div>
             ) : shown.length ? (
-              <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+              <div className="grid gap-4 @lg:grid-cols-2 @3xl:grid-cols-3">
                 {shown.map((item) => (
                   <ItemCard
                     key={item.key}

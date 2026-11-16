@@ -39,7 +39,7 @@ export function GroupLabel({
   return (
     <span
       className={cn(
-        "inline-flex h-5 min-w-0 items-center rounded-[3px] px-1.5 text-[13px] font-medium",
+        "inline-flex h-5 min-w-0 items-center rounded-[4px] px-1.5 text-[13px] font-medium",
         className,
       )}
       style={{ background: color ? chipVar(color) : "var(--bg-hover)" }}

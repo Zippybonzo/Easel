@@ -115,7 +115,7 @@ export function ListView({ store }: { store: DatabaseStore }) {
       });
       await store.reloadRows();
     } catch (e) {
-      toast((e as Error).message || "Couldn't move the item", { tone: "error" });
+      toast((e as Error).message || "Couldn’t move the item", { tone: "error" });
     }
   };
 

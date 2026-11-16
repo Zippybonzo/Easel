@@ -85,7 +85,7 @@ export function TrashPopover({
             <TrashList pages={pages} autoFocus onOpenPage={() => setOpen(false)} />
           ) : (
             <div className="flex flex-col" aria-hidden>
-              <Skeleton className="mb-3 h-8 w-full" radius={8} />
+              <Skeleton className="mb-3 h-8 w-full" radius={6} />
               {[0, 1, 2].map((row) => (
                 <div key={row} className="flex h-9 items-center gap-2.5 px-2">
                   <Skeleton className="h-[18px] w-[18px] shrink-0" />

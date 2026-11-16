@@ -29,7 +29,7 @@ export function AuthShell({ children, arrive = true }: { children: ReactNode; ar
         )}
       >
         <AuthIllustration className="w-full max-w-[460px]" />
-        <p className="max-w-[340px] text-balance text-center text-[22px] font-semibold leading-snug">
+        <p className="max-w-[340px] text-center text-[20px] font-semibold leading-[28px] tracking-[-0.01em] [text-wrap:balance]">
           Pages, databases and forms.{" "}
           <span className="text-[var(--text-secondary)]">One place for your team’s work.</span>
         </p>
@@ -40,7 +40,7 @@ export function AuthShell({ children, arrive = true }: { children: ReactNode; ar
 
 export function AuthHeading({ title, subtitle }: { title: string; subtitle: string }) {
   return (
-    <h1 className="mb-7 text-balance text-[26px] font-bold leading-[1.2]">
+    <h1 className="mb-6 text-[24px] font-semibold leading-[30px] tracking-[-0.01em] [text-wrap:balance]">
       {title}
       <span className="block text-[var(--text-secondary)]">{subtitle}</span>
     </h1>

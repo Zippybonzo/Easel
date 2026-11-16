@@ -695,13 +695,13 @@ function FilterChips({ store, onEdit }: { store: DatabaseStore; onEdit: () => vo
         return (
           <span
             key={index}
-            className="inline-flex h-6 min-w-0 max-w-full items-center rounded-full bg-[var(--accent-bg)] text-[13px] text-[var(--text-primary)]"
+            className="inline-flex h-6 min-w-0 max-w-full items-center rounded-[6px] bg-[var(--accent-bg)] text-[13px] text-[var(--text-primary)]"
           >
             <button
               type="button"
               title={label}
               onClick={onEdit}
-              className="easel-hover h-full min-w-0 truncate rounded-l-full pl-2.5 pr-1 hover:bg-[var(--bg-hover)] focus-visible:outline-offset-[-2px]"
+              className="easel-hover h-full min-w-0 truncate rounded-l-[6px] pl-2 pr-1 hover:bg-[var(--bg-hover)] focus-visible:outline-offset-[-2px]"
             >
               {label}
             </button>
@@ -709,7 +709,7 @@ function FilterChips({ store, onEdit }: { store: DatabaseStore; onEdit: () => vo
               type="button"
               aria-label={`Remove filter: ${label}`}
               onClick={() => remove(index, label)}
-              className="easel-hover flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] focus-visible:outline-offset-[-2px]"
+              className="easel-hover flex h-6 w-6 shrink-0 items-center justify-center rounded-r-[6px] text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] focus-visible:outline-offset-[-2px]"
             >
               <X size={14} />
             </button>

@@ -260,7 +260,7 @@ const Hint = ({ text }: { text: string }) => (
 );
 
 const Problem = ({ text }: { text: string }) => (
-  <p role="alert" className="px-3 py-2 text-[13px] leading-[18px] text-[var(--danger)]">
+  <p role="alert" className="px-3 py-2 text-[13px] leading-[18px] text-[var(--danger-text)]">
     {text}
   </p>
 );
@@ -307,7 +307,7 @@ function NumberElement({ el }: { el: PublicElement }) {
         <Skeleton className="mt-2 h-[34px] w-[60%]" />
       )}
       {error ? (
-        <div className="mt-1 line-clamp-2 text-[12px] text-[var(--danger)]">{error}</div>
+        <div className="mt-1 line-clamp-2 text-[12px] text-[var(--danger-text)]">{error}</div>
       ) : null}
     </div>
   );
@@ -920,7 +920,7 @@ function DetailElement({ el }: { el: PublicElement }) {
           )}
         </div>
         {errors._form ? (
-          <p role="alert" className="mt-3 text-[13px] text-[var(--danger)]">
+          <p role="alert" className="mt-3 text-[13px] text-[var(--danger-text)]">
             {errors._form}
           </p>
         ) : null}

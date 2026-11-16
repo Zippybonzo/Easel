@@ -333,7 +333,7 @@ export function PasteUrlMenu({
           onMouseDown={(e) => e.preventDefault()}
           onClick={() => choose(choice.id)}
           className={cn(
-            "flex min-h-[30px] w-full items-center gap-2 rounded-[6px] px-2 text-left text-[var(--text-primary)]",
+            "flex min-h-[28px] w-full items-center gap-2 rounded-[6px] px-2 text-left text-[var(--text-primary)]",
             index === active && "bg-[var(--bg-hover)]",
           )}
         >

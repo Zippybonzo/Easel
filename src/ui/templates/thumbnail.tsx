@@ -486,7 +486,7 @@ export const PageThumbnail = memo(function PageThumbnail({
   const blocks = useMemo(() => flatten(template.blocks).slice(0, 9), [template]);
   return (
     <div className="flex flex-col gap-1">
-      <div className="flex min-w-0 items-center gap-1.5 pb-0.5 text-[14px] font-bold">
+      <div className="flex min-w-0 items-center gap-1.5 pb-0.5 text-[14px] font-semibold">
         <span className="leading-none text-[var(--emoji-ink)]">{template.emoji}</span>
         <span className="truncate">{template.title}</span>
       </div>

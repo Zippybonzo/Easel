@@ -170,7 +170,7 @@ const PageAction = forwardRef<
     // On a phone these stay on screen (there is no hover), so they keep their words: a row of
     // bare icons under the title read as a puzzle. The tap target grows to a finger's size.
     className={cn(
-      "easel-hover easel-page-action easel-tap-target inline-flex h-[26px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-[6px] px-1.5 text-[14px] font-medium active:bg-[var(--bg-active)]",
+      "easel-hover easel-page-action easel-tap-target inline-flex h-7 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-[6px] px-1.5 text-[14px] active:bg-[var(--bg-active)]",
       className,
     )}
   >
@@ -634,7 +634,7 @@ export function PageView({
           emitPageMeta({ id: page.id, title: next });
         },
         500,
-        () => toastRef.current("Couldn't save the title", { tone: "error" }),
+        () => toastRef.current("Couldn’t save the title", { tone: "error" }),
       ),
     [page.id],
   );
@@ -648,7 +648,7 @@ export function PageView({
             keepalive,
           }),
         500,
-        () => toastRef.current("Couldn't save the description", { tone: "error" }),
+        () => toastRef.current("Couldn’t save the description", { tone: "error" }),
       ),
     [page.id],
   );

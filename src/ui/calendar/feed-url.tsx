@@ -53,7 +53,7 @@ export function FeedUrlBox({ url }: { url: string }) {
         </a>
       </div>
       <p className="text-[12px] leading-[16px] text-[var(--text-secondary)] [text-wrap:pretty]">
-        Copy this link now. For security it can't be shown again, but you can generate a new one.
+        Copy this link now. For security it can’t be shown again, but you can generate a new one.
       </p>
     </div>
   );

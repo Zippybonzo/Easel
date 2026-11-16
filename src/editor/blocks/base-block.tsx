@@ -28,10 +28,10 @@ const EmbeddedBaseView = dynamic(() => import("@/bases/ui/embed").then((m) => m.
 });
 
 const row =
-  "easel-hover flex min-h-[30px] w-full items-center gap-2 rounded-[6px] px-2 text-left text-[14px] hover:bg-[var(--bg-hover)] active:bg-[var(--bg-active)]";
+  "easel-hover flex min-h-[28px] w-full items-center gap-2 rounded-[6px] px-2 text-left text-[14px] hover:bg-[var(--bg-hover)] active:bg-[var(--bg-active)]";
 const rowIcon = "shrink-0 text-[var(--text-secondary)]";
 const stepLabel =
-  "flex h-[26px] items-center px-2 text-[12px] font-medium text-[var(--text-tertiary)]";
+  "flex h-[26px] items-center px-2 text-[12px] font-medium text-[var(--text-secondary)]";
 const hint = "px-2 py-1.5 text-[13px] text-[var(--text-tertiary)]";
 
 /** Pick a base, then a table, then a view. */

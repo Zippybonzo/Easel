@@ -194,7 +194,7 @@ export function ActivitySettings() {
                       </span>
                       <span aria-hidden>·</span>
                       <span className="inline-flex items-center gap-1">
-                        <AiMark size={11} tone="current" />
+                        <AiMark size={12} tone="current" />
                         {r.agentId ? (r.agentName ?? "Deleted agent") : "Easel Agent"}
                       </span>
                       <span aria-hidden>·</span>

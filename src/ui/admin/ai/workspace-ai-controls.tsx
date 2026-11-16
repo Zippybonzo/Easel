@@ -178,7 +178,7 @@ export function WorkspaceAiControls({
                   <li
                     key={m.id}
                     title={`${m.id} · ${formatContext(m.contextLength)} context`}
-                    className="inline-flex h-6 max-w-[220px] items-center gap-1.5 rounded-[5px] bg-[var(--bg-hover)] pl-1 pr-2 text-[12px]"
+                    className="inline-flex h-6 max-w-[220px] items-center gap-1.5 rounded-[4px] bg-[var(--bg-hover)] pl-1 pr-2 text-[12px]"
                   >
                     <ProviderGlyph provider={m.provider} name={m.providerName} size={16} />
                     <span className="truncate">{names.get(m.id)}</span>
@@ -219,7 +219,7 @@ export function WorkspaceAiControls({
           <div className="py-3.5">
             <div className="text-[14px] font-medium">What it may do</div>
             <p className="mt-0.5 text-[13px] leading-[18px] text-[var(--text-secondary)]">
-              Caps the workspace's own settings cannot go past.
+              Caps the workspace’s own settings cannot go past.
             </p>
             <ul className="mt-2">
               {CAPS.map((cap) => (

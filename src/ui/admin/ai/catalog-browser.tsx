@@ -525,7 +525,7 @@ function Loaded({
                   description={
                     count > 1 || (count === 1 && !filters.query.trim())
                       ? "Try removing a filter."
-                      : "Try a shorter word, or the maker's name."
+                      : "Try a shorter word, or the maker’s name."
                   }
                   action={
                     count ? (
@@ -940,7 +940,7 @@ function SelectionTray({
         <ul className="easel-scroll flex max-h-[92px] flex-wrap gap-1.5 overflow-y-auto px-4 pt-3">
           {models.map((m) => (
             <li key={m.id}>
-              <span className="inline-flex h-6 max-w-[220px] items-center gap-1 rounded-[5px] bg-[var(--bg-hover)] pl-1 pr-0.5 text-[12px]">
+              <span className="inline-flex h-6 max-w-[220px] items-center gap-1 rounded-[4px] bg-[var(--bg-hover)] pl-1 pr-0.5 text-[12px]">
                 <ProviderGlyph provider={m.provider} name={m.providerName} size={16} />
                 <button
                   type="button"
@@ -962,7 +962,7 @@ function SelectionTray({
           ))}
           {retired.map((m) => (
             <li key={m.id}>
-              <span className="inline-flex h-6 max-w-[240px] items-center gap-1 rounded-[5px] bg-[var(--color-bg-orange)] pl-2 pr-0.5 text-[12px]">
+              <span className="inline-flex h-6 max-w-[240px] items-center gap-1 rounded-[4px] bg-[var(--color-bg-orange)] pl-2 pr-0.5 text-[12px]">
                 <span className="min-w-0 truncate">{m.name} (retired)</span>
                 <button
                   type="button"

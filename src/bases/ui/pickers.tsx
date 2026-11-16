@@ -492,7 +492,7 @@ export function LinkPicker({
           {value.map((l) => (
             <span
               key={l.id}
-              className="inline-flex h-[20px] max-w-full items-center gap-1 rounded-[3px] bg-[var(--accent-bg)] px-1.5 text-[12px] text-[var(--accent)]"
+              className="inline-flex h-[20px] max-w-full items-center gap-1 rounded-[4px] bg-[var(--accent-bg)] px-1.5 text-[12px] text-[var(--accent-text)]"
             >
               <span className="max-w-[160px] truncate">{l.label || `Record ${l.id}`}</span>
               <button

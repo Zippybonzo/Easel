@@ -1119,7 +1119,7 @@ export function Grid(props: GridProps) {
             role="alert"
             className="absolute inset-x-0 top-24 mx-auto flex w-fit max-w-[calc(100%-32px)] items-center gap-2 rounded-[6px] bg-[var(--bg-primary)] py-1 pl-3 pr-1 text-[14px] shadow-[var(--shadow-popover)]"
           >
-            <span className="min-w-0 truncate text-[var(--danger)]">{win.error}</span>
+            <span className="min-w-0 truncate text-[var(--danger-text)]">{win.error}</span>
             <Button size="xs" variant="outline" onClick={() => void win.reload()}>
               Try again
             </Button>
@@ -1538,7 +1538,7 @@ function SelectionBar({
       aria-label="Selected records"
       className="easel-fade-up absolute bottom-[46px] left-1/2 z-[20] flex h-10 max-w-[calc(100%-16px)] -translate-x-1/2 items-center gap-1 rounded-[8px] bg-[var(--bg-primary)] pl-3 pr-1.5 text-[14px] shadow-[var(--shadow-popover)]"
     >
-      <span className="whitespace-nowrap font-medium tabular-nums text-[var(--accent)]">
+      <span className="whitespace-nowrap font-medium tabular-nums text-[var(--accent-text)]">
         {count.toLocaleString()} selected
       </span>
       {canEdit ? (

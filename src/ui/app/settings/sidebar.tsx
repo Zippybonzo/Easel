@@ -288,7 +288,7 @@ export function SidebarSettings() {
                 aria-pressed={on}
                 onClick={() => toggleCollapsed(id, !on)}
                 className={cn(
-                  "easel-hover easel-press flex h-7 items-center gap-1.5 rounded-full px-3 text-[13px] font-medium outline-none focus-visible:shadow-[var(--shadow-focus)]",
+                  "easel-hover easel-press flex h-7 items-center gap-1.5 rounded-[6px] px-2.5 text-[13px] font-medium outline-none focus-visible:shadow-[var(--shadow-focus)]",
                   on
                     ? "bg-[var(--accent-bg)] text-[var(--accent)] shadow-[inset_0_0_0_1px_var(--accent)]"
                     : "text-[var(--text-secondary)] shadow-[inset_0_0_0_1px_var(--border-strong)] hover:bg-[var(--bg-hover)]",

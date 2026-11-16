@@ -58,7 +58,7 @@ export function PageAnalyticsPanel({ pageId }: { pageId: string }) {
       <EmptyState
         compact
         icon={<BarChart3 size={16} />}
-        title="Page analytics isn't available"
+        title="Page analytics isn’t available"
         description="It is only shown to workspace members."
       />
     );
@@ -116,7 +116,7 @@ export function PageAnalyticsPanel({ pageId }: { pageId: string }) {
             </div>
           )}
           <section>
-            <div className="mb-2 text-[12px] font-medium text-[var(--text-tertiary)]">
+            <div className="mb-2 text-[12px] font-medium text-[var(--text-secondary)]">
               Contributors
             </div>
             {data.creator ? (

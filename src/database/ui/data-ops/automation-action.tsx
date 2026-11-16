@@ -28,7 +28,7 @@ export function RunOperationAction({
         No saved operations yet.{" "}
         <button
           type="button"
-          className="rounded-[4px] text-[var(--accent)] hover:underline"
+          className="rounded-[4px] text-[var(--accent-text)] hover:underline"
           onClick={() => openDataOps({ databaseId, mode: "link" })}
         >
           Build one

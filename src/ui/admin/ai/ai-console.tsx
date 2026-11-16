@@ -199,7 +199,7 @@ function PlatformSettings({
               AI on this Easel
             </label>
             <p className="mt-0.5 max-w-[56ch] text-[13px] leading-[18px] text-[var(--text-secondary)] [text-wrap:pretty]">
-              The master switch. Turning it off hides AI everywhere without touching any workspace's
+              The master switch. Turning it off hides AI everywhere without touching any workspace’s
               settings, so it comes back exactly as it was.
             </p>
           </div>
@@ -214,7 +214,7 @@ function PlatformSettings({
             <div className="text-[14px] font-medium">Default models</div>
             <p className="mt-0.5 max-w-[56ch] text-[13px] leading-[18px] text-[var(--text-secondary)] [text-wrap:pretty]">
               Pre-selected the first time AI is turned on for a workspace. You can still change a
-              workspace's models afterwards.
+              workspace’s models afterwards.
             </p>
           </div>
           <Button variant="outline" onClick={() => setPicker(true)}>

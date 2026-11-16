@@ -272,8 +272,8 @@ export default function DatabasePicker({
               </h2>
               {existing === null ? (
                 <div className="grid gap-4 sm:grid-cols-2">
-                  <Skeleton className="h-[188px]" radius={12} />
-                  <Skeleton className="h-[188px]" radius={12} />
+                  <Skeleton className="h-[188px]" radius={8} />
+                  <Skeleton className="h-[188px]" radius={8} />
                 </div>
               ) : (
                 <>

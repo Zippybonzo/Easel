@@ -131,7 +131,7 @@ function CreateTeamspaceDialog({
       <DialogContent maxWidth={480}>
         <DialogHeader
           title="Create a teamspace"
-          description="A home for a team's pages, with its own members and permissions."
+          description="A home for a team’s pages, with its own members and permissions."
         />
         <form
           onSubmit={(e) => {

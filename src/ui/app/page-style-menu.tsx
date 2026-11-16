@@ -172,7 +172,7 @@ export function Segmented<T extends string>({
 
 function SectionLabel({ children }: { children: ReactNode }) {
   return (
-    <div className="flex h-[26px] items-center px-2 text-[12px] font-medium text-[var(--text-tertiary)]">
+    <div className="flex h-[26px] items-center px-2 text-[12px] font-medium text-[var(--text-secondary)]">
       {children}
     </div>
   );

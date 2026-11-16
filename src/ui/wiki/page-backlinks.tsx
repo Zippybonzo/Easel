@@ -38,7 +38,7 @@ function BacklinkList({ links }: { links: BacklinkItem[] }) {
           <Link
             href={`/${link.id}`}
             prefetch={false}
-            className="easel-hover flex min-h-[30px] min-w-0 items-center gap-2 rounded-[6px] px-2 text-[14px] text-[var(--text-primary)] hover:bg-[var(--bg-hover)] active:bg-[var(--bg-active)] data-[state=open]:bg-[var(--bg-hover)]"
+            className="easel-hover flex min-h-[28px] min-w-0 items-center gap-2 rounded-[6px] px-2 text-[14px] text-[var(--text-primary)] hover:bg-[var(--bg-hover)] active:bg-[var(--bg-active)] data-[state=open]:bg-[var(--bg-hover)]"
           >
             <PageIcon icon={parseIcon(link.icon_json)} size={16} />
             <PageTitle

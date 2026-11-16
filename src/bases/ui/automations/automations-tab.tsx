@@ -938,7 +938,7 @@ function StepCard({
       )}
     >
       <header className="flex h-10 items-center gap-2 border-b border-[var(--border)] px-3">
-        <span className="flex h-5 min-w-5 items-center justify-center rounded-full bg-[var(--bg-hover)] px-1 text-[11px] tabular-nums text-[var(--text-secondary)]">
+        <span className="flex h-5 min-w-5 items-center justify-center rounded-[4px] bg-[var(--bg-hover)] px-1 text-[11px] tabular-nums text-[var(--text-secondary)]">
           {index + 1}
         </span>
         <span className="min-w-0 truncate text-[14px] font-medium">{STEP_LABELS[step.type]}</span>
@@ -950,7 +950,7 @@ function StepCard({
               result.status === "ok"
                 ? "text-[var(--color-text-green)]"
                 : result.status === "error"
-                  ? "text-[var(--danger)]"
+                  ? "text-[var(--danger-text)]"
                   : "text-[var(--text-tertiary)]",
             )}
           >
@@ -1014,7 +1014,7 @@ function NotifyEditor({
           {step.userIds.map((id) => (
             <span
               key={id}
-              className="flex items-center gap-1 rounded-full bg-[var(--bg-hover)] py-0.5 pl-0.5 pr-2 text-[13px]"
+              className="flex items-center gap-1 rounded-[4px] bg-[var(--bg-hover)] py-0.5 pl-0.5 pr-2 text-[13px]"
             >
               <Avatar
                 name={memberById.get(id)?.name ?? "?"}
@@ -1070,7 +1070,7 @@ function StepResult({ entry }: { entry: RunDTO["log"][number] }) {
         className={cn(
           "cursor-pointer select-none [overflow-wrap:anywhere]",
           entry.status === "error"
-            ? "text-[var(--danger)]"
+            ? "text-[var(--danger-text)]"
             : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]",
         )}
       >
@@ -1132,7 +1132,7 @@ function TriggerEditor({
     trigger.type === "schedule" && onChange({ ...trigger, schedule: s });
   return (
     <section className="rounded-[8px] border border-[var(--accent)]/40 bg-[var(--accent-bg)] p-3">
-      <div className="mb-2 flex items-center gap-2 text-[13px] font-medium text-[var(--accent)]">
+      <div className="mb-2 flex items-center gap-2 text-[13px] font-medium text-[var(--accent-text)]">
         <Zap size={14} aria-hidden /> Trigger
       </div>
       <div className="flex flex-col gap-3">
@@ -1561,8 +1561,8 @@ export function AutomationsTab({
           skeleton={
             <div className="mx-auto max-w-[760px] p-8">
               <Skeleton className="mb-4 h-8 w-1/2" />
-              <Skeleton className="mb-3 h-[120px] w-full" radius={12} />
-              <Skeleton className="h-[160px] w-full" radius={12} />
+              <Skeleton className="mb-3 h-[120px] w-full" radius={8} />
+              <Skeleton className="h-[160px] w-full" radius={8} />
             </div>
           }
         >
@@ -1944,7 +1944,7 @@ function RunHistory({
             <span
               className={cn(
                 "min-w-0 truncate",
-                r.error ? "text-[var(--danger)]" : "text-[var(--text-secondary)]",
+                r.error ? "text-[var(--danger-text)]" : "text-[var(--text-secondary)]",
               )}
             >
               {r.error ?? `${r.log.length} step${r.log.length === 1 ? "" : "s"}`}

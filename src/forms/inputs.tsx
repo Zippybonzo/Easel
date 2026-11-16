@@ -348,7 +348,7 @@ export function QuestionInput({
         <p
           id={errorId}
           role="alert"
-          className="mt-1.5 text-[13px] leading-[18px] text-[var(--danger)]"
+          className="mt-1.5 text-[13px] leading-[18px] text-[var(--danger-text)]"
         >
           {error}
         </p>
@@ -359,7 +359,7 @@ export function QuestionInput({
 
 /** A chip offered as a choice: dimmed until picked, then ringed so the pick is unmistakable. */
 const chipChoiceClass = (picked: boolean) =>
-  `easel-tap-target inline-flex rounded-[3px] transition-[opacity,box-shadow] disabled:pointer-events-none ${
+  `easel-tap-target inline-flex rounded-[4px] transition-[opacity,box-shadow] disabled:pointer-events-none ${
     picked ? "shadow-[0_0_0_2px_var(--accent)]" : "opacity-60 hover:opacity-100"
   }`;
 
@@ -451,7 +451,7 @@ function FileQuestion({
         </label>
       ) : null}
       {uploadError ? (
-        <p role="alert" className="text-[13px] leading-[18px] text-[var(--danger)]">
+        <p role="alert" className="text-[13px] leading-[18px] text-[var(--danger-text)]">
           {uploadError}
         </p>
       ) : null}

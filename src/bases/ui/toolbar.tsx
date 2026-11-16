@@ -48,7 +48,7 @@ const tool = (on: boolean) =>
   cn(
     "easel-hover flex h-7 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-[6px] px-2 text-[13px]",
     on
-      ? "bg-[var(--accent-bg)] text-[var(--accent)] hover:bg-[rgba(35,131,226,0.18)] data-[state=open]:bg-[rgba(35,131,226,0.18)]"
+      ? "bg-[var(--accent-bg)] text-[var(--accent-text)] hover:bg-[rgba(35,131,226,0.18)] data-[state=open]:bg-[rgba(35,131,226,0.18)]"
       : "text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] active:bg-[var(--bg-active)] data-[state=open]:bg-[var(--bg-hover)]",
   );
 

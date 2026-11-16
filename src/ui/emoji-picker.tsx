@@ -410,7 +410,7 @@ export function IconPicker({
                     compact
                     icon={<Search size={16} />}
                     title={
-                      iconNames.length ? `No icons match “${query.trim()}”` : "Icons couldn't load"
+                      iconNames.length ? `No icons match “${query.trim()}”` : "Icons couldn’t load"
                     }
                     description={
                       iconNames.length
@@ -502,7 +502,7 @@ export function IconPicker({
                   const fileId = await uploadFile(file);
                   onChange({ type: "file", fileId });
                 } catch {
-                  toast("Couldn't upload the image", { tone: "error" });
+                  toast("Couldn’t upload the image", { tone: "error" });
                 } finally {
                   input.value = "";
                   setUploading(false);

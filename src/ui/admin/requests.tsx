@@ -304,7 +304,7 @@ function PendingCard({
         />
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-baseline gap-x-2">
-            <h3 className="min-w-0 text-[15px] font-semibold [overflow-wrap:anywhere]">
+            <h3 className="min-w-0 text-[16px] font-semibold tracking-[-0.01em] [overflow-wrap:anywhere]">
               {r.requested_name}
             </h3>
             <span className="font-mono text-[13px] text-[var(--text-secondary)]">

@@ -74,7 +74,7 @@ export function CardsSkeleton() {
   return (
     <div className="grid grid-cols-[repeat(auto-fill,minmax(240px,1fr))] gap-3 p-4" aria-hidden>
       {Array.from({ length: 8 }).map((_, i) => (
-        <Skeleton key={i} className="h-[220px] w-full" radius={12} />
+        <Skeleton key={i} className="h-[220px] w-full" radius={8} />
       ))}
     </div>
   );

@@ -205,7 +205,7 @@ export function AccountMenu({ mobile = false }: { mobile?: boolean }) {
             type="button"
             aria-label={`${workspace.name}, account and workspaces`}
             className={cn(
-              "easel-hover flex min-w-0 flex-1 items-center gap-2 rounded-[6px] px-1.5 text-left text-[var(--text-primary)] hover:bg-[var(--sidebar-hover)] focus-visible:outline-offset-[-2px] data-[state=open]:bg-[var(--sidebar-active)]",
+              "easel-hover flex min-w-0 flex-1 items-center gap-1.5 rounded-[6px] px-1 text-left text-[var(--text-primary)] hover:bg-[var(--sidebar-hover)] focus-visible:outline-offset-[-2px] data-[state=open]:bg-[var(--sidebar-active)]",
               mobile ? "h-11" : "h-9",
             )}
           >
@@ -213,7 +213,7 @@ export function AccountMenu({ mobile = false }: { mobile?: boolean }) {
               name={workspace.name}
               iconFileId={workspace.iconFileId}
               guildIcon={workspace.guildIcon}
-              size={22}
+              size={20}
             />
             <span className="min-w-0 truncate text-[14px] font-medium">{workspace.name}</span>
             <ChevronsUpDown size={14} className="shrink-0 text-[var(--text-tertiary)]" />
@@ -225,7 +225,7 @@ export function AccountMenu({ mobile = false }: { mobile?: boolean }) {
               />
             ) : null}
             <span className="flex-1" />
-            <Avatar name={user.name} src={user.avatarUrl} userId={user.id} size={22} />
+            <Avatar name={user.name} src={user.avatarUrl} userId={user.id} size={20} />
           </button>
         </MenuTrigger>
         <MenuContent
@@ -299,7 +299,7 @@ export function AccountMenu({ mobile = false }: { mobile?: boolean }) {
               <span className="flex items-center justify-between gap-2">
                 Admin console
                 {reviewCount > 0 ? (
-                  <span className="flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-[var(--accent-bg)] px-1.5 text-[12px] font-medium tabular-nums text-[var(--accent)]">
+                  <span className="flex h-[18px] min-w-[18px] items-center justify-center rounded-[4px] bg-[var(--accent-bg)] px-1.5 text-[12px] font-medium tabular-nums text-[var(--accent)]">
                     {reviewCount}
                     <span className="sr-only"> to review</span>
                   </span>
@@ -317,7 +317,7 @@ export function AccountMenu({ mobile = false }: { mobile?: boolean }) {
           {list === null ? (
             failed ? (
               <MenuItem icon={<RefreshCw size={15} />} onSelect={retry}>
-                Couldn't load your workspaces. Try again
+                Couldn’t load your workspaces. Try again
               </MenuItem>
             ) : (
               <div className="flex min-h-[30px] items-center gap-2 px-2" aria-hidden>
@@ -344,7 +344,7 @@ export function AccountMenu({ mobile = false }: { mobile?: boolean }) {
                       }}
                       placeholder={`Find among ${list.length} workspaces`}
                       aria-label="Find a workspace"
-                      className="h-7 w-full rounded-[4px] bg-[var(--bg-input)] pl-7 pr-2 text-[13px] shadow-[inset_0_0_0_1px_var(--border)] outline-none placeholder:text-[var(--text-tertiary)] focus:shadow-[var(--shadow-focus)] [@media(pointer:coarse)]:text-[16px]"
+                      className="h-7 w-full rounded-[6px] bg-[var(--bg-input)] pl-7 pr-2 text-[13px] shadow-[inset_0_0_0_1px_var(--border)] outline-none placeholder:text-[var(--text-tertiary)] focus:shadow-[var(--shadow-focus)] [@media(pointer:coarse)]:text-[16px]"
                     />
                   </div>
                 </div>
@@ -557,7 +557,7 @@ function WorkspaceMenuBody() {
           (failed
             ? {
                 type: "item",
-                label: "Couldn't load workspaces. Try again",
+                label: "Couldn’t load workspaces. Try again",
                 icon: <RefreshCw size={15} />,
                 onSelect: retry,
               }

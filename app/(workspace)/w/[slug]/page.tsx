@@ -295,19 +295,12 @@ export default async function HomePage() {
                 intent={{ id: page.id, title: page.title ?? "", icon: parse(page.icon_json) }}
                 className="easel-hover flex min-h-9 items-center gap-3 rounded-[6px] px-2 py-1.5 hover:bg-[var(--bg-hover)]"
               >
-                <span className="flex w-10 shrink-0 flex-col items-center leading-none">
-                  <span className="text-[11px] font-medium uppercase text-[var(--text-secondary)]">
-                    {new Intl.DateTimeFormat("en-GB", {
-                      month: "short",
-                      timeZone: dateZone,
-                    }).format(date)}
-                  </span>
-                  <span className="mt-0.5 text-[16px] font-semibold tabular-nums">
-                    {new Intl.DateTimeFormat("en-GB", {
-                      day: "numeric",
-                      timeZone: dateZone,
-                    }).format(date)}
-                  </span>
+                <span className="w-12 shrink-0 text-[13px] tabular-nums text-[var(--text-secondary)]">
+                  {new Intl.DateTimeFormat("en-GB", {
+                    day: "numeric",
+                    month: "short",
+                    timeZone: dateZone,
+                  }).format(date)}
                 </span>
                 <PageIcon icon={parse(page.icon_json)} size={16} />
                 <PageTitle
@@ -417,7 +410,7 @@ export default async function HomePage() {
                 <span className="text-[var(--text-tertiary)]">{item.icon}</span>
                 <span className="flex-1 truncate">{item.label}</span>
                 {item.badge ? (
-                  <span className="rounded-full bg-[var(--danger-fill)] px-1.5 text-[11px] font-semibold leading-[18px] tabular-nums text-white">
+                  <span className="flex h-[18px] min-w-[18px] items-center justify-center rounded-[4px] bg-[var(--danger-fill)] px-1 text-[11px] font-semibold leading-none tabular-nums text-white">
                     {item.badge > 99 ? "99+" : item.badge}
                   </span>
                 ) : null}

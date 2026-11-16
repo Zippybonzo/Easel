@@ -1164,7 +1164,7 @@ function PersonCell({ property, value, readOnly, onChange }: CellProps) {
         return (
           <span
             key={id}
-            className="flex items-center gap-1 rounded-full bg-[var(--bg-hover)] py-0.5 pl-0.5 pr-1.5"
+            className="flex items-center gap-1 rounded-[4px] bg-[var(--bg-hover)] py-0.5 pl-0.5 pr-1.5"
           >
             <Avatar name={member?.name ?? "?"} src={member?.avatarUrl} userId={id} size={16} />
             <span className="text-[12px]">{member?.name ?? "Unknown"}</span>
@@ -1486,7 +1486,7 @@ function RelationCell({ property, value, readOnly, onChange }: CellProps) {
       {shown.map((id) => (
         <span
           key={id}
-          className="flex items-center gap-1 rounded-[3px] bg-[var(--bg-hover)] px-1 text-[12px]"
+          className="flex items-center gap-1 rounded-[4px] bg-[var(--bg-hover)] px-1 text-[12px]"
         >
           <PageIcon icon={pageRefs.get(id)?.icon} size={14} />
           <span

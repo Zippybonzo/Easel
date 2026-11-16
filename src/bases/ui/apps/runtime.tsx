@@ -164,7 +164,7 @@ export function AppRuntime({
     <RuntimeProvider value={runtime}>
       <div className="flex min-h-dvh flex-col bg-[var(--bg-primary)]">
         {app.preview ? (
-          <div className="flex min-h-9 items-center justify-center gap-2 bg-[var(--accent-bg)] px-4 py-1.5 text-center text-[13px] text-[var(--accent)]">
+          <div className="flex min-h-9 items-center justify-center gap-2 bg-[var(--accent-bg)] px-4 py-1.5 text-center text-[13px] text-[var(--accent-text)]">
             <Eye size={14} aria-hidden className="shrink-0" />
             <span>Preview of the draft. Visitors see the app as it was last published.</span>
           </div>

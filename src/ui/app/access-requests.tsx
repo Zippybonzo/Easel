@@ -57,7 +57,7 @@ export function AccessRequestActions({
         if (res.alreadyAnswered) toast(`Someone else already answered ${name}'s request`);
         onResolved(res.status, res.role);
       })
-      .catch(() => toast(`Couldn't undo ${what}`, { tone: "error" }));
+      .catch(() => toast(`Couldn’t undo ${what}`, { tone: "error" }));
 
   const resolve = async (status: "granted" | "denied") => {
     setBusy(status);
@@ -80,7 +80,7 @@ export function AccessRequestActions({
           action: { label: "Undo", onClick: undo("approving", "granted") },
         });
     } catch (e) {
-      toast(e instanceof ApiError ? e.message : "Couldn't answer the request", { tone: "error" });
+      toast(e instanceof ApiError ? e.message : "Couldn’t answer the request", { tone: "error" });
     } finally {
       setBusy(null);
     }

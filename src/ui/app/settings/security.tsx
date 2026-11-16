@@ -25,7 +25,7 @@ type AuditEntry = {
 };
 
 const ACTION_LABELS: Record<string, string> = {
-  "inspect.start": "Started a read-only inspection of a member's view",
+  "inspect.start": "Started a read-only inspection of a member’s view",
   "inspect.end": "Ended a read-only inspection",
   "inspect.page_view": "Viewed a page while inspecting",
   "workspace.suspend": "Paused the workspace",

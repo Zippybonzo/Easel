@@ -171,14 +171,14 @@ export function Welcome({
     <div>
       <span
         aria-hidden
-        className="mb-6 flex h-10 w-10 items-center justify-center rounded-[8px] bg-[var(--accent-fill)] text-[18px] font-bold text-white"
+        className="mb-6 flex h-10 w-10 items-center justify-center rounded-[8px] bg-[var(--accent-fill)] text-[18px] font-semibold text-white"
       >
         E
       </span>
-      <h1 className="text-[32px] font-bold leading-[1.2] [overflow-wrap:anywhere] [text-wrap:balance]">
+      <h1 className="text-[28px] font-semibold leading-[34px] tracking-[-0.01em] [overflow-wrap:anywhere] [text-wrap:balance]">
         Welcome, {name}
       </h1>
-      <p className="mt-1 text-[15px] leading-[22px] text-[var(--text-secondary)] [text-wrap:pretty]">
+      <p className="mt-1.5 text-[16px] leading-[24px] text-[var(--text-secondary)] [text-wrap:pretty]">
         {subtitle}
       </p>
 
@@ -204,7 +204,7 @@ export function Welcome({
               <button
                 type="button"
                 onClick={() => markRead(notices.map((n) => n.id))}
-                className="easel-hover rounded-[4px] px-1.5 py-0.5 font-medium hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
+                className="easel-hover h-6 rounded-[6px] px-1.5 font-medium hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
               >
                 Dismiss all
               </button>
@@ -221,7 +221,7 @@ export function Welcome({
           <ShieldCheck size={16} aria-hidden className="shrink-0 text-[var(--text-secondary)]" />
           <span className="min-w-0 flex-1 text-[14px] font-medium">Admin console</span>
           {reviewCount > 0 ? (
-            <span className="text-[13px] text-[var(--accent)]">{reviewCount} to review</span>
+            <span className="text-[13px] text-[var(--accent-text)]">{reviewCount} to review</span>
           ) : null}
           <ArrowUpRight size={14} aria-hidden className="text-[var(--text-tertiary)]" />
         </Link>
@@ -289,7 +289,7 @@ export function Welcome({
                 <Plus size={16} />
               </span>
               <span className="min-w-0 flex-1">
-                <span className="block text-[15px] font-medium">Request a workspace</span>
+                <span className="block text-[14px] font-medium leading-5">Request a workspace</span>
                 <span className="block text-[13px] leading-[18px] text-[var(--text-secondary)] [text-wrap:pretty]">
                   Pick a name and an address. You become the owner once a platform admin approves
                   it. Works with or without a Discord server.
@@ -442,7 +442,7 @@ function RequestRow({
         {r.status === "pending" ? <Clock size={15} /> : <X size={15} />}
       </span>
       <div className="min-w-0 flex-1">
-        <div className="truncate text-[15px] font-medium leading-[20px]">
+        <div className="truncate text-[14px] font-medium leading-[20px]">
           {r.name} <span className="font-normal text-[var(--text-secondary)]">/w/{r.slug}</span>
         </div>
         <div
@@ -472,7 +472,7 @@ function WorkspaceRow({ w }: { w: SwitcherWorkspace }) {
       <span className="min-w-0 flex-1">
         <span
           className={cn(
-            "block truncate text-[15px] font-medium leading-[20px]",
+            "block truncate text-[14px] font-medium leading-[20px]",
             !open && "text-[var(--text-secondary)]",
           )}
         >

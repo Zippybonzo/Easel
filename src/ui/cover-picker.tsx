@@ -121,7 +121,7 @@ export function CoverPicker({
                   const fileId = await uploadFile(file);
                   onChange({ type: "file", fileId, position: 50 });
                 } catch {
-                  toast("Couldn't upload the image", { tone: "error" });
+                  toast("Couldn’t upload the image", { tone: "error" });
                 } finally {
                   input.value = "";
                   setUploading(false);

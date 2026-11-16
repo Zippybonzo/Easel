@@ -165,7 +165,7 @@ export function ValuesEditor({
                 onChange={(next) => onChange({ ...values, [propId]: next })}
               />
             ) : (
-              <span className="flex-1 py-1 text-[13px] text-[var(--danger)]">
+              <span className="flex-1 py-1 text-[13px] text-[var(--danger-text)]">
                 This property was deleted
               </span>
             )}

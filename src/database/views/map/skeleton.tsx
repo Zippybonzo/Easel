@@ -10,7 +10,7 @@ export function MapViewSkeleton() {
         <Skeleton className="ml-auto h-[13px] w-[56px]" />
         <Skeleton className="h-[13px] w-[88px]" />
       </div>
-      <Skeleton className="h-[min(70vh,600px)] min-h-[320px] w-full" radius={12} />
+      <Skeleton className="h-[min(70vh,600px)] min-h-[320px] w-full" radius={8} />
     </div>
   );
 }

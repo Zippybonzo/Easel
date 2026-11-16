@@ -21,7 +21,7 @@ const COPY = {
   private: {
     title: "Private link",
     description:
-      "Shows what you can see in this calendar, always as you. Add it to Google or Apple Calendar. Anyone with the link can read it, so don't share it.",
+      "Shows what you can see in this calendar, always as you. Add it to Google or Apple Calendar. Anyone with the link can read it, so don’t share it.",
   },
   public: {
     title: "Public link",

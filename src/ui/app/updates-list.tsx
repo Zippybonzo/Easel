@@ -65,7 +65,7 @@ export function UpdatesList({
       setNextBefore(res.nextBefore);
       setAnnouncement(
         fresh.length
-          ? `${fresh.length} older ${fresh.length === 1 ? "update" : "updates"} loaded${res.nextBefore ? "" : ", that's everything"}`
+          ? `${fresh.length} older ${fresh.length === 1 ? "update" : "updates"} loaded${res.nextBefore ? "" : ", that’s everything"}`
           : "No older updates",
       );
       // Keyboard focus carries on into the new entries, as if the list had always been longer.
@@ -76,7 +76,7 @@ export function UpdatesList({
             ?.focus({ preventScroll: false }),
         );
     } catch {
-      toast("Couldn't load older updates", { tone: "error" });
+      toast("Couldn’t load older updates", { tone: "error" });
     } finally {
       setLoading(false);
     }

@@ -48,7 +48,7 @@ export function FormResponses({ viewId }: { viewId: string }) {
         onRetry={() => setAttempt((n) => n + 1)}
       />
     );
-  if (!responses) return <Skeleton className="h-48 w-full" radius={12} />;
+  if (!responses) return <Skeleton className="h-48 w-full" radius={8} />;
 
   const empty = (
     <EmptyState

@@ -203,7 +203,7 @@ export function ModelsSettings({ data, save }: { data: AiSettingsData; save: Sav
             <li
               key={x.id}
               title={`${modelSpecLine(x)}`}
-              className="inline-flex h-6 max-w-[240px] items-center gap-1.5 rounded-[5px] bg-[var(--bg-hover)] pl-1 pr-2 text-[12px]"
+              className="inline-flex h-6 max-w-[240px] items-center gap-1.5 rounded-[4px] bg-[var(--bg-hover)] pl-1 pr-2 text-[12px]"
             >
               <ProviderGlyph provider={x.provider} name={x.providerName} size={16} />
               <span className="truncate">{x.name}</span>

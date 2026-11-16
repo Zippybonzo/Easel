@@ -215,7 +215,7 @@ export function ShareDialog({
     try {
       await setRole(row, role);
     } catch (e) {
-      toast(e instanceof ApiError ? e.message : `Couldn't change access for ${who}`, {
+      toast(e instanceof ApiError ? e.message : `Couldn’t change access for ${who}`, {
         tone: "error",
       });
       void reloadShares();
@@ -230,7 +230,7 @@ export function ShareDialog({
           label: "Undo",
           onClick: () =>
             void setRole(row, s.role).catch(() =>
-              toast(`Couldn't give ${who} access back`, { tone: "error" }),
+              toast(`Couldn’t give ${who} access back`, { tone: "error" }),
             ),
         },
       });
@@ -283,12 +283,12 @@ export function ShareDialog({
           label: "Undo",
           onClick: () =>
             void setRole(row, "none").catch(() =>
-              toast(`Couldn't remove ${c.name}`, { tone: "error" }),
+              toast(`Couldn’t remove ${c.name}`, { tone: "error" }),
             ),
         },
       });
     } catch (e) {
-      toast((e as Error).message || `Couldn't share with ${c.name}`, { tone: "error" });
+      toast((e as Error).message || `Couldn’t share with ${c.name}`, { tone: "error" });
     } finally {
       adding.current = false;
       searchRef.current?.focus();
@@ -592,7 +592,7 @@ export function ShareDialog({
                       ) : s.subjectType === "teamspace" && s.subjectId !== ownTeamspace ? (
                         // Left over from before the page moved: it opens nothing here.
                         <div className="text-[12px] text-[var(--text-secondary)]">
-                          Doesn't apply to this page
+                          Doesn’t apply to this page
                         </div>
                       ) : null}
                     </div>

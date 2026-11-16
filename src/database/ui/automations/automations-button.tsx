@@ -115,7 +115,7 @@ export function AutomationsButton({ databaseId }: { databaseId: string }) {
               className={cn(
                 toolbarIconClass,
                 active > 0 &&
-                  "w-auto gap-1 px-1.5 text-[var(--accent)] hover:text-[var(--accent)] data-[state=open]:text-[var(--accent)]",
+                  "w-auto gap-1 px-1.5 text-[var(--accent-text)] hover:text-[var(--accent-text)] data-[state=open]:text-[var(--accent-text)]",
               )}
             >
               <Zap size={16} />
@@ -189,7 +189,7 @@ export function AutomationsButton({ databaseId }: { databaseId: string }) {
                         : "Never run"}
                     </span>
                     {automation.lastError ? (
-                      <span className="mt-0.5 flex items-start gap-1 text-[12px] leading-[16px] text-[var(--danger)]">
+                      <span className="mt-0.5 flex items-start gap-1 text-[12px] leading-[16px] text-[var(--danger-text)]">
                         <AlertTriangle size={14} className="mt-px shrink-0" />
                         <span className="min-w-0 break-words">{automation.lastError}</span>
                       </span>

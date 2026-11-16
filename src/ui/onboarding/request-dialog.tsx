@@ -435,15 +435,17 @@ function DoneView({ done, onClose }: { done: Done; onClose: () => void }) {
           <span
             aria-hidden
             className={cn(
-              "flex h-11 w-11 items-center justify-center rounded-full",
+              "flex h-10 w-10 items-center justify-center rounded-[8px]",
               done.kind === "ready"
                 ? "bg-[var(--color-bg-green)] text-[var(--color-text-green)]"
                 : "bg-[var(--accent-bg)] text-[var(--accent)]",
             )}
           >
-            {done.kind === "ready" ? <CheckCircle2 size={22} /> : <Clock size={22} />}
+            {done.kind === "ready" ? <CheckCircle2 size={20} /> : <Clock size={20} />}
           </span>
-          <div className="text-[15px] font-semibold [overflow-wrap:anywhere]">{done.name}</div>
+          <div className="text-[16px] font-semibold leading-6 tracking-[-0.01em] [overflow-wrap:anywhere]">
+            {done.name}
+          </div>
           <p className="max-w-[340px] text-[13px] leading-[18px] text-[var(--text-secondary)] [text-wrap:pretty]">
             {done.kind === "ready"
               ? `It’s at /w/${done.slug}, and you’re its owner. Invite people from Settings once you’re in.`
@@ -500,7 +502,7 @@ function GuildPicker({
         Easel couldn’t read your Discord servers.{" "}
         <a
           href={`/auth/discord?redirect=${encodeURIComponent(typeof location === "undefined" ? "/welcome" : location.pathname)}`}
-          className="font-medium text-[var(--accent)] underline-offset-2 hover:underline"
+          className="font-medium text-[var(--accent-text)] underline-offset-2 hover:underline"
         >
           Sign in with Discord again
         </a>{" "}

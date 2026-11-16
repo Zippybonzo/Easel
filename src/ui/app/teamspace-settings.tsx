@@ -153,7 +153,7 @@ export function TeamspaceSettingsDialog({
       await onChanged();
     } catch (e) {
       setDetail(previous);
-      toast((e as Error).message || "Couldn't save the change", { tone: "error" });
+      toast((e as Error).message || "Couldn’t save the change", { tone: "error" });
     }
   };
 

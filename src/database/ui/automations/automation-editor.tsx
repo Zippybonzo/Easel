@@ -559,7 +559,7 @@ function DiscordAction({
         ]}
       />
       {action.target === "workspace" && !workspaceWebhook ? (
-        <p className="text-[12px] leading-[16px] text-[var(--danger)] [text-wrap:pretty]">
+        <p className="text-[12px] leading-[16px] text-[var(--danger-text)] [text-wrap:pretty]">
           This workspace has no Discord webhook yet. Add one in workspace settings, or use a
           different webhook URL.
         </p>
@@ -586,7 +586,7 @@ function DiscordAction({
               onChange={(e) => onChange({ ...action, url: e.target.value, keepUrl: false })}
             />
             {invalid ? (
-              <p className="text-[12px] leading-[16px] text-[var(--danger)]">
+              <p className="text-[12px] leading-[16px] text-[var(--danger-text)]">
                 Use a webhook URL from discord.com or discordapp.com.
               </p>
             ) : null}

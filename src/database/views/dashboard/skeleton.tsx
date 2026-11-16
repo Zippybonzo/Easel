@@ -34,7 +34,7 @@ export function DashboardSkeleton({ dashboard }: { dashboard?: DashboardOptions 
         className="easel-skeleton-frame flex h-[392px] flex-col items-center gap-3 rounded-[8px] border border-dashed border-[var(--border-strong)] pt-10"
         aria-hidden
       >
-        <Skeleton className="h-10 w-10" radius={12} />
+        <Skeleton className="h-10 w-10" radius={8} />
         <Skeleton className="h-[14px] w-[160px]" />
         <Skeleton className="h-[12px] w-[300px] max-w-[80%]" />
       </div>

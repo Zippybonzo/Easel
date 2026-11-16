@@ -22,8 +22,8 @@ export default async function NotFound() {
         title="Page not found"
         description={
           homeless
-            ? "It may have been moved or deleted, or you may not have access to it. You aren’t in a workspace yet: join one with an invite, or ask for one."
-            : "It may have been moved or deleted, or you may not have access to it. Check the link, or ask the person who shared it."
+            ? "You aren’t in a workspace yet. Join one with an invite link, or ask for your own."
+            : "It may have been moved or deleted, or you may not have access to it."
         }
         actions={
           homeless ? (

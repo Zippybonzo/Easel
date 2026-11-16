@@ -213,7 +213,7 @@ export function ModelDetails({
             ) : null}
           </dl>
           <p className="mt-1 text-[12px] leading-[17px] text-[var(--text-tertiary)]">
-            A million tokens is roughly 750,000 words. Prices are OpenRouter's list prices and are
+            A million tokens is roughly 750,000 words. Prices are OpenRouter’s list prices and are
             what the workspace is charged.
           </p>
         </Block>

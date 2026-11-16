@@ -166,7 +166,7 @@ export function FormsTab({
           skeleton={
             <div className="p-8">
               <Skeleton className="mb-4 h-8 w-1/3" />
-              <Skeleton className="h-[300px] w-full" radius={12} />
+              <Skeleton className="h-[300px] w-full" radius={8} />
             </div>
           }
           // The reveal wrapper's grid row would otherwise grow with the builder, leaving its

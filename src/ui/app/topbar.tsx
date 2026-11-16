@@ -475,7 +475,7 @@ function TopbarImpl({
           ) : null}
 
           {page?.published ? (
-            <span className="hidden rounded-[4px] bg-[var(--accent-bg)] px-1.5 py-0.5 text-[11px] font-medium text-[var(--accent)] sm:inline">
+            <span className="hidden rounded-[4px] bg-[var(--accent-bg)] px-1.5 py-0.5 text-[12px] font-medium text-[var(--accent)] sm:inline">
               Published
             </span>
           ) : null}

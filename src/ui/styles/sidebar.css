@@ -21,10 +21,10 @@
 }
 
 .easel-sidebar-navgroup {
-  margin-bottom: 14px;
+  margin-bottom: 12px;
 }
 .easel-sidebar-section {
-  margin-bottom: 14px;
+  margin-bottom: 12px;
 }
 .easel-sidebar-section:last-child,
 .easel-sidebar-navgroup:last-child {
@@ -32,7 +32,7 @@
 }
 .easel-sidebar[data-density="compact"] .easel-sidebar-navgroup,
 .easel-sidebar[data-density="compact"] .easel-sidebar-section {
-  margin-bottom: 10px;
+  margin-bottom: 8px;
 }
 
 .easel-sidebar-empty {
@@ -60,7 +60,7 @@
 /* Trash keeps its own popover trigger; line it up with the other nav rows. */
 .easel-sidebar-trash > button {
   height: var(--sidebar-row);
-  gap: 8px;
+  gap: 6px;
   padding-left: 4px;
 }
 .easel-sidebar-trash > button > span:first-child {
