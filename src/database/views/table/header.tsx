@@ -93,7 +93,7 @@ export const TableHeader = forwardRef<
         }}
       >
         <div
-          className="flex h-[34px] min-w-max items-stretch border-b border-[var(--border)] text-[14px] text-[var(--text-secondary)] [--row-tint:transparent]"
+          className="flex h-[34px] min-w-max items-stretch border-y border-[var(--border)] text-[14px] text-[var(--text-secondary)] [--row-tint:transparent]"
           role="row"
         >
           <div
