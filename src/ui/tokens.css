@@ -138,8 +138,8 @@
     rgba(131, 94, 219, 0.14) 0 14px 32px -8px;
   --ai-gradient: linear-gradient(90deg, #6a46ee 0%, #8a52f0 50%, #a862ee 100%);
   /*
-   * Easel Agent's squiggle (src/ui/ai/squiggle): grey at rest, purple running along it while it
-   * works. The grey is a touch firmer than tertiary text so the line holds up at 14px.
+   * The AI squiggle (src/ui/ai/squiggle): its purple runs from one stop to the other, and the same
+   * two colours run round a prompt's border while AI works. The grey is for a quiet mark.
    */
   --ai-squiggle-rest: rgba(55, 53, 47, 0.46);
   --ai-squiggle-from: #6a46ee;

@@ -1,11 +1,10 @@
 /**
- * The shape of Easel Agent's squiggle, as plain maths so the still mark can render on the server
- * and the live one can redraw it every frame from the same numbers.
+ * The shape of the AI squiggle, as plain maths so the mark renders the same on the server and in
+ * the browser.
  *
- * The line is a looping cursive stroke (a prolate cycloid under an envelope, so it starts and
- * ends flat and loops in the middle). It fits whatever frame it is drawn in: in a square it makes
- * a couple of loops, and in a wide strip it stretches and loops more, so the same squiggle can be
- * an avatar, a mark beside a word or a line under a prompt.
+ * One hand-drawn stroke: a hook in from the top left, a loop on the left, a loop at the bottom,
+ * a tall loop up on the right and a tail out, drawn as a smooth curve through a few dozen points
+ * and fitted to its frame.
  */
 
 export type Point = readonly [number, number];
@@ -16,108 +15,96 @@ export type SquiggleFrame = {
   height: number;
 };
 
-/** A gentle, ever-changing offset so a live squiggle never sits perfectly still. */
-export type Drift = {
-  /** Seconds since the squiggle started moving. 0 is the canonical, still pose. */
-  time: number;
-  /** Per-instance phase, so two squiggles on screen don't sway in step. */
-  phase: number;
-};
-
-const TAU = Math.PI * 2;
-
-type Pose = {
-  turns: number;
-  loop: number;
-  span: number;
-  bow: number;
-  tilt: number;
-  /** How sharply the loops swell towards the middle (higher keeps the ends flatter). */
-  swell: number;
-  /** How much it may sway: a long strip tilting even slightly would leave its frame. */
-  sway: number;
-};
-
 /**
- * The squiggle's form for a frame. Three, like a typeface's optical sizes:
- *   small    one clear loop with a tail either side, so it still reads at 12–18px
- *   square   a big loop and a small curl, the agent's face
- *   strip    a hand-drawn wavy line the full width of the frame, for working lines
+ * The stroke, on a 512 grid, in drawing order. Points sit about a loop's quarter-turn apart so
+ * the curve through them stays round.
  */
-function pose(frame: SquiggleFrame): Pose {
-  const aspect = frame.width / frame.height;
-  if (aspect >= 3) {
-    const a = Math.min(80, aspect);
-    return { turns: a * 0.42, loop: 0.3, span: a, bow: 0, tilt: 0, swell: 0.35, sway: 0 };
+const GLYPH: readonly Point[] = [
+  [24, 112],
+  [56, 66],
+  [104, 46],
+  [158, 64],
+  [196, 114],
+  [206, 182],
+  [184, 262],
+  [140, 320],
+  [92, 322],
+  [66, 270],
+  [80, 196],
+  [138, 150],
+  [214, 148],
+  [284, 186],
+  [320, 256],
+  [324, 338],
+  [296, 424],
+  [240, 478],
+  [180, 476],
+  [158, 422],
+  [196, 354],
+  [282, 296],
+  [370, 232],
+  [420, 172],
+  [440, 104],
+  [424, 42],
+  [380, 26],
+  [348, 62],
+  [352, 128],
+  [388, 186],
+  [438, 222],
+  [490, 236],
+];
+
+/** Catmull-Rom through the points, as cubic Bézier segments: [start, c1, c2, end] each. */
+function segments(points: Point[]): [Point, Point, Point, Point][] {
+  const out: [Point, Point, Point, Point][] = [];
+  for (let i = 0; i < points.length - 1; i++) {
+    const p0 = points[i - 1] ?? points[i]!;
+    const p1 = points[i]!;
+    const p2 = points[i + 1]!;
+    const p3 = points[i + 2] ?? p2;
+    out.push([
+      p1,
+      [p1[0] + (p2[0] - p0[0]) / 6, p1[1] + (p2[1] - p0[1]) / 6],
+      [p2[0] - (p3[0] - p1[0]) / 6, p2[1] - (p3[1] - p1[1]) / 6],
+      p2,
+    ]);
   }
-  const a = Math.max(1, aspect);
-  const wide = Math.min(1, (a - 1) / 2);
-  if (Math.min(frame.width, frame.height) <= 18)
-    return {
-      turns: 1.62 + (a - 1) * 0.9,
-      loop: 0.42 - wide * 0.08,
-      span: 0.82 + (a - 1),
-      bow: 0.06,
-      tilt: -0.12 * (1 - wide),
-      swell: 0.7,
-      sway: 1,
-    };
-  return {
-    turns: 2.35 + (a - 1) * 0.95,
-    loop: 0.34 - wide * 0.06,
-    span: 0.92 + (a - 1),
-    // A small bow, so the line feels drawn by a hand rather than plotted.
-    bow: 0.1 - wide * 0.06,
-    tilt: -0.16 * (1 - wide),
-    swell: 0.8,
-    sway: 1,
-  };
+  return out;
 }
 
-function centerline(frame: SquiggleFrame, drift: Drift): Point[] {
-  const p = pose(frame);
-  const { time, phase } = drift;
-  // Slow, small, and never in sync: the loops breathe, the line sways, the start wanders.
-  const breathe =
-    1 + p.sway * (0.06 * Math.sin(time * 0.9 + phase) + 0.03 * Math.sin(time * 1.7 + phase * 2));
-  const sway = p.sway * 0.045 * Math.sin(time * 0.55 + phase * 1.3);
-  const roll = 0.35 * Math.sin(time * 0.4 + phase * 0.7);
-  const cos = Math.cos(p.tilt + sway);
-  const sin = Math.sin(p.tilt + sway);
-  // Enough samples for every turn to stay round.
-  const samples = Math.max(72, Math.ceil(p.turns * 18));
-  const points: Point[] = [];
-  for (let i = 0; i <= samples; i++) {
-    const t = i / samples;
-    const theta = TAU * p.turns * t + roll - Math.PI / 2;
-    const r = p.loop * breathe * Math.sin(Math.PI * t) ** p.swell;
-    const x = p.span * (t - 0.5) - r * Math.cos(theta);
-    const y = -r * Math.sin(theta) - p.bow * Math.sin(Math.PI * t) + p.bow * 0.5;
-    points.push([x * cos - y * sin, x * sin + y * cos]);
-  }
-  return points;
+/** Points along the curve, for measuring its extent. */
+function trace(points: Point[]): Point[] {
+  const out: Point[] = [];
+  for (const [a, b, c, d] of segments(points))
+    for (let k = 0; k <= 8; k++) {
+      const t = k / 8;
+      const u = 1 - t;
+      out.push([
+        u * u * u * a[0] + 3 * u * u * t * b[0] + 3 * u * t * t * c[0] + t * t * t * d[0],
+        u * u * u * a[1] + 3 * u * u * t * b[1] + 3 * u * t * t * c[1] + t * t * t * d[1],
+      ]);
+    }
+  return out;
 }
 
 /** Stroke width for a frame: sturdy when small, finer as it grows. */
 export function strokeFor(frame: SquiggleFrame): number {
   const short = Math.min(frame.width, frame.height);
-  if (frame.width / frame.height >= 3) return Math.max(1.5, Math.min(2.4, short * 0.2));
-  return Math.max(1.45, Math.min(4.2, short * 0.1 + 0.1));
+  // Tiny (the squiggle off the agent's shoulder) needs a finer line or the loops fill in.
+  if (short < 12) return Math.max(0.9, short * 0.12);
+  return Math.max(1.4, Math.min(4, short * 0.085 + 0.2));
 }
 
 type Fit = { scale: number; dx: number; dy: number };
 
 const fits = new Map<string, Fit>();
 
-/**
- * Scale and offset that put the still pose inside the frame with room for the stroke and for the
- * drift, worked out once per frame shape so a moving squiggle never rescales itself.
- */
+/** Scale and offset that put the glyph inside the frame with room for the stroke. */
 function fitFor(frame: SquiggleFrame, stroke: number): Fit {
   const key = `${frame.width}x${frame.height}:${stroke}`;
   const cached = fits.get(key);
   if (cached) return cached;
-  const points = centerline(frame, { time: 0, phase: 0 });
+  const points = trace([...GLYPH]);
   let minX = Number.POSITIVE_INFINITY;
   let minY = Number.POSITIVE_INFINITY;
   let maxX = Number.NEGATIVE_INFINITY;
@@ -128,10 +115,10 @@ function fitFor(frame: SquiggleFrame, stroke: number): Fit {
     if (y < minY) minY = y;
     if (y > maxY) maxY = y;
   }
-  // Room for half the stroke on each side, plus a little for the breathing loops.
+  // Room for half the stroke on each side.
   const pad = stroke / 2 + 0.5;
-  const w = (maxX - minX) * 1.08;
-  const h = (maxY - minY) * 1.1;
+  const w = (maxX - minX) * 1.04;
+  const h = (maxY - minY) * 1.04;
   const scale = Math.min((frame.width - pad * 2) / w, (frame.height - pad * 2) / h);
   const fit = {
     scale,
@@ -145,29 +132,19 @@ function fitFor(frame: SquiggleFrame, stroke: number): Fit {
 
 const r2 = (n: number) => Math.round(n * 100) / 100;
 
-/**
- * The squiggle as an SVG path: a smooth curve through the samples (quadratic segments through
- * the midpoints, which keeps every join tangent-continuous).
- */
-export function squigglePath(frame: SquiggleFrame, drift: Drift = { time: 0, phase: 0 }): string {
-  const stroke = strokeFor(frame);
-  const { scale, dx, dy } = fitFor(frame, stroke);
-  const pts = centerline(frame, drift).map(([x, y]) => [x * scale + dx, y * scale + dy] as const);
-  const first = pts[0]!;
-  let d = `M${r2(first[0])} ${r2(first[1])}`;
-  for (let i = 1; i < pts.length - 1; i++) {
-    const p = pts[i]!;
-    const n = pts[i + 1]!;
-    d += `Q${r2(p[0])} ${r2(p[1])} ${r2((p[0] + n[0]) / 2)} ${r2((p[1] + n[1]) / 2)}`;
-  }
-  const last = pts[pts.length - 1]!;
-  d += `L${r2(last[0])} ${r2(last[1])}`;
+/** The squiggle as an SVG path: cubic segments through the glyph's points. */
+function squigglePath(frame: SquiggleFrame): string {
+  const { scale, dx, dy } = fitFor(frame, strokeFor(frame));
+  const at = ([x, y]: Point) => `${r2(x * scale + dx)} ${r2(y * scale + dy)}`;
+  const parts = segments([...GLYPH]);
+  let d = `M${at(parts[0]![0])}`;
+  for (const [, b, c, e] of parts) d += `C${at(b)} ${at(c)} ${at(e)}`;
   return d;
 }
 
 const stills = new Map<string, string>();
 
-/** The still pose, cached: marks in menus and lists draw the same path again and again. */
+/** The squiggle for a frame, cached: marks in menus and lists draw the same path again and again. */
 export function stillPath(frame: SquiggleFrame): string {
   const key = `${frame.width}x${frame.height}`;
   let d = stills.get(key);
@@ -177,24 +154,4 @@ export function stillPath(frame: SquiggleFrame): string {
     stills.set(key, d);
   }
   return d;
-}
-
-// ---------------------------------------------------------------------------------------------
-// The working sweep: purple runs along the line from its start to its tip, and grey follows it.
-
-/** One full sweep, in seconds. */
-export const SWEEP_SECONDS = 1.9;
-
-const easeInOut = (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2);
-const clamp01 = (t: number) => Math.max(0, Math.min(1, t));
-
-/**
- * Where the purple run is, as fractions of the line's length, `u` of the way through a sweep.
- * The head leaves first and the tail sets off once the head is well on its way, so the purple
- * grows from the start, travels, and drains out of the tip.
- */
-export function sweepAt(u: number): { from: number; to: number } {
-  const head = easeInOut(clamp01(u / 0.62));
-  const tail = easeInOut(clamp01((u - 0.34) / 0.66));
-  return { from: tail, to: head };
 }

@@ -172,13 +172,13 @@ export function Composer({
               }}
               onMouseEnter={() => setIndex(i)}
               className={cn(
-                "flex min-h-[30px] w-full items-center gap-2 rounded-[6px] px-2 text-left text-[14px]",
+                "flex min-h-[28px] w-full items-center gap-2 rounded-[6px] px-2 text-left text-[14px]",
                 i === index ? "bg-[var(--bg-hover)]" : "",
               )}
             >
               {m.agent ? (
                 m.id === "easel" ? (
-                  <EaselAgentFace size={20} tile />
+                  <EaselAgentFace size={20} className="text-[var(--text-secondary)]" />
                 ) : (
                   <AgentAvatar icon={m.agent.icon} seed={m.id} size={20} />
                 )

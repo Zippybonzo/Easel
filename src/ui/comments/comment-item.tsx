@@ -127,7 +127,7 @@ export function ReactionPills({
               aria-pressed={mine}
               onClick={() => onToggle(r.emoji)}
               className={cn(
-                "easel-hover easel-press flex h-6 items-center gap-1 rounded-full px-2 text-[12px] leading-none",
+                "easel-hover easel-press flex h-6 items-center gap-1 rounded-[6px] px-2 text-[12px] leading-none",
                 mine
                   ? "bg-[var(--accent-bg)] text-[var(--accent)] shadow-[inset_0_0_0_1px_var(--accent)]"
                   : "bg-[var(--bg-hover)] text-[var(--text-secondary)] hover:bg-[var(--bg-active)]",
@@ -256,7 +256,7 @@ export function CommentRow({
       <div id={`comment-${comment.id}`} className="group/comment relative flex gap-2 py-1.5">
         {comment.agent ? (
           comment.agent.id === "easel" ? (
-            <EaselAgentFace size={24} tile className="shrink-0" />
+            <EaselAgentFace size={24} className="shrink-0 text-[var(--text-secondary)]" />
           ) : (
             <AgentAvatar icon={comment.agent.icon} seed={comment.agent.id} size={24} />
           )
@@ -303,7 +303,7 @@ export function CommentRow({
           ) : null}
         </div>
         {!editing ? (
-          // 10px corners: the 8px buttons sit inside 2px of padding.
+          // 8px corners: the 6px buttons sit inside 2px of padding.
           <div className="absolute -top-1 right-0 flex items-center gap-0.5 rounded-[8px] bg-[var(--bg-primary)] p-0.5 opacity-0 shadow-[var(--shadow-popover)] transition-opacity focus-within:opacity-100 group-hover/comment:opacity-100 has-[[data-state=open]]:opacity-100 [@media(pointer:coarse)]:opacity-100 [@media(pointer:coarse)]:shadow-none">
             {canReact ? <ReactButton onPick={onReact} /> : null}
             <Menu>

@@ -1,6 +1,5 @@
-import { AgentAvatar } from "@/ui/ai/agent-avatar";
+import { AgentAvatar, EaselAgentFace } from "@/ui/ai/agent-avatar";
 import { stillPath, strokeFor } from "@/ui/ai/squiggle/geometry";
-import { Squiggle } from "@/ui/ai/squiggle/squiggle";
 import { Plugin, PluginKey } from "@tiptap/pm/state";
 import { Decoration, DecorationSet, type EditorView } from "@tiptap/pm/view";
 import { createRoot } from "react-dom/client";
@@ -11,7 +10,7 @@ import type { AiAwareness } from "./live";
 
 /**
  * AI carets, drawn for everyone on the page, the asker included: a violet caret with the agent's
- * squiggle and a name, moving as text lands. Two sources, one look:
+ * face and a name, moving as text lands. Two sources, one look:
  *
  *   - a person's client writing for them carries `ai: { key, name, cursor }` on its awareness
  *     (this plugin draws those, including this client's own),
@@ -43,11 +42,7 @@ export function aiCaretElement(name: string, icon?: string | null): HTMLElement 
   face.innerHTML = MARK_SVG;
   try {
     createRoot(face).render(
-      icon ? (
-        <AgentAvatar icon={icon} seed={name} size={14} />
-      ) : (
-        <Squiggle size={12} still tone="current" />
-      ),
+      icon ? <AgentAvatar icon={icon} seed={name} size={14} /> : <EaselAgentFace size={14} />,
     );
   } catch {}
   label.appendChild(face);

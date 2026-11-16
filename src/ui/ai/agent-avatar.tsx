@@ -3,12 +3,11 @@
 import { cn } from "@/lib/cn";
 import { Check } from "@/ui/icons";
 import { useId } from "react";
-import { Squiggle } from "./squiggle/squiggle";
 
 /**
  * Faces for agents. Original artwork, all of it.
  *
- *   EaselAgentFace   Easel Agent itself: its squiggle (see ./squiggle).
+ *   EaselAgentFace   Easel Agent itself: a little canvas on an easel, with a face.
  *   AgentAvatar      a custom agent: an ink doodle on a coloured circle, chosen by its builder.
  *   AgentAvatarPicker  choose the doodle and the colour.
  *
@@ -459,41 +458,52 @@ export function AgentAvatarPicker({
 }
 
 /**
- * Easel Agent itself: its squiggle, grey while it waits and with purple running along it while it
- * works. `tile` sets it on a soft round tile, for rows where it stands among people's avatars (a
- * comment, an inbox entry, a mention list); bare, it is the launcher, the panel's header and the
- * greeting.
+ * Easel Agent's own face: a small canvas standing on an easel, looking back at you. `working`
+ * makes the eyes glance from side to side; otherwise it blinks now and then. Ink follows the text
+ * colour, so it works on any surface.
  */
 export function EaselAgentFace({
   size = 28,
   working = false,
-  tile = false,
-  still = false,
   className,
   title,
 }: {
   size?: number;
   working?: boolean;
-  tile?: boolean;
-  /** No drift (a row in a list). Tiles are always still apart from the working sweep. */
-  still?: boolean;
   className?: string;
   title?: string;
 }) {
-  if (!tile)
-    return (
-      <Squiggle size={size} working={working} still={still} className={className} title={title} />
-    );
   return (
-    <span
-      className={cn("agent-tile", className)}
-      style={{ width: size, height: size }}
-      data-working={working || undefined}
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 48 48"
+      fill="none"
       role={title ? "img" : undefined}
       aria-label={title}
       aria-hidden={title ? undefined : true}
+      className={cn("agent-face shrink-0", working && "agent-face--working", className)}
     >
-      <Squiggle size={Math.max(10, Math.round(size * 0.66))} working={working} still />
-    </span>
+      <g
+        stroke="currentColor"
+        strokeWidth={size <= 24 ? 3 : 2.5}
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      >
+        {/* The easel's legs, behind the canvas. */}
+        <path d="M17 33.500l-3.500 9M31 33.500l3.500 9M24 34v6.500" />
+        {/* The canvas, tipped a few degrees as if mid-thought. */}
+        <path
+          className="agent-face__canvas"
+          d="M12.200 11.800c7.300-1.500 14.700-1.800 22.100-.9 1.300.2 2.300 1.200 2.500 2.500.8 5.800.7 11.600-.3 17.400-.2 1.300-1.300 2.300-2.600 2.500-6.900 1-13.900 1-20.800 0-1.300-.2-2.300-1.200-2.500-2.500-.9-5.500-.9-11 0-16.500.2-1.300 1.100-2.200 1.600-2.500Z"
+          fill="var(--agent-face-paper, var(--bg-primary))"
+        />
+        <path className="agent-face__smile" d="M20.200 26.500c2.300 2.100 5.300 2.100 7.600 0" />
+      </g>
+      <g className="agent-face__eyes" fill="currentColor">
+        <ellipse cx="19.300" cy="20.700" rx="1.900" ry="2.300" />
+        <ellipse cx="28.700" cy="20.700" rx="1.900" ry="2.300" />
+      </g>
+    </svg>
   );
 }

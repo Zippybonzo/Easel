@@ -31,7 +31,7 @@ export type MentionItem = {
 function MentionIcon({ item }: { item: MentionItem }) {
   if (item.kind === "agent")
     return item.agentId === "easel" ? (
-      <EaselAgentFace size={20} tile />
+      <EaselAgentFace size={20} className="text-[var(--text-secondary)]" />
     ) : (
       <AgentAvatar icon={item.agentIcon} seed={item.agentId ?? item.title} size={20} />
     );
@@ -197,14 +197,14 @@ export function SlashMenu({ items, loadingState, onItemClick }: SuggestionMenuPr
           aria-label="Blocks"
         >
           {!items.length ? (
-            <div className="flex min-h-[30px] items-center px-2 text-[14px] text-[var(--text-tertiary)]">
+            <div className="flex min-h-[28px] items-center px-2 text-[14px] text-[var(--text-tertiary)]">
               {loadingState === "loading-initial" ? "Loading…" : "No results"}
             </div>
           ) : null}
           {groups.map((group) => (
             <div key={group.group} role="group" aria-label={group.group}>
               <div
-                className="flex h-[26px] items-center px-2 text-[12px] font-medium text-[var(--text-tertiary)]"
+                className="flex h-[26px] items-center px-2 text-[12px] font-medium text-[var(--text-secondary)]"
                 aria-hidden
               >
                 {group.group}
@@ -219,7 +219,7 @@ export function SlashMenu({ items, loadingState, onItemClick }: SuggestionMenuPr
                   aria-selected={index === selectedIndex}
                   title={item.subtext}
                   className={cn(
-                    "flex min-h-[30px] w-full cursor-pointer items-center gap-2 rounded-[6px] px-2 text-left text-[14px] text-[var(--text-primary)]",
+                    "flex min-h-[28px] w-full cursor-pointer items-center gap-2 rounded-[6px] px-2 text-left text-[14px] text-[var(--text-primary)]",
                     index === selectedIndex && "bg-[var(--bg-hover)]",
                   )}
                   onMouseDown={(e) => e.preventDefault()}
@@ -259,7 +259,7 @@ export function EmojiMenu({ items, loadingState, onItemClick }: SuggestionMenuPr
   return (
     <div className="easel-suggestion-menu w-[260px] overflow-hidden rounded-[8px] bg-[var(--bg-primary)] easel-popper">
       <div
-        className="flex h-[26px] items-center px-2 text-[12px] font-medium text-[var(--text-tertiary)] mx-1 mt-1"
+        className="flex h-[26px] items-center px-2 text-[12px] font-medium text-[var(--text-secondary)] mx-1 mt-1"
         aria-hidden
       >
         Emoji
@@ -271,7 +271,7 @@ export function EmojiMenu({ items, loadingState, onItemClick }: SuggestionMenuPr
         aria-label="Emoji"
       >
         {!items.length ? (
-          <div className="flex min-h-[30px] items-center px-2 text-[14px] text-[var(--text-tertiary)]">
+          <div className="flex min-h-[28px] items-center px-2 text-[14px] text-[var(--text-tertiary)]">
             Loading…
           </div>
         ) : null}
@@ -283,7 +283,7 @@ export function EmojiMenu({ items, loadingState, onItemClick }: SuggestionMenuPr
             data-index={index}
             aria-selected={index === selectedIndex}
             className={cn(
-              "flex min-h-[30px] w-full cursor-pointer items-center gap-2 rounded-[6px] px-2 text-left text-[14px]",
+              "flex min-h-[28px] w-full cursor-pointer items-center gap-2 rounded-[6px] px-2 text-left text-[14px]",
               index === selectedIndex && "bg-[var(--bg-hover)]",
             )}
             onMouseDown={(e) => e.preventDefault()}
@@ -314,7 +314,7 @@ export function MentionMenu({
     <div className="easel-suggestion-menu w-[320px] overflow-hidden rounded-[8px] bg-[var(--bg-primary)] easel-popper">
       <div ref={listRef} className="easel-scroll max-h-[300px] overflow-y-auto p-1" role="listbox">
         {!items.length ? (
-          <div className="flex min-h-[30px] items-center px-2 text-[14px] text-[var(--text-tertiary)]">
+          <div className="flex min-h-[28px] items-center px-2 text-[14px] text-[var(--text-tertiary)]">
             {loadingState === "loading-initial" ? "Loading…" : "No results"}
           </div>
         ) : null}
@@ -323,7 +323,7 @@ export function MentionMenu({
             <div
               key={`hint:${item.title}`}
               data-index={index}
-              className="flex min-h-[30px] items-center px-2 text-[13px] text-[var(--text-secondary)]"
+              className="flex min-h-[28px] items-center px-2 text-[13px] text-[var(--text-secondary)]"
             >
               {item.title}
             </div>
@@ -331,7 +331,7 @@ export function MentionMenu({
             <div key={`${item.kind}:${item.title}:${index}`}>
               {item.group && item.group !== items[index - 1]?.group ? (
                 <div
-                  className="flex h-[26px] items-center px-2 text-[12px] font-medium text-[var(--text-tertiary)]"
+                  className="flex h-[26px] items-center px-2 text-[12px] font-medium text-[var(--text-secondary)]"
                   aria-hidden
                 >
                   {item.group}
@@ -343,7 +343,7 @@ export function MentionMenu({
                 data-index={index}
                 aria-selected={index === selectedIndex}
                 className={cn(
-                  "flex min-h-[30px] w-full cursor-pointer items-center gap-2 rounded-[6px] px-2 text-left text-[14px] text-[var(--text-primary)]",
+                  "flex min-h-[28px] w-full cursor-pointer items-center gap-2 rounded-[6px] px-2 text-left text-[14px] text-[var(--text-primary)]",
                   index === selectedIndex && "bg-[var(--bg-hover)]",
                 )}
                 onMouseDown={(e) => e.preventDefault()}

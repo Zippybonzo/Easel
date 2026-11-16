@@ -955,31 +955,9 @@ html:has(.mk) {
 }
 
 /*
- * Easel Agent: purple runs along its squiggle and grey follows (the app's working sweep, see
- * src/ui/ai/squiggle), while its caret writes a line into the page and the answer settles in.
+ * Easel Agent at work: its caret writes a line into the page, the answer settles in, and purple
+ * travels round the prompt's border.
  */
-
-@keyframes mk-squiggle {
-  0% {
-    stroke-dasharray: 0 2;
-    stroke-dashoffset: 0;
-    opacity: 1;
-  }
-  30% {
-    stroke-dasharray: 0.5 2;
-    stroke-dashoffset: 0;
-  }
-  62% {
-    stroke-dasharray: 0.72 2;
-    stroke-dashoffset: -0.28;
-  }
-  92%,
-  100% {
-    stroke-dasharray: 0 2;
-    stroke-dashoffset: -1;
-    opacity: 1;
-  }
-}
 
 @keyframes mk-agent-caret {
   0% {
@@ -1019,9 +997,19 @@ html:has(.mk) {
   }
 }
 
-.mk-squiggle {
-  stroke-dasharray: 0 2;
-  animation: mk-squiggle 1.9s var(--ease-in-out) infinite;
+@keyframes mk-orbit {
+  from {
+    stroke-dashoffset: 0.3;
+  }
+  to {
+    stroke-dashoffset: -0.7;
+  }
+}
+
+/* A run of purple going round the prompt's border, as the app's working prompt does. */
+.mk-orbit {
+  stroke-dasharray: 0.3 0.7;
+  animation: mk-orbit 2.6s linear infinite;
 }
 
 .mk-agent-caret {
@@ -1144,13 +1132,13 @@ html:has(.mk) {
   .mk .mk-newrow,
   .mk .mk-newrow-glow,
   .mk .mk-agent-caret,
-  .mk .mk-answer {
+  .mk .mk-answer,
+  .mk .mk-orbit {
     animation: none !important;
   }
 
-  /* Still, the squiggle shows purple all along: the agent at work, without the motion. */
-  .mk .mk-squiggle {
-    animation: none !important;
+  /* Still, the prompt's whole border is lit: the agent at work, without the motion. */
+  .mk .mk-orbit {
     stroke-dasharray: 1 0;
   }
 }

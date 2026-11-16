@@ -74,7 +74,7 @@ export function SidebarAgentRows() {
           )}
         >
           <span className="flex h-5 w-5 shrink-0 items-center justify-center text-[var(--text-secondary)]">
-            <EaselAgentFace size={20} still />
+            <EaselAgentFace size={20} />
           </span>
           <span className="min-w-0 flex-1 truncate">Easel Agent</span>
           {easelUnread > 0 ? (

@@ -9,36 +9,15 @@
  *     under prefers-reduced-motion (the global rule in globals.css collapses the durations).
  */
 
-/*
- * Easel Agent's squiggle (src/ui/ai/squiggle/squiggle.tsx). The rest line is grey (or the text
- * colour); the glow line is the same path in purple, revealed along its length while it works.
- */
+/* The AI squiggle (src/ui/ai/squiggle/squiggle.tsx): an icon, sitting on a line like a glyph. */
 .squiggle {
   display: inline-block;
   flex: none;
   overflow: visible;
   vertical-align: middle;
 }
-/* The AI mark sits on a line of text like a glyph. */
 .squiggle.ai-mark {
   vertical-align: -0.125em;
-}
-.squiggle__rest {
-  stroke: var(--ai-squiggle-rest);
-  transition: stroke var(--dur-fade) var(--ease-out);
-}
-.squiggle--current .squiggle__rest {
-  stroke: currentColor;
-}
-.squiggle__glow {
-  transition: opacity 120ms var(--ease-out);
-}
-/* A strip that takes its container's width: the line under a prompt or along an AI block. */
-.squiggle-line {
-  display: flex;
-  align-items: center;
-  width: 100%;
-  min-width: 0;
 }
 
 /* "Thinking…", "Searching the workspace…": a highlight that sweeps across the words. */
@@ -118,9 +97,30 @@
   }
 }
 
-/* A working line's resting stroke is a faint lavender, so only the purple run reads. */
-.squiggle-line .squiggle__rest {
-  stroke: var(--ai-bg-strong);
+/* A flat line that a run of purple travels along while work is in flight (an AI block). */
+.ai-progress {
+  position: relative;
+  height: 2px;
+  overflow: hidden;
+  border-radius: 2px;
+  background: var(--ai-bg-strong);
+}
+.ai-progress::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  width: 40%;
+  border-radius: inherit;
+  background: var(--ai-gradient);
+  animation: ai-progress 1.25s var(--ease-in-out) infinite;
+}
+@keyframes ai-progress {
+  from {
+    transform: translateX(-110%);
+  }
+  to {
+    transform: translateX(260%);
+  }
 }
 
 /* The prompt box. */
@@ -682,8 +682,8 @@ button.ai-block-prompt:hover {
   position: relative;
   padding: 2px 6px 4px;
 }
-.ai-block-preview .squiggle-line {
-  margin-bottom: 4px;
+.ai-block-preview .ai-progress {
+  margin-bottom: 6px;
 }
 .ai-block-off {
   padding: 4px 6px;
@@ -1141,9 +1141,6 @@ button.ai-block-prompt:hover {
   -webkit-backdrop-filter: blur(10px) saturate(1.4);
   box-shadow: var(--shadow-popover);
 }
-.agent-launcher:hover .squiggle__rest {
-  stroke: var(--ai);
-}
 .agent-launcher[data-working] {
   box-shadow: var(--ai-glow);
 }
@@ -1173,23 +1170,38 @@ button.ai-block-prompt:hover {
   animation: ai-rise 220ms var(--ease-out) backwards;
 }
 
-/*
- * Easel Agent where a person would have an avatar (a comment, an inbox row, a cursor label): its
- * squiggle on a soft round tile, so it lines up with the faces around it.
- */
-.agent-tile {
-  display: inline-flex;
-  flex: none;
-  align-items: center;
-  justify-content: center;
-  border-radius: 999px;
-  background: var(--bg-secondary);
-  box-shadow: inset 0 0 0 1px var(--border);
+/* Easel Agent's face (src/ui/ai/agent-avatar.tsx): it blinks now and then, and looks from side
+   to side while it is working. */
+.agent-face {
+  color: var(--text-primary);
+  overflow: visible;
 }
-.agent-tile[data-working] {
-  background: var(--ai-bg);
-  box-shadow: inset 0 0 0 1px var(--ai-border);
-  transition: background var(--dur-fade) var(--ease-out), box-shadow var(--dur-fade) var(--ease-out);
+.agent-face__eyes {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: agent-blink 5.2s var(--ease-in-out) infinite;
+}
+.agent-face--working .agent-face__eyes {
+  animation: agent-look 1.8s var(--ease-in-out) infinite;
+}
+@keyframes agent-blink {
+  0%,
+  92%,
+  100% {
+    transform: scaleY(1);
+  }
+  95.500% {
+    transform: scaleY(0.12);
+  }
+}
+@keyframes agent-look {
+  0%,
+  100% {
+    transform: translateX(-1.6px);
+  }
+  50% {
+    transform: translateX(1.6px);
+  }
 }
 
 /* The text a request is about, kept visibly selected while the prompt has focus. */
@@ -1201,21 +1213,72 @@ button.ai-block-prompt:hover {
 }
 
 /*
- * While the prompt works, its bottom edge becomes the squiggle: a seam purple runs along. It
- * fades in and out so a quick reply doesn't flash it.
+ * While the prompt works, a run of purple travels round its border: a bright head and a tail
+ * that fades behind it (src/ui/ai/prompt-orbit.tsx). Each layer's dash ends at the same head.
  */
-.ai-prompt > .ai-prompt-seam {
+.ai-prompt-orbit {
   position: absolute;
-  left: 14px;
-  right: 14px;
-  bottom: -5px;
-  height: 10px;
+  top: 0;
+  left: 0;
+  overflow: visible;
   pointer-events: none;
   opacity: 0;
-  transition: opacity 220ms var(--ease-out);
+  transition: opacity 240ms var(--ease-out);
 }
-.ai-prompt > .ai-prompt-seam[data-working] {
+.ai-prompt-orbit[data-shown] {
   opacity: 1;
+}
+.ai-prompt-orbit rect {
+  stroke-width: 1.5px;
+  stroke-linecap: round;
+}
+.ai-prompt-orbit .ai-prompt-orbit__tail {
+  opacity: 0.22;
+  animation: ai-orbit-tail 2.4s linear infinite;
+}
+.ai-prompt-orbit .ai-prompt-orbit__body {
+  opacity: 0.5;
+  animation: ai-orbit-body 2.4s linear infinite;
+}
+.ai-prompt-orbit .ai-prompt-orbit__head {
+  stroke-width: 2px;
+  animation: ai-orbit-head 2.4s linear infinite;
+}
+@keyframes ai-orbit-tail {
+  from {
+    stroke-dashoffset: 0.42;
+  }
+  to {
+    stroke-dashoffset: -0.58;
+  }
+}
+@keyframes ai-orbit-body {
+  from {
+    stroke-dashoffset: 0.22;
+  }
+  to {
+    stroke-dashoffset: -0.78;
+  }
+}
+@keyframes ai-orbit-head {
+  from {
+    stroke-dashoffset: 0.1;
+  }
+  to {
+    stroke-dashoffset: -0.9;
+  }
+}
+/* Without motion: the whole border lit, still. */
+@media (prefers-reduced-motion: reduce) {
+  .ai-prompt-orbit .ai-prompt-orbit__tail,
+  .ai-prompt-orbit .ai-prompt-orbit__body {
+    display: none;
+  }
+  .ai-prompt-orbit .ai-prompt-orbit__head {
+    animation: none;
+    stroke-dasharray: 1 0 !important;
+    stroke-width: 1.5px;
+  }
 }
 
 /*
@@ -1243,4 +1306,11 @@ button.ai-block-prompt:hover {
 }
 .ai-start-chip:hover {
   background: var(--ai-bg-strong);
+}
+
+/* On the violet label of the agent's caret in a page, its face goes white like its name, on a
+   see-through canvas. */
+.ai-cursor-label .agent-face {
+  color: #fff;
+  --agent-face-paper: transparent;
 }

@@ -86,7 +86,7 @@ export function useInboxActions(
       try {
         marked = (await apiPost<{ marked?: string[] }>("/api/notifications/read", {})).marked;
       } catch {
-        toast("Couldn't mark notifications as read", { tone: "error" });
+        toast("Couldn’t mark notifications as read", { tone: "error" });
         return;
       }
       apply();
@@ -103,7 +103,7 @@ export function useInboxActions(
                 applyUnread?.(ids);
                 setUnreadCount(unreadRef.current + ids.length);
               })
-              .catch(() => toast("Couldn't mark them as unread again", { tone: "error" })),
+              .catch(() => toast("Couldn’t mark them as unread again", { tone: "error" })),
         },
       });
     },
@@ -132,7 +132,7 @@ export function useInboxActions(
       try {
         await apiPost("/api/notifications/unread", { ids: [item.id] });
       } catch {
-        toast("Couldn't mark the notification as unread", { tone: "error" });
+        toast("Couldn’t mark the notification as unread", { tone: "error" });
         return;
       }
       applyUnread?.([item.id]);
@@ -289,7 +289,7 @@ export function InboxRow({
             agentMessage.agentId ? (
               <AgentIcon icon={agentMessage.agentIcon} size={26} seed={agentMessage.agentId} />
             ) : (
-              <EaselAgentFace size={26} tile className="shrink-0" />
+              <EaselAgentFace size={26} className="shrink-0 text-[var(--text-secondary)]" />
             )
           ) : (
             <Avatar
@@ -447,11 +447,11 @@ function InboxJoinRequestActions({
           onClick: () =>
             void apiDelete(url)
               .then(() => setMember(false))
-              .catch(() => toast(`Couldn't remove ${name}`, { tone: "error" })),
+              .catch(() => toast(`Couldn’t remove ${name}`, { tone: "error" })),
         },
       });
     } catch (e) {
-      toast(e instanceof ApiError ? e.message : `Couldn't add ${name}`, { tone: "error" });
+      toast(e instanceof ApiError ? e.message : `Couldn’t add ${name}`, { tone: "error" });
     } finally {
       setBusy(false);
     }
@@ -542,7 +542,7 @@ export function InboxList({ notifications }: { notifications: InboxItem[] }) {
       ) : (
         <EmptyState
           icon={<Inbox size={20} />}
-          title={tab === "unread" ? "You're all caught up" : "No notifications yet"}
+          title={tab === "unread" ? "You’re all caught up" : "No notifications yet"}
           description={
             tab === "unread" && items.length
               ? "Nothing new since you last looked."

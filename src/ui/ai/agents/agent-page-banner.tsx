@@ -21,7 +21,7 @@ export function AgentPageBanner({
         {agentId ? (
           <AgentIcon icon={icon} seed={agentId} size={22} />
         ) : (
-          <EaselAgentFace size={22} tile />
+          <EaselAgentFace size={22} className="text-[var(--text-secondary)]" />
         )}
       </span>
       <p className="min-w-0 [text-wrap:pretty]">

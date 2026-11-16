@@ -5,7 +5,7 @@ import { useAi } from "@/ai/context";
 import { cn } from "@/lib/cn";
 import { ApiError } from "@/lib/fetcher";
 import { relativeTime } from "@/lib/time";
-import { AiMark, AiPromptBox, type AiPromptBoxHandle, AiThinking, SquiggleLine } from "@/ui/ai";
+import { AiMark, AiPromptBox, type AiPromptBoxHandle, AiThinking } from "@/ui/ai";
 import { Copy, MoreHorizontal, Pencil, RefreshCw, Trash2, Unlink } from "@/ui/icons";
 import { Menu, MenuContent, MenuItem, MenuSeparator, MenuTrigger } from "@/ui/menu";
 import { useToast } from "@/ui/toast";
@@ -429,7 +429,7 @@ function AiBlockView({ block, editor }: { block: any; editor: any }) {
 
       {working ? (
         <div className="ai-block-preview" aria-live="polite" aria-busy>
-          <SquiggleLine working />
+          <div className="ai-progress" aria-hidden />
           {waiting ? <AiThinking label="Reading the page" className="py-1" /> : null}
         </div>
       ) : null}

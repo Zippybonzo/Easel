@@ -335,7 +335,7 @@ function Starters({
   return (
     <div className="agent-greeting flex flex-col gap-5 pt-7">
       <div className="flex flex-col items-start gap-3">
-        <EaselAgentFace size={48} />
+        <EaselAgentFace size={44} className="text-[var(--text-secondary)]" />
         <div className="flex flex-col gap-1">
           <h2
             className={cn(
@@ -455,7 +455,7 @@ export function AgentPanel({
           {state.agent ? (
             <AgentAvatar icon={state.agent.icon} seed={state.agent.id} size={22} />
           ) : (
-            <EaselAgentFace size={22} still working={state.status === "streaming"} />
+            <EaselAgentFace size={22} working={state.status === "streaming"} />
           )}
         </span>
         <h2 className="min-w-0 flex-1 truncate text-[14px] font-semibold">{title}</h2>
@@ -712,7 +712,7 @@ export function AgentHost({
             data-agent-launcher
             data-working={launcherWorking || undefined}
           >
-            <EaselAgentFace size={26} working={launcherWorking} />
+            <EaselAgentFace size={28} working={launcherWorking} />
             <UnreadBadge count={unread} className="right-0 top-0" />
           </button>
         </Tooltip>

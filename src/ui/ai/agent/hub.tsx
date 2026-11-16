@@ -143,7 +143,7 @@ export function AgentHub({
   return (
     <AiHubScreen width="narrow">
       <div className="flex flex-col items-start gap-4 pt-[clamp(32px,10vh,104px)]">
-        <EaselAgentFace size={52} />
+        <EaselAgentFace size={44} className="text-[var(--text-secondary)]" />
         <h1 className="text-[clamp(28px,5vw,36px)] font-semibold leading-[1.15] tracking-[-0.015em] [text-wrap:balance]">
           <span
             className={cn(
