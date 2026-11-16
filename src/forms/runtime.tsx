@@ -234,7 +234,7 @@ export function FormRuntime({
 
   if (settings.accepting === false && !preview)
     return (
-      <p className="py-16 text-center text-[15px] leading-[22px] text-[var(--text-secondary)] [text-wrap:balance]">
+      <p className="py-16 text-center text-[14px] leading-[20px] text-[var(--text-secondary)] [text-wrap:balance]">
         This form is no longer accepting responses.
       </p>
     );
@@ -403,7 +403,7 @@ export function FormRuntime({
     return text ? (
       <p
         key={block.id}
-        className="text-[15px] leading-[22px] text-[var(--text-secondary)] [overflow-wrap:anywhere]"
+        className="text-[14px] leading-[20px] text-[var(--text-secondary)] [overflow-wrap:anywhere] [text-wrap:pretty]"
       >
         {text}
       </p>
@@ -523,7 +523,7 @@ function SectionHeader({
         </h2>
       ) : null}
       {section.description ? (
-        <p className="whitespace-pre-wrap text-[15px] leading-[22px] text-[var(--text-secondary)] [overflow-wrap:anywhere]">
+        <p className="whitespace-pre-wrap text-[14px] leading-[20px] text-[var(--text-secondary)] [overflow-wrap:anywhere] [text-wrap:pretty]">
           {section.description}
         </p>
       ) : null}

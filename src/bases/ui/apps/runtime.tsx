@@ -177,7 +177,7 @@ export function AppRuntime({
               className="easel-hover -ml-1.5 flex h-8 min-w-0 shrink items-center gap-2 rounded-[6px] px-1.5 hover:bg-[var(--bg-hover)]"
             >
               <AppIcon icon={app.icon} size={22} />
-              <span className="min-w-0 truncate text-[15px] font-semibold">{app.name}</span>
+              <span className="min-w-0 truncate text-[14px] font-semibold">{app.name}</span>
             </button>
             {navPages.length > 1 ? (
               <PageNav

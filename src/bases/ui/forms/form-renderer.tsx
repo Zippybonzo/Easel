@@ -241,7 +241,7 @@ export function Question({
           "[overflow-wrap:anywhere]",
           compact
             ? "text-[13px] leading-[18px] text-[var(--text-secondary)]"
-            : "text-[15px] font-medium leading-[22px]",
+            : "text-[16px] font-medium leading-[22px]",
         )}
       >
         {q.label}
@@ -375,7 +375,7 @@ export function FormRenderer({
           </h1>
         )}
         {form.description && !hideTitle ? (
-          <p className="mt-2 whitespace-pre-wrap text-[15px] leading-[22px] text-[var(--text-secondary)]">
+          <p className="mt-2 whitespace-pre-wrap text-[14px] leading-[20px] text-[var(--text-secondary)] [text-wrap:pretty]">
             {form.description}
           </p>
         ) : null}
