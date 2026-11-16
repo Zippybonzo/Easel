@@ -262,7 +262,7 @@ export function CalendarView({
                       className="w-[240px] p-1"
                       onDoubleClick={(e) => e.stopPropagation()}
                     >
-                      <p className="flex h-[26px] items-center px-2 text-[12px] font-medium text-[var(--text-tertiary)]">
+                      <p className="flex h-[26px] items-center px-2 text-[12px] font-medium text-[var(--text-secondary)]">
                         {d.toLocaleDateString(undefined, {
                           weekday: "long",
                           month: "long",

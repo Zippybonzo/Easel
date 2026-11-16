@@ -56,7 +56,7 @@ const tool = (on: boolean) =>
 const iconTool = cn(tool(false), "w-7 justify-center px-0");
 
 const sectionLabelClass =
-  "flex h-[26px] items-center px-2 text-[12px] font-medium text-[var(--text-tertiary)]";
+  "flex h-[26px] items-center px-2 text-[12px] font-medium text-[var(--text-secondary)]";
 
 export function Toolbar({
   table,

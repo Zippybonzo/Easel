@@ -40,7 +40,8 @@ const TAB_CLASS =
   "easel-hover h-7 rounded-[6px] px-2 text-[14px] font-medium capitalize hover:bg-[var(--bg-hover)] active:bg-[var(--bg-active)]";
 const MENU_ROW_CLASS =
   "easel-hover flex min-h-[30px] w-full items-center gap-2 rounded-[6px] px-2 text-left text-[14px] hover:bg-[var(--bg-hover)] active:bg-[var(--bg-active)]";
-const MENU_LABEL_CLASS = "px-2 pb-1 pt-1.5 text-[12px] font-medium text-[var(--text-tertiary)]";
+const MENU_LABEL_CLASS =
+  "flex h-[26px] items-center px-2 text-[12px] font-medium text-[var(--text-secondary)]";
 
 const RETYPE_LABEL: Record<string, string> = {
   email: "an email",

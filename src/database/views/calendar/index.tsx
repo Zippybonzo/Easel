@@ -428,7 +428,7 @@ export function CalendarView({ store }: { store: DatabaseStore }) {
                                 </button>
                               </PopoverTrigger>
                               <PopoverContent className="w-[240px] p-1">
-                                <div className="flex h-[26px] items-center px-2 text-[12px] font-medium text-[var(--text-tertiary)]">
+                                <div className="flex h-[26px] items-center px-2 text-[12px] font-medium text-[var(--text-secondary)]">
                                   {dayLabel}
                                 </div>
                                 {dayEvents.map((row) => (

@@ -72,7 +72,7 @@ export function WidgetPicker({
       </div>
       {presetGroups.map((group) => (
         <div key={group.label} className="flex flex-col">
-          <div className="flex h-[26px] items-center px-2 pt-1 text-[12px] font-medium text-[var(--text-tertiary)]">
+          <div className="flex h-[26px] items-center px-2 pt-1 text-[12px] font-medium text-[var(--text-secondary)]">
             {group.label}
           </div>
           <div role="listbox" aria-label={group.label} className="grid grid-cols-2 gap-0.5">

@@ -182,7 +182,7 @@ function TemplateInput({
             <div className="easel-scroll max-h-[320px] overflow-y-auto">
               {groups.map((g) => (
                 <div key={g}>
-                  <div className="px-2 pb-0.5 pt-1.5 text-[12px] font-medium text-[var(--text-tertiary)]">
+                  <div className="flex h-[26px] items-center px-2 text-[12px] font-medium text-[var(--text-secondary)]">
                     {g}
                   </div>
                   {tokens
