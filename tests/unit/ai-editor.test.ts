@@ -386,6 +386,8 @@ describe("writing menu", () => {
     expect(explain.slice(0, 2).map((c) => c.key)).toEqual(["insert", "replace"]);
     const caret = resultCommands({ selection: false, primary: "insert", canRetry: false });
     expect(caret[0]).toMatchObject({ label: "Done", settle: "insert" });
+    expect(caret[1]).toMatchObject({ label: "Continue writing", continues: true });
+    expect(replace.some((c) => c.continues)).toBe(false);
     expect(caret.some((c) => c.retry)).toBe(false);
     expect(caret.at(-1)).toMatchObject({ settle: "discard", separated: true });
     expect(filterCommands(replace, "short")[0]!.key).toBe("refine-shorter");

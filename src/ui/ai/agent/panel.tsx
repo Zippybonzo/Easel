@@ -7,11 +7,12 @@ import { apiGet } from "@/lib/fetcher";
 import { matches } from "@/lib/keyboard";
 import { usePresence } from "@/lib/motion";
 import { workspacePath } from "@/lib/paths";
+import { readStorage, writeStorage } from "@/lib/storage";
 import { History, Maximize2, Plus, X } from "@/ui/icons";
 import { Popover, PopoverContent, PopoverTrigger } from "@/ui/popover";
 import { Tooltip } from "@/ui/tooltip";
 import { usePathname, useRouter } from "next/navigation";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { AiMark } from "..";
 import { useWorkspace } from "../../app/providers";
 import { AgentAvatar, EaselAgentFace } from "../agent-avatar";
@@ -46,6 +47,136 @@ import { ThreadList } from "./thread-list";
  */
 
 export { AGENT_SHORTCUT };
+
+// ---------------------------------------------------------------------------------------------
+// Width: dragged from the panel's left edge, remembered per browser, reset by a double-click.
+
+const WIDTH_KEY = "easel:agent-panel-width";
+const MIN_WIDTH = 320;
+const MAX_WIDTH = 760;
+
+/** The widest the panel may be: never more than ~55% of the window, so the page stays usable. */
+const clampWidth = (width: number) =>
+  Math.round(
+    Math.max(
+      MIN_WIDTH,
+      Math.min(
+        width,
+        MAX_WIDTH,
+        typeof window === "undefined" ? MAX_WIDTH : window.innerWidth * 0.55,
+      ),
+    ),
+  );
+
+function storedWidth(): number | null {
+  const raw = Number(readStorage(WIDTH_KEY));
+  return Number.isFinite(raw) && raw > 0 ? clampWidth(raw) : null;
+}
+
+/**
+ * The panel's left edge. It sizes the element it sits in (the panel), found through its own
+ * node: its ref is attached before its effects run, where the panel's is not yet.
+ */
+function ResizeHandle() {
+  const [width, setWidth] = useState<number | null>(null);
+  const widthRef = useRef<number | null>(null);
+  const handleRef = useRef<HTMLDivElement>(null);
+  const panel = useCallback(() => handleRef.current?.parentElement ?? null, []);
+
+  const paint = useCallback(
+    (next: number | null) => {
+      const el = panel();
+      const clamped = next === null ? null : clampWidth(next);
+      widthRef.current = clamped;
+      if (el) {
+        if (clamped === null) el.style.removeProperty("--panel-width");
+        else el.style.setProperty("--panel-width", `${clamped}px`);
+      }
+      return clamped;
+    },
+    [panel],
+  );
+
+  const commit = useCallback(
+    (next: number | null) => {
+      const clamped = paint(next);
+      setWidth(clamped);
+      writeStorage(WIDTH_KEY, clamped === null ? "" : String(clamped));
+    },
+    [paint],
+  );
+
+  // The remembered width, before the first paint the person sees.
+  useLayoutEffect(() => {
+    const saved = storedWidth();
+    paint(saved);
+    setWidth(saved);
+  }, [paint]);
+
+  // A window made narrower keeps the panel inside its share of it.
+  useEffect(() => {
+    const onResize = () => {
+      if (widthRef.current !== null) paint(widthRef.current);
+    };
+    window.addEventListener("resize", onResize);
+    return () => window.removeEventListener("resize", onResize);
+  }, [paint]);
+
+  const current = () => widthRef.current ?? panel()?.getBoundingClientRect().width ?? 380;
+
+  const start = (event: React.PointerEvent<HTMLDivElement>) => {
+    if (event.button !== 0) return;
+    event.preventDefault();
+    const handle = event.currentTarget;
+    const startX = event.clientX;
+    const startWidth = current();
+    handle.setPointerCapture(event.pointerId);
+    document.body.style.cursor = "col-resize";
+    document.body.style.userSelect = "none";
+    panel()?.setAttribute("data-resizing", "");
+    const move = (ev: PointerEvent) => {
+      const next = paint(startWidth + (startX - ev.clientX));
+      if (next !== null) handle.setAttribute("aria-valuenow", String(next));
+    };
+    const up = () => {
+      handle.removeEventListener("pointermove", move);
+      handle.removeEventListener("pointerup", up);
+      handle.removeEventListener("pointercancel", up);
+      document.body.style.cursor = "";
+      document.body.style.userSelect = "";
+      panel()?.removeAttribute("data-resizing");
+      commit(widthRef.current);
+    };
+    handle.addEventListener("pointermove", move);
+    handle.addEventListener("pointerup", up);
+    handle.addEventListener("pointercancel", up);
+  };
+
+  return (
+    <div
+      ref={handleRef}
+      onPointerDown={start}
+      onDoubleClick={() => commit(null)}
+      onKeyDown={(event) => {
+        if (event.key === "ArrowLeft") commit(current() + 16);
+        else if (event.key === "ArrowRight") commit(current() - 16);
+        else return;
+        event.preventDefault();
+      }}
+      className="group absolute inset-y-0 left-0 z-10 w-2 cursor-col-resize outline-none"
+      role="separator"
+      aria-orientation="vertical"
+      aria-label="Resize Easel Agent"
+      aria-valuenow={width ?? undefined}
+      aria-valuemin={MIN_WIDTH}
+      aria-valuemax={MAX_WIDTH}
+      tabIndex={0}
+      title="Drag to resize, double-click to reset"
+    >
+      <span className="easel-sidebar-resize-line !left-0" />
+    </div>
+  );
+}
 
 async function loadAgent(agentId: string): Promise<AgentInfo | null> {
   try {
@@ -194,7 +325,7 @@ export function AgentPanel({
         "flex flex-col bg-[var(--bg-primary)]",
         mobile
           ? "easel-sheet fixed inset-0 z-50"
-          : "easel-panel-slot h-full border-l border-[var(--border)]",
+          : "easel-panel-slot relative h-full border-l border-[var(--border)]",
       )}
       data-state={closing ? "closed" : "open"}
       style={
@@ -203,6 +334,7 @@ export function AgentPanel({
       aria-label="Easel Agent"
       {...(mobile ? { role: "dialog", "aria-modal": true } : {})}
     >
+      {mobile ? null : <ResizeHandle />}
       <div className="flex h-[var(--topbar-height)] shrink-0 items-center gap-1 pl-3 pr-2 md:w-[calc(var(--panel-width)-1px)]">
         <span className="flex h-6 w-6 shrink-0 items-center justify-center text-[var(--text-secondary)]">
           {state.agent ? (

@@ -214,6 +214,14 @@ Conversations are private to the person who had them: other members and admins c
 them. Long conversations are trimmed before they are sent again (old tool results shortened,
 the oldest turns dropped), so a long thread does not get more expensive with every message.
 
+**In the conversation.** Each answer can be copied, regenerated (the last one, including in a
+conversation reopened from history), saved as a page, or added to the end of the page open
+beside the panel ("Add to page": ordinary blocks written by the person, filling the page's
+trailing empty lines, with Undo in the toast). The last message sent can be edited in place and
+sent again, which replaces it and its answer. The panel is resized by dragging its left edge
+(remembered per browser, double-click to reset), and thinking effort is a gauge in the composer
+that shows a word only once something other than the workspace default is picked.
+
 When the agent edits a page, the Worker sends block edits to the page's Durable Object, which
 applies them to the live document and announces the agent as a participant (`ai:<runId>` in
 awareness) so its cursor shows where it is writing. A version of the page is saved before a
@@ -221,7 +229,8 @@ run's first edit to it, since those edits are not in anyone's undo history.
 
 ### Writing in a page
 
-Select text and choose Ask AI, press Space on an empty line, or use the AI group in the slash
+Select text and choose Ask AI (or ⌘J / Ctrl+J), press Space on an empty line, pick Ask AI in a
+block's handle menu (the block, or every block picked with it), or use the AI group in the slash
 menu. Selected text can be improved, fixed, shortened, lengthened, simplified, put in another
 tone, translated, explained, summarised, mined for action items, or reformatted as a table, a
 bulleted, numbered or check list, or paragraphs (layout only: every fact stays). From the caret
@@ -231,6 +240,16 @@ the team-page shapes leave unknown details as [placeholders] rather than inventi
 asked keeps or discards it; the whole exchange is one undo step for them. If they leave before
 deciding, anyone who can edit the page can keep or remove what was written. Pending marking
 never reaches exports, search or published pages.
+
+The menu under the prompt is driven by the keyboard, as Notion's is. Typing filters it; a word
+or two that names a command ("fix", "tone", "outline") picks that command, and anything longer
+is sent as an instruction ("Ask AI: …"). The last three instructions a person typed come back at
+the top under Recent (kept in their browser, separately for selections and for drafting). Once
+something is written, the same list offers what to do with it: Replace selection or Insert below
+(whichever the request implies comes first, so Enter takes it), Done for a draft, Continue
+writing (the next part follows what is there, which stays put), make it shorter, longer or
+simpler, change its tone, translate it, try again, or discard it. Typing instead reworks the
+result with that instruction.
 
 ### Custom agents
 

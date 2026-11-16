@@ -197,9 +197,21 @@ export function WritingPanel({
   const end = useRef<HTMLSpanElement>(null);
   const abort = useRef<AbortController | null>(null);
   const following = useRef(true);
-  const textRef = useRef("");
-
   const selection = target.kind === "selection" ? target : null;
+
+  /** What this run has streamed so far, raw. */
+  const textRef = useRef("");
+  /** A draft being continued: it stays as written, and the new part is cleaned on its own. */
+  const keptRef = useRef("");
+  const resultOf = useCallback(
+    (raw: string, partial: boolean) => {
+      const fresh = cleanResult(raw, { partial, source: selection?.text });
+      const kept = keptRef.current;
+      if (!kept) return fresh;
+      return fresh.trim() ? `${kept}\n\n${fresh}` : kept;
+    },
+    [selection?.text],
+  );
 
   // ---------------------------------------------------------------------------------------
   // Menu
@@ -296,10 +308,7 @@ export function WritingPanel({
       const live = writer.current;
       if (!live) return;
       // Stopped early, the answer is still partial: an unfinished lead-in stays held back.
-      const markdown = cleanResult(textRef.current, {
-        partial: !complete,
-        source: selection?.text,
-      });
+      const markdown = resultOf(textRef.current, !complete);
       if (!markdown.trim()) return;
       if (!live.write(markdown)) {
         stopStream();
@@ -311,7 +320,7 @@ export function WritingPanel({
       else live.showCursor(true);
       onAnchor(live.lastId);
     },
-    [onAnchor, stopStream, selection?.text],
+    [onAnchor, stopStream, resultOf],
   );
 
   const scheduleFlush = useCallback(() => {
@@ -333,14 +342,20 @@ export function WritingPanel({
   );
 
   const run = useCallback(
-    async (spec: RunSpec, options: { refine?: boolean } = {}) => {
+    async (
+      spec: RunSpec,
+      options: {
+        refine?: boolean;
+        /** "Continue writing" a draft: what is written stays, and the next part follows it. */
+        append?: string;
+      } = {},
+    ) => {
       stopStream();
       setError(null);
       setNotice(null);
       setStopped(null);
-      const previous = options.refine
-        ? cleanResult(textRef.current, { source: selection?.text })
-        : undefined;
+      const previous = options.refine ? resultOf(textRef.current, false) : undefined;
+      keptRef.current = options.append ?? "";
       const body: Record<string, unknown> = {
         pageId,
         action: spec.action,
@@ -366,7 +381,9 @@ export function WritingPanel({
         body.selection = selection.text.slice(0, MAX_SELECTION_CHARS);
         body.context = surroundingText(editor, selection.blockIds);
       } else if (target.kind === "caret") {
-        if (spec.action === "continue") body.before = textBefore(editor, target.blockId);
+        if (options.append)
+          body.before = `${textBefore(editor, target.blockId)}\n\n${options.append}`.trim();
+        else if (spec.action === "continue") body.before = textBefore(editor, target.blockId);
         else if (spec.action === "summarize_page" || spec.action === "action_items_page")
           body.context = pageText(editor);
         else body.context = textBefore(editor, target.blockId);
@@ -375,20 +392,29 @@ export function WritingPanel({
         body.action = "refine";
         body.instruction = spec.instruction;
       }
-      if (!options.refine) setBaseRun(spec);
+      if (!options.refine && !options.append) setBaseRun(spec);
       setLastRun(spec);
       if (!writer.current) {
         writer.current = new LiveWriter({ editor, awareness, target });
         writer.current.begin();
-      } else writer.current.clear();
-      onAnchor(null);
+      } else if (!options.append) writer.current.clear();
+      if (!options.append) onAnchor(null);
       setPhase("running");
-      lastAsked.current = spec.action === "refine" ? "" : (spec.instruction ?? "");
+      lastAsked.current =
+        spec.action === "refine" || options.append ? "" : (spec.instruction ?? "");
       setQuery("");
       setShape(undefined);
       setSubmenu("root");
       textRef.current = "";
       setText("");
+      // Continuing failed: what was there before is put back as it was, still to keep.
+      const keepPrevious = (message: string) => {
+        textRef.current = "";
+        setText("");
+        flush(true);
+        setNotice(message);
+        setPhase("done");
+      };
       following.current = true;
       const controller = new AbortController();
       abort.current = controller;
@@ -406,6 +432,16 @@ export function WritingPanel({
           },
         });
         if (abort.current !== controller) return;
+        if (outcome.finish === "error" && options.append) {
+          typewriter.flush();
+          stopStream();
+          keepPrevious(
+            outcome.error?.message && !["internal", "upstream_failed"].includes(outcome.error.code)
+              ? outcome.error.message
+              : PROVIDER_FAILURE,
+          );
+          return;
+        }
         if (outcome.finish === "error") {
           typewriter.flush();
           stopStream();
@@ -430,7 +466,11 @@ export function WritingPanel({
         abort.current = null;
         textRef.current = outcome.text;
         flush(true);
-        const written = cleanResult(outcome.text, { source: selection?.text }).trim();
+        if (options.append && !cleanResult(outcome.text).trim()) {
+          keepPrevious("AI had nothing more to add.");
+          return;
+        }
+        const written = resultOf(textRef.current, false).trim();
         if (!written) {
           setPhase("error");
           setError({
@@ -465,6 +505,10 @@ export function WritingPanel({
         typewriter.flush();
         if (abort.current !== controller) return;
         stopStream();
+        if (options.append) {
+          keepPrevious(friendlyError(caught).message);
+          return;
+        }
         writer.current?.clear();
         writer.current?.idle();
         onAnchor(null);
@@ -474,14 +518,25 @@ export function WritingPanel({
         setError(friendlyError(caught));
       }
     },
-    [editor, pageId, selection, target, stopStream, awareness, onAnchor, scheduleFlush, flush],
+    [
+      editor,
+      pageId,
+      selection,
+      target,
+      stopStream,
+      awareness,
+      onAnchor,
+      scheduleFlush,
+      flush,
+      resultOf,
+    ],
   );
 
   const stop = useCallback(() => {
     abort.current?.abort();
     abort.current = null;
     // What has been written stays, still pending: it can be kept, retried or discarded.
-    if (cleanResult(textRef.current, { partial: true, source: selection?.text }).trim()) {
+    if (resultOf(textRef.current, true).trim()) {
       flush(true, false);
       setStopped("stop");
       setPhase("done");
@@ -495,7 +550,7 @@ export function WritingPanel({
       setPhase("prompt");
       requestAnimationFrame(() => prompt.current?.focusEnd());
     }
-  }, [stopStream, flush, onAnchor, selection?.text]);
+  }, [stopStream, flush, onAnchor, resultOf]);
 
   // Started from a slash command or a shortcut that already knows what to do.
   const started = useRef(false);
@@ -617,6 +672,11 @@ export function WritingPanel({
       if (again) void run(again);
       return;
     }
+    if (command.continues) {
+      const previous = resultOf(textRef.current, false).trim();
+      if (previous) void run({ action: "continue" }, { append: previous });
+      return;
+    }
     if (phase === "done" && command.run) {
       void run(asRefinement(command.run), { refine: true });
       return;
@@ -727,7 +787,7 @@ export function WritingPanel({
 
   // ---------------------------------------------------------------------------------------
 
-  const display = cleanResult(text, { partial: phase === "running", source: selection?.text });
+  const display = resultOf(text, phase === "running");
   const working = phase === "running";
   const showResult = phase === "running" || phase === "done";
   const placeholder =

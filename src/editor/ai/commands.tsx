@@ -73,6 +73,8 @@ export type Command = {
   settle?: "replace" | "insert" | "discard";
   /** Runs the request that produced the result again. */
   retry?: boolean;
+  /** Writes the next part after the result, keeping what is there. */
+  continues?: boolean;
   /** Drawn with a rule above it, apart from the rows before. */
   separated?: boolean;
 };
@@ -317,8 +319,17 @@ export function resultCommands(context: {
       ];
   if (context.selection && context.primary === "insert") keep.reverse();
   const refine = "Change it";
-  const list: Command[] = [
-    ...keep,
+  const list: Command[] = [...keep];
+  if (!context.selection)
+    list.push({
+      key: "continue",
+      label: "Continue writing",
+      group: refine,
+      icon: i(PenLine),
+      aliases: ["more", "keep going", "next", "carry on"],
+      continues: true,
+    });
+  list.push(
     {
       key: "refine-shorter",
       label: "Make shorter",
@@ -359,7 +370,7 @@ export function resultCommands(context: {
       aliases: ["language", ...LANGUAGES.map((l) => l.toLowerCase())],
       submenu: "translate",
     },
-  ];
+  );
   if (context.canRetry)
     list.push({
       key: "retry",
