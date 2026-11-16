@@ -284,7 +284,7 @@ export function AgentsGallery() {
           {canBuild ? <Templates base={base} /> : null}
         </>
       )}
-      <WatchingList />
+      <WatchingList section="Watching for you" />
     </>
   );
 }

@@ -375,11 +375,14 @@
 
 /* Text AI wrote that has not been kept yet. Shared in the document; washed only while editing. */
 .easel-editor .bn-editor[contenteditable="true"] .ai-pending-mark {
+  /* Tall enough to meet the line above and below, so a draft reads as one wash rather than a
+     stripe per line. */
+  padding-block: 0.16em;
   background: var(--ai-bg-strong);
-  border-radius: 2px;
+  border-radius: 3px;
   box-decoration-break: clone;
   -webkit-box-decoration-break: clone;
-  transition: background var(--dur-fade) var(--ease-out);
+  transition: background-color var(--dur-fade) var(--ease-out);
 }
 
 /* An answer just added to the page from the agent panel: a wash that fades as it settles. */
@@ -497,7 +500,11 @@
 .ai-writing-menu-scroll {
   max-height: min(340px, 46vh);
   overflow-y: auto;
-  padding: 4px;
+  overscroll-behavior: contain;
+  padding: 4px 4px 14px;
+  /* The list fades out at its foot, so a row cut by the edge reads as "more below" rather than
+     as a broken row; the extra padding lets the last row clear the fade when scrolled to. */
+  mask-image: linear-gradient(to bottom, black calc(100% - 18px), transparent);
 }
 .ai-writing-menu-group {
   display: flex;
@@ -621,6 +628,8 @@
 .ai-block[data-readonly] {
   display: none;
 }
+/* The header always says what the block is (its mark and prompt, quietly); what it can do
+   (Refresh, its menu, when it last ran) shows on hover or focus. */
 .ai-block-header {
   display: flex;
   height: 28px;
@@ -629,21 +638,32 @@
   padding: 0 4px 0 6px;
   border-radius: 8px;
   color: var(--ai-text);
+}
+.ai-block-header > .ai-mark,
+.ai-block-header > .ai-block-prompt {
+  opacity: 0.7;
+  transition: opacity var(--dur-hover) var(--ease-out);
+}
+.ai-block-header > .ai-block-meta,
+.ai-block-header > .ai-block-action,
+.ai-block-header > .ai-block-icon {
   opacity: 0;
   transition: opacity var(--dur-hover) var(--ease-out);
 }
-.ai-block-header--pinned,
-.ai-block-header:has([data-state="open"]),
+.ai-block-header--pinned > *,
+.ai-block-header:has([data-state="open"]) > *,
 .easel-editor
   .bn-block:has(> .bn-block-content[data-content-type="aiBlock"]):hover
-  .ai-block-header,
+  .ai-block-header
+  > *,
 .easel-editor
   .bn-block:has(> .bn-block-content[data-content-type="aiBlock"]):focus-within
-  .ai-block-header {
+  .ai-block-header
+  > * {
   opacity: 1;
 }
 @media (hover: none) {
-  .ai-block-header {
+  .ai-block-header > * {
     opacity: 1;
   }
 }
@@ -890,6 +910,9 @@ button.ai-block-prompt:hover {
   max-width: 100%;
   max-height: 640px;
   border-radius: 8px;
+  /* A hairline in pure black or white, so a picture with a pale or dark edge still has one. */
+  outline: 1px solid oklch(0 0 0 / 0.1);
+  outline-offset: -1px;
   transition: opacity var(--dur-fade) var(--ease-out);
 }
 .ai-image-figure--busy img {
@@ -1226,4 +1249,13 @@ button.ai-block-prompt:hover {
   .ai-hub-enter {
     animation: none;
   }
+}
+
+:is(:root[data-theme="dark"], :root[data-theme="amoled"])
+  :is(.ai-image-figure img, .ai-attachment-image) {
+  outline-color: oklch(1 0 0 / 0.1);
+}
+.ai-attachment-image {
+  outline: 1px solid oklch(0 0 0 / 0.1);
+  outline-offset: -1px;
 }

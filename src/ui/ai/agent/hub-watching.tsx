@@ -75,9 +75,25 @@ function useWatches() {
 }
 
 /** The Watching screen's content: each watcher with what it looks at, how often, and Stop. */
-export function WatchingList() {
+export function WatchingList({
+  section,
+}: {
+  /**
+   * Shown as a titled section of another page (Agents) rather than as a page of its own: it
+   * appears only once something is being watched, since the Watching tab covers the rest.
+   */
+  section?: string;
+} = {}) {
   const { allowed, watches, stopping, stop } = useWatches();
   if (!allowed) return null;
+  if (section) {
+    if (!watches?.length) return null;
+    return (
+      <HubSection title={section} className="mt-12">
+        <WatchingRows watches={watches} stopping={stopping} stop={stop} />
+      </HubSection>
+    );
+  }
 
   if (watches === null)
     return (
@@ -108,6 +124,38 @@ export function WatchingList() {
       />
     );
 
+  return <WatchingRows watches={watches} stopping={stopping} stop={stop} />;
+}
+
+/** On the Chat tab: one quiet row pointing at the Watching screen. Nothing until there is one. */
+export function WatchingSummary() {
+  const { workspace } = useWorkspace();
+  const { allowed, watches } = useWatches();
+  if (!allowed || !watches?.length) return null;
+  return (
+    <HubSection>
+      <HubList>
+        <HubRow
+          href={workspacePath(workspace.slug, "ai/watching")}
+          icon={<Eye size={18} />}
+          title={`Watching ${watches.length} ${watches.length === 1 ? "thing" : "things"}`}
+          meta="See all"
+        />
+      </HubList>
+    </HubSection>
+  );
+}
+
+/** The watches, one row each, with a way to stop each one. */
+function WatchingRows({
+  watches,
+  stopping,
+  stop,
+}: {
+  watches: NonNullable<ReturnType<typeof useWatches>["watches"]>;
+  stopping: ReturnType<typeof useWatches>["stopping"];
+  stop: ReturnType<typeof useWatches>["stop"];
+}) {
   return (
     <HubList>
       {watches.map((w) => (
@@ -143,24 +191,5 @@ export function WatchingList() {
         </li>
       ))}
     </HubList>
-  );
-}
-
-/** On the Chat tab: one quiet row pointing at the Watching screen. Nothing until there is one. */
-export function WatchingSummary() {
-  const { workspace } = useWorkspace();
-  const { allowed, watches } = useWatches();
-  if (!allowed || !watches?.length) return null;
-  return (
-    <HubSection>
-      <HubList>
-        <HubRow
-          href={workspacePath(workspace.slug, "ai/watching")}
-          icon={<Eye size={18} />}
-          title={`Watching ${watches.length} ${watches.length === 1 ? "thing" : "things"}`}
-          meta="See all"
-        />
-      </HubList>
-    </HubSection>
   );
 }

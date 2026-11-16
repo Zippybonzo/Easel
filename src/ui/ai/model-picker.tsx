@@ -232,7 +232,7 @@ export function ModelPicker({
             !searchable && flat.length ? `${uid}-${Math.min(active, flat.length - 1)}` : undefined
           }
           tabIndex={searchable ? -1 : 0}
-          className="easel-scroll max-h-[340px] overflow-y-auto p-1 outline-none"
+          className="easel-scroll max-h-[340px] overflow-y-auto overscroll-contain p-1 outline-none"
         >
           {defaultOption && !query.trim() ? row(null) : null}
           {rows.map((group) => (

@@ -41,7 +41,12 @@ export function AttachmentTile({
       title={`${file.name} · ${sizeLabel(file.size)}`}
     >
       {isImage(file.mime) && url ? (
-        <img src={url} alt={file.name} className="h-full w-full object-cover" draggable={false} />
+        <img
+          src={url}
+          alt={file.name}
+          className="ai-attachment-image h-full w-full rounded-[10px] object-cover"
+          draggable={false}
+        />
       ) : (
         <>
           <FileText size={15} className="shrink-0 text-[var(--text-tertiary)]" />

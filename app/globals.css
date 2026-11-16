@@ -796,7 +796,7 @@ body:has(.easel-tooltip[data-state="instant-open"]) .easel-tooltip[data-state="c
     var(--ease-out);
 }
 .easel-press:not(:disabled):active {
-  transform: scale(0.97);
+  transform: scale(0.96);
 }
 
 /* Disclosure chevrons turn a quarter; the sidebar tree and sections animate height with collapseClass(). */

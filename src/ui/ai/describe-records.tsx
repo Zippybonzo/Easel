@@ -173,7 +173,7 @@ export function DescribeRecords({
           )}
           aria-busy={working || undefined}
         >
-          <div className="easel-scroll flex max-h-[min(340px,45vh)] flex-col gap-0.5 overflow-y-auto">
+          <div className="easel-scroll flex max-h-[min(340px,45vh)] flex-col gap-0.5 overflow-y-auto overscroll-contain">
             {records.map((record, index) => (
               <RecordRow
                 // The server re-sends the whole list on a change, so position is the identity.
