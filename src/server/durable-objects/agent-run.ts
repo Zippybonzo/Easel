@@ -59,6 +59,11 @@ export class AgentRun extends DurableObject<EaselEnv> {
   private running = false;
   private log: AiStreamEvent[] = [];
   private inbox: string[] = [];
+  /**
+   * Answers from agents the reply started without waiting (`start_agent_task`) that came back
+   * while it was working: read at its next step, or by `collect_agent_results`.
+   */
+  private early: Record<string, ParkedResult> = {};
   private abort: AbortController | null = null;
   private watchers = new Set<ReadableStreamDefaultController<Uint8Array>>();
   private heartbeat: ReturnType<typeof setInterval> | null = null;
@@ -124,13 +129,22 @@ export class AgentRun extends DurableObject<EaselEnv> {
         callId?: string;
         result?: ParkedResult;
       };
+      if (!callId || !result) return Response.json({ ok: false, accepted: false });
+      // Working: the run reads it at its next step.
+      if (this.running) {
+        this.early[callId] ??= result;
+        return Response.json({ ok: true, accepted: true });
+      }
       const parked = await this.loadParked();
-      if (parked && callId && result && !parked.results[callId]) {
+      // Nothing here to give it to: the reply that started it has ended. The caller wakes the
+      // conversation with a turn of its own (see `handleSubcallJob`).
+      if (!parked) return Response.json({ ok: true, accepted: false });
+      if (!parked.results[callId]) {
         parked.results[callId] = result;
         await this.saveParked(parked);
       }
-      if (!this.running) await this.wake(false);
-      return Response.json({ ok: true });
+      await this.wake(false);
+      return Response.json({ ok: true, accepted: true });
     }
     return new Response("Not found", { status: 404 });
   }
@@ -218,6 +232,7 @@ export class AgentRun extends DurableObject<EaselEnv> {
           signal,
           {
             interjections: () => this.inbox.splice(0),
+            delivered: () => this.early,
             onPark: async (state) => {
               parked = state;
             },
@@ -246,6 +261,7 @@ export class AgentRun extends DurableObject<EaselEnv> {
       // The answer is saved, or, parked, the state to carry on from; a later visit reads that.
       this.log = [];
       this.inbox = [];
+      this.early = {};
       // An answer that came back while this was still winding down is picked up now.
       if (parked) await this.wake(false);
     }
@@ -259,7 +275,8 @@ export class AgentRun extends DurableObject<EaselEnv> {
       body,
       log: [...this.log],
       inbox: this.inbox.splice(0),
-      results: {},
+      // Answers that came in while it worked and weren't read yet wait with it.
+      results: { ...this.early },
       parkedAt,
     });
     await this.ctx.storage.setAlarm(parkedAt + PARK_TIMEOUT_MS);
@@ -267,6 +284,8 @@ export class AgentRun extends DurableObject<EaselEnv> {
     // waiting for it.
     const unsent: Record<string, ParkedResult> = {};
     for (const [callId, work] of Object.entries(state.run.work)) {
+      // Waiting on agents already at work (`awaits`): nothing to send.
+      if (!work.job) continue;
       try {
         await this.env.JOBS.send({ ...work.job, callId });
       } catch (error) {
@@ -292,20 +311,38 @@ export class AgentRun extends DurableObject<EaselEnv> {
     const parked = await this.loadParked();
     if (!parked) return;
     const waiting = parked.run.checkpoint.pending.parked;
-    const missing = waiting.filter((id) => !parked.results[id]);
+    const awaitsOf = (id: string) => parked.run.work[id]?.awaits ?? null;
+    // A call is answered by its own result, or, waiting on agents already at work, by theirs.
+    const answered = (id: string) => {
+      const awaits = awaitsOf(id);
+      return awaits ? awaits.every((task) => parked.results[task]) : !!parked.results[id];
+    };
+    const missing = waiting.filter((id) => !answered(id));
     if (missing.length && !force && !parked.stopped) return;
     const results = { ...parked.results };
+    const used = new Set<string>(waiting);
+    for (const id of waiting) {
+      const awaits = awaitsOf(id);
+      if (!awaits) continue;
+      for (const task of awaits) used.add(task);
+      const { combineResults } = await import("../ai/agents/delegate");
+      const tasks = (parked.run.checkpoint.delegated ?? []).filter((t) => awaits.includes(t.id));
+      results[id] = combineResults(tasks, parked.results);
+    }
     for (const id of missing)
-      results[id] = {
-        content: parked.stopped
-          ? "Stopped before the other agent answered."
-          : "The other agent didn’t answer in time. Carry on without its answer, and say so.",
-        isError: true,
-      };
+      if (!awaitsOf(id))
+        results[id] = {
+          content: parked.stopped
+            ? "Stopped before the other agent answered."
+            : "The other agent didn’t answer in time. Carry on without its answer, and say so.",
+          isError: true,
+        };
     await this.clearParked();
     // The reply carries on from where the browser last saw it: the pause itself is dropped.
     this.log = parked.log.filter((event) => event.t !== "paused");
     this.inbox = parked.inbox;
+    // Answers from agents it started that this resume doesn't use are read at its next step.
+    this.early = Object.fromEntries(Object.entries(parked.results).filter(([id]) => !used.has(id)));
     let turn = emptyTurn();
     for (const event of this.log) turn = foldEvent(turn, event);
     this.begin(

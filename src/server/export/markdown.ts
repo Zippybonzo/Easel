@@ -142,6 +142,12 @@ export function blocksToMarkdown(blocks: Block[], depth = 0): string {
       case "aiBlock":
         out.push(blocksToMarkdown(block.children ?? [], depth));
         break;
+      case "aiImage":
+        if (block.props?.url)
+          out.push(
+            `![${String(block.props?.prompt ?? "").replace(/[\[\]\n]/g, " ")}](${block.props.url})`,
+          );
+        break;
       case "agentEmbed":
         out.push(`*${agentLine(block)}*`);
         break;

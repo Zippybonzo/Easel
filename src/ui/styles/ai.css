@@ -816,6 +816,160 @@ button.ai-block-prompt:hover {
   }
 }
 
+/* Where a picture is about to appear: a warm, drifting noise field (see NoisePlaceholder). */
+.ai-noise {
+  position: relative;
+  display: flex;
+  width: 100%;
+  max-height: 460px;
+  align-items: center;
+  justify-content: center;
+  margin-bottom: 8px;
+  overflow: hidden;
+  border-radius: 10px;
+  background: var(--ai-bg);
+}
+.ai-noise--fill {
+  position: absolute;
+  inset: 0;
+  max-height: none;
+  margin: 0;
+  border-radius: 8px;
+  opacity: 0.92;
+}
+.ai-noise-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.ai-noise-content {
+  position: relative;
+  display: flex;
+  max-width: 86%;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 10px 14px;
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--bg-primary) 62%, transparent);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+}
+.ai-noise-content:empty {
+  display: none;
+}
+
+/* Image blocks: a picture with its prompt, made again in place. */
+.ai-image-block {
+  width: 100%;
+  padding: 2px 0;
+}
+.ai-image-block--empty {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 8px;
+  border-radius: 8px;
+  color: var(--text-tertiary);
+  font-size: 14px;
+}
+.ai-image-figure {
+  position: relative;
+  margin: 0;
+}
+/* Sized to the picture, so its tools and progress sit on it rather than on the column. */
+.ai-image-frame {
+  position: relative;
+  width: fit-content;
+  max-width: 100%;
+  margin: 0 auto;
+}
+.ai-image-figure img {
+  display: block;
+  max-width: 100%;
+  max-height: 640px;
+  border-radius: 8px;
+  transition: opacity var(--dur-fade) var(--ease-out);
+}
+.ai-image-figure--busy img {
+  opacity: 0.45;
+}
+.ai-image-overlay {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  border-radius: 8px;
+}
+.ai-image-tools {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  display: flex;
+  gap: 2px;
+  padding: 2px;
+  border-radius: 9px;
+  background: var(--bg-primary);
+  box-shadow: var(--shadow-popover);
+  opacity: 0;
+  transition: opacity var(--dur-hover) var(--ease-out);
+}
+.ai-image-frame:hover .ai-image-tools,
+.ai-image-frame:focus-within .ai-image-tools,
+.ai-image-tools:has([data-state="open"]) {
+  opacity: 1;
+}
+@media (hover: none) {
+  .ai-image-tools {
+    opacity: 1;
+  }
+}
+.ai-image-tool {
+  display: inline-flex;
+  height: 26px;
+  align-items: center;
+  gap: 5px;
+  padding: 0 8px;
+  border-radius: 7px;
+  color: var(--text-secondary);
+  font-size: 12.5px;
+  font-weight: 500;
+}
+.ai-image-tool:hover,
+.ai-image-tool[data-state="open"] {
+  background: var(--bg-hover);
+  color: var(--text-primary);
+}
+.ai-image-tool:focus-visible {
+  box-shadow: var(--shadow-focus);
+}
+.ai-image-caption {
+  display: flex;
+  max-width: 100%;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 6px 4px 0;
+  color: var(--text-tertiary);
+  font-size: 12.5px;
+}
+.ai-image-caption-meta {
+  flex: none;
+  white-space: nowrap;
+}
+.ai-image-caption-meta::before {
+  content: "·";
+  margin-right: 6px;
+}
+@media (max-width: 520px) {
+  .ai-image-caption-meta {
+    display: none;
+  }
+}
+
 /* Suggested edits, in place. */
 .easel-editor .ai-suggest-strike .bn-inline-content {
   color: var(--color-text-red, var(--danger));

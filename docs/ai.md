@@ -38,6 +38,47 @@ their price and capabilities**, so everyday requests never load the catalog; the
 refreshes the snapshots. Routers (`openrouter/auto`) and `:batch` endpoints are left out: a router
 cannot be price-capped, and a batch endpoint answers hours later.
 
+Image models are read against the image router's own list as well (`/images/models`): only a
+model it serves can draw here, and one that only returns SVG (Recraft's vector models) can't be
+stored as an image, so either loses its image side. Each image model's snapshot carries the
+shapes it takes (`imageRatios`) and whether it takes pictures in (`imageReferences`, which is what
+editing needs).
+
+### Files in a conversation
+
+The prompt takes files: the paperclip, a paste or a drop, up to six per message, uploaded through
+the normal file pipeline. `src/server/ai/attachments.ts` decides what the model gets: text files
+(Markdown, CSV, JSON, code…) written into the message, up to 40,000 characters; pictures as images
+for a model that can see (and a line saying so for one that can't); PDFs as file parts, which
+OpenRouter's free `pdf-text` parser reads for models that can't; anything else by name. Pictures
+and PDFs are kept in the conversation as `easel-file:<id>` references and resolved only as each
+request is sent (a signed link when storage can sign one, the bytes otherwise), after checking
+again that the person can read the file; only the last three messages with files keep them, and
+older ones are named. Agents read files on pages the same way with `read_file`, and look at
+pictures with `view_image`.
+
+### Making images
+
+The slash menu's AI image is a block: a prompt, a shape, a model (the picker remembers the last
+one chosen in the workspace, per browser) and the picture, stored as an ordinary file. It can be
+made again, its prompt edited, or turned into a plain image. Selecting an image offers Edit with
+AI, and agents call `generate_image`, naming a model when the person did ("make it with FLUX").
+
+`createAiImage` (`src/server/ai/images.ts`) makes one request at a time and works to get a picture
+back: the shape asked for is fitted to the nearest one the model takes; a busy or briefly broken
+model (429, 5xx, timeouts) is tried again after 1.5 s and 4 s; a request it turns down (400) is
+tried once without a shape; an answer with no picture is tried once more; and when the model
+still can't, one other image model of the workspace's (its default first) gets the same request,
+and the result says which model made it ("FLUX.2 Pro couldn’t make it, so this one is from
+Seedream"). While it draws, the space it will fill shows a slow, warm Perlin field
+(`NoisePlaceholder`): seeded by the prompt and the moment, coloured from coral to amber by the
+prompt, pale in light mode and ember-dark in dark, the same in the block, "AI image" and a chat
+where an agent is making one. A refused prompt (403), the account (401, 402) and the budget are never retried. Every
+answer is billed as the provider bills it. The browser asks `/api/ai/image` for a stream: a
+comment every ten seconds keeps a slow model's request alive, and `progress` events say when it is
+trying again or turning to another model; without `Accept: text/event-stream` it answers with
+plain JSON.
+
 ### Permissions
 
 An agent acts with the permissions of the person it is acting for, checked on every page it
@@ -420,7 +461,29 @@ Agents can work together two ways. `call_agent` hands a task to another agent an
 answer (a sub-agent: its own instructions, model and access, with its scope narrowed to what the
 caller may also reach). The agent asked gets a conversation of its own ("Asked by Chief of
 Staff: …"), owned by the person, linked from the step that asked ("Follow along" while it
-works, "Open conversation" after), and listed in its Activity. Following it shows its steps and
+works, "Open conversation" after), and listed in its Activity.
+
+An agent chooses how to hand work over. `call_agent` waits in context for the answer: in a
+conversation's object the reply parks and the object sleeps until it comes back (see "What it
+costs to run"). `start_agent_task` starts the other agent and returns at once, so the caller
+keeps working; up to four can be out. Their answers come back to the caller on their own: at its
+next step while it is still working, framed as another agent's words; or, in a conversation's
+object, through `/resume` into whatever state the reply is in: read at its next step while it
+runs, kept with it while it is parked, and, once the reply has ended, as a new turn in the
+conversation ("Researcher reported back", drawn as a section of the agent's work, not as the
+person's message) so the agent picks it up. `collect_agent_results` waits for the ones still out
+(the object parks for that too). A run with no conversation object (a schedule, a check-in) runs
+the started agents alongside it in the same job, and waits for any still out before it ends.
+
+A started agent and its caller can message each other while it works. The caller's
+`message_agent_task` writes the message into the started agent's conversation (shown as "Message
+from Easel Agent"), and the agent reads it at its next step. The started agent's `message_caller`
+travels the same way its answer does: read at the caller's next step, kept while it sleeps, or a
+new turn ("Message from Researcher") once the caller's reply is over. An open conversation looks
+in every five seconds, from D1 only, while agents it started are still out (`agentsOut` on the
+thread), and joins a woken turn live.
+
+Following an agent another agent asked shows its steps and
 thinking as they happen: the run writes a snapshot of its reply every two seconds (and once more
 at the end of a burst), and its run row is reserved the moment it is asked, so the conversation
 reads as working while it waits its turn in the queue. `message_agent` sends a message and moves on; the other agent runs when

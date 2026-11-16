@@ -1,8 +1,9 @@
 import type { AiEffort, AiStreamEvent, AiUsage, AiUsageKind } from "@/ai/types";
 import type { SessionUser } from "../../auth/session";
 import type { AgentToolset, AiRunStatus, AiRunTrigger, WorkspaceRole } from "../../db/schema";
+import type { DelegatedTask, Delegations } from "../agents/delegate";
 import type { ResolvedAi } from "../config";
-import type { ChatMessage } from "../openrouter";
+import type { ChatMessage, ContentPart } from "../openrouter";
 import type { KnownUrls } from "./known-urls";
 
 /**
@@ -79,14 +80,27 @@ export type ToolContext = {
    * this may answer with `ToolResult.parked` rather than doing the work itself.
    */
   canPark?: boolean;
+  /** Other agents this run started without waiting (`start_agent_task`). */
+  delegations?: Delegations;
+  /**
+   * Answers from those agents that reached a conversation's object while this run was
+   * working, by task id. Unset anywhere else.
+   */
+  delivered?: () => Record<string, ParkedResult>;
+  /**
+   * Set when this run is an agent another one started without waiting: sends the caller a
+   * message mid-task (a question, an early finding), which reaches it however it is placed.
+   */
+  toCaller?: (text: string) => Promise<void>;
 };
 
 /**
  * Work a tool handed off instead of doing in the run (see `ToolContext.canPark`): the job that
- * does it, sent to the queue once the run has saved where it is. Whatever finishes the job
- * resumes the run with a `ParkedResult` for this call.
+ * does it, sent to the queue once the run has saved where it is, or the answers it waits for
+ * from agents already working (`awaits`, task ids), with nothing to send. Whatever finishes
+ * the work resumes the run with a `ParkedResult` for this call.
  */
-export type ParkedWork = { job: Record<string, unknown> };
+export type ParkedWork = { job?: Record<string, unknown>; awaits?: string[] };
 
 /** What a parked call came back with: its tool result, and what it read and spent. */
 export type ParkedResult = {
@@ -124,6 +138,10 @@ export type RunCheckpoint = {
   seen: [string, number][];
   refusals: number;
   nudged: boolean;
+  /** Agents started without waiting, and whether this run has read their answers. */
+  delegated?: DelegatedTask[];
+  /** Messages from those agents already read (see `Delegations.note`). */
+  notesSeen?: string[];
   /** The conversation the model sees after the system prompt, up to the step that parked. */
   messages: ChatMessage[];
   /** That step: its calls in the order asked, the results already in, and the ones parked. */
@@ -149,6 +167,11 @@ export type ToolResult = {
    * attaches these as one user message right after the step's tool results.
    */
   images?: string[];
+  /**
+   * Files for the model to read (`read_file`): parts with `easel-file:` references, resolved
+   * when sent (see `attachments.ts`), attached the same way as `images`.
+   */
+  files?: ContentPart[];
   /** The page this call changed, for `ai_actions`, when it isn't one its arguments name. */
   target?: { type: string; id: string };
   /** Not done here: handed to the queue while the run sleeps (see `ToolContext.canPark`). */
@@ -201,6 +224,8 @@ export type RunAgentInput = {
   history?: ChatMessage[];
   /** The new message. */
   prompt: string;
+  /** The new message with pictures or documents beside its words (`prompt` is its text). */
+  promptParts?: ContentPart[];
   /** Built-in tool groups to offer. The workspace's AI permissions still apply on top. */
   toolsets: AgentToolset[];
   /** Tools beyond the built-in ones: tool connections, sub-agents. */
@@ -234,6 +259,10 @@ export type RunAgentInput = {
   canPark?: boolean;
   /** Carries on a run that parked, with what its parked calls came back with, by call id. */
   resume?: { checkpoint: RunCheckpoint; results: Record<string, ParkedResult> };
+  /** See `ToolContext.delivered`. */
+  delivered?: () => Record<string, ParkedResult>;
+  /** See `ToolContext.toCaller`. */
+  toCaller?: (text: string) => Promise<void>;
   /**
    * A run row reserved before the run could start (another agent's, waiting in the queue), so
    * its conversation reads as working from the moment it was asked. The run takes it over.
@@ -248,10 +277,11 @@ export type RunAgentInput = {
   /** Thinking effort for this run. Unset uses the workspace's default ("auto" sends nothing). */
   effort?: AiEffort;
   /**
-   * Called at the start of every step: messages the person sent while the run was working.
-   * They are shown to the model as new user messages before its next move.
+   * Called at the start of every step: messages the person sent while the run was working (or,
+   * for an agent another one started, that agent's messages). They are shown to the model as
+   * new user messages before its next move.
    */
-  interjections?: () => string[];
+  interjections?: () => string[] | Promise<string[]>;
   /** Stop once the run has cost this much, whatever the workspace budget says. */
   maxCostMicros?: number;
   parentRunId?: string | null;

@@ -5,7 +5,7 @@ const { resolveAi } = await import("@/server/ai/config");
 const { invalidateWorkspaceAi } = await import("@/server/ai/config");
 const { localClear } = await import("@/server/cache/local");
 const { chatStream } = await import("@/server/ai/openrouter");
-const { slimCatalog, slimModel } = await import("@/server/ai/catalog");
+const { imageRouterInfo, slimCatalog, slimModel } = await import("@/server/ai/catalog");
 const { monthSpendMicros, usageSummary, writeUsage } = await import("@/server/ai/usage");
 const { toModelRef } = await import("@/ai/models");
 
@@ -102,6 +102,51 @@ describe("catalog slimmer", () => {
       raw(),
     ]);
     expect(list.map((m) => m.id)).toEqual(["acme/model-a"]);
+  });
+
+  it("keeps only the image models the image endpoint serves, with the shapes each takes", () => {
+    const image = (id: string, output = ["image"]) =>
+      raw({ id, architecture: { input_modalities: ["text", "image"], output_modalities: output } });
+    const router = imageRouterInfo([
+      {
+        id: "acme/painter",
+        supported_parameters: {
+          aspect_ratio: { type: "enum", values: ["1:1", "16:9", "auto"] },
+          input_references: { type: "range", min: 0, max: 4 },
+        },
+      },
+      {
+        id: "acme/vector",
+        supported_parameters: { output_format: { type: "enum", values: ["svg"] } },
+      },
+      { id: "acme/talker", supported_parameters: {} },
+    ]);
+    const list = slimCatalog(
+      [
+        image("acme/painter"),
+        image("acme/vector"),
+        image("acme/painter:free"),
+        image("acme/talker", ["text", "image"]),
+        image("acme/chatty", ["text", "image"]),
+      ],
+      router,
+    );
+    const byId = Object.fromEntries(list.map((m) => [m.id, m]));
+    // Served and raster: kept, with its shapes ("auto" is no shape) and references.
+    expect(byId["acme/painter"]).toMatchObject({
+      imageOut: true,
+      imageRatios: ["1:1", "16:9"],
+      imageReferences: true,
+    });
+    // SVG only, or not served by the image endpoint: an image-only model goes.
+    expect(byId["acme/vector"]).toBeUndefined();
+    expect(byId["acme/painter:free"]).toBeUndefined();
+    // Served, taking no shape: kept with none.
+    expect(byId["acme/talker"]).toMatchObject({ imageOut: true, imageRatios: [] });
+    // Writes text too but isn't served for pictures: kept as a text model.
+    expect(byId["acme/chatty"]).toMatchObject({ imageOut: false });
+    // With no router list to go by, image models stay as the main list has them.
+    expect(slimCatalog([image("acme/vector")]).map((m) => m.imageOut)).toEqual([true]);
   });
 });
 

@@ -8,7 +8,14 @@ import { readStorage, writeStorage } from "@/lib/storage";
 import { useSyncExternalStore } from "react";
 import { draftKey, loadDraft, saveDraft } from "./drafts";
 import { refreshAgentUnread } from "./panel-state";
-import { type AgentTurn, type UserTurn, emptyTurn, foldEvent, settleTurn } from "./parts";
+import {
+  type AgentTurn,
+  type ChatAttachment,
+  type UserTurn,
+  emptyTurn,
+  foldEvent,
+  settleTurn,
+} from "./parts";
 
 /**
  * A conversation in the browser: its messages, the turn being streamed and how to send, stop
@@ -40,6 +47,11 @@ export type ConversationState = {
    * agent asked for help): it is read again every few seconds until that run is done.
    */
   following?: boolean;
+  /**
+   * Agents a reply here started without waiting that are still at work: their answers come
+   * back into this conversation, so it is looked at now and then until they have.
+   */
+  agentsOut?: string[];
   /** Older messages than these are stored ("Show earlier" reads them). */
   hasEarlier?: boolean;
   loadingEarlier?: boolean;
@@ -65,6 +77,9 @@ const isLocalId = (id: string) => /^[ua]-/.test(id);
 
 /** How often a conversation another run is writing is read again while it works. */
 const FOLLOW_EVERY_MS = 2000;
+
+/** How often a conversation waiting on agents it started is looked in on. */
+const WATCH_OUT_MS = 5000;
 
 /** The reply-to-come of a followed run that hasn't started yet: one id, so it doesn't redraw. */
 const WAITING_ID = "a-waiting";
@@ -112,6 +127,8 @@ export type SendInput = {
   selection?: string | null;
   skill?: { id: string; name: string } | null;
   mentions?: { id: string; title: string }[];
+  /** Files attached to the message, already uploaded. */
+  attachments?: ChatAttachment[];
 };
 
 /** Fired with the draft's key when text is put back in a prompt that is already on screen. */
@@ -165,6 +182,8 @@ export function useAnyAgentWorking(): boolean {
 export class Conversation {
   private state: ConversationState;
   private listeners = new Set<() => void>();
+  /** The conversation load whose agents-out watch is running, if any. */
+  private outWatch: number | null = null;
   private abort: AbortController | null = null;
   private lastSend: SendInput | null = null;
   /** The stream just read ended because the reply is asleep while another agent works. */
@@ -271,6 +290,7 @@ export class Conversation {
         thread: { id: string; title: string };
         agent: AgentInfo | null;
         working?: boolean;
+        agentsOut?: string[];
         hasEarlier?: boolean;
         messages: (
           | { id: string; role: "user"; turn: UserTurn }
@@ -286,6 +306,7 @@ export class Conversation {
           !!data.working,
         ),
         hasEarlier: !!data.hasEarlier,
+        agentsOut: data.agentsOut ?? [],
         status: "idle",
       });
       announceThreadsChanged();
@@ -295,6 +316,8 @@ export class Conversation {
       void this.attach(threadId, token, !!data.working);
       // Or written by a run that has no live reply to join: read it again as it goes.
       this.follow(threadId, token, !!data.working);
+      // Or waiting on agents it started: look in now and then for their answer coming back.
+      if (!data.working && data.agentsOut?.length) this.watchOut(threadId, token);
     } catch (error) {
       if (token !== this.loadToken) return;
       this.set({
@@ -412,6 +435,7 @@ export class Conversation {
       skill: input.skill ?? null,
       mentions: input.mentions ?? [],
       mode: input.mode ?? "ask",
+      ...(input.attachments?.length ? { attachments: input.attachments } : {}),
     };
     this.set({
       status: "streaming",
@@ -438,6 +462,9 @@ export class Conversation {
           mentions: input.mentions?.map((m) => m.id) ?? [],
           agentId: this.state.agent?.id ?? null,
           timeZone: browserTimeZone(),
+          ...(input.attachments?.length
+            ? { attachments: input.attachments.map((a) => a.fileId) }
+            : {}),
         },
         options,
       ),
@@ -582,6 +609,17 @@ export class Conversation {
       if (this.abort === abort) this.abort = null;
       this.untrack();
       this.set({ status: "idle", reconnecting: false });
+      // The reply started other agents without waiting: their answers come back here.
+      const last = this.state.messages.at(-1);
+      const threadId = this.state.threadId;
+      if (
+        threadId &&
+        last?.role === "assistant" &&
+        last.turn.parts.some(
+          (p) => p.type === "tools" && p.steps.some((s) => s.name === "start_agent_task"),
+        )
+      )
+        this.watchOut(threadId, this.loadToken);
       announceThreadsChanged();
     }
   }
@@ -731,6 +769,54 @@ export class Conversation {
         if (token === this.loadToken) this.set({ following: false });
       }
     }, FOLLOW_EVERY_MS);
+  }
+
+  /**
+   * Looks in on a conversation whose agents are still out (`agentsOut`), every few seconds and
+   * only from D1, until one reports back: that turn is then joined live, like any reply.
+   */
+  private watchOut(threadId: string, token: number, again = false) {
+    // One watch per conversation opened.
+    if (!again && this.outWatch === token) return;
+    this.outWatch = token;
+    const next = () => this.watchOut(threadId, token, true);
+    setTimeout(async () => {
+      if (token !== this.loadToken || this.state.threadId !== threadId) return;
+      if (this.working || (typeof document !== "undefined" && document.hidden)) return next();
+      try {
+        const data = await apiGet<{
+          working?: boolean;
+          agentsOut?: string[];
+          messages: (
+            | { id: string; role: "user"; turn: UserTurn }
+            | { id: string; role: "assistant"; turn: AgentTurn }
+          )[];
+        }>(`/api/ai/threads/${threadId}`);
+        if (token !== this.loadToken || this.state.threadId !== threadId) return;
+        if (this.working) return next();
+        this.set({ agentsOut: data.agentsOut ?? [] });
+        const known = new Set(this.state.messages.map((m) => m.id));
+        const fresh = data.messages.filter((m) => !known.has(m.id));
+        if (fresh.length) {
+          // One reported back: its turn shows, and joins live while it is being answered.
+          const first = data.messages[0]?.id;
+          const kept = first
+            ? this.state.messages.filter((m) => !isLocalId(m.id) && m.id < first)
+            : [];
+          this.set({
+            messages: liveTail([...kept, ...data.messages.map((m) => ({ ...m }))], !!data.working),
+          });
+          announceThreadsChanged();
+          void this.attach(threadId, token, !!data.working);
+          this.follow(threadId, token, !!data.working);
+        }
+        if (data.agentsOut?.length) next();
+        else this.outWatch = null;
+      } catch {
+        // Out of reach: try again later rather than give up on the answer.
+        next();
+      }
+    }, WATCH_OUT_MS);
   }
 
   /** Replaces what is on screen with the stored thread (a reply finished while away). */

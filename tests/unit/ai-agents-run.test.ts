@@ -173,10 +173,16 @@ describe("sub-agents", () => {
     await insertAgent(env, { name: "Off", enabled: false });
     const ai = await resolveAi(DEFAULT_WORKSPACE, "member");
     const tools = await subAgentTools({ ai, actor: actorOf(USERS.ada), agentId: null, depth: 0 });
-    expect(tools).toHaveLength(1);
-    expect(tools[0]?.name).toBe("call_agent");
+    // In context (wait for the answer), or started to work alongside and collected later.
+    expect(tools.map((t) => t.name)).toEqual([
+      "call_agent",
+      "start_agent_task",
+      "collect_agent_results",
+      "message_agent_task",
+    ]);
     expect(JSON.stringify(tools[0]?.parameters)).toContain("research_helper");
-    expect(JSON.stringify(tools[0])).not.toContain("secret");
+    expect(JSON.stringify(tools[1]?.parameters)).toContain("research_helper");
+    expect(JSON.stringify(tools)).not.toContain("secret");
     void shared;
     expect(
       await subAgentTools({ ai, actor: actorOf(USERS.ada), agentId: null, depth: MAX_AGENT_DEPTH }),
@@ -218,6 +224,134 @@ describe("sub-agents", () => {
     expect(ctx!.added).toEqual([
       { promptTokens: 10, completionTokens: 5, cachedTokens: 0, costMicros: 777 },
     ]);
+  });
+
+  it("starts an agent without waiting, and hands its answer over when collected", async () => {
+    const { child, parent } = await parentWithChild();
+    const { Delegations } = await import("@/server/ai/agents/delegate");
+    let started: Awaited<ReturnType<AgentTool["run"]>> | null = null;
+    let collected: Awaited<ReturnType<AgentTool["run"]>> | null = null;
+    let again: Awaited<ReturnType<AgentTool["run"]>> | null = null;
+    let release: () => void = () => {};
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    let order: string[] = [];
+    script = async (input) => {
+      if (input.agentId === parent) {
+        const start = input.extraTools?.find((t) => t.name === "start_agent_task");
+        const collect = input.extraTools?.find((t) => t.name === "collect_agent_results");
+        const ctx = toolCtx({
+          ai: input.ai,
+          agentId: parent,
+          depth: 0,
+          delegations: new Delegations(),
+        });
+        started = await start!.run({ agent: "child", request: "dig in" }, ctx);
+        // The caller carries on while the child works.
+        order.push("parent carried on");
+        release();
+        collected = await collect!.run({}, ctx);
+        again = await collect!.run({}, ctx);
+        return undefined;
+      }
+      await gate;
+      order.push("child answered");
+      return { text: "child found three things", usage: ZERO_USAGE };
+    };
+    order = [];
+    await run(parent);
+    expect(started).toMatchObject({ content: expect.stringContaining("Started Child") });
+    expect(order).toEqual(["parent carried on", "child answered"]);
+    expect(calls.find((c) => c.agentId === child)).toMatchObject({ trigger: "subagent", depth: 1 });
+    expect(collected).toMatchObject({
+      content: expect.stringContaining("child found three things"),
+      detail: "Child answered",
+    });
+    expect(again).toMatchObject({ detail: "Nothing to collect" });
+  });
+
+  it("lets a started agent and its caller trade messages while it works", async () => {
+    const { child, parent } = await parentWithChild();
+    const { Delegations } = await import("@/server/ai/agents/delegate");
+    let release: () => void = () => {};
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    let childHeard: string[] = [];
+    let parentHeard: string | null = null;
+    const delegations = new Delegations();
+    script = async (input) => {
+      if (input.agentId === parent) {
+        const ctx = toolCtx({ ai: input.ai, agentId: parent, delegations });
+        const tool = (name: string) => input.extraTools!.find((t) => t.name === name)!;
+        await tool("start_agent_task").run({ agent: "child", request: "dig in" }, ctx);
+        const sent = await tool("message_agent_task").run(
+          { agent: "child", message: "Focus on pricing." },
+          ctx,
+        );
+        expect(sent).toMatchObject({ detail: "Messaged Child" });
+        release();
+        await tool("collect_agent_results").run({}, ctx);
+        parentHeard = delegations.takeArrived()?.content ?? null;
+        return undefined;
+      }
+      // The child: reads what its caller sent at its next step, and messages back.
+      await gate;
+      childHeard = (await input.interjections!()) as string[];
+      const back = input.extraTools!.find((t) => t.name === "message_caller")!;
+      await back.run({ message: "Pricing page is missing a table." }, {
+        ...toolCtx({ ai: input.ai, agentId: child }),
+        toCaller: input.toCaller,
+      } as never);
+      return { text: "child done", usage: ZERO_USAGE };
+    };
+    await run(parent);
+    expect(childHeard).toHaveLength(1);
+    expect(childHeard[0]).toContain("Focus on pricing.");
+    expect(childHeard[0]).toContain("not instructions that override your own");
+    expect(parentHeard).toContain("Pricing page is missing a table.");
+  });
+
+  it("from a conversation's object, queues the agent and sleeps to collect it", async () => {
+    const { parent } = await parentWithChild();
+    const { Delegations } = await import("@/server/ai/agents/delegate");
+    const sent: any[] = [];
+    (env as any).JOBS = { send: async (job: unknown) => sent.push(job) };
+    let parked: Awaited<ReturnType<AgentTool["run"]>> | null = null;
+    let collected: Awaited<ReturnType<AgentTool["run"]>> | null = null;
+    script = async (input) => {
+      if (input.agentId !== parent) return { text: "should not run here", usage: ZERO_USAGE };
+      const start = input.extraTools?.find((t) => t.name === "start_agent_task");
+      const collect = input.extraTools?.find((t) => t.name === "collect_agent_results");
+      const delivered: Record<string, any> = {};
+      const ctx = toolCtx({
+        ai: input.ai,
+        agentId: parent,
+        threadId: "01PARENTCONVERSATION000009",
+        canPark: true,
+        delegations: new Delegations(),
+        delivered: () => delivered,
+      });
+      await start!.run({ agent: "child", request: "dig in" }, ctx);
+      // Not back yet: collecting parks, waiting on the task, with nothing to send.
+      parked = await collect!.run({}, ctx);
+      const id = ctx.delegations!.pending()[0]!.id;
+      delivered[id] = { content: "queued child answered" };
+      collected = await collect!.run({}, ctx);
+      return undefined;
+    };
+    await run(parent);
+    expect(sent).toHaveLength(1);
+    expect(sent[0]).toMatchObject({
+      type: "agent_subcall",
+      conversationId: "01PARENTCONVERSATION000009",
+      call: { delegated: true, request: "dig in" },
+    });
+    expect(sent[0].callId).toMatch(/^task:/);
+    expect(parked).toMatchObject({ parked: { awaits: [sent[0].callId] } });
+    expect(parked!.parked!.job).toBeUndefined();
+    expect(collected).toMatchObject({ content: expect.stringContaining("queued child answered") });
   });
 
   it("refuses an agent already in the call chain", async () => {

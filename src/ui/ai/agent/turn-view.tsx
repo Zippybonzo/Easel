@@ -25,6 +25,7 @@ import { Tooltip } from "@/ui/tooltip";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
+  Fragment,
   type ReactNode,
   memo,
   useCallback,
@@ -36,6 +37,8 @@ import {
 } from "react";
 import { AiMark, AiMarkdown, AiThinking } from "..";
 import { AgentAvatar } from "../agent-avatar";
+import { NoisePlaceholder } from "../noise-placeholder";
+import { AttachmentTile } from "./attachments";
 import type { AgentInfo } from "./conversation-store";
 import {
   type AgentPart,
@@ -86,6 +89,21 @@ export const UserMessage = memo(function UserMessage({
     );
   return (
     <div className="flex flex-col items-end gap-1.5 ai-rise">
+      {turn.attachments?.length ? (
+        <div className="flex max-w-[90%] flex-wrap justify-end gap-1.5">
+          {turn.attachments.map((file) => (
+            <a
+              key={file.fileId}
+              href={`/api/files/${file.fileId}`}
+              target="_blank"
+              rel="noreferrer"
+              className="rounded-[10px] outline-none focus-visible:shadow-[var(--shadow-focus)]"
+            >
+              <AttachmentTile file={file} />
+            </a>
+          ))}
+        </div>
+      ) : null}
       {chips.length || turn.mode === "research" ? (
         <div className="flex max-w-[90%] flex-wrap justify-end gap-1">
           {turn.mode === "research" ? (
@@ -683,7 +701,26 @@ export const AgentMessage = memo(function AgentMessage({
               </div>
             ) : null;
           case "tools":
-            return <ToolSteps key={index} steps={part.steps} live={streaming} />;
+            return (
+              <Fragment key={index}>
+                <ToolSteps steps={part.steps} live={streaming} />
+                {streaming
+                  ? part.steps
+                      .filter((step) => step.state === "running" && step.name === "generate_image")
+                      .map((step) => (
+                        // The picture an agent is making, where it will show, as on a page.
+                        <NoisePlaceholder
+                          key={step.id}
+                          seed={`${step.label}@${step.id}`}
+                          ratio={16 / 9}
+                          className="ai-rise mt-1 max-w-[420px]"
+                        >
+                          <AiThinking label={step.label} />
+                        </NoisePlaceholder>
+                      ))
+                  : null}
+              </Fragment>
+            );
           case "artifact":
             return <ArtifactCard key={`${part.id}`} part={part} onOpen={open} />;
           case "suggest":

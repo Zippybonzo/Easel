@@ -228,6 +228,13 @@ export async function deleteThread(
   ]);
 }
 
+/** Removes one message from a conversation (a turn made for a reply that never started). */
+export async function deleteMessage(threadId: string, messageId: string): Promise<void> {
+  await db()
+    .delete(aiMessages)
+    .where(and(eq(aiMessages.threadId, threadId), eq(aiMessages.id, messageId)));
+}
+
 /**
  * Removes the last exchange (the person's message and the reply to it, if any) so that sending
  * it again replaces it rather than stacking a second copy on the stored thread.

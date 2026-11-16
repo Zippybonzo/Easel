@@ -4,7 +4,7 @@ import type { AgentTool } from "../types";
 import { calculateTool } from "./calc";
 import { findPeopleTool } from "./people";
 import { recentActivityTool } from "./recent";
-import { viewImageTool } from "./vision";
+import { readFileTool, viewImageTool } from "./vision";
 import { readUrlTool } from "./web";
 
 /**
@@ -19,6 +19,8 @@ import { readUrlTool } from "./web";
  *   and the grant's web cap. Switching one off switches the other off with it.
  * - `view_image` needs a model that can see. Its page files need the read toolset and its web
  *   addresses need the same web switches as `read_url`.
+ * - `read_file` (a document, a text file or a picture on a page) rides on the read toolset; a
+ *   picture reaches only a model that can see, and a PDF any model (OpenRouter parses it).
  */
 export function capabilityTools(input: {
   ai: ResolvedAi;
@@ -34,5 +36,6 @@ export function capabilityTools(input: {
   const files = want.has("read");
   if (input.vision && (files || input.webSearch))
     tools.push(viewImageTool({ files, web: input.webSearch }));
+  if (files) tools.push(readFileTool);
   return tools;
 }

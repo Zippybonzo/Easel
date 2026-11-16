@@ -94,7 +94,12 @@ export type UserTurn = {
   skill?: { id: string; name: string } | null;
   mentions?: { id: string; title: string }[];
   mode?: "ask" | "research";
+  /** Files attached to the message. */
+  attachments?: ChatAttachment[];
 };
+
+/** A file attached to a message: shown under it, read by the agent (see `attachments.ts`). */
+export type ChatAttachment = { fileId: string; name: string; mime: string; size: number };
 
 export const emptyTurn = (): AgentTurn => ({ parts: [], cites: [] });
 

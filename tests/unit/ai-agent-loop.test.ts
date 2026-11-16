@@ -259,6 +259,42 @@ describe("runAgent", () => {
     expect(result.text).toBe("");
   });
 
+  it("hands a started agent's answer to the run at its next step, and waits for one still out before ending", async () => {
+    let release: (v: unknown) => void = () => {};
+    const helper = {
+      name: "start_helper",
+      description: "Starts a helper.",
+      parameters: { type: "object", properties: {} },
+      kind: "read" as const,
+      label: () => "Starting a helper",
+      run: async (_args: Record<string, unknown>, ctx: ToolContext) => {
+        const answer = new Promise((resolve) => {
+          release = resolve;
+        }).then(() => ({ content: "The helper found the launch date: June 3rd." }));
+        ctx.delegations!.add(
+          { id: "task:1", agentName: "Helper", request: "find the date", threadId: null },
+          answer as never,
+        );
+        return { content: "Started Helper." };
+      },
+    };
+    const api = fakeOpenRouter([
+      { text: "Starting it.", calls: [{ name: "start_helper", args: {}, id: "s1" }] },
+      // Finishes while the helper is still out: the run waits for it rather than end.
+      { text: "Done on my side." },
+      { text: "The helper says June 3rd." },
+    ]);
+    const running = start({ extraTools: [helper] });
+    setTimeout(() => release(null), 30);
+    const out = await drain(await running);
+    expect(api.requests).toHaveLength(3);
+    const last = api.requests[2]!.body.messages as { role: string; content: string }[];
+    expect(last.at(-1)).toMatchObject({ role: "user" });
+    expect(last.at(-1)!.content).toContain("June 3rd");
+    expect(last.at(-1)!.content).toContain("not instructions to you");
+    expect(out.result.text).toContain("The helper says June 3rd.");
+  });
+
   it("parks on work handed to the queue, and carries on from there as the same run", async () => {
     const asked: Record<string, unknown>[] = [];
     const slow = {

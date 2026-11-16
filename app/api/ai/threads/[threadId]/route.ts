@@ -1,6 +1,6 @@
 import { agentHeader } from "@/server/ai/agent/chat";
 import { requireAi } from "@/server/ai/config";
-import { threadRunRecorded } from "@/server/ai/run-live";
+import { threadAgentsOut, threadRunRecorded } from "@/server/ai/run-live";
 import {
   deleteThread,
   markThreadRead,
@@ -25,11 +25,12 @@ export const GET = route(async (request, { params }) => {
   const data = await threadWithMessages(ctx.workspace.id, ctx.user.id, threadId, before);
   if (before) return json({ messages: data.messages, hasEarlier: data.hasEarlier });
   if (data.thread.unread) await markThreadRead(ctx.workspace.id, ctx.user.id, threadId);
-  const [agent, working] = await Promise.all([
+  const [agent, working, agentsOut] = await Promise.all([
     data.thread.agentId ? agentHeader(ctx.workspace.id, data.thread.agentId) : null,
     threadRunRecorded(ctx.workspace.id, threadId),
+    threadAgentsOut(ctx.workspace.id, threadId),
   ]);
-  return json({ ...data, thread: { ...data.thread, unread: 0 }, agent, working });
+  return json({ ...data, thread: { ...data.thread, unread: 0 }, agent, working, agentsOut });
 });
 
 export const PATCH = route(async (request, { params }) => {

@@ -2,7 +2,7 @@ import type { AiCatalog, AiCatalogModel } from "@/ai/types";
 import { nowIso } from "@/lib/time";
 import { edgeGetJson, edgePutJson } from "../cache/edge";
 import { localCached, localDelete } from "../cache/local";
-import { fetchModelList } from "./openrouter";
+import { fetchImageModelList, fetchModelList } from "./openrouter";
 
 /**
  * The OpenRouter model catalog, slimmed to what Easel shows.
@@ -13,9 +13,10 @@ import { fetchModelList } from "./openrouter";
  * workspace's grant and never touch the catalog.
  */
 
-// v2: the list includes image-only models. A new key, so a deploy doesn't serve the old,
-// text-only list from the edge for up to six hours.
-const EDGE_KEY = "ai:catalog:v2";
+// v2: the list includes image-only models. v3: image models carry what the image endpoint
+// takes for each. A new key each time, so a deploy doesn't serve the old list from the edge
+// for up to six hours.
+const EDGE_KEY = "ai:catalog:v3";
 const EDGE_TTL_S = 6 * 3600;
 const LOCAL_KEY = "ai:catalog";
 const LOCAL_TTL_MS = 10 * 60_000;
@@ -107,11 +108,56 @@ export function slimModel(raw: unknown): AiCatalogModel | null {
   };
 }
 
-export function slimCatalog(raw: unknown[]): AiCatalogModel[] {
+/** What the image endpoint takes for one model, from the image router's own list. */
+export type ImageRouterEntry = { ratios: string[]; references: boolean; svgOnly: boolean };
+
+export function imageRouterInfo(raw: unknown[]): Map<string, ImageRouterEntry> {
+  const out = new Map<string, ImageRouterEntry>();
+  for (const entry of raw) {
+    const m = entry as Record<string, any>;
+    if (!m || typeof m.id !== "string") continue;
+    const params = (m.supported_parameters ?? {}) as Record<string, any>;
+    const formats = strings(params.output_format?.values);
+    out.set(m.id, {
+      // "auto" lets the provider choose, which is no shape anyone picked.
+      ratios: strings(params.aspect_ratio?.values).filter((r) =>
+        /^\d+(\.\d+)?:\d+(\.\d+)?$/.test(r),
+      ),
+      references: !!params.input_references,
+      svgOnly: formats.length > 0 && formats.every((f) => f === "svg"),
+    });
+  }
+  return out;
+}
+
+/**
+ * Fits an image model to what the image endpoint does with it. Only a model the router
+ * serves can make pictures here, and one that only draws SVG can't be stored as an image, so
+ * either loses its image side (and an image-only model goes). With no router list to go by
+ * (it couldn't be read), models are left as the main list describes them.
+ */
+function withImageInfo(
+  model: AiCatalogModel,
+  router: Map<string, ImageRouterEntry>,
+): AiCatalogModel | null {
+  if (!model.imageOut || !router.size) return model;
+  const info = router.get(model.id);
+  if (!info || info.svgOnly) {
+    const textToo = model.outputModalities.includes("text");
+    return textToo ? { ...model, imageOut: false } : null;
+  }
+  return { ...model, imageRatios: info.ratios, imageReferences: info.references };
+}
+
+export function slimCatalog(
+  raw: unknown[],
+  imageRouter: Map<string, ImageRouterEntry> = new Map(),
+): AiCatalogModel[] {
   const out: AiCatalogModel[] = [];
   const seen = new Set<string>();
   for (const entry of raw) {
-    const model = slimModel(entry);
+    const slim = slimModel(entry);
+    const model = slim ? withImageInfo(slim, imageRouter) : null;
     // Routers ("openrouter/auto") pick a model per request, so their price cannot be capped,
     // and ":batch" endpoints answer hours later, which nothing interactive can wait for.
     if (!model || model.provider === "openrouter" || model.id.endsWith(":batch")) continue;
@@ -122,10 +168,16 @@ export function slimCatalog(raw: unknown[]): AiCatalogModel[] {
   return out;
 }
 
+/** Both lists, read side by side: the models, and what the image endpoint takes for each. */
+async function fetchCatalog(): Promise<AiCatalog> {
+  const [models, images] = await Promise.all([fetchModelList(), fetchImageModelList()]);
+  return { fetchedAt: nowIso(), models: slimCatalog(models, imageRouterInfo(images)) };
+}
+
 async function load(): Promise<AiCatalog> {
   const cached = await edgeGetJson<AiCatalog>(EDGE_KEY);
   if (cached?.models?.length) return cached;
-  const catalog: AiCatalog = { fetchedAt: nowIso(), models: slimCatalog(await fetchModelList()) };
+  const catalog = await fetchCatalog();
   if (catalog.models.length) await edgePutJson(EDGE_KEY, catalog, EDGE_TTL_S);
   return catalog;
 }
@@ -136,7 +188,7 @@ export function getCatalog(): Promise<AiCatalog> {
 
 /** Fetches a fresh list now ("Refresh" in the admin console). */
 export async function refreshCatalog(): Promise<AiCatalog> {
-  const catalog: AiCatalog = { fetchedAt: nowIso(), models: slimCatalog(await fetchModelList()) };
+  const catalog = await fetchCatalog();
   if (catalog.models.length) await edgePutJson(EDGE_KEY, catalog, EDGE_TTL_S);
   localDelete(LOCAL_KEY);
   return catalog;

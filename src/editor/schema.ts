@@ -8,6 +8,7 @@ import {
 import { multiColumnDropCursor, withMultiColumn } from "@blocknote/xl-multi-column";
 import { AgentEmbed } from "./ai/agent-embed";
 import { AiBlock } from "./ai/ai-block";
+import { AiImageBlock } from "./ai/image-block";
 import { AiPendingStyle } from "./ai/pending-style";
 import {
   ActionButton,
@@ -70,6 +71,7 @@ export const easelSchema = BlockNoteSchema.create({
     tabs: Tabs(),
     tab: Tab(),
     aiBlock: AiBlock(),
+    aiImage: AiImageBlock(),
     agentEmbed: AgentEmbed(),
   },
   inlineContentSpecs: {

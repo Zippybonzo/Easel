@@ -174,6 +174,12 @@ export function blocksToHtml(blocks: Block[]): string {
       case "aiBlock":
         out.push(`<div class="ai-block">${children}</div>`);
         break;
+      case "aiImage":
+        if (block.props?.url)
+          out.push(
+            `<figure><img src="${esc(String(block.props.url))}" alt="${esc(String(block.props?.prompt ?? block.props?.name ?? ""))}"/></figure>`,
+          );
+        break;
       case "agentEmbed":
         out.push(`<p class="agent-embed">${esc(agentLine(block))}</p>`);
         break;

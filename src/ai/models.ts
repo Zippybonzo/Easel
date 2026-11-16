@@ -18,6 +18,8 @@ export const toModelRef = (m: AiCatalogModel): AiModelRef => ({
   reasoning: m.reasoning,
   structured: m.structured,
   imageOut: m.imageOut,
+  ...(m.imageRatios ? { imageRatios: m.imageRatios } : {}),
+  ...(m.imageReferences !== undefined ? { imageReferences: m.imageReferences } : {}),
 });
 
 /** A rough "price of a typical turn" used only to rank models from cheap to dear. */

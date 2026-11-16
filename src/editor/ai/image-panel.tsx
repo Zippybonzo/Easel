@@ -1,10 +1,19 @@
 "use client";
 
 import { useAi } from "@/ai/context";
+import {
+  IMAGE_SHAPES,
+  type MadeImage,
+  rememberImageModel,
+  rememberedImageModel,
+  requestImage,
+} from "@/ai/image-client";
 import { cn } from "@/lib/cn";
-import { ApiError, api } from "@/lib/fetcher";
+import { ApiError } from "@/lib/fetcher";
 import { AiMark, AiPromptBox, type AiPromptBoxHandle, AiThinking, ModelPicker } from "@/ui/ai";
+import { NoisePlaceholder } from "@/ui/ai/noise-placeholder";
 import { Check, CornerDownRight, RotateCcw, X } from "@/ui/icons";
+import { useToast } from "@/ui/toast";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { Awareness } from "y-protocols/awareness";
 import { undoBoundary } from "../insert-lines";
@@ -18,16 +27,10 @@ import { clearAiCursor, newSessionKey, showAiCursorAt } from "./live";
  * text. Editing shows the picture before and after, and replaces it only when accepted.
  */
 
-export const IMAGE_RATIOS = [
-  { id: "1:1", label: "Square", w: 1, h: 1 },
-  { id: "16:9", label: "Wide", w: 16, h: 9 },
-  { id: "4:3", label: "Landscape", w: 4, h: 3 },
-  { id: "3:4", label: "Portrait", w: 3, h: 4 },
-  { id: "9:16", label: "Tall", w: 9, h: 16 },
-] as const;
+export const IMAGE_RATIOS = IMAGE_SHAPES;
 type RatioId = (typeof IMAGE_RATIOS)[number]["id"];
 
-type Generated = { fileId: string; url: string; name: string };
+type Generated = MadeImage;
 
 type Phase = "prompt" | "running" | "done" | "error";
 
@@ -62,13 +65,24 @@ export function ImagePanel({
   const ai = useAi();
   const editing = request.mode === "image-edit";
   const original = editing ? editor.getBlock(request.blockId) : null;
+  const { toast } = useToast();
   const models = useMemo(
-    () => (editing ? ai.models.image.filter((m) => m.vision && m.imageOut) : ai.models.image),
+    () =>
+      editing
+        ? ai.models.image.filter((m) => m.imageOut && (m.imageReferences ?? m.vision))
+        : ai.models.image,
     [ai.models.image, editing],
   );
-  const [model, setModel] = useState<string | null>(
-    models.find((m) => m.id === ai.models.defaultImage)?.id ?? models[0]?.id ?? null,
+  // The last model chosen here sticks, so a pick doesn't have to be made again each time.
+  const [model, setModelState] = useState<string | null>(() =>
+    rememberedImageModel(models, ai.models.defaultImage),
   );
+  const setModel = (next: string | null) => {
+    setModelState(next);
+    rememberImageModel(next);
+  };
+  const [progress, setProgress] = useState<string | null>(null);
+  const [startedAt, setStartedAt] = useState(0);
   const [prompt, setPrompt] = useState(request.mode === "image" ? (request.prompt ?? "") : "");
   const [ratio, setRatio] = useState<RatioId>("16:9");
   const [phase, setPhase] = useState<Phase>("prompt");
@@ -127,24 +141,30 @@ export function ImagePanel({
       const controller = new AbortController();
       abort.current = controller;
       setAsked(value);
+      setStartedAt(Date.now());
       setError(null);
+      setProgress(null);
       setPhase("running");
       showAiCursorAt(editor, awareness, anchorId, cursorKey.current);
       try {
-        const { image } = await api<{ image: Generated }>("/api/ai/image", {
-          method: "POST",
-          json: {
-            pageId,
-            prompt: value,
-            aspectRatio: editing ? undefined : ratio,
-            model,
-            referenceFileId: editing ? fileIdOf(original?.props?.url) : undefined,
-          },
+        const image = await requestImage({
+          pageId,
+          prompt: value,
+          aspectRatio: editing ? undefined : ratio,
+          model,
+          referenceFileId: editing ? fileIdOf(original?.props?.url) : undefined,
           signal: controller.signal,
+          onProgress: (message) => {
+            if (abort.current === controller) setProgress(message);
+          },
         });
         if (abort.current !== controller) return;
         abort.current = null;
         clearAiCursor(awareness, cursorKey.current);
+        if (image.fellBackFrom)
+          toast(
+            `${image.fellBackFrom.name} couldn’t make it, so this one is from ${image.modelName}.`,
+          );
         if (editing) {
           setResult(image);
           setPhase("done");
@@ -165,7 +185,7 @@ export function ImagePanel({
         setError(failure);
       }
     },
-    [editing, model, onClose, original, pageId, place, ratio, awareness, anchorId, editor],
+    [editing, model, onClose, original, pageId, place, ratio, awareness, anchorId, editor, toast],
   );
 
   const stop = () => {
@@ -254,25 +274,23 @@ export function ImagePanel({
               {result && phase === "done" ? (
                 <img src={result.url} alt={altFrom(asked)} className="ai-rise" />
               ) : (
-                <div className="ai-image-placeholder" style={{ aspectRatio: "1 / 1" }}>
-                  <div className="ai-progress absolute inset-x-0 top-0" aria-hidden />
-                  <AiThinking label="Editing image" />
-                </div>
+                <NoisePlaceholder seed={`${asked}@${startedAt}`} ratio={1}>
+                  <AiThinking label={progress ?? "Editing image"} />
+                </NoisePlaceholder>
               )}
               <figcaption>After</figcaption>
             </figure>
           ) : null}
         </div>
       ) : working ? (
-        <div
-          className="ai-image-placeholder ai-rise"
-          style={{ aspectRatio: `${shape.w} / ${shape.h}` }}
-          aria-busy
+        <NoisePlaceholder
+          seed={`${asked}@${startedAt}`}
+          ratio={shape.w / shape.h}
+          className="ai-rise"
         >
-          <div className="ai-progress absolute inset-x-0 top-0" aria-hidden />
-          <AiThinking label="Creating image" />
+          <AiThinking label={progress ?? `Creating image with ${ai.modelName(model)}`} />
           <p className="ai-image-placeholder-prompt">{asked}</p>
-        </div>
+        </NoisePlaceholder>
       ) : null}
 
       {phase === "error" && error ? (
@@ -363,7 +381,7 @@ export function ImagePanel({
                     ))}
                   </div>
                 ) : null}
-                {models.length > 1 ? (
+                {models.length ? (
                   <ModelPicker
                     models={models}
                     value={model}

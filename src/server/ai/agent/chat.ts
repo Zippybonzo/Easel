@@ -1,6 +1,6 @@
 import type { AiEffort, AiStreamEvent } from "@/ai/types";
 import { AppError } from "@/lib/errors";
-import { newId } from "@/lib/ids";
+import { newId, newIdAt, timeFromId } from "@/lib/ids";
 import {
   type AgentTurn,
   type UserTurn,
@@ -15,9 +15,10 @@ import { first } from "../../db/client";
 import type { AgentToolset } from "../../db/schema";
 import { resumableThreadId } from "../agents/conversation";
 import { runCustomAgent, subAgentTools } from "../agents/run";
+import { prepareAttachments } from "../attachments";
 import { type ResolvedAi, modelFor } from "../config";
 import { connectionTools } from "../connections/tools";
-import type { ChatMessage } from "../openrouter";
+import type { ChatMessage, ContentPart } from "../openrouter";
 import { getSkill } from "../skills";
 import {
   createThread,
@@ -107,6 +108,13 @@ export type ChatTurnInput = {
    * page). The model reads them after the request; the person's message shows only the request.
    */
   guidance?: string;
+  /**
+   * Started by something other than the person typing (another agent reporting back): the
+   * message is drawn as a section heading of the agent's work, not as the person's words.
+   */
+  run?: { kind: string; label: string };
+  /** Files the person attached to this message (ids from `/api/files`). */
+  attachments?: string[];
 };
 
 /** The access check a tool would make, for ids the browser sent. */
@@ -179,7 +187,19 @@ export async function prepareChatTurn(input: ChatTurnInput) {
       `The person chose the skill “${skill.name}”. Follow its instructions:\n${skill.instructions}`,
     );
   const asked = context.length ? `${context.join("\n\n")}\n\n${input.prompt}` : input.prompt;
-  const sent = input.guidance ? `${asked}\n\n${input.guidance}` : asked;
+  const attached = input.attachments?.length
+    ? await prepareAttachments({
+        user: actor.user,
+        workspaceId: ai.workspaceId,
+        fileIds: input.attachments,
+      })
+    : null;
+  const withFiles = attached?.text ? `${asked}\n\n${attached.text}` : asked;
+  const sent = input.guidance ? `${withFiles}\n\n${input.guidance}` : withFiles;
+  // Pictures and PDFs travel as parts beside the words, as references (see `attachments.ts`).
+  const sentParts: ContentPart[] | null = attached?.parts.length
+    ? [{ type: "text", text: sent }, ...attached.parts]
+    : null;
 
   if (!thread)
     thread = await createThread({
@@ -199,8 +219,10 @@ export async function prepareChatTurn(input: ChatTurnInput) {
     skill: skill ? { id: skill.id, name: skill.name } : null,
     mentions,
     mode: input.mode,
+    ...(input.run ? { run: { ...input.run, at: new Date().toISOString() } } : {}),
+    ...(attached?.shown.length ? { attachments: attached.shown } : {}),
   };
-  const userMessage: ChatMessage = { role: "user", content: sent };
+  const userMessage: ChatMessage = { role: "user", content: sentParts ?? sent };
   const userMessageId = await saveUserMessage({
     threadId: thread.id,
     workspaceId: ai.workspaceId,
@@ -214,6 +236,7 @@ export async function prepareChatTurn(input: ChatTurnInput) {
     page,
     history,
     sent,
+    sentParts,
     userMessageId,
     isNew: !thread.title,
     onBase,
@@ -253,6 +276,8 @@ export async function* streamChatTurn(
   signal: AbortSignal,
   hooks: {
     interjections?: () => string[];
+    /** See `RunAgentInput.delivered`: other agents' answers handed to the object mid-run. */
+    delivered?: () => Record<string, ParkedResult>;
     /**
      * The host (a conversation's object) can sleep while another agent works: the reply is
      * saved as it stands, this is called with where it got to, and the stream ends paused.
@@ -270,7 +295,10 @@ export async function* streamChatTurn(
   let model = prepared.model ?? "";
   let savedId: string | null = null;
   let parked: ParkedRun | null = null;
-  const replyId = resume?.replyId ?? newId();
+  // A millisecond after the question at least: ids made in the same millisecond sort at
+  // random, and a reply that sorted before its question would read as no answer at all.
+  const replyId =
+    resume?.replyId ?? newIdAt(Math.max(Date.now(), timeFromId(prepared.userMessageId) + 1));
   let titled = !!resume?.titled;
   const canPark = !!hooks.onPark;
   const carryOn = resume ? { checkpoint: resume.checkpoint, results: resume.results } : undefined;
@@ -287,12 +315,14 @@ export async function* streamChatTurn(
           agentId,
           actor,
           prompt: prepared.sent,
+          promptParts: prepared.sentParts ?? undefined,
           trigger: "chat",
           threadId: thread.id,
           pageId: page?.id ?? null,
           history: prepared.history,
           effort: input.effort ?? undefined,
           interjections: hooks.interjections,
+          delivered: hooks.delivered,
           preload: preloadFor(input, prepared.onBase),
           canPark,
           resume: carryOn,
@@ -307,6 +337,7 @@ export async function* streamChatTurn(
           instructions: input.mode === "research" ? RESEARCH_INSTRUCTIONS : undefined,
           history: prepared.history,
           prompt: prepared.sent,
+          promptParts: prepared.sentParts ?? undefined,
           toolsets: EASEL_AGENT_TOOLSETS,
           extraTools: await extraTools(ai, actor),
           threadId: thread.id,
@@ -315,6 +346,7 @@ export async function* streamChatTurn(
           timeZone: input.timeZone,
           effort: input.effort ?? undefined,
           interjections: hooks.interjections,
+          delivered: hooks.delivered,
           preload: preloadFor(input, prepared.onBase),
           canPark,
           resume: carryOn,

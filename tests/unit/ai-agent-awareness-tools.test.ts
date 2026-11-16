@@ -220,12 +220,13 @@ describe("which tools are offered", () => {
       "find_people",
     ]);
     const full = names(c, ["search", "read", "web"], true);
-    expect(full.slice(-5)).toEqual([
+    expect(full.slice(-6)).toEqual([
       "calculate",
       "recent_activity",
       "find_people",
       "read_url",
       "view_image",
+      "read_file",
     ]);
     // Without a vision model there is no view_image; without the web toolset, no read_url.
     expect(names(c, ["search", "read", "web"], false)).not.toContain("view_image");

@@ -17,6 +17,8 @@ vi.mock("next/headers", () => import("./support/next-headers"));
 
 const { POST: write } = await import("@app/api/ai/write/route");
 const { POST: image } = await import("@app/api/ai/image/route");
+const { fitAspectRatio, imageTiming } = await import("@/server/ai/images");
+const { matchImageModel } = await import("@/server/ai/agent/tools/misc");
 const { buildWritingPrompt, cleanResult } = await import("@/server/ai/writing");
 const { localClear } = await import("@/server/cache/local");
 
@@ -34,10 +36,23 @@ const IMAGE_MODEL = {
   imagePrice: 0.04,
 };
 
-async function grant(settings: Record<string, unknown> = {}, budget: number | null = null) {
+/** A second image model, taking only a few shapes, to fall back to. */
+const SECOND_IMAGE_MODEL = {
+  ...IMAGE_MODEL,
+  id: "test/sketcher",
+  name: "Test: Sketcher",
+  imageRatios: ["1:1", "3:2", "2:3"],
+  imageReferences: false,
+};
+
+async function grant(
+  settings: Record<string, unknown> = {},
+  budget: number | null = null,
+  extra: unknown[] = [],
+) {
   await grantAi(env, DEFAULT_WORKSPACE, settings, budget);
   await env.DB.prepare("UPDATE workspace_ai SET models_json = ? WHERE workspace_id = ?")
-    .bind(JSON.stringify([MODEL, IMAGE_MODEL]), DEFAULT_WORKSPACE)
+    .bind(JSON.stringify([MODEL, IMAGE_MODEL, ...extra]), DEFAULT_WORKSPACE)
     .run();
   localClear();
 }
@@ -455,6 +470,96 @@ describe("POST /api/ai/image", () => {
     const sent = fakeImages();
     const res = await call(image, { body: { pageId: PAGE, prompt: "A fox" } });
     if (res.status === 400) expect(sent).toHaveLength(0);
+  });
+
+  /** A provider that answers each request in turn with the next of these statuses. */
+  function scriptedImages(statuses: number[]) {
+    const sent: any[] = [];
+    imageTiming.retryDelaysMs = [0, 0];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (_url: string, init: RequestInit) => {
+        sent.push(JSON.parse(String(init.body)));
+        const status = statuses[sent.length - 1] ?? 200;
+        if (status !== 200)
+          return new Response(JSON.stringify({ error: { message: "nope", code: status } }), {
+            status,
+          });
+        return Response.json({
+          data: [{ b64_json: b64, media_type: "image/png" }],
+          usage: { prompt_tokens: 10, completion_tokens: 0, cost: 0.04 },
+        });
+      }),
+    );
+    return sent;
+  }
+
+  it("fits the shape to what a model takes", () => {
+    expect(fitAspectRatio("16:9", undefined)).toBe("16:9");
+    expect(fitAspectRatio("16:9", ["1:1", "16:9"])).toBe("16:9");
+    expect(fitAspectRatio("16:9", ["1:1", "3:2", "2:3"])).toBe("3:2");
+    expect(fitAspectRatio("9:16", ["1:1", "3:2", "2:3"])).toBe("2:3");
+    expect(fitAspectRatio("16:9", [])).toBeUndefined();
+    expect(fitAspectRatio(null, ["1:1"])).toBeUndefined();
+  });
+
+  it("tries a busy model again, and a model that turns down the shape without one", async () => {
+    const sent = scriptedImages([503, 400, 200]);
+    const res = await call(image, {
+      body: { pageId: PAGE, prompt: "A fox in the snow", aspectRatio: "16:9" },
+    });
+    expect(res.status).toBe(200);
+    expect(sent).toHaveLength(3);
+    expect(sent.map((b) => b.aspect_ratio)).toEqual(["16:9", "16:9", undefined]);
+    expect(res.body.image.model).toBe(IMAGE_MODEL.id);
+  });
+
+  it("turns to another image model when the one asked for can't make it, and says so", async () => {
+    await grant({}, null, [SECOND_IMAGE_MODEL]);
+    const sent = scriptedImages([404, 200]);
+    const res = await call(image, {
+      body: { pageId: PAGE, prompt: "A fox", aspectRatio: "16:9", model: IMAGE_MODEL.id },
+    });
+    expect(res.status).toBe(200);
+    expect(sent.map((b) => b.model)).toEqual([IMAGE_MODEL.id, SECOND_IMAGE_MODEL.id]);
+    // The second model takes no 16:9, so it gets the nearest shape it does take.
+    expect(sent[1].aspect_ratio).toBe("3:2");
+    expect(res.body.image).toMatchObject({
+      model: SECOND_IMAGE_MODEL.id,
+      fellBackFrom: { id: IMAGE_MODEL.id },
+    });
+  });
+
+  it("doesn't try another model with a prompt the provider refused", async () => {
+    await grant({}, null, [SECOND_IMAGE_MODEL]);
+    const sent = scriptedImages([403]);
+    const res = await call(image, { body: { pageId: PAGE, prompt: "A fox" } });
+    expect(res.status).toBe(503);
+    expect(sent).toHaveLength(1);
+  });
+
+  it("streams progress and then the picture when asked for a stream", async () => {
+    await grant({}, null, [SECOND_IMAGE_MODEL]);
+    scriptedImages([429, 200]);
+    const res = await image(
+      new Request("http://localhost/api/ai/image", {
+        method: "POST",
+        headers: { "content-type": "application/json", accept: "text/event-stream" },
+        body: JSON.stringify({ pageId: PAGE, prompt: "A fox" }),
+      }),
+      { params: Promise.resolve({}) } as never,
+    );
+    expect(res.headers.get("content-type")).toContain("text/event-stream");
+    const events = await readStream(res);
+    expect(events[0]).toMatchObject({ t: "progress" });
+    expect(events.at(-1)).toMatchObject({ t: "image", image: { model: IMAGE_MODEL.id } });
+  });
+
+  it("finds the image model a person names", () => {
+    const models = [IMAGE_MODEL, SECOND_IMAGE_MODEL] as never[];
+    expect(matchImageModel(models, "test/sketcher")).toBe(SECOND_IMAGE_MODEL.id);
+    expect(matchImageModel(models, "painter")).toBe(IMAGE_MODEL.id);
+    expect(matchImageModel(models, "flux")).toBeNull();
   });
 
   it("needs edit permission", async () => {

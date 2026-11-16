@@ -4,7 +4,7 @@ import { useAi } from "@/ai/context";
 import { AI_EFFORTS, AI_EFFORT_LABELS, type AiEffort } from "@/ai/types";
 import { cn } from "@/lib/cn";
 import { apiGet } from "@/lib/fetcher";
-import { AtSign, FileText, Gauge, Globe, Quote } from "@/ui/icons";
+import { AtSign, FileText, Gauge, Globe, Paperclip, Quote } from "@/ui/icons";
 import {
   Menu,
   MenuContent,
@@ -14,6 +14,7 @@ import {
   MenuTrigger,
 } from "@/ui/menu";
 import { PageIcon, type PageIconValue } from "@/ui/page-icon";
+import { useToast } from "@/ui/toast";
 import { Tooltip } from "@/ui/tooltip";
 import {
   type KeyboardEvent,
@@ -28,6 +29,7 @@ import {
 } from "react";
 import { AiMark, AiPromptBox, type AiPromptBoxHandle, ModelPicker } from "..";
 import { useWorkspace } from "../../app/providers";
+import { AttachmentTile, useChatAttachments } from "./attachments";
 import {
   DRAFT_RESTORED,
   type SendInput,
@@ -150,6 +152,11 @@ export const Composer = forwardRef<
   const { workspace } = useWorkspace();
   const box = useRef<AiPromptBoxHandle>(null);
   const [value, setValue] = useState("");
+  const { toast } = useToast();
+  const attach = useChatAttachments(
+    useCallback((message: string) => toast(message, { tone: "error" }), [toast]),
+  );
+  const fileInput = useRef<HTMLInputElement>(null);
   const [mode, setMode] = useState<"ask" | "research">("ask");
   const [model, setModel] = useState<string | null>(null);
   // Null follows the workspace's default; a pick is remembered per workspace.
@@ -286,7 +293,15 @@ export const Composer = forwardRef<
   };
 
   const submit = (text: string, override?: { mode?: "ask" | "research" }) => {
-    const prompt = text.trim() || (skill ? `Use the “${skill.name}” skill.` : "");
+    if (attach.uploading) {
+      toast("Still uploading. It sends once the files are in.");
+      return;
+    }
+    const files = attach.ready;
+    const prompt =
+      text.trim() ||
+      (skill ? `Use the “${skill.name}” skill.` : "") ||
+      (files.length ? `Have a look at ${files.length === 1 ? "this file" : "these files"}.` : "");
     if (!prompt || disabled) return;
     rememberPrompt(prompt);
     onSend({
@@ -298,7 +313,9 @@ export const Composer = forwardRef<
       selection,
       skill: skill ? { id: skill.id, name: skill.name } : null,
       mentions,
+      ...(files.length ? { attachments: files } : {}),
     });
+    attach.clear();
     setValue("");
     setSelection(null);
     setSkill(null);
@@ -361,8 +378,20 @@ export const Composer = forwardRef<
 
   const showPage = page && pageOn;
   const header =
-    showPage || selection || skill || mentions.length ? (
+    showPage || selection || skill || mentions.length || attach.files.length ? (
       <>
+        {attach.files.length ? (
+          <div className="flex w-full flex-wrap gap-1.5 pb-0.5">
+            {attach.files.map((file) => (
+              <AttachmentTile
+                key={file.key}
+                file={file}
+                pending={file.uploading}
+                onRemove={() => attach.remove(file.key)}
+              />
+            ))}
+          </div>
+        ) : null}
         {skill ? (
           <ContextChip
             icon={<AiMark size={12} tone="violet" />}
@@ -507,6 +536,16 @@ export const Composer = forwardRef<
         </>
       )}
       {effortPicker}
+      <Tooltip label="Attach files" description="Or paste or drop them here" side="top">
+        <button
+          type="button"
+          aria-label="Attach files"
+          onClick={() => fileInput.current?.click()}
+          className="easel-hover flex h-7 w-7 items-center justify-center rounded-[8px] text-[var(--text-tertiary)] outline-none hover:bg-[var(--bg-hover)] hover:text-[var(--text-secondary)] focus-visible:shadow-[var(--shadow-focus)]"
+        >
+          <Paperclip size={14} />
+        </button>
+      </Tooltip>
       <Tooltip label="Mention a page" description="Or type @" side="top">
         <button
           type="button"
@@ -528,7 +567,35 @@ export const Composer = forwardRef<
   );
 
   return (
-    <div className={cn("relative", className)}>
+    <div
+      className={cn("relative", className)}
+      onPaste={(event) => {
+        const pasted = [...event.clipboardData.files];
+        if (!pasted.length) return;
+        event.preventDefault();
+        attach.add(pasted);
+      }}
+      onDragOver={(event) => {
+        if (event.dataTransfer.types.includes("Files")) event.preventDefault();
+      }}
+      onDrop={(event) => {
+        if (!event.dataTransfer.files.length) return;
+        event.preventDefault();
+        attach.add(event.dataTransfer.files);
+        box.current?.focusEnd();
+      }}
+    >
+      <input
+        ref={fileInput}
+        type="file"
+        multiple
+        hidden
+        onChange={(event) => {
+          if (event.target.files?.length) attach.add(event.target.files);
+          event.target.value = "";
+          box.current?.focusEnd();
+        }}
+      />
       {menu && (menu.kind === "skill" || rows) ? (
         <div
           role="listbox"
@@ -603,7 +670,7 @@ export const Composer = forwardRef<
         autoFocus={autoFocus}
         minRows={minRows}
         flat={flat}
-        allowEmpty={!!skill}
+        allowEmpty={!!skill || attach.ready.length > 0}
         header={header}
         footer={footer}
         placeholder={

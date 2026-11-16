@@ -185,6 +185,7 @@ describe("what step one sends", () => {
         "add_comment",
         "generate_image",
         "view_image",
+        "read_file",
         "read_url",
         "recent_activity",
         "find_people",
@@ -816,6 +817,7 @@ describe("what step one costs", () => {
     // The default chat is the one the target is about.
     expect(measured.chat!.total).toBeLessThan(BEFORE.chat / 3);
     expect(measured.chat!.definitions).toBeLessThanOrEqual(2200);
-    expect(measured.chat!.menu).toBeLessThanOrEqual(550);
+    // 550 until read_file joined the menu (one line, about 16 tokens).
+    expect(measured.chat!.menu).toBeLessThanOrEqual(570);
   });
 });

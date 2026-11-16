@@ -109,6 +109,13 @@ export type AiModelRef = {
   structured: boolean;
   /** Produces images. */
   imageOut: boolean;
+  /**
+   * Image models: the aspect ratios the image endpoint takes for it ([] when it takes none), and
+   * whether it takes pictures in to edit or follow. Unset in snapshots saved before these were
+   * read (the daily refresh fills them in), which is read as "unknown, try and see".
+   */
+  imageRatios?: string[];
+  imageReferences?: boolean;
 };
 
 /** A catalog entry: a ref plus what only the browser in the admin console needs. */

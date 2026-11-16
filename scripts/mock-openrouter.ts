@@ -13,6 +13,7 @@
  *   [[error]]  a 500 from the provider          [[429]]   a rate limit
  *   [[slow]]   ten times slower streaming       [[long]]  a much longer answer
  *   [[tool:NAME {"json":"args"}]]  call that tool with those arguments
+ *   images: [[busy]] turned away once first, [[down]] the Gemini model fails, [[slow]] slower
  *   [[quiet]]  a background run with nothing to say (notes, then NOTHING_TO_DO)
  *   [[leak]]   a tool call written out as text instead of made, as some models do
  *   [[allwell]] a check-in that says "nothing needs action" in prose instead of the quiet word
@@ -335,6 +336,9 @@ function usageFor(model: string, prompt: number, completion: number): Raw {
   };
 }
 
+/** Prompts already turned away once by [[busy]]. */
+const imageRetried = new Set<string>();
+
 /** A small PNG so image generation has something real to store and show. */
 function gradientPng(seed: string, size = 512): Buffer {
   let h = 0;
@@ -396,6 +400,26 @@ const server = createServer(async (req, res) => {
   };
   try {
     if (req.method === "GET" && path === "/models") return send(200, { data: await catalog() });
+    if (req.method === "GET" && path === "/images/models")
+      return send(200, {
+        data: (await catalog())
+          .filter((m) => (m.architecture?.output_modalities ?? []).includes("image"))
+          .map((m) => ({
+            id: m.id,
+            name: m.name,
+            architecture: m.architecture,
+            supported_parameters: {
+              aspect_ratio: {
+                type: "enum",
+                // One model takes only a few shapes, so fitting the shape shows up locally.
+                values: m.id.includes("gpt")
+                  ? ["1:1", "3:2", "2:3"]
+                  : ["1:1", "4:3", "3:4", "16:9", "9:16", "auto"],
+              },
+              input_references: { type: "range", min: 0, max: 4 },
+            },
+          })),
+      });
     if (req.method === "GET" && path === "/key")
       return send(200, {
         data: {
@@ -413,7 +437,16 @@ const server = createServer(async (req, res) => {
     const body = JSON.parse(Buffer.concat(chunks).toString("utf8") || "{}") as Raw;
 
     if (path === "/images") {
-      await sleep(900);
+      const prompt = String(body.prompt ?? "");
+      // [[busy]]: the first try is turned away, as a busy model does; the next one draws.
+      if (prompt.includes("[[busy]]") && !imageRetried.has(prompt)) {
+        imageRetried.add(prompt);
+        return send(429, { error: { message: "Rate limited", code: 429 } });
+      }
+      // [[down]]: this model is down whatever is asked, so another one has to draw it.
+      if (prompt.includes("[[down]]") && String(body.model).includes("gemini"))
+        return send(503, { error: { message: "Provider down", code: 503 } });
+      await sleep(prompt.includes("[[slow]]") ? 6000 : 900);
       return send(200, {
         data: [
           {

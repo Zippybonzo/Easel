@@ -21,6 +21,8 @@ const body = z.object({
   effort: z.enum(AI_EFFORTS).nullable().optional(),
   timeZone: timeZoneInput,
   retry: z.boolean().optional(),
+  /** Files attached to the message (uploaded first, through `/api/files`). */
+  attachments: z.array(z.string().max(64)).max(6).optional(),
 });
 
 /**
@@ -48,6 +50,7 @@ export const POST = route(async (request, { params }) => {
     effort: input.effort ?? null,
     timeZone: input.timeZone,
     retry: input.retry ?? false,
+    attachments: input.attachments,
   };
   // A reply already being written takes extra messages as interjections instead (see
   // `../interject`); starting a second run beside it would write over the first.

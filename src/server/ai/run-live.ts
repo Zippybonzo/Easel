@@ -1,4 +1,4 @@
-import { first } from "../db/client";
+import { all, first } from "../db/client";
 import { agentRunStub } from "../durable-objects/client";
 
 /**
@@ -25,6 +25,25 @@ export async function threadRunRecorded(workspaceId: string, threadId: string): 
     [workspaceId, since, threadId],
   );
   return !!row;
+}
+
+/**
+ * Agents a reply in this conversation started without waiting (`start_agent_task`) that are
+ * still at work, by name: their answers come back here, so the conversation is worth watching.
+ * D1 alone; nothing is woken to ask.
+ */
+export async function threadAgentsOut(workspaceId: string, threadId: string): Promise<string[]> {
+  const since = new Date(Date.now() - RUN_WINDOW_MS).toISOString();
+  const rows = await all<{ name: string | null }>(
+    `SELECT DISTINCT a.name AS name FROM ai_runs c
+       JOIN ai_runs p ON p.id = c.parent_run_id
+       LEFT JOIN ai_agents a ON a.id = c.agent_id
+      WHERE p.workspace_id = ? AND p.thread_id = ? AND c.status = 'running'
+        AND c.trigger = 'subagent' AND c.started_at >= ?
+      LIMIT 5`,
+    [workspaceId, threadId, since],
+  ).catch(() => []);
+  return rows.map((r) => r.name ?? "An agent");
 }
 
 /**

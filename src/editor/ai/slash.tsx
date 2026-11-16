@@ -104,12 +104,23 @@ export function aiSlashItems(editor: any, features: AiSlashFeatures): Item[] {
       key: "ai-image",
       title: "AI image",
       group: GROUP,
-      subtext: "Create an image from a description.",
-      aliases: ["ai", "image", "picture", "generate image", "illustration", "dall-e"],
+      subtext:
+        "A picture from a description. Pick the model and shape, and make it again any time.",
+      aliases: [
+        "ai",
+        "image",
+        "picture",
+        "generate image",
+        "image generation",
+        "illustration",
+        "dall-e",
+        "flux",
+      ],
       icon: <ImagePlus size={16} />,
       onItemClick: () => {
-        const target = caretTarget(editor);
-        if (target) aiController(editor).open({ mode: "image", target });
+        const id = crypto.randomUUID();
+        markFreshBlock(id);
+        insertAtCaret(editor, { id, type: "aiImage", props: {} });
       },
     });
   if (features.customAgents)

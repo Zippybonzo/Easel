@@ -1,4 +1,5 @@
 import { canReadFile, fileIdsInBlocks, fileObjectKey, getFile, getObject } from "../../../files";
+import { fileContent, readableFile } from "../../attachments";
 import { UNKNOWN_URL_MESSAGE } from "../known-urls";
 import type { AgentTool, ToolContext } from "../types";
 import { ToolError, canReachPage, requirePageAccess } from "./access";
@@ -202,3 +203,54 @@ export function viewImageTool(options: { files: boolean; web: boolean }): AgentT
     },
   };
 }
+
+/**
+ * `read_file`: a file a page shows (a PDF, a text or data file, a picture), on a page the
+ * person can view, under the same rules as `view_image`. Text arrives in the result; a PDF or a
+ * picture right after it, as a reference resolved when the request is sent.
+ */
+export const readFileTool: AgentTool = {
+  name: "read_file",
+  defer: true,
+  group: "Reading more",
+  summary: "Read a PDF, text file or picture on a page",
+  description:
+    "Reads a file that a page shows (a file or PDF block, or a link to one): PDFs, text, Markdown, CSV, JSON and code arrive as content to read; a picture as one to look at, if you can see. Pass the page and the file's block_id (from read_page with block_ids) or the file id from its /api/files/<id> address.",
+  parameters: {
+    type: "object",
+    properties: {
+      page_id: { type: "string", description: "The page that shows the file." },
+      block_id: { type: "string", description: "The file's block." },
+      file_id: { type: "string", description: "Or the id from its /api/files/<id> address." },
+    },
+    required: ["page_id"],
+    additionalProperties: false,
+  },
+  kind: "read",
+  label: () => "Reading a file",
+  async run(args, ctx) {
+    const { page } = await requirePageAccess(ctx, args.page_id, "view");
+    const blocks = await pageBlocks(page.id, ctx.actor.user, ctx.workspaceId, (id) =>
+      canReachPage(ctx, id),
+    );
+    const blockId = cleanBlockId(args.block_id);
+    const wanted = str(args.file_id, 40);
+    let scope = blocks;
+    if (blockId) {
+      const block = flattenBlocks(blocks).get(blockId);
+      if (!block) throw new ToolError("That page has no block with that id.");
+      scope = [block];
+    }
+    const shown = fileIdsInBlocks(scope).map((r) => r.fileId);
+    const fileId = wanted ? shown.find((id) => id === wanted) : shown[0];
+    if (!fileId) throw new ToolError("That file isn’t on the page, or you can’t open it.");
+    const file = await readableFile(ctx.actor.user, ctx.workspaceId, fileId).catch(() => null);
+    if (!file) throw new ToolError("That file isn’t on the page, or you can’t open it.");
+    const content = await fileContent(file, `on “${page.title}”`);
+    return {
+      content: content.text,
+      detail: `Read “${file.name}”`,
+      ...(content.parts.length ? { files: content.parts } : {}),
+    };
+  },
+};

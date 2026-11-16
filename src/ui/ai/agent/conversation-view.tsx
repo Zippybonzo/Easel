@@ -317,6 +317,20 @@ export const ConversationView = forwardRef<
               </span>
             </p>
           ) : null}
+          {state.agentsOut?.length && !working && !state.following ? (
+            // Agents a reply here started without waiting: their answers come back on their own.
+            <p
+              role="status"
+              className="ai-rise mt-2 flex items-center gap-2 px-1 text-[13px] text-[var(--text-tertiary)]"
+            >
+              <AiMark size={13} working tone="violet" />
+              <span className="min-w-0 truncate">
+                {listNames(state.agentsOut)} {state.agentsOut.length === 1 ? "is" : "are"} still
+                working on what {state.agentsOut.length === 1 ? "it was" : "they were"} handed. The
+                answer comes back here.
+              </span>
+            </p>
+          ) : null}
         </div>
       </div>
       <div className={cn("relative shrink-0 pb-3", variant === "panel" ? "px-3" : "px-4 sm:px-6")}>
@@ -486,4 +500,10 @@ function AgentThreadBar({ agent }: { agent: { id: string; name: string; icon: st
       )}
     </div>
   );
+}
+
+/** "Ada", "Ada and Kit", "Ada, Kit and Sam". */
+function listNames(names: string[]): string {
+  if (names.length < 2) return names[0] ?? "";
+  return `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`;
 }

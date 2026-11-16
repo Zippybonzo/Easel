@@ -39,7 +39,9 @@ function headers(json = true): Record<string, string> {
 
 export type TextPart = { type: "text"; text: string };
 export type ImagePart = { type: "image_url"; image_url: { url: string } };
-export type ContentPart = TextPart | ImagePart;
+/** A document (a PDF), read by OpenRouter's file parser for models that can't read it. */
+export type FilePart = { type: "file"; file: { filename: string; file_data: string } };
+export type ContentPart = TextPart | ImagePart | FilePart;
 
 export type ToolCall = {
   id: string;
@@ -133,6 +135,12 @@ function body(req: ChatRequest, stream: boolean): string {
   if (req.sessionId) out.session_id = req.sessionId;
   if (req.cache) out.cache_control = { type: "ephemeral" };
   if (req.user) out.user = req.user;
+  // A PDF in the conversation is turned into text by OpenRouter for models that can't read
+  // one; the plain-text engine is free.
+  if (
+    req.messages.some((m) => Array.isArray(m.content) && m.content.some((p) => p.type === "file"))
+  )
+    out.plugins = [{ id: "file-parser", pdf: { engine: "pdf-text" } }];
   return JSON.stringify(out);
 }
 
@@ -350,7 +358,8 @@ export async function* sseData(stream: ReadableStream<Uint8Array>): AsyncGenerat
 export type ImageRequest = {
   model: string;
   prompt: string;
-  aspectRatio?: "1:1" | "16:9" | "9:16" | "4:3" | "3:4" | "3:2" | "2:3";
+  /** "16:9" and the like; which ones a model takes varies (see `fitAspectRatio`). */
+  aspectRatio?: string;
   /** Images to edit or take as reference: https URLs or data URLs. */
   references?: string[];
   zeroRetention?: boolean;
@@ -358,6 +367,15 @@ export type ImageRequest = {
 };
 
 export type GeneratedImage = { bytes: Uint8Array; mediaType: string };
+
+/**
+ * A failed image request, with the provider's HTTP status (0 when it never answered), so the
+ * caller can tell a busy or broken model, worth another try, from a request it won't accept.
+ */
+export type ImageError = AppError & { providerStatus: number };
+
+const imageError = (status: number, payload: unknown): ImageError =>
+  Object.assign(providerError(status, payload), { providerStatus: status });
 
 export async function generateImage(
   req: ImageRequest,
@@ -370,21 +388,34 @@ export async function generateImage(
       image_url: { url },
     }));
   if (req.zeroRetention) payload.provider = { zdr: true };
-  const res = await post("/images", JSON.stringify(payload), req.signal);
-  const data = (await res.json()) as {
+  let res: Response;
+  try {
+    res = await fetch(`${baseUrl()}/images`, {
+      method: "POST",
+      headers: headers(),
+      body: JSON.stringify(payload),
+      signal: req.signal,
+    });
+  } catch (error) {
+    if ((error as Error)?.name === "AbortError") throw error;
+    throw Object.assign(
+      new AppError("upstream_failed", "Couldn’t reach the AI provider. Try again."),
+      { providerStatus: 0 },
+    );
+  }
+  if (!res.ok) throw imageError(res.status, await res.json().catch(() => null));
+  const data = (await res.json().catch(() => ({}))) as {
     error?: { message?: string; code?: number };
     data?: { b64_json?: string; media_type?: string }[];
     usage?: RawUsage;
   };
-  if (data.error) throw providerError(Number(data.error.code) || 502, data);
+  if (data.error) throw imageError(Number(data.error.code) || 502, data);
   const images = (data.data ?? [])
     .filter((image) => typeof image.b64_json === "string" && image.b64_json)
     .map((image) => ({
       bytes: base64ToBytes(image.b64_json as string),
       mediaType: image.media_type ?? sniffImageType(image.b64_json as string),
     }));
-  if (!images.length)
-    throw new AppError("upstream_failed", "The model didn’t return an image. Try rewording it.");
   return { images, usage: toUsage(data.usage) };
 }
 
@@ -421,6 +452,24 @@ export async function fetchModelList(): Promise<unknown[]> {
   if (!res.ok) throw providerError(res.status, await res.json().catch(() => null));
   const data = (await res.json()) as { data?: unknown[] };
   return Array.isArray(data.data) ? data.data : [];
+}
+
+/**
+ * The image router's own list (`/images/models`): which models `/images` serves, with the
+ * parameters each takes. Public like the model list. Empty when it can't be read, which the
+ * catalog takes as "no extra knowledge" rather than "no image models".
+ */
+export async function fetchImageModelList(): Promise<unknown[]> {
+  try {
+    const res = await fetch(`${baseUrl()}/images/models`, {
+      headers: { accept: "application/json" },
+    });
+    if (!res.ok) return [];
+    const data = (await res.json()) as { data?: unknown[] };
+    return Array.isArray(data.data) ? data.data : [];
+  } catch {
+    return [];
+  }
 }
 
 export type KeyStatus = {

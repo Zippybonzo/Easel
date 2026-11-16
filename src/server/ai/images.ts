@@ -15,7 +15,7 @@ import { getQuotas } from "../tenancy/workspaces";
 import { bill } from "./complete";
 import type { ResolvedAi } from "./config";
 import { modelFor } from "./config";
-import { type ImageRequest, generateImage } from "./openrouter";
+import { type GeneratedImage, generateImage } from "./openrouter";
 
 /**
  * Image generation for pages: one call to the provider, the picture stored through the normal
@@ -24,7 +24,7 @@ import { type ImageRequest, generateImage } from "./openrouter";
  */
 
 export const ASPECT_RATIOS = ["1:1", "16:9", "4:3", "3:2", "3:4", "2:3", "9:16"] as const;
-export type AspectRatio = (typeof ASPECT_RATIOS)[number] & NonNullable<ImageRequest["aspectRatio"]>;
+export type AspectRatio = (typeof ASPECT_RATIOS)[number];
 
 export const MAX_IMAGE_PROMPT = 1_000;
 /** The most a reference image may weigh when it has to travel inline. */
@@ -39,8 +39,15 @@ export type GeneratedPageImage = {
   /** A file name made from the prompt; also used as the image's alt text. */
   name: string;
   mime: string;
+  /** The model that made it, and its name. */
   model: string;
+  modelName: string;
+  /** Set when the model asked for couldn't make it and another one did. */
+  fellBackFrom?: { id: string; name: string };
 };
+
+/** Progress worth telling someone who is waiting: another try, another model. */
+export type ImageProgress = { message: string };
 
 const EXTENSIONS: Record<string, string> = {
   "image/png": "png",
@@ -61,7 +68,7 @@ export function imageFileName(prompt: string, mime: string): string {
 
 /** Image models in the grant that can also take a picture in, so they can edit one. */
 export const editingModels = (models: AiModelRef[]): AiModelRef[] =>
-  models.filter((m) => m.imageOut && m.vision);
+  models.filter((m) => m.imageOut && (m.imageReferences ?? m.vision));
 
 function chooseModel(ai: ResolvedAi, requested: string | null | undefined, editing: boolean) {
   const offered = ai.models.image;
@@ -73,6 +80,76 @@ function chooseModel(ai: ResolvedAi, requested: string | null | undefined, editi
   if (!pick) throw badRequest("None of this workspace’s image models can edit pictures");
   return pick.id;
 }
+
+const ratioValue = (ratio: string): number => {
+  const [w, h] = ratio.split(":").map(Number);
+  return w && h ? w / h : 1;
+};
+
+/**
+ * The shape to ask a model for: the one wanted when it takes it, else the nearest one it does,
+ * and none at all for a model that takes no shape. Unknown support sends what was wanted.
+ */
+export function fitAspectRatio(
+  wanted: string | null | undefined,
+  supported: string[] | undefined,
+): string | undefined {
+  if (!wanted) return undefined;
+  if (!supported) return wanted;
+  if (!supported.length) return undefined;
+  if (supported.includes(wanted)) return wanted;
+  const target = Math.log(ratioValue(wanted));
+  return [...supported].sort(
+    (a, b) =>
+      Math.abs(Math.log(ratioValue(a)) - target) - Math.abs(Math.log(ratioValue(b)) - target),
+  )[0];
+}
+
+/** Provider statuses that mean "busy or briefly broken": worth the same request again. */
+const TRANSIENT = new Set([0, 408, 425, 429, 500, 502, 503, 504, 520, 522, 524, 529]);
+/** Waits before each further try of the same model (tests set them to nothing). */
+export const imageTiming = { retryDelaysMs: [1500, 4000] };
+/** Models tried in all: the one asked for, then at most this many others. */
+const MAX_MODELS = 2;
+
+const providerStatus = (error: unknown): number | null => {
+  const status = (error as { providerStatus?: unknown })?.providerStatus;
+  return typeof status === "number" ? status : null;
+};
+
+const isAbort = (error: unknown) => (error as Error)?.name === "AbortError";
+
+const wait = (ms: number, signal?: AbortSignal) =>
+  new Promise<void>((resolve, reject) => {
+    if (signal?.aborted) return reject(new DOMException("Aborted", "AbortError"));
+    const timer = setTimeout(resolve, ms);
+    signal?.addEventListener(
+      "abort",
+      () => {
+        clearTimeout(timer);
+        reject(new DOMException("Aborted", "AbortError"));
+      },
+      { once: true },
+    );
+  });
+
+/** A picture that can be stored and shown as one: a raster image, never SVG. */
+const usable = (images: GeneratedImage[]) =>
+  images.find((image) => image.mediaType.startsWith("image/") && !image.mediaType.includes("svg"));
+
+const NO_PICTURE = "The model didn’t return a picture. Try rewording it, or try another model.";
+
+/**
+ * Whether another model might do what this one couldn't: it was unavailable, broken, busy past
+ * its retries, refused the shape of the request, or drew nothing. A refusal of the prompt
+ * itself (403), the account (401, 402) and the budget are the same for every model.
+ */
+const worthAnotherModel = (error: unknown): boolean => {
+  if (isAbort(error)) return false;
+  const status = providerStatus(error);
+  if (status === null) return (error as AppError)?.message === NO_PICTURE;
+  return status === 400 || status === 404 || TRANSIENT.has(status);
+};
 
 async function assertRoomForImage(workspaceId: string): Promise<void> {
   const quotas = await getQuotas(workspaceId);
@@ -138,6 +215,8 @@ export type CreateImageInput = {
   referenceFileId?: string | null;
   user?: SessionUser;
   signal?: AbortSignal;
+  /** Told about another try or another model, for whoever is waiting. */
+  onProgress?: (progress: ImageProgress) => void;
 };
 
 /**
@@ -158,19 +237,47 @@ export async function createAiImage(input: CreateImageInput): Promise<GeneratedP
     references = [await referenceFor(input.user, input.workspaceId, input.referenceFileId!)];
   }
 
-  const result = await generateImage({
-    model,
-    prompt,
-    aspectRatio: input.aspectRatio ?? undefined,
-    references,
-    zeroRetention: input.ai.settings.privacy.zeroRetention,
-    signal: input.signal,
-  });
-  bill({ ai: input.ai, kind: "image", userId: input.userId }, model, result.usage);
+  const offered = input.ai.models.image;
+  const nameOf = (id: string) => offered.find((m) => m.id === id)?.name ?? id;
+  // The model asked for first; then, if it can't, the workspace's default and the rest, among
+  // those that can do the same job (edit a picture, when that is the job).
+  const pool = editing ? editingModels(offered) : offered;
+  const others = [
+    ...pool.filter((m) => m.id === input.ai.models.defaultImage),
+    ...pool.filter((m) => m.id !== input.ai.models.defaultImage),
+  ]
+    .map((m) => m.id)
+    .filter((id) => id !== model);
+  const candidates = [model, ...others].slice(0, MAX_MODELS);
 
-  const image = result.images[0];
-  if (!image || !image.mediaType.startsWith("image/") || image.mediaType.includes("svg"))
-    throw new AppError("upstream_failed", "The model didn’t return a picture. Try rewording it.");
+  let made: { image: GeneratedImage; model: string } | null = null;
+  let lastError: unknown = null;
+  for (const [index, id] of candidates.entries()) {
+    if (index > 0)
+      input.onProgress?.({
+        message: `${nameOf(candidates[index - 1]!)} couldn’t make it, so ${nameOf(id)} is trying.`,
+      });
+    try {
+      const image = await attemptModel({
+        ai: input.ai,
+        userId: input.userId,
+        model: id,
+        ref: offered.find((m) => m.id === id),
+        prompt,
+        aspectRatio: input.aspectRatio ?? null,
+        references,
+        signal: input.signal,
+        onProgress: input.onProgress,
+      });
+      made = { image, model: id };
+      break;
+    } catch (error) {
+      lastError = error;
+      if (!worthAnotherModel(error)) throw error;
+    }
+  }
+  if (!made) throw lastError ?? new AppError("upstream_failed", NO_PICTURE);
+  const image = made.image;
   const name = imageFileName(prompt, image.mediaType);
   const bytes = image.bytes;
   const buffer = bytes.buffer.slice(
@@ -185,5 +292,68 @@ export async function createAiImage(input: CreateImageInput): Promise<GeneratedP
     userId: input.userId,
     workspaceId: input.workspaceId,
   });
-  return { fileId, url: `/api/files/${fileId}`, name, mime: image.mediaType, model };
+  return {
+    fileId,
+    url: `/api/files/${fileId}`,
+    name,
+    mime: image.mediaType,
+    model: made.model,
+    modelName: nameOf(made.model),
+    ...(made.model !== model ? { fellBackFrom: { id: model, name: nameOf(model) } } : {}),
+  };
+}
+
+/**
+ * One model's go at a picture: again after a short wait when it is busy or briefly broken,
+ * once more without a shape when it turns down the request, and once more when it answers
+ * without a picture. Every answer is billed, picture or not, as the provider bills it.
+ */
+async function attemptModel(input: {
+  ai: ResolvedAi;
+  userId: string;
+  model: string;
+  ref: AiModelRef | undefined;
+  prompt: string;
+  aspectRatio: string | null;
+  references: string[] | undefined;
+  signal?: AbortSignal;
+  onProgress?: (progress: ImageProgress) => void;
+}): Promise<GeneratedImage> {
+  let aspectRatio = fitAspectRatio(input.aspectRatio, input.ref?.imageRatios);
+  let retries = 0;
+  let emptyTries = 0;
+  for (;;) {
+    try {
+      const result = await generateImage({
+        model: input.model,
+        prompt: input.prompt,
+        aspectRatio,
+        references: input.references,
+        zeroRetention: input.ai.settings.privacy.zeroRetention,
+        signal: input.signal,
+      });
+      bill({ ai: input.ai, kind: "image", userId: input.userId }, input.model, result.usage);
+      const image = usable(result.images);
+      if (image) return image;
+      if (emptyTries++ >= 1) throw new AppError("upstream_failed", NO_PICTURE);
+      input.onProgress?.({ message: "No picture came back that time, so it’s trying again." });
+    } catch (error) {
+      if (isAbort(error)) throw error;
+      const status = providerStatus(error);
+      if (status === 400 && aspectRatio) {
+        // Turned down: most often the shape. The provider's own default shape beats nothing.
+        aspectRatio = undefined;
+        continue;
+      }
+      if (status !== null && TRANSIENT.has(status) && retries < imageTiming.retryDelaysMs.length) {
+        input.onProgress?.({
+          message:
+            status === 429 ? "The model is busy, so it’s trying again." : "Trying that again.",
+        });
+        await wait(imageTiming.retryDelaysMs[retries++]!, input.signal);
+        continue;
+      }
+      throw error;
+    }
+  }
 }

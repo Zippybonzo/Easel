@@ -1,3 +1,4 @@
+import type { AiModelRef } from "@/ai/types";
 import { all } from "../../../db/client";
 import { createNotification } from "../../../db/queries/notifications";
 import { resolvePagePermission } from "../../../permissions";
@@ -120,33 +121,47 @@ export const generateImageTool: AgentTool = {
   group: "Building",
   summary: "Generate an image from a description and add it to a page",
   description:
-    "Creates an image from a description and adds it to the end of a page. Describe subject, style and mood in one or two sentences.",
+    'Creates an image from a description and adds it to the end of a page. Describe subject, style and mood in one or two sentences. Leave model out to use the workspace\'s default; set it only when the person names one ("flux", "seedream", "gpt image"). If the model asked for can\'t make it, another one may, and the result says which.',
   parameters: {
     type: "object",
     properties: {
       prompt: { type: "string" },
       page_id: { type: "string" },
       aspect_ratio: { type: "string", enum: [...ASPECT_RATIOS] },
+      model: {
+        type: "string",
+        description: "An image model's name or id, only when the person asked for one.",
+      },
     },
     required: ["prompt", "page_id"],
     additionalProperties: false,
   },
   kind: "write",
-  label: () => "Creating an image",
+  label: (args) => {
+    const prompt = str(args.prompt, 80);
+    return prompt ? `Creating “${prompt}”` : "Creating an image";
+  },
   async run(args, ctx) {
     const { page } = await requirePageAccess(ctx, args.page_id, "edit");
     if (page.kind !== "page") throw new ToolError(`“${page.title}” has no page body.`);
     const prompt = str(args.prompt, 1000);
     if (!prompt) throw new ToolError("Describe the image.");
     const ratio = ASPECT_RATIOS.find((r) => r === args.aspect_ratio) ?? null;
+    const asked = str(args.model, 200);
+    const model = asked ? matchImageModel(ctx.ai.models.image, asked) : null;
+    if (asked && !model)
+      throw new ToolError(
+        `No image model here matches “${asked}”. This workspace has: ${ctx.ai.models.image.map((m) => m.name).join(", ")}.`,
+      );
     // Billed as an image by createAiImage itself; not added to the run's token total.
     const image = await createAiImage({
       ai: ctx.ai,
       userId: ctx.actor.user.id,
       workspaceId: ctx.workspaceId,
       prompt,
-      aspectRatio: ratio as never,
+      aspectRatio: ratio,
       pageId: page.id,
+      model,
       user: ctx.actor.user,
       signal: ctx.signal,
     });
@@ -161,9 +176,22 @@ export const generateImageTool: AgentTool = {
       title: image.name,
       url: pageUrl(page.id),
     });
+    const made = image.fellBackFrom
+      ? ` ${image.fellBackFrom.name} couldn’t make it, so it was made with ${image.modelName}.`
+      : ` Made with ${image.modelName}.`;
     return {
-      content: `Added the image to “${page.title}”.`,
+      content: `Added the image to “${page.title}”.${made}`,
       detail: `Added an image to “${page.title}”`,
     };
   },
 };
+
+/** The image model someone named: an exact id, else the one whose name or id contains it. */
+export function matchImageModel(models: AiModelRef[], asked: string): string | null {
+  const want = asked.trim().toLowerCase();
+  const exact = models.find((m) => m.id.toLowerCase() === want);
+  if (exact) return exact.id;
+  const words = want.split(/[\s/_-]+/).filter(Boolean);
+  const hay = (m: AiModelRef) => `${m.id} ${m.providerName} ${m.name}`.toLowerCase();
+  return models.find((m) => words.every((w) => hay(m).includes(w)))?.id ?? null;
+}
