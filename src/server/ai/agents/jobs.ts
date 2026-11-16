@@ -5,7 +5,7 @@ import { nowIso } from "@/lib/time";
 import { and, eq } from "drizzle-orm";
 import { all, db, first, raw, run as runSql } from "../../db/client";
 import { createNotification } from "../../db/queries/notifications";
-import { type AiRunTrigger, aiAgents, aiRuns } from "../../db/schema";
+import { type AiRunTrigger, aiAgents, aiRuns, keepsOneConversation } from "../../db/schema";
 import { resolvePagePermission } from "../../permissions/resolve";
 import { enqueue, enqueueMany } from "../../queue/producer";
 import type { Job } from "../../queue/types";
@@ -461,7 +461,7 @@ export async function handleAgentRunJob(job: AgentRunJob): Promise<void> {
 
   // A few runs at a time per agent (one for an agent with a continuing thread). A busy agent
   // puts the job back; a mention is a person waiting, so it comes back sooner.
-  const slots = config.conversation === "continuous" ? 1 : RUN_SLOTS;
+  const slots = keepsOneConversation(config) ? 1 : RUN_SLOTS;
   let held: string | null = null;
   for (let n = 0; n < slots && !held; n++)
     if (await claim(slotKey(agent.id, n), LOCK_TTL_MS)) held = slotKey(agent.id, n);
@@ -536,10 +536,9 @@ async function execute(input: {
   // One continuing conversation per person: this run adds to the person's thread, and reads its
   // history, so the agent remembers what it did last time. Otherwise the run gets a thread of
   // its own, made up front so the run row points at the conversation it leaves behind.
-  const continuing =
-    config.conversation === "continuous"
-      ? await continuingThreadId(agent.workspaceId, actor.user.id, agent.id)
-      : null;
+  const continuing = keepsOneConversation(config)
+    ? await continuingThreadId(agent.workspaceId, actor.user.id, agent.id)
+    : null;
   const threadId = continuing ?? newId();
   // Read before this run's question is added, so the run isn't shown its own prompt twice.
   const history = continuing ? await threadHistory(continuing).catch(() => []) : [];
@@ -559,7 +558,7 @@ async function execute(input: {
       agentId: agent.id,
       title: continuing
         ? ""
-        : config.conversation === "continuous"
+        : keepsOneConversation(config)
           ? agent.name
           : runTitle({
               kind,
@@ -684,10 +683,8 @@ async function execute(input: {
     // A background run in a continuing thread is news to the person who owns it, and so is a
     // check-in that had something to say (a teammate checking back is no use unseen).
     unread:
-      !silent &&
-      BACKGROUND.includes(trigger) &&
-      (config.conversation === "continuous" || input.checkIn),
-    archive: silent && config.conversation !== "continuous",
+      !silent && BACKGROUND.includes(trigger) && (keepsOneConversation(config) || input.checkIn),
+    archive: silent && !keepsOneConversation(config),
     quiet: silent,
     thoughts,
   });

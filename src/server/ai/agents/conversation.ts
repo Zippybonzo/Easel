@@ -1,6 +1,6 @@
 import { and, eq } from "drizzle-orm";
 import { db } from "../../db/client";
-import { aiAgents } from "../../db/schema";
+import { aiAgents, keepsOneConversation } from "../../db/schema";
 import { continuingThreadId } from "../threads";
 import { normaliseConfig } from "./store";
 
@@ -15,7 +15,7 @@ export async function isContinuous(workspaceId: string, agentId: string): Promis
     where: and(eq(aiAgents.id, agentId), eq(aiAgents.workspaceId, workspaceId)),
     columns: { configJson: true },
   });
-  return !!row && normaliseConfig(row.configJson).conversation === "continuous";
+  return !!row && keepsOneConversation(normaliseConfig(row.configJson));
 }
 
 /** The person's continuing thread with this agent, or null (not continuous, or not started yet). */

@@ -5,6 +5,7 @@ import { inlineToPlain } from "@/lib/rich-text";
 import { all, first } from "../../db/client";
 import { createComment, usersWhoCanView } from "../../db/queries/comments";
 import { createNotification } from "../../db/queries/notifications";
+import { keepsOneConversation } from "../../db/schema";
 import { broadcastToPage } from "../../durable-objects/client";
 import { atLeast, resolvePagePermission } from "../../permissions";
 import type { Job } from "../../queue/types";
@@ -511,7 +512,7 @@ async function savePrivateReply(input: {
 }): Promise<string> {
   const { actor, target, comment } = input;
   const agentId = target.kind === "custom" ? (target.spec.id as string) : null;
-  const continuous = target.kind === "custom" && target.spec.config.conversation === "continuous";
+  const continuous = target.kind === "custom" && keepsOneConversation(target.spec.config);
   const existing =
     continuous && agentId
       ? await continuingThreadId(comment.workspaceId, actor.user.id, agentId)

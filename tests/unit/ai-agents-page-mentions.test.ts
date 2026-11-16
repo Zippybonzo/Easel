@@ -140,7 +140,11 @@ describe("sending an agent mention from a page", () => {
   });
 
   it("starts a custom agent’s conversation, a new one each time unless it keeps one thread", async () => {
-    const writer = await insertAgent(env, { name: "Writer", createdBy: USERS.ada });
+    const writer = await insertAgent(env, {
+      name: "Writer",
+      createdBy: USERS.ada,
+      config: { conversation: "threads" },
+    });
     localClear();
     await send({ agentId: writer });
     await send({ agentId: writer });

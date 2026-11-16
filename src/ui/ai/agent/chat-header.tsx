@@ -29,7 +29,7 @@ export function ChatHeader({
 }: {
   threadId: string | null;
   title: string;
-  agent: { id: string; name: string; icon: string | null } | null;
+  agent: { id: string; name: string; icon: string | null; oneConversation?: boolean } | null;
   onNewChat?: () => void;
 }) {
   const ai = useAi();
@@ -40,9 +40,13 @@ export function ChatHeader({
   const [draft, setDraft] = useState("");
   const [renamed, setRenamed] = useState<{ threadId: string; title: string } | null>(null);
 
-  const shown =
-    (renamed && renamed.threadId === threadId ? renamed.title : title) ||
-    (agent ? `Messages from ${agent.name}` : "New chat");
+  // An agent that keeps one conversation per person is the chat itself, like messaging
+  // someone: its name heads it, and there is no other conversation to start.
+  const single = !!agent?.oneConversation;
+  const shown = single
+    ? (agent?.name ?? "")
+    : (renamed && renamed.threadId === threadId ? renamed.title : title) ||
+      (agent ? `Messages from ${agent.name}` : "New chat");
 
   const commit = async () => {
     const next = draft.trim();
@@ -104,6 +108,11 @@ export function ChatHeader({
               aria-label="Conversation title"
               className="h-8 min-w-0 flex-1 rounded-[8px] bg-[var(--bg-primary)] px-2 text-[14px] font-medium outline-none shadow-[var(--shadow-focus)] [@media(pointer:coarse)]:text-[16px]"
             />
+          ) : single && agent ? (
+            <span className="flex min-w-0 items-center gap-2 px-2 text-[14px] font-medium">
+              <AgentAvatar icon={agent.icon} seed={agent.id} size={18} />
+              <span className="truncate">{agent.name}</span>
+            </span>
           ) : threadId ? (
             <button
               type="button"
@@ -119,7 +128,7 @@ export function ChatHeader({
           ) : (
             <span className="min-w-0 truncate px-2 text-[14px] font-medium">{shown}</span>
           )}
-          {agent ? (
+          {agent && !single ? (
             <span className="hidden shrink-0 items-center gap-1.5 text-[13px] text-[var(--text-tertiary)] sm:flex">
               <AgentAvatar icon={agent.icon} seed={agent.id} size={16} />
               {agent.name}
@@ -135,7 +144,7 @@ export function ChatHeader({
             </span>
           ) : null}
         </div>
-        {onNewChat ? (
+        {single ? null : onNewChat ? (
           <Button variant="subtle" className="easel-tap-target shrink-0" onClick={onNewChat}>
             <SquarePen size={15} />
             <span className="hidden sm:inline">New chat</span>

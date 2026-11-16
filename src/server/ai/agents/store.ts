@@ -195,7 +195,8 @@ export function normaliseConfig(stored: Partial<AgentConfig> | null | undefined)
         ? Math.min(100, Math.max(1, Math.trunc(s.maxSteps)))
         : d.maxSteps,
     starters: list(s.starters).slice(0, 6),
-    conversation: s.conversation === "continuous" ? "continuous" : undefined,
+    // Unset reads as one continuing conversation; "threads" is kept only when chosen.
+    conversation: s.conversation === "threads" ? "threads" : undefined,
     mentionReply:
       s.mentionReply === "thread" || s.mentionReply === "private" || s.mentionReply === "off"
         ? s.mentionReply

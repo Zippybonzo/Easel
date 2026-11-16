@@ -26,8 +26,12 @@ const rowClass =
   "easel-sidebar-row easel-hover group relative flex min-w-0 items-center gap-2 rounded-[8px] pl-1 pr-1 text-[14px] text-[var(--sidebar-text)] hover:bg-[var(--sidebar-hover)]";
 
 async function openAgentConversation(agent: AgentLite) {
-  // Its ongoing conversation with you when there is one (where its messages to you are),
-  // otherwise a new chat with it.
+  // An agent that keeps one conversation opens on it: where you talk to it and where
+  // everything it does for you lands. Otherwise its latest conversation with you, if any.
+  const main = await apiGet<{ threadId: string | null }>(`/api/ai/agents/${agent.id}/conversation`)
+    .then((r) => r.threadId)
+    .catch(() => null);
+  if (main) return openAgent({ threadId: main });
   const found = await apiGet<{ threads: { id: string; agentId: string | null; kind: string }[] }>(
     "/api/ai/threads?limit=50",
   ).catch(() => ({ threads: [] }));

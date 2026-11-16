@@ -54,8 +54,14 @@ const webhook = (agentId: string, runKey: string, over: Partial<Job> = {}): Job 
   payload: "{}",
   ...over,
 });
+// A thread per run unless a test says otherwise: most of these are about that mode, and an
+// agent that never chose keeps one conversation (see "the default" below).
 const mk = (over: Parameters<typeof insertAgent>[1] = {}) =>
-  insertAgent(env, { triggers: [{ id: "w", type: "webhook" }], ...over });
+  insertAgent(env, {
+    triggers: [{ id: "w", type: "webhook" }],
+    ...over,
+    config: { conversation: "threads", ...(over.config ?? {}) },
+  });
 const threads = (agentId?: string) =>
   rows<{ id: string; user_id: string; title: string; unread: number; kind: string }>(
     env,
@@ -243,6 +249,39 @@ describe("one continuing thread per person", () => {
     expect(await threads(id)).toMatchObject([{ id: "t-chat", title: "Hello", unread: 1 }]);
   });
 
+  it("works in the thread the person chats in, not one a run or another agent left newer", async () => {
+    // An agent that never chose: one conversation is the default.
+    const id = await insertAgent(env, {
+      triggers: [{ id: "w", type: "webhook" }],
+      createdBy: USERS.kit,
+    });
+    const thread = (tid: string, at: string) =>
+      env.DB.prepare(
+        "INSERT INTO ai_threads (id, workspace_id, user_id, agent_id, kind, title, model, archived, unread, last_message_at, created_at, updated_at) VALUES (?, ?, ?, ?, 'agent', ?, 'm', 0, 0, ?, ?, ?)",
+      )
+        .bind(tid, DEFAULT_WORKSPACE, USERS.kit, id, tid, at, at, at)
+        .run();
+    const run = (rid: string, tid: string, trigger: string) =>
+      env.DB.prepare(
+        "INSERT INTO ai_runs (id, workspace_id, thread_id, agent_id, user_id, trigger, status, model, started_at) VALUES (?, ?, ?, ?, ?, ?, 'done', 'm', '2026-01-01')",
+      )
+        .bind(rid, DEFAULT_WORKSPACE, tid, id, USERS.kit, trigger)
+        .run();
+    // Where the person talks to it: the oldest of the three.
+    await thread("t-chat", "2026-01-01");
+    await run("r-chat", "t-chat", "chat");
+    // A check-in that got a conversation of its own, from before it kept one: newer.
+    await thread("t-old-checkin", "2026-01-02");
+    await run("r-old", "t-old-checkin", "schedule");
+    // Another agent asked it something: newest, and only that.
+    await thread("t-asked", "2026-01-03");
+    await run("r-asked", "t-asked", "subagent");
+    const { continuingThreadId } = await import("@/server/ai/threads");
+    expect(await continuingThreadId(DEFAULT_WORKSPACE, USERS.kit, id)).toBe("t-chat");
+    await jobs.handleAgentRunJob(webhook(id, "a"));
+    expect(calls.at(-1)?.threadId).toBe("t-chat");
+  });
+
   it("keeps a separate thread for each person it runs as", async () => {
     const id = await continuous();
     await jobs.handleAgentRunJob(webhook(id, "bg"));
@@ -345,12 +384,13 @@ describe("the settings", () => {
     ).toBe(true);
     expect(configSchema.safeParse({ ...base, conversation: "forever" }).success).toBe(false);
     expect(configSchema.safeParse({ ...base, mentionReply: "shout" }).success).toBe(false);
-    expect(normaliseConfig({ ...base, conversation: "continuous" } as never).conversation).toBe(
-      "continuous",
-    );
+    // One conversation is the default, so it reads as unset; a thread each is kept when chosen.
     expect(
-      normaliseConfig({ ...base, conversation: "threads" } as never).conversation,
+      normaliseConfig({ ...base, conversation: "continuous" } as never).conversation,
     ).toBeUndefined();
+    expect(normaliseConfig({ ...base, conversation: "threads" } as never).conversation).toBe(
+      "threads",
+    );
     expect(
       normaliseConfig({ ...base, conversation: "junk" } as never).conversation,
     ).toBeUndefined();

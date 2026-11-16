@@ -146,8 +146,64 @@ describe("a background run's conversation", () => {
 });
 
 describe("an agent asked by another agent", () => {
-  it("gets a conversation of its own, linked from the step that asked", async () => {
+  it("works in its one conversation when it keeps one, as a section of it, reading what came before", async () => {
+    // Never chose: one conversation is the default.
     const target = await insertAgent(env, { name: "Document Reviewer" });
+    await env.DB.prepare(
+      "INSERT INTO ai_threads (id, workspace_id, user_id, agent_id, kind, title, model, archived, unread, last_message_at, created_at, updated_at) VALUES ('t-main', ?, ?, ?, 'agent', 'Document Reviewer', 'm', 0, 0, '2026-01-01', '2026-01-01', '2026-01-01')",
+    )
+      .bind(DEFAULT_WORKSPACE, USERS.ada, target)
+      .run();
+    await env.DB.prepare(
+      "INSERT INTO ai_messages (id, thread_id, workspace_id, role, parts_json, context_json, created_at) VALUES ('01J0000000000000000000000A', 't-main', ?, 'user', '[{\"text\":\"earlier\"}]', ?, '2026-01-01')",
+    )
+      .bind(
+        DEFAULT_WORKSPACE,
+        JSON.stringify([{ role: "user", content: "remember the blue logo" }]),
+      )
+      .run();
+    const ai = await resolveAi(DEFAULT_WORKSPACE, "member");
+    const actor = { user: fakeUser(USERS.ada), role: "member" as const };
+    const [tool] = await subAgentTools({ ai, actor, agentId: null, depth: 0 });
+    const linked: string[] = [];
+    await tool!.run({ agent: "document_reviewer", request: "Review the mod guidelines, v2" }, {
+      ai,
+      actor,
+      workspaceId: DEFAULT_WORKSPACE,
+      runId: "parent-run",
+      agentId: null,
+      pageId: null,
+      scope: null,
+      depth: 0,
+      signal: new AbortController().signal,
+      emit: () => {},
+      addUsage: () => {},
+      linkThread: (id: string) => linked.push(id),
+    } as ToolContext);
+    // Into its own thread, not a new one, and the step links there.
+    expect(linked).toEqual(["t-main"]);
+    expect(await rows(env, "SELECT id FROM ai_threads WHERE agent_id = ?", [target])).toHaveLength(
+      1,
+    );
+    const [question] = await rows<{ parts_json: string }>(
+      env,
+      "SELECT parts_json FROM ai_messages WHERE thread_id = 't-main' AND role = 'user' ORDER BY id DESC LIMIT 1",
+    );
+    expect(JSON.parse(question!.parts_json)[0]).toMatchObject({
+      text: "Review the mod guidelines, v2",
+      run: { kind: "message", label: "Asked by Easel Agent" },
+    });
+    // It reads what came before there, and not its own question twice.
+    const history = JSON.stringify(calls[0]?.history ?? []);
+    expect(history).toContain("remember the blue logo");
+    expect(history).not.toContain("Review the mod guidelines");
+  });
+
+  it("gets a conversation of its own, linked from the step that asked", async () => {
+    const target = await insertAgent(env, {
+      name: "Document Reviewer",
+      config: { conversation: "threads" },
+    });
     const ai = await resolveAi(DEFAULT_WORKSPACE, "member");
     const actor = { user: fakeUser(USERS.ada), role: "member" as const };
     const [tool] = await subAgentTools({ ai, actor, agentId: null, depth: 0 });

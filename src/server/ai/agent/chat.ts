@@ -12,7 +12,7 @@ import {
 import { z } from "zod";
 import { waitUntil } from "../../cf";
 import { first } from "../../db/client";
-import type { AgentToolset } from "../../db/schema";
+import { type AgentToolset, keepsOneConversation } from "../../db/schema";
 import { resumableThreadId } from "../agents/conversation";
 import { runCustomAgent, subAgentTools } from "../agents/run";
 import { prepareAttachments } from "../attachments";
@@ -201,7 +201,7 @@ export async function prepareChatTurn(input: ChatTurnInput) {
     ? [{ type: "text", text: sent }, ...attached.parts]
     : null;
 
-  if (!thread)
+  if (!thread) {
     thread = await createThread({
       workspaceId: ai.workspaceId,
       userId: actor.user.id,
@@ -210,6 +210,14 @@ export async function prepareChatTurn(input: ChatTurnInput) {
       pageId: page?.id ?? null,
       model: model ?? "",
     });
+    // An agent that keeps one conversation per person: the conversation is the agent, so it
+    // takes the agent's name rather than one made from the first message.
+    const agent = agentId ? await agentHeader(ai.workspaceId, agentId) : null;
+    if (agent?.oneConversation) {
+      await setThreadTitle(thread.id, agent.name.slice(0, 120));
+      thread = { ...thread, title: agent.name.slice(0, 120) };
+    }
+  }
   if (input.retry && wanted !== "new") await dropLastExchange(thread.id);
   const history = wanted === "new" ? [] : await threadHistory(thread.id);
   const userTurn: UserTurn = {
@@ -438,8 +446,22 @@ async function extraTools(ai: ResolvedAi, actor: AgentActor) {
 
 /** The agent a conversation is with, for the header and replies. */
 export async function agentHeader(workspaceId: string, agentId: string) {
-  return first<{ id: string; name: string; icon: string | null; description: string }>(
-    "SELECT id, name, icon, description FROM ai_agents WHERE id = ? AND workspace_id = ?",
+  const row = await first<{
+    id: string;
+    name: string;
+    icon: string | null;
+    description: string;
+    config_json: string | null;
+  }>(
+    "SELECT id, name, icon, description, config_json FROM ai_agents WHERE id = ? AND workspace_id = ?",
     [agentId, workspaceId],
   );
+  if (!row) return null;
+  const { config_json, ...agent } = row;
+  let config: { conversation?: "threads" | "continuous" } = {};
+  try {
+    config = JSON.parse(config_json ?? "{}") ?? {};
+  } catch {}
+  // One conversation per person: the chat is the agent itself, like messaging someone.
+  return { ...agent, oneConversation: keepsOneConversation(config) };
 }

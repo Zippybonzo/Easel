@@ -220,6 +220,10 @@ export type AgentTrigger =
 
 /** How an agent's chats and background runs are kept: a thread each, or one continuing thread per person. */
 export type AgentConversation = "threads" | "continuous";
+
+/** Whether an agent keeps one conversation per person: the default, unless set to "threads". */
+export const keepsOneConversation = (config: { conversation?: AgentConversation }): boolean =>
+  config.conversation !== "threads";
 /** Where a reply to an @mention in a comment goes. "auto" lets the agent choose per mention. */
 export type AgentMentionReply = "thread" | "private" | "auto" | "off";
 
@@ -238,9 +242,10 @@ export type AgentConfig = {
   /** Conversation starters shown where the agent is embedded. */
   starters: string[];
   /**
-   * "threads" (the default): every new chat, and every background firing, is a conversation of
-   * its own. "continuous": one conversation per person, which chats and background runs all
-   * add to, so the agent remembers what it did last time.
+   * "continuous" (the default, also when unset): one conversation per person, like messaging
+   * someone, which chats and everything the agent does in the background add to, so it
+   * remembers what it did last time. "threads": every new chat, and every background firing,
+   * is a conversation of its own.
    */
   conversation?: AgentConversation;
   /** What to do when someone @-mentions the agent in a comment. Defaults to "auto". */

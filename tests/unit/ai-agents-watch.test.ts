@@ -1118,9 +1118,10 @@ describe("watching from Easel Agent", () => {
     const [row] = await agentRows();
     const config = JSON.parse(row!.config_json);
     expect(row).toMatchObject({ visibility: "private", created_by: USERS.kit, enabled: 1 });
+    // One continuing conversation, which is the default.
+    expect(config.conversation).not.toBe("threads");
     expect(config).toMatchObject({
       origin: "watch",
-      conversation: "continuous",
       access: { scope: "selected", pageIds: [PLAN], teamspaceIds: [] },
       toolsets: ["search", "read", "messages"],
     });

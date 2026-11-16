@@ -30,7 +30,14 @@ export type ChatMessage =
   | { id: string; role: "user"; turn: UserTurn; createdAt?: string }
   | { id: string; role: "assistant"; turn: AgentTurn; streaming?: boolean; createdAt?: string };
 
-export type AgentInfo = { id: string; name: string; icon: string | null; description?: string };
+export type AgentInfo = {
+  id: string;
+  name: string;
+  icon: string | null;
+  description?: string;
+  /** It keeps one conversation per person: the chat is the agent itself, with no New chat. */
+  oneConversation?: boolean;
+};
 
 export type ConversationState = {
   threadId: string | null;

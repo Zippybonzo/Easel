@@ -167,7 +167,7 @@ export function EmbeddedAgent({ agentId, pageId, editable, onPick }: EmbeddedAge
         setState(r.agent.archived ? "missing" : "ready");
         // An agent with one continuing thread picks up where the person left off, rather than
         // looking as if it has never heard from them (the server continues it either way).
-        if (r.agent.config.conversation === "continuous") void resume(agentId, () => live);
+        if (r.agent.config.conversation !== "threads") void resume(agentId, () => live);
       })
       .catch((e) => {
         if (!live) return;

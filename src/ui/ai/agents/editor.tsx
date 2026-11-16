@@ -593,20 +593,20 @@ export function AgentEditor({
           icon={<MessageSquare size={14} />}
           label="Conversations"
           hint={
-            draft.config.conversation === "continuous"
-              ? "One continuing conversation per person. Chats and background runs all add to it, so it remembers earlier ones."
+            draft.config.conversation !== "threads"
+              ? "One conversation per person, like messaging someone. Chats, check-ins and everything it does in the background land there, so it remembers all of it."
               : "Each new chat is a conversation, and so is each time it is woken up: a schedule, a page or row change, a webhook, a message or a mention."
           }
         >
           <Select
             aria-label="Conversations"
             className={quietSelect}
-            value={draft.config.conversation ?? "threads"}
+            value={draft.config.conversation ?? "continuous"}
             onValueChange={(v) => patchConfig({ conversation: v as "threads" | "continuous" })}
             disabled={!canEdit}
             options={[
+              { value: "continuous", label: "One conversation" },
               { value: "threads", label: "A thread for each" },
-              { value: "continuous", label: "One continuing thread" },
             ]}
           />
         </PropertyRow>
@@ -724,13 +724,6 @@ export function AgentEditor({
           <TriggersEditor
             triggers={draft.triggers}
             onChange={(triggers) => {
-              // A watcher is told what it has already flagged by its own conversation, so the
-              // first watch an agent gets also gives it one continuing conversation.
-              const firstWatch =
-                triggers.some((t) => t.type === "watch") &&
-                !draft.triggers.some((t) => t.type === "watch") &&
-                !draft.config.conversation;
-              if (firstWatch) patchConfig({ conversation: "continuous" });
               patch({ triggers });
             }}
             agentId={id}

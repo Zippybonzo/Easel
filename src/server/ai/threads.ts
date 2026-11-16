@@ -337,11 +337,19 @@ export async function saveAssistantMessage(input: {
 const HISTORY_TURNS = 12;
 
 /** Earlier turns as provider context, compacted (see `agent/context.ts`). */
-export async function threadHistory(threadId: string): Promise<ChatMessage[]> {
+export async function threadHistory(
+  threadId: string,
+  /** Only what came before this message (a run reading the thread its question is already in). */
+  beforeId?: string,
+): Promise<ChatMessage[]> {
   const rows = await db()
     .select({ id: aiMessages.id, role: aiMessages.role, contextJson: aiMessages.contextJson })
     .from(aiMessages)
-    .where(eq(aiMessages.threadId, threadId))
+    .where(
+      beforeId
+        ? and(eq(aiMessages.threadId, threadId), lt(aiMessages.id, beforeId))
+        : eq(aiMessages.threadId, threadId),
+    )
     .orderBy(aiMessages.id);
   const turns: ChatMessage[][] = [];
   for (const row of rows) {
@@ -447,15 +455,36 @@ export async function assistantMessage(
  * (`conversation: "continuous"`): their newest conversation with it. Chats, background runs and
  * messages the agent sends them all go here. Null until the first of them.
  */
+/**
+ * The person's one conversation with an agent that keeps one (its main thread): where they talk
+ * to it, and where everything it does for them goes (check-ins, schedules, watches, messages,
+ * other agents asking it for help).
+ *
+ * Not simply the conversation that moved last: an agent can have others from before it kept one
+ * (a check-in each, a conversation each time another agent asked it something), and a run that
+ * landed in one of those must not make it the main thread from then on. So the conversation the
+ * person has chatted in comes first, the most recent of those; then any other that isn't only
+ * another agent's request; newest first either way.
+ */
 export async function continuingThreadId(
   workspaceId: string,
   userId: string,
   agentId: string,
 ): Promise<string | null> {
   const row = await first<{ id: string }>(
-    `SELECT id FROM ai_threads
-     WHERE agent_id = ? AND user_id = ? AND kind = 'agent' AND workspace_id = ? AND archived = 0
-     ORDER BY last_message_at DESC LIMIT 1`,
+    `SELECT t.id FROM ai_threads t
+     WHERE t.agent_id = ? AND t.user_id = ? AND t.kind = 'agent' AND t.workspace_id = ?
+       AND t.archived = 0
+       AND NOT (
+         EXISTS (SELECT 1 FROM ai_runs r WHERE r.agent_id = t.agent_id AND r.thread_id = t.id
+                   AND r.trigger = 'subagent')
+         AND NOT EXISTS (SELECT 1 FROM ai_runs r WHERE r.agent_id = t.agent_id
+                   AND r.thread_id = t.id AND r.trigger <> 'subagent')
+       )
+     ORDER BY EXISTS (SELECT 1 FROM ai_runs r WHERE r.agent_id = t.agent_id
+                        AND r.thread_id = t.id AND r.trigger IN ('chat', 'embed')) DESC,
+              t.last_message_at DESC
+     LIMIT 1`,
     [agentId, userId, workspaceId],
   );
   return row?.id ?? null;

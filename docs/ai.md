@@ -326,13 +326,19 @@ queues one job each. The job, not the cron, moves `next_run_at` forward with a c
 so a repeated cron run or a redelivered queue message still runs the agent once. An agent that
 fails three runs in a row is paused and its creator is told.
 
-**Conversations.** Each custom agent has one of two modes. *A new thread each time* (the
-default): every chat is its own thread, and every firing of a trigger starts a thread named
-after what fired it ("Row added · Fix login bug", "Check-in · 15 Nov"); up to three runs of the
-agent go side by side. *One continuing thread*: each person has a single ongoing conversation
-with the agent, which the panel, the hub and an embedded agent all open; background runs append
-to the creator's thread, are given its history, so the agent remembers what it did last time,
-and mark it unread. Continuing agents run one at a time, since their runs share a thread.
+**Conversations.** An agent is meant to feel like someone you message: by default (*One
+conversation*, also what an unset setting means) each person has a single ongoing conversation
+with it, named after it, with no "New chat". The panel, the hub, the sidebar and an embedded
+agent all open it, and everything the agent does for that person lands there, as a section of it:
+check-ins, schedules, watches, webhooks, messages, mentions it answers privately, and requests
+from other agents ("Asked by Easel Agent"). Each run is given what came before, so it remembers,
+marks the conversation unread, and is told it is in an ongoing chat, so it writes like one: short,
+the point first, no report headings unless asked. The main thread is the one the person chats in
+(`continuingThreadId`), not merely the one that moved last, so an old per-run conversation or
+another agent's request can't take its place. One-conversation agents run one at a time, since
+their runs share a thread. *A thread for each* keeps the old behaviour: every chat is its own
+thread, every firing of a trigger starts one named after what fired it ("Row added · Fix login
+bug", "Check-in · 15 Nov"), and up to three runs go side by side.
 
 **Every run leaves a conversation, and it can be read while the run works.** Runs nobody is
 chatting in (a schedule, a check-in, a watch, a webhook, a message, an agent asked by another)

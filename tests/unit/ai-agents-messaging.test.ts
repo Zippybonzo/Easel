@@ -463,10 +463,12 @@ describe("check-ins", () => {
   });
 
   it("is quiet and cheap when there is nothing to do: an archived thread, no notification", async () => {
+    // A thread per run: a quiet one is archived. (One that keeps one conversation keeps it
+    // there, folded; see the run threads tests.)
     const id = await insertAgent(env, {
       triggers: [checkIn],
       nextRunAt: DUE,
-      config: withMessages,
+      config: { ...withMessages, conversation: "threads" },
     });
     script = async () => ({ text: "NOTHING_TO_DO" });
     await jobs.handleAgentRunJob(due(id));

@@ -385,7 +385,7 @@ describe("a custom agent answering a mention", () => {
 
     it("private mode posts nothing, and leaves an unread conversation and a notification", async () => {
       script = { text: "just for you" };
-      const { id } = await mentioned({ mentionReply: "private" });
+      const { id } = await mentioned({ mentionReply: "private", conversation: "threads" });
       await drain();
       expect((await listComments(PAGE)).some((x) => x.agent)).toBe(false);
       const [thread] = await rows<any>(env, "SELECT * FROM ai_threads");
