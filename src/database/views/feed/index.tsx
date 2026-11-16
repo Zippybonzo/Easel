@@ -228,7 +228,7 @@ export function FeedView({ store }: { store: DatabaseStore }) {
               </div>
               <div className="mt-2 flex items-start gap-2">
                 <PageIcon icon={row.icon} size={22} fallback={false} className="mt-0.5" />
-                <h3 className="min-w-0 break-words text-[20px] font-semibold leading-[1.3] [text-wrap:balance]">
+                <h3 className="min-w-0 break-words text-[20px] font-semibold leading-[1.3] tracking-[-0.01em] [text-wrap:balance]">
                   <button
                     type="button"
                     id={`feed-title-${row.id}`}

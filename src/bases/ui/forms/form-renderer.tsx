@@ -366,7 +366,7 @@ export function FormRenderer({
       ) : null}
       <div className={embedded ? "px-5 pt-5" : "px-6 pt-8"}>
         {hideTitle ? null : embedded ? (
-          <h2 className="text-[20px] font-semibold leading-[1.25] [overflow-wrap:anywhere] [text-wrap:balance]">
+          <h2 className="text-[20px] font-semibold leading-[1.25] tracking-[-0.01em] [overflow-wrap:anywhere] [text-wrap:balance]">
             {form.title || "Untitled form"}
           </h2>
         ) : (

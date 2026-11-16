@@ -98,7 +98,7 @@ export function FormResponses({ viewId }: { viewId: string }) {
                   type="button"
                   key={r.id}
                   onClick={() => openRow(r.page_id)}
-                  className="easel-hover -mx-1.5 flex min-h-[38px] items-center gap-2 rounded-[6px] border-b border-[var(--border)] px-1.5 py-1.5 text-left text-[14px] last:border-b-0 hover:bg-[var(--bg-hover)] active:bg-[var(--bg-active)] [@media(pointer:coarse)]:min-h-[44px]"
+                  className="easel-hover -mx-1.5 flex min-h-[38px] items-center gap-2 rounded-[6px] px-1.5 py-1.5 text-left text-[14px] hover:bg-[var(--bg-hover)] active:bg-[var(--bg-active)] [@media(pointer:coarse)]:min-h-[44px]"
                 >
                   <Avatar
                     name={r.global_name || r.username || "Anonymous"}

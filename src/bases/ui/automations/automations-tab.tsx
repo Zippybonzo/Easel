@@ -1732,7 +1732,7 @@ function AutomationEditor({
           value={draft.name}
           disabled={!canManage}
           onChange={(e) => setDraft({ ...draft, name: e.target.value })}
-          className="h-9 text-[18px] font-semibold shadow-none"
+          className="h-9 text-[18px] font-semibold tracking-[-0.01em] shadow-none"
           aria-label="Automation name"
         />
         <label className="flex shrink-0 items-center gap-2 text-[13px] text-[var(--text-secondary)]">

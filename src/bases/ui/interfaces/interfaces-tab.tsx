@@ -1272,11 +1272,11 @@ function PageEditor({
                     setName(e.target.value);
                     persist(layout, e.target.value);
                   }}
-                  className="h-9 min-w-0 max-w-[360px] flex-1 text-[20px] font-semibold"
+                  className="h-9 min-w-0 max-w-[360px] flex-1 text-[20px] font-semibold tracking-[-0.01em]"
                   aria-label="Page name"
                 />
               ) : (
-                <h1 className="min-w-0 flex-1 truncate text-[22px] font-semibold">
+                <h1 className="min-w-0 flex-1 truncate text-[20px] font-semibold leading-9 tracking-[-0.01em]">
                   {name || "Untitled page"}
                 </h1>
               )}

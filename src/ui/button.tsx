@@ -16,7 +16,7 @@ const button = cva(
         primary:
           "bg-[var(--accent-fill)] text-white hover:bg-[var(--accent-fill-hover)] active:brightness-95",
         softPrimary:
-          "bg-[var(--accent-bg)] text-[var(--accent)] hover:bg-[rgba(35,131,226,0.18)] active:brightness-95",
+          "bg-[var(--accent-bg)] text-[var(--accent-text)] hover:bg-[rgba(35,131,226,0.18)] active:brightness-95",
         dangerFill: "bg-[var(--danger-fill)] text-white hover:opacity-85 active:opacity-70",
         outline:
           "border border-[var(--border-strong)] text-[var(--text-primary)] hover:bg-[var(--bg-hover)] active:bg-[var(--bg-active)]",

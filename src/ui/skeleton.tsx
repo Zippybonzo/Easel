@@ -71,7 +71,7 @@ const TABLE_COLUMNS = ["flex-[2.2]", "flex-1", "flex-1", "flex-[1.2]"];
 export function TableSkeleton({ rows = 8, rowHeight = 33 }: { rows?: number; rowHeight?: number }) {
   return (
     <Frame className="flex flex-col">
-      <div className="flex h-[36px] border-y border-[var(--border)]">
+      <div className="flex h-[34px] border-y border-[var(--border)]">
         {TABLE_COLUMNS.map((flex, col) => (
           <div
             key={flex + col}

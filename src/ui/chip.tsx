@@ -33,7 +33,7 @@ export function Chip({
     <span
       className={cn(
         "inline-flex max-w-full items-center font-normal leading-[18px] text-[var(--text-primary)]",
-        status ? "rounded-full" : "rounded-[3px]",
+        status ? "rounded-full" : "rounded-[4px]",
         size === "sm"
           ? "h-[16px] gap-1 px-1.5 text-[11px]"
           : status
@@ -57,7 +57,7 @@ export function Chip({
           aria-label={
             removeLabel ?? (typeof children === "string" ? `Remove ${children}` : "Remove")
           }
-          className="easel-tap-target -mr-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded-[3px] text-[var(--text-secondary)] transition-colors hover:bg-[var(--bg-active)] hover:text-[var(--text-primary)]"
+          className="easel-tap-target -mr-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded-[4px] text-[var(--text-secondary)] transition-colors hover:bg-[var(--bg-active)] hover:text-[var(--text-primary)]"
           onClick={(e) => {
             e.stopPropagation();
             onRemove();

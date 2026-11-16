@@ -107,7 +107,10 @@ export const SectionBlock = createReactBlockSpec(
               </PopoverContent>
             </Popover>
           </div>
-          <div ref={contentRef} className="text-[18px] font-semibold leading-[24px]" />
+          <div
+            ref={contentRef}
+            className="text-[18px] font-semibold leading-[24px] tracking-[-0.01em]"
+          />
           {block.props.description ? (
             <p
               contentEditable={false}

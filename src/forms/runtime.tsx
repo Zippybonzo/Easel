@@ -518,7 +518,7 @@ function SectionHeader({
         </span>
       </div>
       {section.title ? (
-        <h2 className="text-[24px] font-semibold leading-[30px] [overflow-wrap:anywhere] [text-wrap:balance]">
+        <h2 className="text-[24px] font-semibold leading-[30px] tracking-[-0.01em] [overflow-wrap:anywhere] [text-wrap:balance]">
           {section.title}
         </h2>
       ) : null}

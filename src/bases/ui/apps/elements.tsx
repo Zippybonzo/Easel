@@ -882,7 +882,7 @@ function DetailElement({ el }: { el: PublicElement }) {
                 onChange={(v) => setDraft((d) => ({ ...d, [primary.id]: v }))}
               />
             ) : (
-              <h3 className="text-[20px] font-semibold leading-[26px] [overflow-wrap:anywhere] [text-wrap:balance]">
+              <h3 className="text-[20px] font-semibold leading-[26px] tracking-[-0.01em] [overflow-wrap:anywhere] [text-wrap:balance]">
                 {title}
               </h3>
             )}
