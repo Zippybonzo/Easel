@@ -162,3 +162,35 @@ export function applySuggestedEdit(
   if (lastId && boundary) focusEnd(editor, lastId);
   return ok;
 }
+
+/**
+ * An answer from the agent panel added to the end of the page ("Add to page"), as one undo
+ * step. Trailing empty lines are filled rather than left above it. Returns the new blocks' ids.
+ */
+export function appendMarkdown(editor: any, markdown: string): string[] {
+  const view = liveView(editor);
+  if (!view || !editor.isEditable) return [];
+  const blocks = markdownToBlocks(markdown);
+  if (!blocks.length) return [];
+  const doc: any[] = editor.document ?? [];
+  if (!doc.length) return [];
+  // The first of the empty lines the page ends with (there is usually one, and one more if the
+  // person's caret was on a fresh line) takes the answer, so it doesn't land after a gap.
+  let end = doc.length;
+  while (end > 0 && isBlankParagraph(doc[end - 1])) end--;
+  const blank = doc[end];
+  const last = doc[doc.length - 1];
+  let ids: string[] = [];
+  undoBoundary(editor);
+  try {
+    editor.transact(() => {
+      const inserted: any[] = blank
+        ? editor.replaceBlocks([blank.id], blocks).insertedBlocks
+        : editor.insertBlocks(blocks, last.id, "after");
+      ids = inserted.map((b) => b.id);
+    });
+  } finally {
+    undoBoundary(editor);
+  }
+  return ids;
+}

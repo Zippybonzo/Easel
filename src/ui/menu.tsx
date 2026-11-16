@@ -190,11 +190,13 @@ export function MenuRadioItem({
   value,
   children,
   icon,
+  description,
   disabled,
 }: {
   value: string;
   children: ReactNode;
   icon?: ReactNode;
+  description?: ReactNode;
   disabled?: boolean;
 }) {
   return (
@@ -205,6 +207,7 @@ export function MenuRadioItem({
     >
       <MenuItemBody
         icon={icon}
+        description={description}
         trailing={
           <DropdownMenu.ItemIndicator className="ml-2 shrink-0">
             <Check size={14} className="text-[var(--text-secondary)]" />

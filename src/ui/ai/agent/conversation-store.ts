@@ -282,14 +282,51 @@ export class Conversation {
     this.abort = null;
   }
 
+  /**
+   * What the last message asked: this tab's own send, or, in a conversation opened from
+   * history, the stored message read back, so Regenerate and Edit work on either.
+   */
+  private lastAsk(): SendInput | null {
+    if (this.lastSend) return this.lastSend;
+    for (let i = this.state.messages.length - 1; i >= 0; i--) {
+      const message = this.state.messages[i];
+      if (message?.role !== "user") continue;
+      const turn = message.turn;
+      return {
+        prompt: turn.text,
+        mode: turn.mode ?? "ask",
+        page: turn.page ?? null,
+        selection: turn.selection ?? null,
+        skill: turn.skill ?? null,
+        mentions: turn.mentions ?? [],
+      };
+    }
+    return null;
+  }
+
+  /** Whether there is a last message to send again (Regenerate, Edit). */
+  get canResend(): boolean {
+    return !this.working && !!this.lastAsk();
+  }
+
   /** Sends the last message again, replacing the failed or stopped reply. */
   retry() {
-    if (!this.lastSend || this.working) return;
+    this.resend(null);
+  }
+
+  /** Sends the last message again with different words, in place of it and its reply. */
+  editLast(prompt: string) {
+    if (prompt.trim()) this.resend(prompt.trim());
+  }
+
+  private resend(prompt: string | null) {
+    const ask = this.lastAsk();
+    if (!ask || this.working) return;
     const messages = [...this.state.messages];
     if (messages[messages.length - 1]?.role === "assistant") messages.pop();
     if (messages[messages.length - 1]?.role === "user") messages.pop();
     this.set({ messages });
-    void this.send({ ...this.lastSend, retry: true });
+    void this.send({ ...ask, ...(prompt === null ? {} : { prompt }), retry: true });
   }
 
   async send(input: SendInput) {

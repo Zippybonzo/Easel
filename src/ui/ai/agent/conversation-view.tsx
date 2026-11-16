@@ -1,6 +1,7 @@
 "use client";
 
 import { useAi } from "@/ai/context";
+import { insertIntoPage, useCanInsertInto } from "@/ai/page-insert";
 import { cn } from "@/lib/cn";
 import { ApiError, apiDelete, apiGet, apiPost } from "@/lib/fetcher";
 import { workspacePath } from "@/lib/paths";
@@ -153,6 +154,39 @@ export const ConversationView = forwardRef<
     [toast, navigate],
   );
 
+  // "Add to page": the page beside the conversation, when it is open here and editable.
+  const canInsert = useCanInsertInto(page?.id);
+  const pageRef = useRef(page);
+  pageRef.current = page;
+  const addToPage = useCallback(
+    (markdown: string) => {
+      const target = pageRef.current;
+      if (!target) return;
+      const result = insertIntoPage(target.id, markdown);
+      if (!result) {
+        toast("Couldn’t add that to the page. Is it still open?", { tone: "error" });
+        return;
+      }
+      toast(`Added to “${target.title || "Untitled"}”`, {
+        tone: "success",
+        action: {
+          label: "Undo",
+          onClick: () => {
+            if (!result.undo()) toast("It has been edited since, so it was left in place.");
+          },
+        },
+      });
+    },
+    [toast],
+  );
+  const edit = useCallback((text: string) => conversation.editLast(text), [conversation]);
+  let lastUser = -1;
+  for (let i = state.messages.length - 1; i >= 0; i--)
+    if (state.messages[i]?.role === "user") {
+      lastUser = i;
+      break;
+    }
+
   const blocked = !ai.enabled && ai.reason !== "over_budget";
   const overBudget = ai.reason === "over_budget";
 
@@ -203,7 +237,10 @@ export const ConversationView = forwardRef<
                 key={message.id}
                 message={message}
                 last={isLast}
-                canRetry={isLast && !working && index > 0}
+                canRetry={isLast && !working && index > 0 && conversation.canResend}
+                canEdit={index === lastUser && !working && !blocked && conversation.canResend}
+                onEdit={edit}
+                onAddToPage={canInsert && !working ? addToPage : undefined}
                 canSaveSkill={!!state.threadId && !state.agent && index >= 3}
                 agent={state.agent}
                 threadId={state.threadId}
@@ -303,6 +340,9 @@ const MessageRow = memo(function MessageRow({
   message,
   last,
   canRetry,
+  canEdit,
+  onEdit,
+  onAddToPage,
   canSaveSkill,
   agent,
   threadId,
@@ -314,6 +354,9 @@ const MessageRow = memo(function MessageRow({
   message: ChatMessage;
   last: boolean;
   canRetry: boolean;
+  canEdit: boolean;
+  onEdit: (text: string) => void;
+  onAddToPage?: (markdown: string) => void;
   canSaveSkill: boolean;
   agent: AgentInfo | null;
   threadId: string | null;
@@ -322,7 +365,8 @@ const MessageRow = memo(function MessageRow({
   onRetry: () => void;
   onSaveAsPage: (messageId: string) => Promise<void>;
 }) {
-  if (message.role === "user") return <UserMessage turn={message.turn} />;
+  if (message.role === "user")
+    return <UserMessage turn={message.turn} onEdit={canEdit ? onEdit : undefined} />;
   const saveable = !!threadId && !message.id.startsWith("a-");
   return (
     <AgentMessage
@@ -336,6 +380,7 @@ const MessageRow = memo(function MessageRow({
         canSaveSkill ? () => onNavigate(`${skillsHref}?fromThread=${threadId}`) : undefined
       }
       onSaveAsPage={saveable ? () => void onSaveAsPage(message.id) : undefined}
+      onAddToPage={onAddToPage}
     />
   );
 });

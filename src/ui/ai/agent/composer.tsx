@@ -5,7 +5,14 @@ import { AI_EFFORTS, AI_EFFORT_LABELS, type AiEffort } from "@/ai/types";
 import { cn } from "@/lib/cn";
 import { apiGet } from "@/lib/fetcher";
 import { AtSign, FileText, Gauge, Globe, Quote } from "@/ui/icons";
-import { Select } from "@/ui/inputs";
+import {
+  Menu,
+  MenuContent,
+  MenuLabel,
+  MenuRadioGroup,
+  MenuRadioItem,
+  MenuTrigger,
+} from "@/ui/menu";
 import { PageIcon, type PageIconValue } from "@/ui/page-icon";
 import { Tooltip } from "@/ui/tooltip";
 import {
@@ -401,37 +408,60 @@ export const Composer = forwardRef<
   const reasons = agentName
     ? true
     : (ai.models.agent.find((m) => m.id === model)?.reasoning ?? true);
+  // A gauge with nothing beside it while the workspace default applies: the footer stays one
+  // short line in a narrow panel, and a choice made here shows as a word ("High").
   const effortPicker = reasons ? (
-    <Tooltip
-      label="Thinking effort"
-      description={`Higher thinks longer before answering. Workspace default: ${AI_EFFORT_LABELS[ai.models.effort].label}.`}
-      side="top"
-    >
-      <span className="flex items-center text-[var(--text-tertiary)]">
-        <Select
-          aria-label="Thinking effort"
+    <Menu>
+      <Tooltip
+        label="Thinking effort"
+        description={`Higher thinks longer before answering. ${
+          effort ? `Now ${AI_EFFORT_LABELS[effort].label}` : "Now the workspace default"
+        } (${AI_EFFORT_LABELS[effort ?? ai.models.effort].label}).`}
+        side="top"
+      >
+        <MenuTrigger asChild>
+          <button
+            type="button"
+            aria-label={`Thinking effort: ${
+              effort ? AI_EFFORT_LABELS[effort].label : "workspace default"
+            }`}
+            className={cn(
+              "easel-hover flex h-7 items-center gap-1 rounded-[8px] px-1.5 text-[12px] font-medium outline-none focus-visible:shadow-[var(--shadow-focus)] data-[state=open]:bg-[var(--bg-hover)]",
+              effort
+                ? "text-[var(--text-secondary)] hover:bg-[var(--bg-hover)]"
+                : "text-[var(--text-tertiary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-secondary)]",
+            )}
+          >
+            <Gauge size={14} />
+            {effort ? <span>{AI_EFFORT_LABELS[effort].label}</span> : null}
+          </button>
+        </MenuTrigger>
+      </Tooltip>
+      <MenuContent side="top" align="start" className="w-[248px]">
+        <MenuLabel>Thinking effort</MenuLabel>
+        <MenuRadioGroup
           value={effort ?? "default"}
-          options={[
-            {
-              value: "default",
-              label: `Default (${AI_EFFORT_LABELS[ai.models.effort].label})`,
-              icon: <Gauge size={14} />,
-            },
-            ...AI_EFFORTS.map((e) => ({
-              value: e,
-              label: AI_EFFORT_LABELS[e].label,
-              icon: <Gauge size={14} />,
-            })),
-          ]}
           onValueChange={(v) => {
             const next = v === "default" ? null : (v as AiEffort);
             setEffort(next);
             rememberEffort(workspace.id, next);
+            requestAnimationFrame(() => box.current?.focus());
           }}
-          className="text-[12px]"
-        />
-      </span>
-    </Tooltip>
+        >
+          <MenuRadioItem
+            value="default"
+            description={`Workspace default: ${AI_EFFORT_LABELS[ai.models.effort].label}`}
+          >
+            Default
+          </MenuRadioItem>
+          {AI_EFFORTS.map((e) => (
+            <MenuRadioItem key={e} value={e} description={AI_EFFORT_LABELS[e].hint}>
+              {AI_EFFORT_LABELS[e].label}
+            </MenuRadioItem>
+          ))}
+        </MenuRadioGroup>
+      </MenuContent>
+    </Menu>
   ) : null;
 
   const footer = (

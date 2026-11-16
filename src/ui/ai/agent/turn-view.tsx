@@ -9,19 +9,30 @@ import {
   Check,
   ChevronRight,
   Copy,
+  CornerDownRight,
   Database,
   FilePlus,
   FileText,
   Globe,
   Image as ImageIcon,
   PenLine,
+  Pencil,
   RotateCcw,
   X,
 } from "@/ui/icons";
 import { Tooltip } from "@/ui/tooltip";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { type ReactNode, memo, useCallback, useId, useMemo, useState } from "react";
+import {
+  type ReactNode,
+  memo,
+  useCallback,
+  useId,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { AiMark, AiMarkdown, AiThinking } from "..";
 import { AgentAvatar } from "../agent-avatar";
 import type { AgentInfo } from "./conversation-store";
@@ -44,7 +55,15 @@ import {
 // ---------------------------------------------------------------------------------------------
 // The person's message
 
-export const UserMessage = memo(function UserMessage({ turn }: { turn: UserTurn }) {
+export const UserMessage = memo(function UserMessage({
+  turn,
+  onEdit,
+}: {
+  turn: UserTurn;
+  /** The last message only, while nothing is being written: send it again with new words. */
+  onEdit?: (text: string) => void;
+}) {
+  const [editing, setEditing] = useState(false);
   const chips: ReactNode[] = [];
   if (turn.skill)
     chips.push(
@@ -79,12 +98,107 @@ export const UserMessage = memo(function UserMessage({ turn }: { turn: UserTurn 
           {turn.selection}
         </blockquote>
       ) : null}
-      <div className="max-w-[85%] whitespace-pre-wrap break-words rounded-[14px] bg-[var(--bg-hover)] px-3 py-2 text-[14px] leading-[21px] text-[var(--text-primary)]">
-        {turn.text}
-      </div>
+      {editing && onEdit ? (
+        <EditMessage
+          text={turn.text}
+          onCancel={() => setEditing(false)}
+          onSave={(text) => {
+            setEditing(false);
+            if (text !== turn.text.trim()) onEdit(text);
+          }}
+        />
+      ) : (
+        <div className="group/user flex max-w-[85%] items-start gap-1">
+          {onEdit ? (
+            <Tooltip label="Edit" description="Change what you asked and get a new answer.">
+              <button
+                type="button"
+                aria-label="Edit message"
+                onClick={() => setEditing(true)}
+                className="easel-hover mt-1 flex h-7 w-7 shrink-0 items-center justify-center rounded-[8px] text-[var(--text-tertiary)] opacity-0 outline-none transition-opacity hover:bg-[var(--bg-hover)] hover:text-[var(--text-secondary)] focus-visible:opacity-100 focus-visible:shadow-[var(--shadow-focus)] group-hover/user:opacity-100 [@media(hover:none)]:opacity-100"
+              >
+                <Pencil size={14} />
+              </button>
+            </Tooltip>
+          ) : null}
+          <div className="min-w-0 whitespace-pre-wrap break-words rounded-[14px] bg-[var(--bg-hover)] px-3 py-2 text-[14px] leading-[21px] text-[var(--text-primary)]">
+            {turn.text}
+          </div>
+        </div>
+      )}
     </div>
   );
 });
+
+/** The last message, opened for editing in place: Enter sends it again, Escape leaves it. */
+function EditMessage({
+  text,
+  onCancel,
+  onSave,
+}: {
+  text: string;
+  onCancel: () => void;
+  onSave: (text: string) => void;
+}) {
+  const [value, setValue] = useState(text);
+  const area = useRef<HTMLTextAreaElement>(null);
+  useLayoutEffect(() => {
+    const el = area.current;
+    if (!el) return;
+    el.style.height = "auto";
+    el.style.height = `${Math.min(el.scrollHeight, 220)}px`;
+  }, [value]);
+  useLayoutEffect(() => {
+    const el = area.current;
+    if (!el) return;
+    el.focus({ preventScroll: true });
+    el.setSelectionRange(el.value.length, el.value.length);
+  }, []);
+  const save = () => {
+    if (value.trim()) onSave(value.trim());
+  };
+  return (
+    <div className="ai-rise w-full max-w-[92%] rounded-[14px] bg-[var(--bg-primary)] p-2 shadow-[inset_0_0_0_1px_var(--ai-border),var(--ai-ring)]">
+      <textarea
+        ref={area}
+        data-bare=""
+        value={value}
+        rows={1}
+        aria-label="Edit your message"
+        onChange={(event) => setValue(event.target.value)}
+        onKeyDown={(event) => {
+          if (event.nativeEvent.isComposing) return;
+          if (event.key === "Enter" && !event.shiftKey) {
+            event.preventDefault();
+            save();
+          } else if (event.key === "Escape") {
+            event.preventDefault();
+            event.stopPropagation();
+            onCancel();
+          }
+        }}
+        className="easel-scroll block w-full resize-none bg-transparent px-1 text-[14px] leading-[21px] text-[var(--text-primary)] outline-none"
+      />
+      <div className="mt-1.5 flex items-center justify-end gap-1">
+        <button
+          type="button"
+          onClick={onCancel}
+          className="easel-hover h-7 rounded-[8px] px-2.5 text-[13px] font-medium text-[var(--text-secondary)] outline-none hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] focus-visible:shadow-[var(--shadow-focus)]"
+        >
+          Cancel
+        </button>
+        <button
+          type="button"
+          onClick={save}
+          disabled={!value.trim()}
+          className="easel-press h-7 rounded-[8px] bg-[var(--ai-fill)] px-2.5 text-[13px] font-medium text-white outline-none hover:bg-[var(--ai-fill-hover)] focus-visible:shadow-[var(--shadow-focus)] disabled:opacity-50"
+        >
+          Send
+        </button>
+      </div>
+    </div>
+  );
+}
 
 export function ContextChip({
   icon,
@@ -464,6 +578,9 @@ export function Sources({
 // ---------------------------------------------------------------------------------------------
 // The agent's turn
 
+/** An answer without its numbered source markers, for copying or putting in a page. */
+const withoutCites = (text: string) => text.replace(/\s?\[\d{1,3}\](?!\()/g, "");
+
 const FINISH_NOTES: Partial<Record<NonNullable<AgentTurn["finish"]>, string>> = {
   cancelled: "Stopped",
   steps: "Stopped at the step limit. Ask it to carry on if there is more to do.",
@@ -479,6 +596,7 @@ export const AgentMessage = memo(function AgentMessage({
   onRetry,
   onSaveAsPage,
   onSaveAsSkill,
+  onAddToPage,
   onNavigate,
 }: {
   turn: AgentTurn;
@@ -488,6 +606,8 @@ export const AgentMessage = memo(function AgentMessage({
   onRetry?: () => void;
   onSaveAsPage?: () => void;
   onSaveAsSkill?: () => void;
+  /** The page open beside the conversation can take this answer at its end. */
+  onAddToPage?: (markdown: string) => void;
   onNavigate: (url: string) => void;
 }) {
   const router = useRouter();
@@ -605,7 +725,7 @@ export const AgentMessage = memo(function AgentMessage({
               aria-label="Copy answer"
               className="easel-hover flex h-7 w-7 items-center justify-center rounded-[8px] outline-none hover:bg-[var(--bg-hover)] hover:text-[var(--text-secondary)] focus-visible:shadow-[var(--shadow-focus)]"
               onClick={() => {
-                void navigator.clipboard?.writeText(text.replace(/\s?\[\d{1,3}\](?!\()/g, ""));
+                void navigator.clipboard?.writeText(withoutCites(text));
                 setCopied(true);
                 setTimeout(() => setCopied(false), 1400);
               }}
@@ -622,6 +742,18 @@ export const AgentMessage = memo(function AgentMessage({
                 className="easel-hover flex h-7 w-7 items-center justify-center rounded-[8px] outline-none hover:bg-[var(--bg-hover)] hover:text-[var(--text-secondary)] focus-visible:shadow-[var(--shadow-focus)]"
               >
                 <RotateCcw size={14} />
+              </button>
+            </Tooltip>
+          ) : null}
+          {onAddToPage ? (
+            <Tooltip label="Add to page" description="Put this answer at the end of the page.">
+              <button
+                type="button"
+                onClick={() => onAddToPage(withoutCites(text))}
+                className="easel-hover flex h-7 items-center gap-1 rounded-[8px] px-1.5 text-[12px] outline-none hover:bg-[var(--bg-hover)] hover:text-[var(--text-secondary)] focus-visible:shadow-[var(--shadow-focus)]"
+              >
+                <CornerDownRight size={14} />
+                Add to page
               </button>
             </Tooltip>
           ) : null}

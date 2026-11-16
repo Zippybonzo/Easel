@@ -1,10 +1,12 @@
 "use client";
 
 import { useAi } from "@/ai/context";
+import { registerPageInserter } from "@/ai/page-insert";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { markFreshBlock, useEaselEditorContext } from "../blocks/editor-context";
 import { liveView } from "../live-view";
+import { appendMarkdown } from "./apply";
 import { type AiTarget, caretTarget, selectionTarget } from "./context";
 import { type AiOpenRequest, aiController } from "./controller";
 import { ImagePanel } from "./image-panel";
@@ -107,6 +109,39 @@ export function AiLayer({
     },
     [editor, writing, images],
   );
+
+  // "Add to page" from the agent panel: the answer goes in at the end as the person's own
+  // blocks, comes into view with a brief wash, and can be taken back out from the toast.
+  useEffect(() => {
+    if (readOnly) return;
+    return registerPageInserter(pageId, (markdown) => {
+      const ids = appendMarkdown(editor, markdown);
+      if (!ids.length) return null;
+      requestAnimationFrame(() => {
+        const els = ids
+          .map((id) =>
+            document.querySelector<HTMLElement>(
+              `[data-node-type="blockContainer"][data-id="${CSS.escape(id)}"]`,
+            ),
+          )
+          .filter((el): el is HTMLElement => !!el);
+        els[0]?.scrollIntoView({ block: "nearest", behavior: "smooth" });
+        for (const el of els) el.classList.add("ai-inserted-flash");
+        setTimeout(() => {
+          for (const el of els) el.classList.remove("ai-inserted-flash");
+        }, 1800);
+      });
+      return {
+        count: ids.length,
+        undo: () => {
+          const present = ids.filter((id) => editor.getBlock(id));
+          if (!present.length) return false;
+          editor.removeBlocks(present);
+          return true;
+        },
+      };
+    });
+  }, [editor, pageId, readOnly]);
 
   // Requests from the slash menu, the toolbar and blocks.
   useEffect(() => {
