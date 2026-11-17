@@ -24,6 +24,8 @@ const registry = (): OfflineRegistry | null => {
 export class OfflineDoc {
   hasLocal = false;
   localReadOnly = false;
+  /** When the stored copy last matched the server, from an earlier visit (0 if never). */
+  syncedAt = 0;
   readonly ready: Promise<boolean>;
   private persistence: IndexeddbPersistence | null = null;
   private registry = registry();
@@ -64,6 +66,7 @@ export class OfflineDoc {
       const entry = await reg.touch(this.pageId);
       this.hasLocal = !!entry;
       this.localReadOnly = !!entry?.readOnly;
+      this.syncedAt = entry?.synced ?? 0;
       this.doc.on("update", this.onUpdate);
       return this.hasLocal;
     } catch {
@@ -116,7 +119,12 @@ export class OfflineDoc {
     const reg = this.registry;
     if (!reg || this.stopped) return;
     try {
-      const result = await reg.record(this.pageId, this.size(), this.localReadOnly);
+      const result = await reg.record(
+        this.pageId,
+        this.size(),
+        this.localReadOnly,
+        this.serverSynced ? Date.now() : undefined,
+      );
       if (typeof indexedDB !== "undefined")
         for (const id of result.evicted) await dropDocDb(indexedDB, id);
       if (!result.stored) await this.wipe();

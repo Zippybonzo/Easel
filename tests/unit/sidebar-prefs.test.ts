@@ -3,14 +3,17 @@ import {
   MAX_PRESETS,
   SIDEBAR_ITEMS,
   SIDEBAR_ITEM_IDS,
+  addItem,
   defaultSidebarPrefs,
-  itemsIn,
+  itemKind,
   mergeSidebarPrefs,
   moveId,
+  moveItem,
   newerPrefs,
   normalizeItems,
   normalizeSidebarPrefs,
   orderTeamspaces,
+  removeItem,
   visibleItems,
 } from "@/lib/sidebar-prefs";
 import { describe, expect, it } from "vitest";
@@ -27,7 +30,12 @@ describe("normalizeSidebarPrefs", () => {
 
   it("hides settings by default and shows everything else", () => {
     const items = defaultSidebarPrefs().presets[0]!.items;
-    expect(items.filter((i) => !i.visible).map((i) => i.id)).toEqual(["settings"]);
+    expect(items.filter((i) => !i.visible).map((i) => i.id)).toEqual([
+      "new-page",
+      "new-chat",
+      "new-database",
+      "settings",
+    ]);
   });
 
   it("clamps numbers and enums", () => {
@@ -148,79 +156,99 @@ describe("merging", () => {
   });
 });
 
-describe("tab row", () => {
-  const tabsOf = (prefs: ReturnType<typeof normalizeSidebarPrefs>) =>
-    itemsIn(
-      prefs.presets[0]!.items.map((i) => i.id),
-      "tab",
-    );
+describe("layouts", () => {
+  const ids = (items: { id: string; visible: boolean }[]) =>
+    items.filter((i) => i.visible).map((i) => i.id);
+  const T = "01M7GTD51PJ8XPDYZNZ0DW5KHD";
+  const P = "01M7GTD51R7T4965PY4VBMAFPG";
 
-  it("puts Home, Chat, Calendar and Inbox in the tabs, and no Bases anywhere", () => {
-    expect(tabsOf(defaultSidebarPrefs())).toEqual(["search", "home", "chat", "calendar", "inbox"]);
+  it("starts with shortcuts, then sections, then the quieter rows, and no Bases", () => {
+    const shown = ids(defaultSidebarPrefs().presets[0]!.items);
+    expect(shown.slice(0, 5)).toEqual(["search", "home", "chat", "calendar", "inbox"]);
+    expect(shown.slice(-3)).toEqual(["updates", "templates", "trash"]);
+    expect(shown).not.toContain("new-page");
     expect(Object.keys(SIDEBAR_ITEMS)).not.toContain("bases");
-    expect(itemsIn(SIDEBAR_ITEM_IDS, "bottom")).toEqual([
-      "updates",
-      "templates",
-      "trash",
-      "settings",
-    ]);
+    expect(itemKind("agents")).toBe("section");
+    expect(itemKind(`teamspace:${T}`)).toBe("section");
+    expect(itemKind(`page:${P}`)).toBe("nav");
   });
 
-  it("drops Bases from an older save and puts its tabs back in the default order once", () => {
+  it("brings older saves forward once: top items in order, the quiet rows at the foot", () => {
     const old = normalizeSidebarPrefs({
       presets: [
         {
           id: DEFAULT_PRESET_ID,
-          items: ["inbox", "private", "bases", "calendar", "home", "search", "recents"].map(
-            (id) => ({
-              id,
-              visible: id !== "calendar",
-            }),
-          ),
+          items: [
+            "inbox",
+            "updates",
+            "private",
+            "bases",
+            "calendar",
+            "home",
+            "trash",
+            "search",
+          ].map((id) => ({ id, visible: id !== "calendar" })),
         },
       ],
     });
-    const ids = old.presets[0]!.items.map((i) => i.id);
-    expect(ids).not.toContain("bases");
-    expect(tabsOf(old)).toEqual(["search", "home", "chat", "calendar", "inbox"]);
-    // Non-tab items keep their places, and visibility travels with each item.
-    expect(ids.indexOf("private")).toBeLessThan(ids.indexOf("recents"));
+    const all = old.presets[0]!.items.map((i) => i.id);
+    expect(all).not.toContain("bases");
+    expect(all.indexOf("search")).toBeLessThan(all.indexOf("inbox"));
+    expect(all.indexOf("private")).toBeLessThan(all.indexOf("updates"));
+    expect(all.indexOf("updates")).toBeLessThan(all.indexOf("trash"));
     expect(old.presets[0]!.items.find((i) => i.id === "calendar")!.visible).toBe(false);
-    expect(old.layout).toBe(2);
-  });
-
-  it("makes Agents a section of its own, after Favourites in older saves", () => {
-    const old = normalizeSidebarPrefs({
-      layout: 2,
-      presets: [
-        {
-          id: DEFAULT_PRESET_ID,
-          items: ["recents", "favorites", "teamspaces", "private"].map((id) => ({ id })),
-        },
-      ],
-    });
-    const sections = itemsIn(
-      old.presets[0]!.items.map((i) => i.id),
-      "section",
-    );
-    expect(sections.slice(0, 4)).toEqual(["recents", "favorites", "agents", "teamspaces"]);
-    expect(old.presets[0]!.items.find((i) => i.id === "agents")!.visible).toBe(true);
-    expect(normalizeSidebarPrefs({ collapsedByDefault: ["agents"] }).collapsedByDefault).toEqual([
-      "agents",
-    ]);
-  });
-
-  it("keeps an order chosen after the tab row arrived", () => {
+    expect(old.layout).toBe(3);
+    // A current save keeps its order as it is.
     const mine = normalizeSidebarPrefs({
-      layout: 2,
+      ...old,
+      presets: [{ ...old.presets[0]!, items: [{ id: "trash" }, ...old.presets[0]!.items] }],
+    });
+    expect(mine.presets[0]!.items[0]!.id).toBe("trash");
+  });
+
+  it("adds a shortcut after the other shortcuts and a section after the other sections", () => {
+    const base = defaultSidebarPrefs().presets[0]!.items;
+    const withPage = addItem(base, `page:${P}`);
+    const shown = ids(withPage);
+    expect(shown[shown.indexOf(`page:${P}`) - 1]).toBe("inbox");
+    const withTs = addItem(withPage, `teamspace:${T}`);
+    const after = ids(withTs);
+    expect(after[after.indexOf(`teamspace:${T}`) - 1]).toBe("private");
+    expect(after[after.indexOf(`teamspace:${T}`) + 1]).toBe("updates");
+    // A hidden built-in is shown again where shortcuts go.
+    const withNew = addItem(base, "new-page");
+    expect(ids(withNew).indexOf("new-page")).toBe(ids(withNew).indexOf("inbox") + 1);
+  });
+
+  it("hides a built-in, drops an added page, and moves items by drag", () => {
+    const base = addItem(defaultSidebarPrefs().presets[0]!.items, `page:${P}`);
+    expect(ids(removeItem(base, "home"))).not.toContain("home");
+    expect(removeItem(base, "home").some((i) => i.id === "home")).toBe(true);
+    expect(removeItem(base, `page:${P}`).some((i) => i.id === `page:${P}`)).toBe(false);
+    const moved = moveItem(base, "trash", "search");
+    expect(moved[0]!.id).toBe("trash");
+  });
+
+  it("keeps added pages and teamspaces through a save, and drops bad or removed ones", () => {
+    const prefs = normalizeSidebarPrefs({
+      layout: 3,
       presets: [
         {
           id: DEFAULT_PRESET_ID,
-          items: ["inbox", "home", "chat", "calendar", "search"].map((id) => ({ id })),
+          items: [
+            { id: `page:${P}`, visible: true },
+            { id: `teamspace:${T}`, visible: true },
+            { id: "page:not-an-id", visible: true },
+            { id: `page:${T}`, visible: false },
+          ],
         },
       ],
     });
-    expect(tabsOf(mine)).toEqual(["inbox", "home", "chat", "calendar", "search"]);
+    const all = prefs.presets[0]!.items.map((i) => i.id);
+    expect(all).toContain(`page:${P}`);
+    expect(all).toContain(`teamspace:${T}`);
+    expect(all).not.toContain("page:not-an-id");
+    expect(all).not.toContain(`page:${T}`);
   });
 });
 

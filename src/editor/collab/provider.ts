@@ -119,6 +119,16 @@ export class EaselProvider {
     return !!this.offline?.hasLocal && !this.offline.localReadOnly;
   }
 
+  /**
+   * The copy stored in this browser, once it has loaded: whether there is an editable one, and
+   * when it last matched the server.
+   */
+  async localCopy(): Promise<{ editable: boolean; syncedAt: number }> {
+    if (!this.offline) return { editable: false, syncedAt: 0 };
+    await this.offline.ready;
+    return { editable: this.hasLocal, syncedAt: this.offline.syncedAt };
+  }
+
   private clearTimers() {
     for (const timer of [this.timer, this.syncTimer, this.healthyTimer])
       if (timer) clearTimeout(timer);

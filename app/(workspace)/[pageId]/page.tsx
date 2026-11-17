@@ -195,6 +195,8 @@ export default async function PageRoute({
       <PageView
         page={{
           id: page.id,
+          lastEditedAt: page.lastEditedAt,
+          lastEditedBy: page.lastEditedBy,
           title: page.title,
           description: page.description ?? "",
           icon: page.iconJson as any,

@@ -1,30 +1,34 @@
 /**
- * What the sidebar can show, in its default order. `place` says where each sits: in the row of
- * icon tabs at the top (`tab`), in the scrolling list of sections, or with the quieter rows
- * at the foot of the list (`bottom`). A person can hide any of them and reorder them within
- * their place in Settings > Sidebar.
+ * A sidebar layout is a list of items in the order they are drawn: shortcuts (a row that goes
+ * somewhere or makes something) and sections (a collapsible group of pages). The built-in items
+ * are below, in their default order; a layout can also hold a shortcut to any page
+ * (`page:<id>`) and a section for one teamspace (`teamspace:<id>`). Built-ins are always in the
+ * list, shown or hidden; added pages and teamspaces are there only while added. Layouts are
+ * picked from the tabs along the top of the sidebar, and edited in place ("Edit layout").
  */
 export const SIDEBAR_ITEMS = {
-  search: { label: "Search", kind: "nav", place: "tab" },
-  home: { label: "Home", kind: "nav", place: "tab" },
-  chat: { label: "Chat", kind: "nav", place: "tab" },
-  calendar: { label: "Calendar", kind: "nav", place: "tab" },
-  inbox: { label: "Inbox", kind: "nav", place: "tab" },
-  recents: { label: "Recents", kind: "section", place: "section" },
-  favorites: { label: "Favourites", kind: "section", place: "section" },
-  agents: { label: "Agents", kind: "section", place: "section" },
-  teamspaces: { label: "Teamspaces", kind: "section", place: "section" },
-  shared: { label: "Shared", kind: "section", place: "section" },
-  private: { label: "Private", kind: "section", place: "section" },
-  updates: { label: "Updates", kind: "nav", place: "bottom" },
-  templates: { label: "Templates", kind: "nav", place: "bottom" },
-  trash: { label: "Trash", kind: "nav", place: "bottom" },
-  settings: { label: "Settings", kind: "nav", place: "bottom" },
+  search: { label: "Search", kind: "nav" },
+  home: { label: "Home", kind: "nav" },
+  chat: { label: "Chat", kind: "nav" },
+  calendar: { label: "Calendar", kind: "nav" },
+  inbox: { label: "Inbox", kind: "nav" },
+  "new-page": { label: "New page", kind: "nav" },
+  "new-chat": { label: "New chat", kind: "nav" },
+  "new-database": { label: "New database", kind: "nav" },
+  recents: { label: "Recents", kind: "section" },
+  favorites: { label: "Favourites", kind: "section" },
+  agents: { label: "Agents", kind: "section" },
+  teamspaces: { label: "Teamspaces", kind: "section" },
+  shared: { label: "Shared", kind: "section" },
+  private: { label: "Private", kind: "section" },
+  updates: { label: "Updates", kind: "nav" },
+  templates: { label: "Templates", kind: "nav" },
+  trash: { label: "Trash", kind: "nav" },
+  settings: { label: "Settings", kind: "nav" },
 } as const;
 
-export type SidebarPlace = "tab" | "section" | "bottom";
-
-export type SidebarItemId = keyof typeof SIDEBAR_ITEMS;
+export type SidebarBuiltInId = keyof typeof SIDEBAR_ITEMS;
+export type SidebarItemId = SidebarBuiltInId | `page:${string}` | `teamspace:${string}`;
 export type SidebarSectionId =
   | "recents"
   | "favorites"
@@ -33,7 +37,7 @@ export type SidebarSectionId =
   | "shared"
   | "private";
 
-export const SIDEBAR_ITEM_IDS = Object.keys(SIDEBAR_ITEMS) as SidebarItemId[];
+export const SIDEBAR_ITEM_IDS = Object.keys(SIDEBAR_ITEMS) as SidebarBuiltInId[];
 export const SIDEBAR_SECTION_IDS: SidebarSectionId[] = [
   "recents",
   "favorites",
@@ -43,7 +47,16 @@ export const SIDEBAR_SECTION_IDS: SidebarSectionId[] = [
   "private",
 ];
 
-const HIDDEN_BY_DEFAULT = new Set<SidebarItemId>(["settings"]);
+const HIDDEN_BY_DEFAULT = new Set<SidebarBuiltInId>([
+  "settings",
+  "new-page",
+  "new-chat",
+  "new-database",
+]);
+/** The quieter rows that sit at the foot of the sidebar. */
+const FOOT_IDS: SidebarBuiltInId[] = ["updates", "templates", "trash", "settings"];
+/** What the tab row once held (layout 2), in the order it showed them. */
+const TOP_IDS: SidebarBuiltInId[] = ["search", "home", "chat", "calendar", "inbox"];
 
 export type SidebarItem = { id: SidebarItemId; visible: boolean };
 
@@ -74,16 +87,19 @@ export type SidebarPrefs = {
 
 export const DEFAULT_PRESET_ID = "home";
 /**
- * The arrangement the sidebar is drawn in. 2 is the row of tabs at the top: saves from before
- * it had the top-row items in an order picked for a list, so they are put back in the default
- * order once (Home, Chat, Calendar, Inbox), keeping whatever else was moved where it was.
+ * How saved layouts are arranged. Older saves are brought forward once, keeping whatever the
+ * person moved: before 2, the top items (Search, Home, Chat, Calendar, Inbox) go back in their
+ * default order; before 3, Updates, Templates, Trash and Settings move to the foot.
  */
-export const LAYOUT = 2;
+export const LAYOUT = 3;
 export const MAX_PRESETS = 6;
+/** Pages and teamspaces one layout can hold besides the built-ins. */
+export const MAX_ADDED = 30;
 export const RECENTS_LIMITS = [3, 5, 8, 10] as const;
 export const MAX_RECENTS = 10;
 const NAME_MAX = 40;
 const ID_LIST_MAX = 200;
+const ADDED_ID = /^(page|teamspace):[0-9A-HJKMNP-TV-Z]{26}$/;
 
 export const defaultItems = (): SidebarItem[] =>
   SIDEBAR_ITEM_IDS.map((id) => ({ id, visible: !HIDDEN_BY_DEFAULT.has(id) }));
@@ -113,11 +129,22 @@ export const defaultSidebarPrefs = (): SidebarPrefs => ({
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   !!value && typeof value === "object" && !Array.isArray(value);
 
-const isItemId = (value: unknown): value is SidebarItemId =>
+export const isBuiltIn = (value: unknown): value is SidebarBuiltInId =>
   typeof value === "string" && Object.hasOwn(SIDEBAR_ITEMS, value);
+
+const isAdded = (value: unknown): value is `page:${string}` | `teamspace:${string}` =>
+  typeof value === "string" && ADDED_ID.test(value);
 
 const isSectionId = (value: unknown): value is SidebarSectionId =>
   typeof value === "string" && (SIDEBAR_SECTION_IDS as string[]).includes(value);
+
+/** A shortcut (a row) or a section (a group of pages). */
+export const itemKind = (id: SidebarItemId): "nav" | "section" =>
+  isBuiltIn(id) ? SIDEBAR_ITEMS[id].kind : id.startsWith("teamspace:") ? "section" : "nav";
+
+/** The page or teamspace an added item points at. */
+export const addedTarget = (id: SidebarItemId): string | null =>
+  isBuiltIn(id) ? null : id.slice(id.indexOf(":") + 1);
 
 const idList = (value: unknown): string[] =>
   Array.isArray(value)
@@ -128,19 +155,27 @@ const idList = (value: unknown): string[] =>
     : [];
 
 /**
- * Keeps the stored order, drops unknown or repeated ids, and slots items added in a later
- * release in after the item that precedes them in the default order.
+ * Keeps the stored order, drops unknown or repeated ids (and added pages or teamspaces that were
+ * removed), and slots built-ins added in a later release in after the item that precedes them in
+ * the default order.
  */
 export function normalizeItems(value: unknown): SidebarItem[] {
   const seen = new Set<SidebarItemId>();
   const items: SidebarItem[] = [];
+  let added = 0;
   if (Array.isArray(value)) {
     for (const raw of value) {
       const id = isRecord(raw) ? raw.id : raw;
-      if (!isItemId(id) || seen.has(id)) continue;
-      seen.add(id);
+      if (seen.has(id as SidebarItemId)) continue;
       const visible = isRecord(raw) && typeof raw.visible === "boolean" ? raw.visible : true;
-      items.push({ id, visible });
+      if (isBuiltIn(id)) {
+        seen.add(id);
+        items.push({ id, visible });
+      } else if (isAdded(id) && visible && added < MAX_ADDED) {
+        seen.add(id);
+        added++;
+        items.push({ id, visible: true });
+      }
     }
   }
   SIDEBAR_ITEM_IDS.forEach((id, index) => {
@@ -154,14 +189,65 @@ export function normalizeItems(value: unknown): SidebarItem[] {
   return items;
 }
 
-/** The top-row items back in their default order, in the slots they already hold. */
+/** The old tab row's items back in their default order, in the slots they already hold. */
 export function reorderTabs(items: SidebarItem[]): SidebarItem[] {
-  const isTab = (item: SidebarItem) => SIDEBAR_ITEMS[item.id].place === "tab";
+  const isTop = (item: SidebarItem) => (TOP_IDS as string[]).includes(item.id);
   const tabs = items
-    .filter(isTab)
-    .sort((a, b) => SIDEBAR_ITEM_IDS.indexOf(a.id) - SIDEBAR_ITEM_IDS.indexOf(b.id));
+    .filter(isTop)
+    .sort(
+      (a, b) =>
+        TOP_IDS.indexOf(a.id as SidebarBuiltInId) - TOP_IDS.indexOf(b.id as SidebarBuiltInId),
+    );
   let next = 0;
-  return items.map((item) => (isTab(item) ? tabs[next++]! : item));
+  return items.map((item) => (isTop(item) ? tabs[next++]! : item));
+}
+
+/** Updates, Templates, Trash and Settings moved to the foot, in the order they had. */
+export function footLast(items: SidebarItem[]): SidebarItem[] {
+  const foot = (item: SidebarItem) => (FOOT_IDS as string[]).includes(item.id);
+  return [...items.filter((item) => !foot(item)), ...items.filter(foot)];
+}
+
+/**
+ * Adds an item to a layout where Notion would: a shortcut joins the shortcuts at the top (after
+ * the last one before the first section), a section goes after the last section. A built-in is
+ * shown in its new place; a page or teamspace is added once.
+ */
+export function addItem(items: SidebarItem[], id: SidebarItemId): SidebarItem[] {
+  const rest = items.filter((item) => item.id !== id);
+  const shown = rest.filter((item) => item.visible);
+  const firstSection = shown.findIndex((item) => itemKind(item.id) === "section");
+  let after: SidebarItem | undefined;
+  if (itemKind(id) === "nav")
+    after = (firstSection === -1 ? shown : shown.slice(0, firstSection)).at(-1);
+  else
+    after =
+      [...shown].reverse().find((item) => itemKind(item.id) === "section") ??
+      shown.filter((item) => !(FOOT_IDS as string[]).includes(item.id)).at(-1);
+  const at = after ? rest.indexOf(after) + 1 : 0;
+  return [...rest.slice(0, at), { id, visible: true }, ...rest.slice(at)];
+}
+
+/** Takes an item out of a layout: a built-in is hidden, an added page or teamspace removed. */
+export function removeItem(items: SidebarItem[], id: SidebarItemId): SidebarItem[] {
+  return isBuiltIn(id)
+    ? items.map((item) => (item.id === id ? { ...item, visible: false } : item))
+    : items.filter((item) => item.id !== id);
+}
+
+/** Moves one item to where another is (dragging in the sidebar while editing). */
+export function moveItem(
+  items: SidebarItem[],
+  id: SidebarItemId,
+  to: SidebarItemId,
+): SidebarItem[] {
+  const from = items.findIndex((item) => item.id === id);
+  const target = items.findIndex((item) => item.id === to);
+  if (from === -1 || target === -1 || from === target) return items;
+  const next = items.slice();
+  const [moved] = next.splice(from, 1);
+  next.splice(target, 0, moved!);
+  return next;
 }
 
 const cleanName = (value: unknown, fallback: string) => {
@@ -169,7 +255,7 @@ const cleanName = (value: unknown, fallback: string) => {
   return name || fallback;
 };
 
-function normalizePresets(value: unknown, older: boolean): SidebarPreset[] {
+function normalizePresets(value: unknown, layout: number): SidebarPreset[] {
   const presets: SidebarPreset[] = [];
   const ids = new Set<string>();
   if (Array.isArray(value)) {
@@ -182,7 +268,7 @@ function normalizePresets(value: unknown, older: boolean): SidebarPreset[] {
         id,
         name: cleanName(raw.name, id === DEFAULT_PRESET_ID ? "Home" : "Untitled"),
         icon: typeof raw.icon === "string" && raw.icon.length <= 64 ? raw.icon : null,
-        items: older ? reorderTabs(normalizeItems(raw.items)) : normalizeItems(raw.items),
+        items: bringForward(normalizeItems(raw.items), layout),
       });
     }
   }
@@ -194,10 +280,20 @@ function normalizePresets(value: unknown, older: boolean): SidebarPreset[] {
   return presets;
 }
 
+function bringForward(items: SidebarItem[], layout: number): SidebarItem[] {
+  let next = items;
+  if (layout < 2) next = reorderTabs(next);
+  if (layout < 3) next = footLast(next);
+  return next;
+}
+
 export function normalizeSidebarPrefs(value: unknown): SidebarPrefs {
   const base = defaultSidebarPrefs();
   if (!isRecord(value)) return base;
-  const presets = normalizePresets(value.presets, value.layout !== LAYOUT);
+  const presets = normalizePresets(
+    value.presets,
+    typeof value.layout === "number" ? value.layout : 1,
+  );
   const activePresetId =
     typeof value.activePresetId === "string" && presets.some((p) => p.id === value.activePresetId)
       ? value.activePresetId
@@ -239,10 +335,6 @@ export const visibleItems = (prefs: SidebarPrefs): SidebarItemId[] =>
   activePreset(prefs)
     .items.filter((item) => item.visible)
     .map((item) => item.id);
-
-/** The visible items that sit in one place, in the person's order. */
-export const itemsIn = (ids: SidebarItemId[], place: SidebarPlace): SidebarItemId[] =>
-  ids.filter((id) => SIDEBAR_ITEMS[id].place === place);
 
 /** Applies the user's own teamspace order; teamspaces they never placed keep the shared order. */
 export function orderTeamspaces<T extends { id: string }>(teamspaces: T[], order: string[]): T[] {

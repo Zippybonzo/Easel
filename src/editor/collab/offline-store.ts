@@ -109,12 +109,24 @@ export class OfflineRegistry {
     return next;
   }
 
-  async record(pageId: string, bytes: number, readOnly: boolean): Promise<RecordResult> {
+  async record(
+    pageId: string,
+    bytes: number,
+    readOnly: boolean,
+    synced?: number,
+  ): Promise<RecordResult> {
     if (exceedsPageCap(bytes, this.limits.page)) {
       await this.store.remove([pageId]);
       return { stored: false, evicted: [] };
     }
-    await this.store.put({ pageId, bytes, readOnly, touched: this.now() });
+    const lastSynced = synced ?? (await this.store.get(pageId))?.synced;
+    await this.store.put({
+      pageId,
+      bytes,
+      readOnly,
+      touched: this.now(),
+      ...(lastSynced ? { synced: lastSynced } : {}),
+    });
     const evicted = planEviction(await this.store.all(), pageId, this.limits.total);
     await this.store.remove(evicted);
     return { stored: true, evicted };

@@ -208,11 +208,14 @@
 }
 
 /*
- * The row of icon tabs. Each is an icon cell plus a label column that is 0fr wide until the tab
- * is the current one and there is room, then 1fr: the pill opens out to its name and closes
- * again as you move on. Whether there is room is measured in sidebar.tsx (SidebarTabs).
+ * The sidebar's layouts, as a row of icon tabs (src/ui/app/sidebar-layouts.tsx). Each tab is an
+ * icon cell plus a label column that is 0fr wide until the tab is in use and there is room,
+ * then 1fr, so it opens out to its name. The fill behind it is one pill for the whole row that
+ * slides to the tab in use and takes its width, in step with the label opening (the target is
+ * measured in script from the row's final shape).
  */
 .easel-sidebar-tabs {
+  position: relative;
   display: flex;
   align-items: center;
   gap: 2px;
@@ -224,7 +227,23 @@
     --tab: 36px;
   }
 }
+.easel-sidebar-tabs-pill {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: var(--tab);
+  height: var(--tab);
+  border-radius: 6px;
+  background: var(--sidebar-active);
+  pointer-events: none;
+}
+.easel-sidebar-tabs[data-moving] .easel-sidebar-tabs-pill {
+  transition-property: transform, width;
+  transition-duration: var(--dur-collapse);
+  transition-timing-function: var(--ease-out);
+}
 .easel-sidebar-tab {
+  position: relative;
   display: inline-grid;
   grid-template-columns: var(--tab) 0fr;
   align-items: center;
@@ -237,12 +256,11 @@
   transition-duration: var(--dur-collapse), var(--dur-hover), var(--dur-hover), var(--dur-press);
   transition-timing-function: var(--ease-out);
 }
-.easel-sidebar-tab:hover {
+.easel-sidebar-tab:hover:not([data-selected]) {
   background-color: var(--sidebar-hover);
   color: var(--text-primary);
 }
 .easel-sidebar-tab[data-selected] {
-  background-color: var(--sidebar-active);
   color: var(--text-primary);
 }
 .easel-sidebar-tab[data-open] {
@@ -272,28 +290,6 @@
 }
 .easel-sidebar-tab[data-open] .easel-sidebar-tab-text {
   opacity: 1;
-}
-.easel-sidebar-tab-badge {
-  position: absolute;
-  top: 1px;
-  right: 0;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  min-width: 14px;
-  height: 14px;
-  padding: 0 3px;
-  border-radius: 999px;
-  background: var(--danger-fill);
-  box-shadow: 0 0 0 2px var(--bg-sidebar);
-  color: white;
-  font-size: 9px;
-  font-weight: 600;
-  line-height: 1;
-  font-variant-numeric: tabular-nums;
-}
-.easel-sidebar-tab-badge[data-tone="ai"] {
-  background: var(--ai-fill);
 }
 
 /* New chat and New page, floating at the foot of the sidebar. */

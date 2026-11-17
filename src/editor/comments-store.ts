@@ -2,6 +2,7 @@
 
 import { apiDelete, apiGet, apiPatch, apiPost } from "@/lib/fetcher";
 import { commentBodyToInline, inlineToCommentBlocks } from "./comment-body";
+import { takeComments } from "./comments-prefetch";
 
 export type ThreadComment = {
   id: string;
@@ -59,8 +60,9 @@ export class EaselThreadStore {
     this.userId = userId;
   }
 
-  async load(): Promise<Map<string, Thread>> {
-    const res = await apiGet<{ comments: any[] }>(`/api/pages/${this.pageId}/comments`);
+  async load(prefetched?: Promise<{ comments: any[] }> | null): Promise<Map<string, Thread>> {
+    const res = await (prefetched ??
+      apiGet<{ comments: any[] }>(`/api/pages/${this.pageId}/comments`));
     const threads = new Map<string, Thread>();
     for (const c of res.comments) {
       const existing = threads.get(c.threadId);
@@ -98,7 +100,7 @@ export class EaselThreadStore {
   // `editor.onCreate` + `getThreads()`, and `load()` emits once the fetch
   // resolves, so no initial state is lost by deferring.
   ready(): Promise<Map<string, Thread>> {
-    this.loaded ??= this.load().catch(() => this.cache);
+    this.loaded ??= this.load(takeComments(this.pageId)).catch(() => this.cache);
     return this.loaded;
   }
 

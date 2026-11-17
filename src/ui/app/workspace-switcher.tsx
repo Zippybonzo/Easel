@@ -21,7 +21,6 @@ import {
   RefreshCw,
   Search,
   Settings,
-  Settings2,
   ShieldCheck,
   Sun,
   Trash2,
@@ -36,7 +35,6 @@ import {
   Menu,
   MenuContent,
   MenuItem,
-  MenuLabel,
   MenuRadioGroup,
   MenuRadioItem,
   MenuSeparator,
@@ -61,8 +59,6 @@ import { useToast } from "../toast";
 import { useLinkActions } from "./page-actions";
 import { type Theme, useTheme, useWorkspace } from "./providers";
 import { openShortcutsHelp } from "./shortcuts-help";
-import { useSidebarPrefs } from "./sidebar-prefs";
-import { PresetIcon } from "./sidebar-preset-icon";
 
 export { WorkspaceIcon };
 
@@ -159,7 +155,6 @@ export function AccountMenu({
   const members = useMemberCount(open, workspace.id);
   const guest = user.role === "guest";
   const status = useTenancyStatus();
-  const [sidebar, updateSidebar] = useSidebarPrefs();
   const [details, setDetails] = useState<MyRequest | null>(null);
   const [filter, setFilter] = useState("");
   useTenancySignals(status, setDetails);
@@ -296,8 +291,7 @@ export function AccountMenu({
                 </span>
               </span>
             </MenuSubTrigger>
-            <MenuSubContent className="w-[200px]">
-              <MenuLabel>Theme</MenuLabel>
+            <MenuSubContent className="w-[160px]">
               <MenuRadioGroup value={preference} onValueChange={(v) => setTheme(v as Theme)}>
                 {THEMES.map((t) => (
                   <MenuRadioItem key={t.value} value={t.value}>
@@ -305,28 +299,6 @@ export function AccountMenu({
                   </MenuRadioItem>
                 ))}
               </MenuRadioGroup>
-              <MenuSeparator />
-              {/* Sidebar layouts (Settings > Sidebar): which one is in use, when there are several. */}
-              <MenuLabel>Sidebar</MenuLabel>
-              {sidebar.presets.length > 1 ? (
-                <MenuRadioGroup
-                  value={sidebar.activePresetId}
-                  onValueChange={(activePresetId) => updateSidebar({ activePresetId })}
-                >
-                  {sidebar.presets.map((layout) => (
-                    <MenuRadioItem
-                      key={layout.id}
-                      value={layout.id}
-                      icon={<PresetIcon icon={layout.icon} name={layout.name} size={15} />}
-                    >
-                      {layout.name}
-                    </MenuRadioItem>
-                  ))}
-                </MenuRadioGroup>
-              ) : null}
-              <MenuItem icon={<Settings2 size={15} />} onSelect={() => openSettingsTab("sidebar")}>
-                Customize sidebar
-              </MenuItem>
             </MenuSubContent>
           </MenuSub>
           {status?.platformAdmin ? (

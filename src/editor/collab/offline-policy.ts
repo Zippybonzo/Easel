@@ -7,6 +7,8 @@ export type OfflineEntry = {
   bytes: number;
   touched: number;
   readOnly: boolean;
+  /** When this copy last matched the server (it had synced and saved since). */
+  synced?: number;
 };
 
 export const totalBytes = (entries: readonly OfflineEntry[]): number =>

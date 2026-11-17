@@ -8,102 +8,22 @@ import {
   RECENTS_LIMITS,
   SIDEBAR_ITEMS,
   SIDEBAR_SECTION_IDS,
-  type SidebarItem,
-  type SidebarItemId,
-  type SidebarPlace,
   type SidebarPreset,
   type SidebarSectionId,
   defaultItems,
   newPresetId,
 } from "@/lib/sidebar-prefs";
-import { EaselAgentFace } from "@/ui/ai/agent-avatar";
-import {
-  CalendarDays,
-  Clock3,
-  Eye,
-  EyeOff,
-  GripVertical,
-  History,
-  Home,
-  Inbox,
-  LayoutGrid,
-  LayoutTemplate,
-  Lock,
-  MessageSquare,
-  MoreHorizontal,
-  Plus,
-  RotateCcw,
-  Search,
-  Settings,
-  Star,
-  Trash2,
-  Users,
-} from "@/ui/icons";
-import {
-  DndContext,
-  type DragEndEvent,
-  KeyboardSensor,
-  PointerSensor,
-  closestCenter,
-  useSensor,
-  useSensors,
-} from "@dnd-kit/core";
-import { restrictToParentElement, restrictToVerticalAxis } from "@dnd-kit/modifiers";
-import {
-  SortableContext,
-  arrayMove,
-  sortableKeyboardCoordinates,
-  useSortable,
-  verticalListSortingStrategy,
-} from "@dnd-kit/sortable";
-import { CSS } from "@dnd-kit/utilities";
+import { MoreHorizontal, Plus, RotateCcw, Trash2 } from "@/ui/icons";
 import { useEffect, useState } from "react";
 import { Button, iconButtonClass } from "../../button";
 import { Input, Select, Switch } from "../../inputs";
 import { Menu, MenuContent, MenuItem, MenuSeparator, MenuTrigger } from "../../menu";
-import { Tooltip } from "../../tooltip";
+import { CLOSE_SETTINGS_EVENT } from "../shell-events";
+import { editLayout } from "../sidebar-layouts";
 import { updateSidebarPrefs, useSidebarPrefs } from "../sidebar-prefs";
 import { PRESET_ICONS, PresetIcon, type PresetIconName } from "../sidebar-preset-icon";
 import { TeamspaceTile } from "../teamspace-tile";
 import { SettingsPage, SettingsRow, SettingsSection } from "./primitives";
-
-const ITEM_ICONS: Record<SidebarItemId, React.ReactNode> = {
-  search: <Search size={15} />,
-  home: <Home size={15} />,
-  chat: <MessageSquare size={15} />,
-  inbox: <Inbox size={15} />,
-  calendar: <CalendarDays size={15} />,
-  updates: <Clock3 size={15} />,
-  recents: <History size={15} />,
-  favorites: <Star size={15} />,
-  agents: <EaselAgentFace size={16} />,
-  teamspaces: <Users size={15} />,
-  shared: <LayoutGrid size={15} />,
-  private: <Lock size={15} />,
-  templates: <LayoutTemplate size={15} />,
-  trash: <Trash2 size={15} />,
-  settings: <Settings size={15} />,
-};
-
-const ITEM_HINTS: Partial<Record<SidebarItemId, string>> = {
-  chat: "Easel Agent, when AI is on",
-  agents: "Easel Agent and your agents, when AI is on",
-  recents: "Pages you opened lately",
-  favorites: "Shown once you favorite a page",
-  teamspaces: "Teamspaces you are in",
-  shared: "Pages shared with you",
-  private: "Only you can see these",
-  settings: "Also in the workspace menu",
-  templates: "Also in the workspace menu",
-  trash: "Also in the workspace menu",
-};
-
-/** The parts of the sidebar, top to bottom, as the list of items is grouped here. */
-const PLACES: { place: SidebarPlace; title: string }[] = [
-  { place: "tab", title: "Along the top" },
-  { place: "section", title: "Sections" },
-  { place: "bottom", title: "At the bottom" },
-];
 
 export function SidebarSettings() {
   const [prefs] = useSidebarPrefs();
@@ -216,6 +136,10 @@ export function SidebarSettings() {
             onDelete={
               selected.id === DEFAULT_PRESET_ID ? undefined : () => removePreset(selected.id)
             }
+            onEditInSidebar={() => {
+              window.dispatchEvent(new Event(CLOSE_SETTINGS_EVENT));
+              editLayout(selected.id);
+            }}
           />
         </div>
       </SettingsSection>
@@ -325,6 +249,7 @@ function PresetEditor({
   onActivate,
   onDuplicate,
   onDelete,
+  onEditInSidebar,
 }: {
   preset: SidebarPreset;
   active: boolean;
@@ -332,24 +257,9 @@ function PresetEditor({
   onActivate: () => void;
   onDuplicate?: () => void;
   onDelete?: () => void;
+  onEditInSidebar: () => void;
 }) {
   const [name, setName] = useState(preset.name);
-  const sensors = useSensors(
-    useSensor(PointerSensor, { activationConstraint: { distance: 4 } }),
-    useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
-  );
-
-  const onDragEnd = ({ active: a, over }: DragEndEvent) => {
-    if (!over || a.id === over.id) return;
-    const from = preset.items.findIndex((i) => i.id === a.id);
-    const to = preset.items.findIndex((i) => i.id === over.id);
-    if (from < 0 || to < 0) return;
-    onChange({ items: arrayMove(preset.items, from, to) });
-  };
-
-  const setVisible = (id: SidebarItemId, visible: boolean) =>
-    onChange({ items: preset.items.map((i) => (i.id === id ? { ...i, visible } : i)) });
-
   return (
     <div className="min-w-0 flex-1">
       <div className="mb-3 flex items-center gap-2">
@@ -437,103 +347,18 @@ function PresetEditor({
           </MenuContent>
         </Menu>
       </div>
-      <div className="rounded-[8px] bg-[var(--bg-sidebar)] p-1.5 shadow-[inset_0_0_0_1px_var(--border)]">
-        {PLACES.map(({ place, title }) => {
-          const list = preset.items.filter((i) => SIDEBAR_ITEMS[i.id].place === place);
-          return (
-            <section key={place} aria-label={title} className="[&+&]:mt-2">
-              <h4 className="px-2 pb-1 pt-1 text-[12px] font-medium text-[var(--text-tertiary)]">
-                {title}
-              </h4>
-              <DndContext
-                sensors={sensors}
-                collisionDetection={closestCenter}
-                modifiers={[restrictToVerticalAxis, restrictToParentElement]}
-                onDragEnd={onDragEnd}
-              >
-                <SortableContext
-                  items={list.map((i) => i.id)}
-                  strategy={verticalListSortingStrategy}
-                >
-                  <ul className="flex flex-col gap-px" aria-label={`${title} items`}>
-                    {list.map((item) => (
-                      <SortableItem key={item.id} item={item} onVisible={setVisible} />
-                    ))}
-                  </ul>
-                </SortableContext>
-              </DndContext>
-            </section>
-          );
-        })}
+      <div className="flex items-center gap-3 rounded-[8px] bg-[var(--bg-sidebar)] px-3 py-2.5 shadow-[inset_0_0_0_1px_var(--border)]">
+        <p className="min-w-0 flex-1 text-[13px] leading-5 text-[var(--text-secondary)]">
+          {(() => {
+            const count = preset.items.filter((i) => i.visible).length;
+            return `${count} ${count === 1 ? "item" : "items"}. Add, remove and reorder shortcuts and sections right in the sidebar.`;
+          })()}
+        </p>
+        <Button size="sm" variant="outline" onClick={onEditInSidebar}>
+          Edit in sidebar
+        </Button>
       </div>
-      <p className="mt-2 text-[12px] text-[var(--text-tertiary)]">
-        Drag to reorder within each part. Hidden items stay reachable from search and the workspace
-        menu.
-      </p>
     </div>
-  );
-}
-
-function SortableItem({
-  item,
-  onVisible,
-}: {
-  item: SidebarItem;
-  onVisible: (id: SidebarItemId, visible: boolean) => void;
-}) {
-  const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
-    id: item.id,
-  });
-  const meta = SIDEBAR_ITEMS[item.id];
-  const hint = ITEM_HINTS[item.id];
-  return (
-    <li
-      ref={setNodeRef}
-      style={{ transform: CSS.Translate.toString(transform), transition }}
-      data-dragging={isDragging || undefined}
-      data-hidden={!item.visible || undefined}
-      className="easel-sbs-item group relative flex h-8 items-center gap-2 rounded-[6px] pl-1 pr-0.5 hover:bg-[var(--sidebar-hover)]"
-    >
-      <button
-        type="button"
-        {...attributes}
-        {...listeners}
-        aria-label={`Move ${meta.label}`}
-        className="flex h-6 w-5 shrink-0 cursor-grab items-center justify-center rounded-[4px] text-[var(--text-quaternary)] outline-none group-hover:text-[var(--text-tertiary)] focus-visible:shadow-[var(--shadow-focus)] active:cursor-grabbing"
-      >
-        <GripVertical size={14} />
-      </button>
-      <span
-        className={cn(
-          "flex h-5 w-5 shrink-0 items-center justify-center",
-          item.visible ? "text-[var(--sidebar-text)]" : "text-[var(--text-quaternary)]",
-        )}
-      >
-        {ITEM_ICONS[item.id]}
-      </span>
-      <span className="easel-sbs-label min-w-0 flex-1 truncate text-[14px] text-[var(--sidebar-text)]">
-        {meta.label}
-      </span>
-      {hint ? (
-        <span className="hidden shrink-0 truncate text-[12px] text-[var(--text-tertiary)] sm:group-focus-within:block sm:group-hover:block">
-          {hint}
-        </span>
-      ) : null}
-      <Tooltip label={item.visible ? "Hide" : "Show"}>
-        <button
-          type="button"
-          aria-label={item.visible ? `Hide ${meta.label}` : `Show ${meta.label}`}
-          aria-pressed={item.visible}
-          onClick={() => onVisible(item.id, !item.visible)}
-          className={cn(
-            "easel-hover flex h-7 w-7 shrink-0 items-center justify-center rounded-[6px] outline-none hover:bg-[var(--bg-hover)] focus-visible:shadow-[var(--shadow-focus)]",
-            item.visible ? "text-[var(--text-secondary)]" : "text-[var(--text-tertiary)]",
-          )}
-        >
-          {item.visible ? <Eye size={15} /> : <EyeOff size={15} />}
-        </button>
-      </Tooltip>
-    </li>
   );
 }
 

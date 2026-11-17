@@ -1,5 +1,6 @@
 "use client";
 
+import { prefetchComments } from "@/editor/comments-prefetch";
 import { useSyncExternalStore } from "react";
 import { warmPageBody } from "./warm";
 
@@ -55,8 +56,10 @@ export function announceNavigation(intent: NavIntent) {
       ? { ...intent, cover: knownCovers.get(intent.id) }
       : intent;
   emit();
-  // The page's body code starts loading with the navigation, beside its server render.
+  // The page's body code starts loading with the navigation, beside its server render, and so
+  // do its comments, which its editor waits on (a page being made has none).
   warmPageBody(intent.kind);
+  if (!intent.fresh && intent.kind !== "base") prefetchComments(intent.id);
 }
 
 export function clearNavigation(id?: string) {

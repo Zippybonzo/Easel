@@ -205,6 +205,8 @@ type PageEditorProps = {
    * editor itself when there is nothing saved to show. For a page's reveal (see page-view).
    */
   onShown?: () => void;
+  /** When and by whom the page was last edited, as the server knows it. */
+  edited?: { at: string | null; by: string | null };
 };
 
 function EditorSkeleton({
@@ -294,6 +296,25 @@ function PageEditorSession(props: PageEditorProps) {
     if ((status === "disconnected" || status === "readonly") && provider?.hasLocal)
       setLocalOpen(true);
   }, [status, provider]);
+
+  // A page opened before in this browser can be edited straight from the copy stored here,
+  // without waiting for the server: Yjs merges whatever the server has when it syncs. Only when
+  // that copy is current, though (the viewer made the last edit, or the copy matched the server
+  // after it), so a page someone else has changed since doesn't flash its old text first.
+  const editedAt = props.edited?.at ?? null;
+  const editedBy = props.edited?.by ?? null;
+  useEffect(() => {
+    if (!provider) return;
+    let live = true;
+    void provider.localCopy().then(({ editable, syncedAt }) => {
+      if (!live || !editable) return;
+      const lastEdit = editedAt ? Date.parse(editedAt) : 0;
+      if (editedBy === userId || (syncedAt > 0 && syncedAt >= lastEdit)) setLocalOpen(true);
+    });
+    return () => {
+      live = false;
+    };
+  }, [provider, editedAt, editedBy, userId]);
 
   // What the server last saved, shown at once while the live copy connects: reading a page
   // never waits on the websocket, the page's object waking up or its comments. The live editor

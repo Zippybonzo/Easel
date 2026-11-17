@@ -141,6 +141,8 @@ export type PageViewProps = {
     firstLine?: string;
     /** The viewer made this page in the last day and it is empty: leaving may discard it. */
     untouched?: boolean;
+    lastEditedAt?: string | null;
+    lastEditedBy?: string | null;
   };
   document: any[];
   canEdit: boolean;
@@ -326,6 +328,7 @@ const PageBody = memo(function PageBody({
                     smallText={page.smallText}
                     teamspaceId={page.teamspaceId}
                     onShown={onEditorReady}
+                    edited={{ at: page.lastEditedAt ?? null, by: page.lastEditedBy ?? null }}
                   />
                 </RevealOnReady>
               </div>

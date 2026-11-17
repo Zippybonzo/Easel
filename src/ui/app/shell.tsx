@@ -45,6 +45,7 @@ import {
   rememberScroll,
   serializeScrollMemory,
 } from "./scroll-memory";
+import { CLOSE_SETTINGS_EVENT } from "./shell-events";
 import { OPEN_SHORTCUTS_EVENT, ShortcutsHelp } from "./shortcuts-help";
 import { CREATE_PAGE_EVENT, REVEAL_EVENT, Sidebar } from "./sidebar";
 import { type BreadcrumbEntry, type PageMeta, Topbar } from "./topbar";
@@ -408,6 +409,12 @@ export function Shell({
     },
     [pathname, leaveSettings],
   );
+
+  useEffect(() => {
+    const close = () => onSettingsOpenChange(false);
+    window.addEventListener(CLOSE_SETTINGS_EVENT, close);
+    return () => window.removeEventListener(CLOSE_SETTINGS_EVENT, close);
+  }, [onSettingsOpenChange]);
 
   useEffect(() => {
     const handler = (e: KeyboardEvent) => {
