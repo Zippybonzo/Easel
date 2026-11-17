@@ -80,16 +80,22 @@ export function LandingMotion({ rootId }: { rootId: string }) {
               }
             }
           }
-          const ordered = [...batch].sort((a, b) =>
-            a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1,
-          );
-          ordered.forEach((el, index) => {
+          // Measured before anything is written, so the batch costs one layout, not one each.
+          const ordered = [...batch]
+            .sort((a, b) =>
+              a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1,
+            )
+            .map((el) => ({ el, passed: el.getBoundingClientRect().bottom <= 0 }));
+          let step = 0;
+          for (const { el, passed } of ordered) {
             pending.delete(el);
             reveal.unobserve(el);
             rewind(el);
-            (el as HTMLElement).style.setProperty("--i", String(Math.min(index, MAX_STAGGER)));
+            // Whatever was jumped past shows at once and takes no turn from what is on screen.
+            const turn = passed ? 0 : Math.min(step++, MAX_STAGGER);
+            (el as HTMLElement).style.setProperty("--i", String(turn));
             el.setAttribute("data-shown", "");
-          });
+          }
         },
         { rootMargin: "0px 0px -10% 0px" },
       );

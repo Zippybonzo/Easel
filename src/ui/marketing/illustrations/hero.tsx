@@ -19,7 +19,17 @@ export function HeroIllustration({ className }: { className?: string }) {
           style={delay(1)}
           d="M480 70l3 406M474 66L372 482M486 66l104 416"
         />
-        <rect x="464" y="54" width="32" height="24" rx="4" fill={PAPER} />
+        {/* The easel's clamp arrives with its legs, not before them. */}
+        <rect
+          className="mk-in"
+          style={delay(1)}
+          x="464"
+          y="54"
+          width="32"
+          height="24"
+          rx="4"
+          fill={PAPER}
+        />
       </g>
 
       <g className="mk-in" style={delay(2)}>

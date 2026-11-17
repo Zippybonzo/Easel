@@ -94,6 +94,7 @@ html:has(.mk) {
   display: inline-flex;
   align-items: center;
   gap: 9px;
+  min-height: 32px;
   border-radius: var(--radius-sm);
   font-size: 17px;
   font-weight: 650;
@@ -494,7 +495,7 @@ html:has(.mk) {
   }
 }
 
-@media (min-width: 1000px) {
+@media (min-width: 1120px) {
   .mk-grid {
     grid-template-columns: repeat(4, minmax(0, 1fr));
   }
