@@ -37,11 +37,14 @@ export function RowProperties({
   pageId,
   databaseId,
   readOnly,
+  initialRow,
   children,
 }: {
   pageId: string;
   databaseId: string;
   readOnly?: boolean;
+  /** The row's values as the server rendered them with the page; skips the first fetch. */
+  initialRow?: RowDTO | null;
   /** The page body. Rendered from the database's row layout, in its own place. */
   children?: ReactNode;
 }) {
@@ -54,15 +57,21 @@ export function RowProperties({
     queryRows: false,
     onError: (message) => toastRef.current(message, { tone: "error" }),
   });
-  const [row, setRow] = useState<RowDTO | null>(null);
+  const seeded = initialRow?.id === pageId ? initialRow : null;
+  const [row, setRow] = useState<RowDTO | null>(seeded);
   const [version, setVersion] = useState(0);
+  const skipFirstFetch = useRef(!!seeded);
   const rowRef = useRef(row);
   rowRef.current = row;
   const edits = useRef(new Map<string, number>());
-  const firstSchema = useRef<unknown>(null);
+  const firstSchema = useRef<string | null>(null);
   const properties = store.database?.properties;
 
   useEffect(() => {
+    if (skipFirstFetch.current) {
+      skipFirstFetch.current = false;
+      return;
+    }
     let live = true;
     apiGet<{ row: RowDTO | null }>(`/api/rows/${pageId}`)
       .then((r) => {
@@ -74,14 +83,22 @@ export function RowProperties({
     };
   }, [pageId, version]);
 
+  // A schema change (a property added, removed or retyped) can change what the row's values
+  // mean, so they are fetched again; the same schema arriving afresh (a refresh after the
+  // seeded copy) changes nothing and fetches nothing.
+  const schemaKey = properties
+    ? properties.map((p) => `${p.id}:${p.type}:${JSON.stringify(p.config ?? null)}`).join("|")
+    : null;
   useEffect(() => {
-    if (!properties) return;
-    if (!firstSchema.current) {
-      firstSchema.current = properties;
+    if (schemaKey === null) return;
+    if (firstSchema.current === null) {
+      firstSchema.current = schemaKey;
       return;
     }
+    if (firstSchema.current === schemaKey) return;
+    firstSchema.current = schemaKey;
     setVersion((v) => v + 1);
-  }, [properties]);
+  }, [schemaKey]);
 
   const updateValue = useCallback(async (id: string, propertyId: string, value: unknown) => {
     const key = `${id}:${propertyId}`;

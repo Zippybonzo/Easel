@@ -9,6 +9,7 @@
 let editor: Promise<unknown> | null = null;
 let surface: Promise<unknown> | null = null;
 let base: Promise<unknown> | null = null;
+let rowPage: Promise<unknown> | null = null;
 
 export function warmEditor(): void {
   editor ??= import("@/editor/editor").catch(() => {
@@ -19,6 +20,13 @@ export function warmEditor(): void {
 export function warmDatabase(): void {
   surface ??= import("@/database/database-surface").catch(() => {
     surface = null;
+  });
+}
+
+/** A page in a database draws its properties from this chunk before its body can show. */
+export function warmRowPage(): void {
+  rowPage ??= import("@/database/ui/row-properties").catch(() => {
+    rowPage = null;
   });
 }
 

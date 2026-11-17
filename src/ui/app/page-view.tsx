@@ -1,7 +1,7 @@
 "use client";
 
 import { seedDatabase } from "@/database/seed";
-import type { DatabaseDTO } from "@/database/types";
+import type { DatabaseDTO, RowDTO } from "@/database/types";
 import { oneLine, splitTitlePaste } from "@/editor/paste-lines";
 import { cn } from "@/lib/cn";
 import { coverImageUrl } from "@/lib/cover-url";
@@ -150,6 +150,8 @@ export type PageViewProps = {
   viewId?: string;
   /** The database's schema, rendered on the server so the client need not fetch it first. */
   database?: DatabaseDTO | null;
+  /** A page in a database: its values, rendered on the server with the page. */
+  row?: RowDTO | null;
   /** Verification, wiki and backlinks settings, rendered on the server (see `pageExtrasOf`). */
   extras?: PageExtrasValue | null;
 };
@@ -247,6 +249,7 @@ type PageBodyProps = {
   editorRef: React.RefObject<HTMLDivElement | null>;
   style: PageStyle;
   headings: DocHeading[];
+  row?: RowDTO | null;
 };
 
 const PageBody = memo(function PageBody({
@@ -260,6 +263,7 @@ const PageBody = memo(function PageBody({
   editorRef,
   style,
   headings,
+  row,
 }: PageBodyProps) {
   const { user } = useWorkspace();
   // The editor mounts behind a page-shaped wireframe, which wipes away once it has content.
@@ -293,6 +297,7 @@ const PageBody = memo(function PageBody({
         pageId={page.id}
         databaseId={page.databaseId}
         readOnly={!canEdit}
+        initialRow={row}
       />
     </ErrorBoundary>
   ) : null;
@@ -347,6 +352,7 @@ const PageBody = memo(function PageBody({
               pageId={page.id}
               databaseId={page.databaseId}
               readOnly={!canEdit}
+              initialRow={row}
             >
               {body}
             </PropertiesStripStandalone>
@@ -444,6 +450,7 @@ export function PageView({
   backlinks,
   viewId,
   database,
+  row,
   extras,
 }: PageViewProps) {
   // Before the database surface (a lazy chunk) can mount, and idempotent per payload.
@@ -1327,6 +1334,7 @@ export function PageView({
           editorRef={editorRef}
           style={frameStyle}
           headings={headings}
+          row={row?.id === page.id ? row : null}
         />
       </PageFrame>
       {layoutOpen && dressable && isPage ? (

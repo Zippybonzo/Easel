@@ -16,6 +16,7 @@ import {
   recordVisit,
   visiblePageTitle,
 } from "@/server/db/queries/pages";
+import { loadRow } from "@/server/db/queries/rows";
 import { noAccessState } from "@/server/db/queries/shares";
 import { pageDocuments } from "@/server/db/schema";
 import { syncPageFileRefs } from "@/server/files";
@@ -77,19 +78,42 @@ export default async function PageRoute({
       : null,
   );
   databaseDto.catch(() => {});
+  // A page in a database: its database's schema and its own values, rendered here too, so the
+  // properties and the body arrive with the page instead of after two more requests from the
+  // browser. The schema only goes out if the viewer may open the database itself (as
+  // GET /api/databases/:id checks); the values follow the row page's own access.
+  const rowOf = pageRow.then((row) =>
+    row?.kind === "page" && row.databaseId ? row.databaseId : null,
+  );
+  const rowDatabaseLevel = rowOf.then((databaseId) =>
+    databaseId ? resolvePagePermission(user, databaseId) : ("none" as const),
+  );
+  const rowDatabase = rowOf.then((databaseId) =>
+    databaseId
+      ? loadDatabase(databaseId, null, { viewer: user, level: rowDatabaseLevel }).catch(() => null)
+      : null,
+  );
+  const rowValues = rowOf.then((databaseId) =>
+    databaseId ? loadRow(pageId, databaseId).catch(() => null) : null,
+  );
+  for (const pending of [rowDatabaseLevel, rowDatabase, rowValues]) pending.catch(() => {});
   // Shared with the layout on a full load; a soft navigation reads it from the isolate caches.
   const rolePromise = resolveShellWorkspace().then((ctx) => ctx?.role ?? null);
   rolePromise.catch(() => {});
-  const [level, page, doc, ancestors, links, chrome, database, role] = await Promise.all([
-    levelPromise,
-    pageRow,
-    docRow,
-    ancestorRows.then((rows) => onlyVisible(user, rows)),
-    user ? backlinkRows.then((rows) => onlyVisible(user, rows)) : [],
-    pageChromeState(user?.id ?? null, pageId),
-    databaseDto,
-    rolePromise,
-  ]);
+  const [level, page, doc, ancestors, links, chrome, database, role, rowDbLevel, rowDb, row] =
+    await Promise.all([
+      levelPromise,
+      pageRow,
+      docRow,
+      ancestorRows.then((rows) => onlyVisible(user, rows)),
+      user ? backlinkRows.then((rows) => onlyVisible(user, rows)) : [],
+      pageChromeState(user?.id ?? null, pageId),
+      databaseDto,
+      rolePromise,
+      rowDatabaseLevel,
+      rowDatabase,
+      rowValues,
+    ]);
   if (level === "none") {
     // A member who can't open an existing page may ask for it; anything else is "not found".
     const blocked = user ? await noAccessState(user, pageId) : null;
@@ -212,7 +236,8 @@ export default async function PageRoute({
         canEdit={canEdit}
         canLock={level === "full" && !trashed}
         backlinks={links}
-        database={database}
+        database={database ?? (rowDbLevel !== "none" ? rowDb : null)}
+        row={row}
         extras={extras}
       />
     </>

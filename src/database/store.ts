@@ -240,6 +240,13 @@ function initialState(
   };
 }
 
+/**
+ * The workspace's members as last fetched, so the next database or row page draws its people
+ * at once instead of after its own request (which still goes out, and replaces this). Switching
+ * workspace reloads the app, so this never crosses workspaces.
+ */
+let lastMembers: Member[] | null = null;
+
 export function useDatabaseData(databaseId: string, options: DatabaseDataOptions = {}) {
   const virtual = options.virtual;
   // A server-rendered schema for this page, if any: starting from it lets the first rows
@@ -261,7 +268,7 @@ export function useDatabaseData(databaseId: string, options: DatabaseDataOptions
   const [loadMoreError, setLoadMoreError] = useState<string | null>(null);
   const [localState, setLocalState] = useState<Partial<QueryState>>({});
   const [dateWindow, setDateWindowState] = useState<ViewWindow | null>(null);
-  const [members, setMembers] = useState<Member[]>([]);
+  const [members, setMembers] = useState<Member[]>(() => lastMembers ?? []);
   const requestId = useRef(0);
   const generation = useRef(0);
   const resultRef = useRef<QueryResult | null>(null);
@@ -483,7 +490,10 @@ export function useDatabaseData(databaseId: string, options: DatabaseDataOptions
       void loadSchemaSafely();
     }
     apiGet<{ users: Member[] }>("/api/members")
-      .then((r) => setMembers(r.users))
+      .then((r) => {
+        lastMembers = r.users;
+        setMembers(r.users);
+      })
       .catch(() => {});
   }, [loadSchemaSafely]);
 

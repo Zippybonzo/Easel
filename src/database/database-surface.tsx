@@ -9,7 +9,7 @@ import { useRoom } from "@/collab/room";
 import { cn } from "@/lib/cn";
 import { apiGet, apiPost } from "@/lib/fetcher";
 import { useWorkspace } from "@/ui/app/providers";
-import { warmEditor } from "@/ui/app/warm";
+import { warmEditor, warmRowPage } from "@/ui/app/warm";
 import { Button } from "@/ui/button";
 import { EmptyState } from "@/ui/empty-state";
 import { ErrorBoundary, ErrorNotice } from "@/ui/error-boundary";
@@ -188,8 +188,13 @@ let rowPeekWarmed = false;
 function warmRowPeek() {
   if (rowPeekWarmed) return;
   rowPeekWarmed = true;
-  if ("requestIdleCallback" in window) window.requestIdleCallback(warmEditor, { timeout: 2000 });
-  else setTimeout(warmEditor, 200);
+  // Opening a row needs the editor and the row's properties; fetch both while idle.
+  const warm = () => {
+    warmEditor();
+    warmRowPage();
+  };
+  if ("requestIdleCallback" in window) window.requestIdleCallback(warm, { timeout: 2000 });
+  else setTimeout(warm, 200);
 }
 
 function LayoutView({ view, store, inline, chartEmbed }: LayoutProps) {
