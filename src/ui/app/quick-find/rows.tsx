@@ -5,6 +5,7 @@ import { formatCombo } from "@/lib/keyboard";
 import { Command } from "cmdk";
 import { useMemo } from "react";
 import { Avatar } from "../../avatar";
+import { MessageSquare } from "../../icons";
 import { PageIcon, type PageIconValue } from "../../page-icon";
 import { PageTitle } from "../../page-title";
 import { Highlight, matchParts } from "../../search/highlight";
@@ -138,6 +139,48 @@ export function ActionRow({
       {shortcut ? (
         <span className="shrink-0 text-[12px] leading-[20px] text-[var(--text-tertiary)]">
           {formatCombo(shortcut)}
+        </span>
+      ) : null}
+    </Command.Item>
+  );
+}
+
+/**
+ * A conversation in the Chats scope, drawn the way a page result is (same size, the match
+ * marked, when it was last active at the end), so switching scope changes the rows' content,
+ * not their look.
+ */
+export function ChatRow({
+  value,
+  title,
+  query,
+  time,
+  timeTitle,
+  onSelect,
+}: {
+  value: string;
+  title: string;
+  query: string;
+  time: string;
+  timeTitle?: string;
+  onSelect: () => void;
+}) {
+  return (
+    <Command.Item value={value} onSelect={onSelect} className={itemClass}>
+      <span className="flex h-5 w-5 shrink-0 items-center justify-center text-[var(--text-tertiary)]">
+        <MessageSquare size={16} />
+      </span>
+      <Highlight
+        text={title}
+        query={query}
+        className="min-w-0 flex-1 truncate text-[14px] leading-[20px] text-[var(--text-primary)]"
+      />
+      {time ? (
+        <span
+          className="shrink-0 pl-2 text-[12px] leading-[20px] tabular-nums text-[var(--text-tertiary)]"
+          title={timeTitle}
+        >
+          {time}
         </span>
       ) : null}
     </Command.Item>

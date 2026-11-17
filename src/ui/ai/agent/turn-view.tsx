@@ -167,14 +167,16 @@ export const UserMessage = memo(function UserMessage({
           }}
         />
       ) : (
-        <div className="group/user flex max-w-[85%] items-start gap-1">
+        // The edit button hangs just outside the bubble, so the bubble keeps its width (and its
+        // line breaks) when the button arrives at the end of a reply.
+        <div className="group/user relative flex max-w-[85%] items-start">
           {onEdit ? (
             <Tooltip label="Edit" description="Change what you asked and get a new answer.">
               <button
                 type="button"
                 aria-label="Edit message"
                 onClick={() => setEditing(true)}
-                className="mt-1 flex h-7 w-7 shrink-0 items-center justify-center rounded-[6px] text-[var(--text-tertiary)] opacity-0 outline-none transition-[opacity,background-color,color] hover:bg-[var(--bg-hover)] hover:text-[var(--text-secondary)] focus-visible:opacity-100 focus-visible:shadow-[var(--shadow-focus)] group-hover/user:opacity-100 [@media(hover:none)]:opacity-100"
+                className="absolute right-full top-1 mr-1 flex h-7 w-7 after:absolute after:inset-y-0 after:left-full after:w-1 items-center justify-center rounded-[6px] text-[var(--text-tertiary)] opacity-0 outline-none transition-[opacity,background-color,color] duration-[var(--dur-hover)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-secondary)] focus-visible:opacity-100 focus-visible:shadow-[var(--shadow-focus)] group-hover/user:opacity-100 [@media(hover:none)]:opacity-100"
               >
                 <Pencil size={14} />
               </button>

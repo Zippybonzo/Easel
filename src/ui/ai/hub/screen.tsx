@@ -81,9 +81,12 @@ export function AiHubNav({ className }: { className?: string }) {
 }
 
 /**
- * A hub screen: the page column at the chosen width with the hub's tabs at its top, so the
- * tabs always line up with what is under them. A conversation open full page leaves the tabs
- * out (`nav={false}`): it is a place to read and write, not to browse.
+ * A hub screen: the page column with the hub's tabs at its top. A conversation open full page
+ * leaves the tabs out (`nav={false}`): it is a place to read and write, not to browse.
+ *
+ * Every screen with the tabs sits in the same column, so going from one tab to the next the
+ * tabs stay exactly where they are and line up with what is under them, the way a database's
+ * views do. `width` applies to the screens without them (a new agent, an agent's settings).
  */
 export function AiHubScreen({
   width,
@@ -96,9 +99,15 @@ export function AiHubScreen({
   className?: string;
   children: ReactNode;
 }) {
+  if (!nav)
+    return (
+      <HubPage width={width} className={className}>
+        {children}
+      </HubPage>
+    );
   return (
-    <HubPage width={width} className={className}>
-      {nav ? <AiHubNav /> : null}
+    <HubPage width="default" className={className}>
+      <AiHubNav />
       {children}
     </HubPage>
   );

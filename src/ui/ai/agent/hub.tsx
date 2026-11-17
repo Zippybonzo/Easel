@@ -36,6 +36,8 @@ type Starter = {
   send: boolean;
   icon: ReactNode;
   mode?: "research";
+  /** A page the prompt is about, sent as an @mention chip rather than spelled out. */
+  mention?: { id: string; title: string };
 };
 
 /**
@@ -106,7 +108,8 @@ export function AgentHub({
       ? [
           {
             label: `Summarise “${recent[0].title}”`,
-            prompt: `Summarise the page “${recent[0].title}” (id ${recent[0].id}) in a few bullet points.`,
+            prompt: "Summarise this page in a few bullet points.",
+            mention: recent[0],
             send: true,
             icon: <FileText size={18} />,
           },
@@ -179,7 +182,13 @@ export function AgentHub({
               key={s.label}
               icon={s.icon}
               title={<span className="font-normal">{s.label}</span>}
-              onClick={() => composer.current?.fill(s.prompt, { send: s.send, mode: s.mode })}
+              onClick={() =>
+                composer.current?.fill(s.prompt, {
+                  send: s.send,
+                  mode: s.mode,
+                  mentions: s.mention ? [s.mention] : undefined,
+                })
+              }
             />
           ))}
         </HubList>

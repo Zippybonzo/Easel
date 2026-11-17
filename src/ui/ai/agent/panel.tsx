@@ -254,6 +254,8 @@ type Starter = {
   prompt: string;
   send: boolean;
   icon: ReactNode;
+  /** A page the prompt is about, sent as an @mention chip rather than spelled out. */
+  mention?: RecentPage;
   /** Arrives after the rest (it waits on the reader's recent pages), so it fades in. */
   late?: boolean;
 };
@@ -295,14 +297,18 @@ function Starters({
   onOpenThread,
 }: {
   page: { id: string; title: string } | null;
-  onPick: (prompt: string, send: boolean) => void;
+  onPick: (prompt: string, send: boolean, mention?: RecentPage) => void;
   onOpenThread: (threadId: string) => void;
 }) {
   const { user, workspace } = useWorkspace();
   const hour = useLocalHour();
   const recent = useRecentPages(!!page);
   const { threads } = useThreads("", 3);
-  const hello = hour === null ? "Hello" : greeting(hour);
+  // Home already says good evening in big letters beside the panel; there it asks instead.
+  const onHome = usePathname() === workspacePath(workspace.slug);
+  const hello = onHome
+    ? `How can I help, ${firstNameOf(user)}?`
+    : `${hour === null ? "Hello" : greeting(hour)}, ${firstNameOf(user)}`;
   const pageName = page ? page.title.trim() || "Untitled" : null;
 
   const starters: Starter[] = page
@@ -356,7 +362,8 @@ function Starters({
         ...recent.slice(0, 1).map((r) => ({
           late: true,
           label: `Catch me up on “${r.title}”`,
-          prompt: `Catch me up on the page “${r.title}” (id ${r.id}): what it says and what changed lately.`,
+          prompt: "Catch me up on this page: what it says and what changed lately.",
+          mention: r,
           send: true,
           icon: <FileText size={16} />,
         })),
@@ -372,10 +379,10 @@ function Starters({
           <h2
             className={cn(
               "text-[20px] font-semibold leading-[26px] tracking-[-0.01em] text-[var(--text-primary)] transition-opacity duration-[var(--dur-fade)]",
-              hour === null ? "opacity-0" : "opacity-100",
+              hour === null && !onHome ? "opacity-0" : "opacity-100",
             )}
           >
-            {hello}, {firstNameOf(user)}
+            {hello}
           </h2>
           <p className="text-[14px] leading-[20px] text-[var(--text-secondary)] [text-wrap:pretty]">
             {pageName ? (
@@ -398,7 +405,7 @@ function Starters({
           <button
             key={s.label}
             type="button"
-            onClick={() => onPick(s.prompt, s.send)}
+            onClick={() => onPick(s.prompt, s.send, s.mention)}
             className={cn(
               "agent-starter easel-hover group -mx-2 flex min-h-8 items-center gap-2.5 rounded-[6px] px-2 py-1 text-left text-[14px] leading-[20px] text-[var(--text-secondary)] outline-none hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] focus-visible:shadow-[var(--shadow-focus)] active:bg-[var(--bg-active)]",
               s.late && "ai-fade",
@@ -594,7 +601,12 @@ export function AgentPanel({
             ) : (
               <Starters
                 page={page}
-                onPick={(prompt, send) => composer.current?.fill(prompt, { send })}
+                onPick={(prompt, send, mention) =>
+                  composer.current?.fill(prompt, {
+                    send,
+                    mentions: mention ? [mention] : undefined,
+                  })
+                }
                 onOpenThread={(threadId) => {
                   void openThreadInPanel(threadId);
                   requestAnimationFrame(() => composer.current?.focus());

@@ -698,7 +698,7 @@ export function AgentEditor({
       <div className="mt-8">
         <label
           htmlFor="agent-instructions"
-          className="text-[12px] font-medium uppercase tracking-[0.04em] text-[var(--text-tertiary)]"
+          className="text-[13px] font-medium text-[var(--text-secondary)]"
         >
           Instructions
         </label>

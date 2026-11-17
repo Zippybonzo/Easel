@@ -1,7 +1,5 @@
 "use client";
 
-import { useAi } from "@/ai/context";
-import { cn } from "@/lib/cn";
 import { apiPatch } from "@/lib/fetcher";
 import { workspacePath } from "@/lib/paths";
 import { Button } from "@/ui/button";
@@ -11,7 +9,7 @@ import Link from "next/link";
 import { useState } from "react";
 import { useWorkspace } from "../../app/providers";
 import { AgentAvatar } from "../agent-avatar";
-import { announceThreadsChanged, rememberedModel } from "./conversation-store";
+import { announceThreadsChanged } from "./conversation-store";
 
 /**
  * The slim header of a full-page conversation: a way back to the hub, the title (click it to
@@ -32,7 +30,6 @@ export function ChatHeader({
   agent: { id: string; name: string; icon: string | null; oneConversation?: boolean } | null;
   onNewChat?: () => void;
 }) {
-  const ai = useAi();
   const { workspace } = useWorkspace();
   const { toast } = useToast();
   const hub = workspacePath(workspace.slug, "ai");
@@ -62,12 +59,6 @@ export function ChatHeader({
       toast("Couldn’t rename that conversation", { tone: "error" });
     }
   };
-
-  const model = agent
-    ? null
-    : (ai.models.agent.find(
-        (m) => m.id === (rememberedModel(workspace.id) ?? ai.models.defaultAgent),
-      )?.name ?? null);
 
   const quiet =
     "easel-hover easel-press easel-tap-target flex h-8 shrink-0 items-center gap-1 rounded-[6px] px-2 text-[14px] text-[var(--text-secondary)] outline-none hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] focus-visible:shadow-[var(--shadow-focus)]";
@@ -128,19 +119,12 @@ export function ChatHeader({
           ) : (
             <span className="min-w-0 truncate px-2 text-[14px] font-medium">{shown}</span>
           )}
+          {/* Who answers, when it isn't Easel Agent. (Easel Agent's model is the composer's
+              picker's to show, right under the conversation.) */}
           {agent && !single ? (
             <span className="hidden shrink-0 items-center gap-1.5 text-[13px] text-[var(--text-tertiary)] sm:flex">
               <AgentAvatar icon={agent.icon} seed={agent.id} size={16} />
               {agent.name}
-            </span>
-          ) : model ? (
-            <span
-              className={cn(
-                "hidden max-w-[40%] shrink-0 truncate text-[13px] sm:block",
-                "text-[var(--text-tertiary)]",
-              )}
-            >
-              {model}
             </span>
           ) : null}
         </div>

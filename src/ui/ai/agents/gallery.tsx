@@ -7,14 +7,13 @@ import { relativeTime } from "@/lib/time";
 import { useWorkspace } from "@/ui/app/providers";
 import { Button } from "@/ui/button";
 import { useConfirm } from "@/ui/confirm";
-import { Archive, Copy, MoreHorizontal, Play, Plus, Zap } from "@/ui/icons";
+import { Archive, Copy, MoreHorizontal, Play, Plus, Users, Zap } from "@/ui/icons";
 import { Menu, MenuContent, MenuItem, MenuSeparator, MenuTrigger } from "@/ui/menu";
 import { Skeleton } from "@/ui/skeleton";
 import { useToast } from "@/ui/toast";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
-import { WatchingList } from "../agent/hub-watching";
 import { HubBadge, HubCard, HubEmpty, HubGallery, HubHeader, HubSection } from "../hub/kit";
 import { AgentIcon } from "./agent-icon";
 import { type AgentDTO, browserTimezone, triggersSummary } from "./lib";
@@ -227,6 +226,7 @@ export function AgentsGallery() {
   return (
     <>
       <HubHeader
+        icon={<Users size={36} className="text-[var(--text-secondary)]" />}
         title="Agents"
         description="Teammates you describe in plain words. They run when asked, on a schedule, or when something changes in the workspace."
         actions={
@@ -284,7 +284,6 @@ export function AgentsGallery() {
           {canBuild ? <Templates base={base} /> : null}
         </>
       )}
-      <WatchingList />
     </>
   );
 }

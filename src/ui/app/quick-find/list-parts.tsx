@@ -6,7 +6,7 @@ import type { Suggestion } from "../../search/query-syntax";
 import { OPERATOR_HELP } from "../../search/query-syntax";
 import { Skeleton } from "../../skeleton";
 import type { QuickCommand } from "./commands";
-import { ActionRow, PersonIcon, ResultRow, type RowPage } from "./rows";
+import { ActionRow, ChatRow, PersonIcon, ResultRow, type RowPage } from "./rows";
 
 export type Member = { id: string; name: string; username?: string; avatarUrl: string | null };
 
@@ -22,6 +22,17 @@ export type Entry =
       icon: React.ReactNode;
       title: string;
       detail?: string;
+      run: () => void;
+    }
+  | {
+      /** A conversation in the Chats scope. */
+      type: "chat";
+      id: string;
+      title: string;
+      query: string;
+      /** Compact, as page rows give theirs ("5m", "Nov 4"); the full date goes in `timeTitle`. */
+      time: string;
+      timeTitle?: string;
       run: () => void;
     };
 
@@ -39,6 +50,8 @@ export const entryValue = (entry: Entry): string => {
       return `saved:${entry.text}`;
     case "action":
       return `action:${entry.id}`;
+    case "chat":
+      return `chat:${entry.id}`;
   }
 };
 
@@ -116,6 +129,17 @@ export function EntryRow({
           icon={entry.icon}
           title={entry.title}
           detail={entry.detail}
+          onSelect={onSelect}
+        />
+      );
+    case "chat":
+      return (
+        <ChatRow
+          value={entryValue(entry)}
+          title={entry.title}
+          query={entry.query}
+          time={entry.time}
+          timeTitle={entry.timeTitle}
           onSelect={onSelect}
         />
       );

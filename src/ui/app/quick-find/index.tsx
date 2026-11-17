@@ -16,7 +16,6 @@ import {
   ArrowRight,
   Filter,
   Loader2,
-  MessageSquare,
   PanelRight,
   Search,
   SquareTerminal,
@@ -25,7 +24,7 @@ import * as DialogPrimitive from "@radix-ui/react-dialog";
 import { Command } from "cmdk";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { relativeDay } from "../../ai/agent/thread-list";
+import { threadDay } from "../../ai/agent/thread-list";
 import { openRequestWorkspace, useTenancyStatus } from "../../onboarding/tenancy-status";
 import { markOnboardingStep } from "../../onboarding/use-onboarding";
 import type { PageIconValue } from "../../page-icon";
@@ -150,17 +149,6 @@ function useChatSearch(enabled: boolean, query: string) {
     loading: enabled && state?.key !== key && !failed,
     failed: enabled && failed,
   };
-}
-
-/** Which day a chat belongs to, for its heading: Today, Yesterday, Past week, Earlier. */
-function chatDay(iso: string, now: Date): string {
-  const start = new Date(now);
-  start.setHours(0, 0, 0, 0);
-  const at = new Date(iso).getTime();
-  if (at >= start.getTime()) return "Today";
-  if (at >= start.getTime() - 86_400_000) return "Yesterday";
-  if (at >= start.getTime() - 6 * 86_400_000) return "Past week";
-  return "Earlier";
 }
 
 const readFlag = (key: string, fallback: boolean) => {
@@ -583,20 +571,21 @@ export function QuickFind({
     if (!chatScope) return null;
     const groups = new Map<string, Entry[]>();
     for (const chat of chatSearch.chats ?? []) {
-      const day = chatDay(chat.lastMessageAt, now);
+      const day = threadDay(chat.lastMessageAt, now);
       const list = groups.get(day) ?? [];
       list.push({
-        type: "action",
-        id: `chat-${chat.id}`,
-        icon: <MessageSquare size={16} />,
+        type: "chat",
+        id: chat.id,
         title: chat.title?.trim() || "Untitled chat",
-        detail: relativeDay(chat.lastMessageAt),
+        query: searchText,
+        time: shortTime(chat.lastMessageAt, now),
+        timeTitle: new Date(chat.lastMessageAt).toLocaleString(),
         run: () => go(workspacePath(workspace.slug, `ai/chat/${chat.id}`)),
       });
       groups.set(day, list);
     }
     return [...groups].map(([heading, entries]) => ({ id: `chats-${heading}`, heading, entries }));
-  }, [chatScope, chatSearch.chats, now, go, workspace.slug]);
+  }, [chatScope, chatSearch.chats, now, go, workspace.slug, searchText]);
 
   const pageSections: Section[] = useMemo(
     () =>
@@ -661,7 +650,9 @@ export function QuickFind({
   // Ask in search: a question gets "Ask Easel Agent" as the first, highlighted row.
   const askable = ai.can("qa") && !commandMode && !op && looksLikeQuestion(searchText);
   const answering = askable && asking === searchText;
-  const firstValue = askable && !answering ? ASK_VALUE : (values[0] ?? "");
+  // While answering the highlight waits on the answer's “Continue in chat” (the same value), so
+  // a second Enter carries the question on rather than creating a page named after it.
+  const firstValue = askable ? ASK_VALUE : (values[0] ?? "");
   const pageCount = sections.reduce(
     (n, s) => n + s.entries.filter((e) => e.type === "page").length,
     0,
@@ -732,6 +723,7 @@ export function QuickFind({
         focusInput();
         return;
       case "action":
+      case "chat":
         entry.run();
         return;
     }
@@ -906,7 +898,9 @@ export function QuickFind({
       : chatScope
         ? "Search your chats…"
         : isMobile
-          ? "Search pages"
+          ? ai.can("qa")
+            ? "Search or ask…"
+            : "Search pages"
           : ai.can("qa")
             ? `Search or ask a question in ${workspace.name}…`
             : `Search ${workspace.name}…`;
@@ -947,7 +941,12 @@ export function QuickFind({
               label="Quick find"
               shouldFilter={false}
               value={value}
-              onValueChange={setValue}
+              onValueChange={(next) => {
+                // While an answer comes in, the rows under it settling don't take the highlight:
+                // it waits on the answer's “Continue in chat”.
+                if (answering && !userMoved.current) return;
+                setValue(next);
+              }}
               loop
               className="quick-find quick-find-pop pointer-events-auto flex h-dvh w-full flex-col overflow-hidden bg-[var(--bg-primary)] sm:h-[min(660px,84vh)] sm:w-[min(980px,calc(100vw-32px))] sm:rounded-[12px]"
               style={{
@@ -1091,6 +1090,7 @@ export function QuickFind({
                   {askable ? (
                     answering ? (
                       <AskAnswer
+                        itemValue={ASK_VALUE}
                         question={searchText}
                         onNavigate={(url) => {
                           onOpenChange(false);
@@ -1105,7 +1105,10 @@ export function QuickFind({
                       <Command.Group className={groupClass}>
                         <Command.Item
                           value={ASK_VALUE}
-                          onSelect={() => setAsking(searchText)}
+                          onSelect={() => {
+                            userMoved.current = false;
+                            setAsking(searchText);
+                          }}
                           className="flex h-9 cursor-default items-center gap-2 rounded-[6px] px-2 text-[14px] text-[var(--text-primary)] transition-colors data-[selected=true]:bg-[var(--bg-hover)] data-[selected=true]:duration-0"
                         >
                           <AiMark size={16} />

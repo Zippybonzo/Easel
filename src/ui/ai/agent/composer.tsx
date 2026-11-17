@@ -101,8 +101,18 @@ async function findPages(query: string): Promise<PageHit[]> {
 
 export type ComposerHandle = {
   focus: () => void;
-  /** Fills the box (a starter, `openAgent({prompt})`), optionally sending at once. */
-  fill: (prompt: string, options?: { send?: boolean; mode?: "ask" | "research" }) => void;
+  /**
+   * Fills the box (a starter, `openAgent({prompt})`), optionally sending at once. Pages it
+   * names go in as @mentions, so the message reads as words and a chip, never an id.
+   */
+  fill: (
+    prompt: string,
+    options?: {
+      send?: boolean;
+      mode?: "ask" | "research";
+      mentions?: { id: string; title: string }[];
+    },
+  ) => void;
   setSelection: (text: string | null) => void;
   setSkill: (skill: SkillLite | null) => void;
 };
@@ -328,6 +338,7 @@ export const Composer = forwardRef<
     fill: (prompt, options) => {
       setValue(prompt);
       if (options?.mode) setMode(options.mode);
+      if (options?.mentions) setMentions(options.mentions);
       if (options?.send) pendingSend.current = { mode: options.mode };
       requestAnimationFrame(() => box.current?.focusEnd());
     },
@@ -682,11 +693,12 @@ export const Composer = forwardRef<
             : mode === "research"
               ? "What should Easel Agent research?"
               : page && pageOn
-                ? `Ask about ${
-                    page.title.trim() && page.title.trim().length <= 28
+                ? // One line in the panel at its narrowest: a longer title is the chip's to show.
+                  `Ask about ${
+                    page.title.trim() && page.title.trim().length <= 24
                       ? `“${page.title.trim()}”`
                       : "this page"
-                  }, or anything…`
+                  }…`
                 : "Ask, search or make anything…")
         }
         aria-label={agentName ? `Message ${agentName}` : "Ask Easel Agent"}
