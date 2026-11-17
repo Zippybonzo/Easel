@@ -363,7 +363,7 @@ export function ShareDialog({
         ))}
         <button
           type="button"
-          className="easel-hover ml-auto flex h-7 items-center gap-1.5 rounded-[6px] px-2 text-[13px] font-medium text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] outline-none focus-visible:shadow-[var(--shadow-focus)]"
+          className="easel-hover ml-auto flex h-8 items-center gap-1.5 rounded-[6px] px-2.5 text-[13px] font-medium text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] outline-none focus-visible:shadow-[var(--shadow-focus)]"
           onClick={() => {
             navigator.clipboard.writeText(`${location.origin}/${pageId}`);
             flashCopied("link");

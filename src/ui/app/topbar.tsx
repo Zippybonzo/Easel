@@ -153,7 +153,7 @@ function CrumbMenu({
 }
 
 const topbarIconClass =
-  "easel-hover easel-press relative flex h-7 w-7 shrink-0 items-center justify-center rounded-[6px] text-[var(--tb-text)] hover:bg-[var(--tb-hover)] data-[state=open]:bg-[var(--tb-hover)]";
+  "easel-hover easel-press easel-tap-target relative flex h-7 w-7 shrink-0 items-center justify-center rounded-[6px] text-[var(--tb-text)] hover:bg-[var(--tb-hover)] data-[state=open]:bg-[var(--tb-hover)]";
 
 function TopbarImpl({
   breadcrumbs,

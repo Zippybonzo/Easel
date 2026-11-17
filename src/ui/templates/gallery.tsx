@@ -506,7 +506,7 @@ export function TemplateGallery({
               type="button"
               aria-label="Clear search"
               onClick={() => setQuery("")}
-              className="easel-hover absolute right-1.5 top-1/2 flex h-5 w-5 -translate-y-1/2 items-center justify-center rounded-[4px] text-[var(--text-tertiary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-secondary)]"
+              className="easel-hover absolute right-0.5 top-1/2 flex h-7 w-7 -translate-y-1/2 items-center justify-center rounded-[6px] text-[var(--text-tertiary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-secondary)]"
             >
               <X size={14} />
             </button>
@@ -532,7 +532,7 @@ export function TemplateGallery({
                 }}
                 aria-current={active ? "true" : undefined}
                 className={cn(
-                  "easel-hover flex h-[30px] shrink-0 items-center gap-2 rounded-[6px] px-2 text-left text-[14px] whitespace-nowrap active:bg-[var(--bg-active)]",
+                  "easel-hover flex h-9 shrink-0 items-center gap-2 rounded-[6px] px-2.5 text-left md:h-[30px] md:px-2 text-[14px] whitespace-nowrap active:bg-[var(--bg-active)]",
                   active
                     ? "bg-[var(--bg-active)] font-medium text-[var(--text-primary)]"
                     : "text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]",
