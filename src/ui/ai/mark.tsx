@@ -7,13 +7,13 @@ import { Squiggle } from "./squiggle/squiggle";
  *   tone="color"    purple, for the entry points people look for
  *   tone="violet"   the same; kept for callers that ask for the flat violet
  *   tone="current"  follows the text colour, for menus and dense rows
- *
- * `working` is accepted for the callers that pass it and changes nothing: the mark is an icon,
- * and AI at work shows on the prompt's border (PromptOrbit) and in its "Thinking…" words.
+ *   working         grey, with purple running along the line from its start to its tip and grey
+ *                   following, while AI works ("Thinking…", a running step, a busy AI prompt)
  */
 export function AiMark({
   size = 16,
   tone = "color",
+  working = false,
   className,
   title,
 }: {
@@ -27,6 +27,7 @@ export function AiMark({
     <Squiggle
       size={size}
       tone={tone === "current" ? "current" : "color"}
+      working={working}
       className={["ai-mark", className].filter(Boolean).join(" ")}
       title={title}
     />

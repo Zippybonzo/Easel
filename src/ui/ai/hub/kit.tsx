@@ -4,6 +4,7 @@ import { cn } from "@/lib/cn";
 import { ChevronRight } from "@/ui/icons";
 import Link from "next/link";
 import { type ReactNode, useId, useState } from "react";
+import { AiMark } from "../mark";
 
 /**
  * The building blocks every screen of the AI hub is made from, so Chat, Agents, an agent's
@@ -386,9 +387,7 @@ export function HubBadge({
         tone === "off" && "bg-[var(--bg-hover)] text-[var(--text-tertiary)]",
       )}
     >
-      {tone === "working" ? (
-        <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-current motion-reduce:animate-none" />
-      ) : null}
+      {tone === "working" ? <AiMark size={12} working /> : null}
       {children}
     </span>
   );

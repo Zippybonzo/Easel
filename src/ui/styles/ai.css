@@ -16,6 +16,51 @@
   overflow: visible;
   vertical-align: middle;
 }
+/*
+ * While AI works, purple runs along the squiggle: the head sets off from the start, the tail
+ * follows once the head is well on its way, and the purple drains out of the tip before the next
+ * run. The dash is measured along the path (pathLength=1); the opacity steps hide the round-cap
+ * dot a zero-length dash would leave at either end between runs.
+ */
+@keyframes squiggle-run {
+  0% {
+    stroke-dasharray: 0 2;
+    stroke-dashoffset: 0;
+    opacity: 0;
+  }
+  3% {
+    opacity: 1;
+  }
+  30% {
+    stroke-dasharray: 0.5 2;
+    stroke-dashoffset: 0;
+  }
+  62% {
+    stroke-dasharray: 0.72 2;
+    stroke-dashoffset: -0.28;
+  }
+  88% {
+    opacity: 1;
+  }
+  92%,
+  100% {
+    stroke-dasharray: 0 2;
+    stroke-dashoffset: -1;
+    opacity: 0;
+  }
+}
+.squiggle__run {
+  stroke-dasharray: 0 2;
+  animation: squiggle-run 1.9s var(--ease-in-out) infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  /* Without motion, the working squiggle is simply purple all along. */
+  .squiggle__run {
+    animation: none !important;
+    stroke-dasharray: 1 0;
+    opacity: 1;
+  }
+}
 .squiggle.ai-mark {
   vertical-align: -0.125em;
 }
