@@ -164,6 +164,7 @@ bundle's copy read and invalidate the same entries; `cache/edge` is the colo-loc
 | OpenGraph | `og:<url>` in the Cache API, 24h | expiry only |
 | Geocoding | `places:<query>` in the Cache API, 24h | expiry only |
 | Next.js ISR | R2, fronted by the Cache API | Next.js revalidation |
+| Scripts, styles and fonts (`/_next/static/*`) | the browser and Cloudflare's edge, a year, `immutable` (`public/_headers`) | a new build names changed files afresh |
 
 Rate limits are counters, not caches. Authenticated guards (`search`, `presign`, `bookmark`,
 `places`) use an isolate-local fixed window: exact per isolate, approximate globally, free.
