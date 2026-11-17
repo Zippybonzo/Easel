@@ -89,7 +89,7 @@ export function usePageActions() {
       try {
         await apiPost(`/api/pages/${page.id}/restore`);
       } catch {
-        toast(`Couldn't restore the ${noun(page).toLowerCase()}`, { tone: "error" });
+        toast(`Couldn’t restore the ${noun(page).toLowerCase()}`, { tone: "error" });
         return false;
       }
       refreshSidebar(page.parentId);
@@ -121,7 +121,7 @@ export function usePageActions() {
         try {
           await apiPost(`/api/pages/${page.id}/duplicate`);
         } catch {
-          toast(`Couldn't duplicate the ${noun(page).toLowerCase()}`, { tone: "error" });
+          toast(`Couldn’t duplicate the ${noun(page).toLowerCase()}`, { tone: "error" });
           return;
         }
         refreshSidebar(page.parentId);
@@ -134,7 +134,7 @@ export function usePageActions() {
         try {
           await apiDelete(`/api/pages/${page.id}`);
         } catch {
-          toast("Couldn't move to Trash", { tone: "error" });
+          toast("Couldn’t move to Trash", { tone: "error" });
           return;
         }
         window.dispatchEvent(new CustomEvent("easel:page-trashed", { detail: { id: page.id } }));

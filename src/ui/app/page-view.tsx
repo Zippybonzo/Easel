@@ -746,6 +746,9 @@ export function PageView({
     }
     if ("icon" in body) emitPageMeta({ id: page.id, icon: body.icon ?? null });
     if (body.icon) markOnboardingStep("icon");
+    // The top bar turns clear over a cover. Gaining or losing one refreshes the chrome, so the bar
+    // doesn't hide the top of a new cover, or keep white text over a page that no longer has one.
+    if ("cover" in body && !body.cover !== !cover) router.refresh();
   };
 
   // Like Notion: "Add icon" and "Add cover" fill in at once, and clicking what appeared changes

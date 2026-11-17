@@ -86,9 +86,10 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
   return (
     <ToastContext.Provider value={value}>
       {children}
+      {/* Bottom centre, clear of the sidebar's workspace and account row; on a phone, lifted
+          above the floating Easel Agent button. */}
       <div
-        className="pointer-events-none fixed left-4 z-[100] flex max-w-[calc(100vw-32px)] flex-col"
-        style={{ bottom: "calc(16px + var(--safe-bottom))" }}
+        className="pointer-events-none fixed bottom-[calc(16px+var(--safe-bottom))] left-1/2 z-[100] flex w-max max-w-[calc(100vw-32px)] -translate-x-1/2 flex-col items-center max-md:bottom-[calc(72px+var(--safe-bottom))]"
         role="status"
         aria-live="polite"
       >

@@ -70,8 +70,8 @@ describe("row operations", () => {
     expect(rowCountLabel(3)).toBe("3 rows");
     expect(rowActionMessage("duplicate", 1)).toBe("Duplicated 1 row");
     expect(rowActionMessage("duplicate", 2)).toBe("Duplicated 2 rows");
-    expect(rowActionMessage("delete", 1)).toBe("Moved 1 row to trash");
-    expect(rowActionMessage("delete", 4)).toBe("Moved 4 rows to trash");
+    expect(rowActionMessage("delete", 1)).toBe("Moved 1 row to Trash");
+    expect(rowActionMessage("delete", 4)).toBe("Moved 4 rows to Trash");
   });
 
   it("posts to the bulk endpoints", async () => {

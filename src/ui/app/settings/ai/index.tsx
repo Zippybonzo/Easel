@@ -8,6 +8,7 @@ import {
   type AiFeature,
   type AiUnavailableReason,
 } from "@/ai/types";
+import { useScrollEdges } from "@/database/ui/use-scroll-edges";
 import { cn } from "@/lib/cn";
 import { SpendMeter } from "@/ui/admin/ai/spend-meter";
 import { AiMark } from "@/ui/ai";
@@ -15,7 +16,7 @@ import { Button } from "@/ui/button";
 import { TeamspaceIconDisplay } from "@/ui/emoji-picker";
 import { TriangleAlert } from "@/ui/icons";
 import { Select, Switch, Textarea } from "@/ui/inputs";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   SettingsEmpty,
   SettingsNote,
@@ -110,6 +111,9 @@ export function blockedReason(feature: AiFeature, data: AiSettingsData): string 
 export function AiSettings({ canManage }: { canManage: boolean }) {
   const { data, error, reload, save } = useAiSettings();
   const [tab, setTab] = useState<Tab>("overview");
+  // On a phone the tabs scroll sideways; the edge with more past it fades.
+  const subtabs = useRef<HTMLDivElement | null>(null);
+  useScrollEdges(subtabs, [!!data]);
 
   if (!canManage) return <SettingsNote>Only workspace admins can manage AI.</SettingsNote>;
   if (error && !data)
@@ -128,7 +132,10 @@ export function AiSettings({ canManage }: { canManage: boolean }) {
 
   return (
     <>
-      <div className="easel-settings-subtabs easel-scroll -mx-1 mb-1 overflow-x-auto px-1 pb-1 [scrollbar-width:none]">
+      <div
+        ref={subtabs}
+        className="easel-settings-subtabs easel-scroll easel-edge-fade -mx-1 mb-1 overflow-x-auto px-1 pb-1 [scrollbar-width:none]"
+      >
         <div className="w-max">
           <SettingsTabs label="AI settings" value={tab} onChange={setTab} tabs={TABS} />
         </div>

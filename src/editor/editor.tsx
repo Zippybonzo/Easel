@@ -81,6 +81,7 @@ import { atMenuItems, pageLinkItems } from "./mention-items";
 import { type Box, blockMenuAnchor, unionBox } from "./menu-anchor";
 import { REMINDER_HINT, needsReminderHint } from "./natural-date";
 import { canIndentBlock, inFirstTableCell, indentBlocks, indentSelection } from "./nesting";
+import { numberedIndexExtension } from "./numbered-index";
 import { pasteFiles, shouldPasteAsFiles } from "./paste-files";
 import { plainPasteText } from "./paste-lines";
 import { gridFromFile, gridFromText, isBlankEditorDocument, tableBlockOf } from "./paste-table";
@@ -143,8 +144,8 @@ const dictionary = {
   ...en,
   placeholders: {
     ...en.placeholders,
-    default: "Press '/' for commands",
-    emptyDocument: "Press '/' for commands",
+    default: "Press ‘/’ for commands",
+    emptyDocument: "Press ‘/’ for commands",
   },
   toggle_blocks: {
     ...en.toggle_blocks,
@@ -168,8 +169,8 @@ const aiDictionary = {
   ...dictionary,
   placeholders: {
     ...dictionary.placeholders,
-    default: "Press 'space' for AI, '/' for commands",
-    emptyDocument: "Press 'space' for AI, '/' for commands",
+    default: "Press ‘space’ for AI, ‘/’ for commands",
+    emptyDocument: "Press ‘space’ for AI, ‘/’ for commands",
   },
 };
 
@@ -503,6 +504,7 @@ function CollaborativeEditor({
       animations: false,
       extensions: [
         codeHighlightExtension(),
+        numberedIndexExtension(),
         markdownShortcutsExtension(),
         agentMentionExtension(() => pageIdRef.current),
         blockMarqueeExtension(),
@@ -571,6 +573,38 @@ function CollaborativeEditor({
     window.addEventListener("drop", onDrop, true);
     return () => window.removeEventListener("drop", onDrop, true);
   }, [editor, pageId, teamspaceId, toast]);
+
+  // A block dragged by its handle lands selected as a block, as in Notion. ProseMirror selects
+  // its text instead, which brought the formatting toolbar up over the blocks around it.
+  useEffect(() => {
+    if (!editor) return;
+    let byHandle = false;
+    const onDragStart = (e: DragEvent) => {
+      byHandle = e.target instanceof Element && !!e.target.closest(".bn-side-menu");
+    };
+    const onDragEnd = () => {
+      byHandle = false;
+    };
+    const onDrop = (e: DragEvent) => {
+      if (!byHandle) return;
+      byHandle = false;
+      const view = liveView(editor);
+      if (!view || !(e.target instanceof Node) || !view.dom.contains(e.target)) return;
+      requestAnimationFrame(() => {
+        if (liveView(editor) === view && !view.state.selection.empty)
+          selectCaretBlocks(editor, view);
+      });
+    };
+    document.addEventListener("dragstart", onDragStart, true);
+    document.addEventListener("dragend", onDragEnd, true);
+    // Bubbling, so ProseMirror has placed the block (and its selection) by the time this runs.
+    document.addEventListener("drop", onDrop);
+    return () => {
+      document.removeEventListener("dragstart", onDragStart, true);
+      document.removeEventListener("dragend", onDragEnd, true);
+      document.removeEventListener("drop", onDrop);
+    };
+  }, [editor]);
 
   useEffect(() => {
     if (!editor) return;
@@ -933,6 +967,13 @@ function CollaborativeEditor({
                   tableHandles={false}
                   className="easel-blocknote"
                   onKeyDownCapture={onShortcut}
+                  onKeyDown={(e) => {
+                    // ⌘K over selected words is the link field, as in Notion. The toolbar takes it
+                    // but lets it carry on up, where it also opened Quick Find over the field.
+                    const mod = e.metaKey || e.ctrlKey;
+                    if (mod && e.key.toLowerCase() === "k" && e.defaultPrevented && inOwnDom(e))
+                      e.stopPropagation();
+                  }}
                 >
                   <SideMenuController sideMenu={BlockSideMenu} />
                   {!readOnly ? <TableControls /> : null}
@@ -1213,7 +1254,7 @@ function ReadOnlyView({ content, font = "default", smallText = false }: ReadOnly
   const editor: any = useCreateBlockNote({
     schema: easelSchemaWithColumns,
     initialContent: safeContent,
-    extensions: [codeHighlightExtension()],
+    extensions: [codeHighlightExtension(), numberedIndexExtension()],
   });
   guardDetachedView(editor);
   if (!editor) {

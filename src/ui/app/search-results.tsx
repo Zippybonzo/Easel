@@ -486,7 +486,7 @@ export function SearchResults({
                 ? `Search ${teamspaceNames.get(filters.teamspaceId)}`
                 : "Search your workspace"
             }
-            description="Results appear as you type. Filter by type, place, person or date, or type in:, by:, type:, edited: or is: in the search box."
+            description="Results appear as you type. Narrow them with the filters above, or by typing in: or by: in the box."
           />
         </div>
       ) : null}

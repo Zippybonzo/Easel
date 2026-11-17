@@ -157,7 +157,7 @@ function ShareSpot({ className }: { className?: string }) {
     <Spot viewBox="0 0 160 96" className={className}>
       <g filter={SKETCH} {...ink}>
         <path d="M50 44c18-22 42-22 60 0" strokeWidth="2.5" strokeDasharray="3 7" />
-        <Person x={38} y={56} r={20} fill="var(--chip-purple)" />
+        <Person x={38} y={56} r={20} fill="var(--chip-blue)" />
         <Person x={122} y={56} r={20} fill="var(--chip-pink)" />
         <circle cx="80" cy="30" r="13" fill={PAPER} />
         <LinkChain x={80} y={30} size={18} />

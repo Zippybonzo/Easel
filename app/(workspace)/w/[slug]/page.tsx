@@ -40,6 +40,7 @@ import Link from "next/link";
 import { Fragment } from "react";
 import { HomeGreeting } from "./home-greeting";
 import { RecentRail } from "./recent-rail";
+import { RefreshOnTrash } from "./refresh-on-trash";
 import { TZ_COOKIE } from "./tz";
 
 const parse = (value: string | null) => {
@@ -391,6 +392,7 @@ export default async function HomePage() {
         breadcrumbs={[{ id: "home", title: "Home", href: workspacePath(auth.workspace.slug) }]}
         meta={null}
       />
+      <RefreshOnTrash />
       <Screen width="wide" className="sm:pt-16">
         <ArriveOnce id="home">
           <HomeGreeting

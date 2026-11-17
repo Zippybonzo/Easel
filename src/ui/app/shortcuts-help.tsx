@@ -155,7 +155,9 @@ export function ShortcutsHelp({
                       className="flex min-h-8 items-center justify-between gap-4 border-b border-[var(--border)] py-1 last:border-b-0"
                     >
                       <dt className="min-w-0 text-[14px] [text-wrap:pretty]">{row.label}</dt>
-                      <dd className="flex shrink-0 flex-wrap items-center justify-end gap-1.5">
+                      {/* Combos sit well apart and keys within one close together, so two
+                          alternatives ("Ctrl /", "?") aren't read as one long combo. */}
+                      <dd className="flex shrink-0 flex-wrap items-center justify-end gap-x-3 gap-y-1.5">
                         {row.keys.map((keys) => (
                           <Combo key={keys.join("+")} keys={keys} />
                         ))}

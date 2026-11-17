@@ -250,7 +250,10 @@ export function TrashList({
           </EntriesContextMenu>
         ))
       ) : (
+        // Compact: in the Trash popover, restoring the last page shouldn't balloon the popover
+        // to twice the height of the list it replaces.
         <EmptyState
+          compact
           icon={<Trash2 size={16} />}
           title={
             query.trim()

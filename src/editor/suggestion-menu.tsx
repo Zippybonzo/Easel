@@ -166,7 +166,10 @@ function SlashPreview({
     const view = list.getBoundingClientRect();
     const rowRect = row.getBoundingClientRect();
     if (rowRect.bottom <= view.top || rowRect.top >= view.bottom) return setPlace(null);
-    const side = menu.right + 236 > window.innerWidth ? "left" : "right";
+    // Beside the menu, on whichever side has room; on a phone neither does, and it stays away
+    // rather than hang half off the screen.
+    const side = menu.right + 236 <= window.innerWidth ? "right" : menu.left >= 236 ? "left" : null;
+    if (!side) return setPlace(null);
     setPlace({ top: Math.max(0, Math.min(rowRect.top - menu.top - 6, menu.height - 72)), side });
   }, [listRef, selectedIndex, item, scrolled]);
   if (!item?.subtext || !place) return null;
@@ -260,7 +263,7 @@ export function SlashMenu({ items, loadingState, onItemClick }: SuggestionMenuPr
           ))}
         </div>
         <div
-          className="flex h-8 items-center justify-between border-t border-[var(--border)] px-3 text-[12px] text-[var(--text-tertiary)]"
+          className="flex h-8 items-center justify-between border-t border-[var(--border)] px-3 text-[12px] text-[var(--text-tertiary)] [@media(pointer:coarse)]:hidden"
           aria-hidden
         >
           <span>Close menu</span>

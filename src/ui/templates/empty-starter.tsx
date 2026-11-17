@@ -149,7 +149,8 @@ export function EmptyPageStarter({ pageId, title = "" }: { pageId: string; title
     <div ref={anchor} data-testid="empty-page-starter" className="h-0">
       <div
         className={cn(
-          "easel-arrive fixed bottom-[calc(28px+var(--safe-bottom,0px))] z-20 flex flex-col gap-2 transition-opacity",
+          // On a phone the row stops short of the Easel Agent button in the corner.
+          "easel-arrive fixed bottom-[calc(28px+var(--safe-bottom,0px))] z-20 flex flex-col gap-2 transition-opacity max-sm:pr-12",
           box ? "opacity-100" : "opacity-0",
         )}
         style={box ? { left: box.left, width: box.width } : undefined}

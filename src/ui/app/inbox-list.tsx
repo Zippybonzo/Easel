@@ -550,7 +550,7 @@ export function InboxList({ notifications }: { notifications: InboxItem[] }) {
             description={
               tab === "unread" && items.length
                 ? "Nothing new since you last looked."
-                : "Mentions, comment replies, access requests and workspace updates land here."
+                : "Mentions, comment replies, access requests and reminders land here."
             }
             action={
               tab === "unread" && items.length ? (

@@ -3,6 +3,7 @@
 import { EaselEditorContext } from "@/editor/blocks/editor-context";
 import { codeHighlightExtension } from "@/editor/code-highlight";
 import { guardDetachedView } from "@/editor/live-view";
+import { numberedIndexExtension } from "@/editor/numbered-index";
 import { useTheme } from "@/ui/app/providers";
 import { useCreateBlockNote } from "@blocknote/react";
 import { BlockNoteView } from "@blocknote/shadcn";
@@ -68,7 +69,7 @@ export default function VersionDocument({
   const editor = useCreateBlockNote({
     schema: historySchema,
     initialContent: initialContent as any,
-    extensions: [codeHighlightExtension()],
+    extensions: [codeHighlightExtension(), numberedIndexExtension()],
   });
   guardDetachedView(editor);
   const context = useMemo(() => ({ pageId, teamspaceId: null, userId }), [pageId, userId]);

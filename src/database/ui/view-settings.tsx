@@ -1105,7 +1105,7 @@ function SourcesPanel({
         ? {
             title: `Move “${name}” to the trash?`,
             description: "Its pages go with it, and its views here are removed.",
-            confirmLabel: "Move to trash",
+            confirmLabel: "Move to Trash",
           }
         : {
             title: `Remove “${name}” from this database?`,

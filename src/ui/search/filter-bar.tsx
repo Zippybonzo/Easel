@@ -1,5 +1,6 @@
 "use client";
 
+import { useScrollEdges } from "@/database/ui/use-scroll-edges";
 import { cn } from "@/lib/cn";
 import { alt } from "@/lib/keyboard";
 import type { SearchCounts } from "@/server/search";
@@ -109,6 +110,11 @@ export function FilterBar({
   wrap?: boolean;
 }) {
   const [customOpen, setCustomOpen] = useState(false);
+  // On a phone both rows scroll sideways; the edge with more past it fades, as on a wide board.
+  const typesRow = useRef<HTMLDivElement | null>(null);
+  const filtersRow = useRef<HTMLDivElement | null>(null);
+  useScrollEdges(typesRow, [counts]);
+  useScrollEdges(filtersRow, [filters]);
   const set = (key: FilterKey | "sort", patch: Partial<SearchFilters>) =>
     onChange({ ...filters, ...patch }, key);
   const clear = (key: FilterKey) => onChange(clearFilter(filters, key), key);
@@ -201,9 +207,10 @@ export function FilterBar({
         data-filter-row="types"
       >
         <div
+          ref={typesRow}
           role="tablist"
           aria-label="Type"
-          className="flex min-w-0 flex-1 items-center gap-0.5 overflow-x-auto [scrollbar-width:none]"
+          className="easel-edge-fade flex min-w-0 flex-1 items-center gap-0.5 overflow-x-auto [scrollbar-width:none]"
         >
           {TYPE_ORDER.map((type, i) => {
             const selected = filters.type === type;
@@ -270,8 +277,9 @@ export function FilterBar({
       </div>
 
       <div
+        ref={filtersRow}
         className={cn(
-          "flex items-center gap-1.5 overflow-x-auto [scrollbar-width:none]",
+          "easel-edge-fade flex items-center gap-1.5 overflow-x-auto [scrollbar-width:none]",
           wrap && "sm:flex-wrap sm:overflow-visible",
           rowClassName,
         )}

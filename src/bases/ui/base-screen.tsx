@@ -370,7 +370,7 @@ function BaseHeader({
                   }
                 }}
               >
-                Move to trash
+                Move to Trash
               </MenuItem>
             ) : null}
           </MenuContent>
