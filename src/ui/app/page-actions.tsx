@@ -110,9 +110,9 @@ export function usePageActions() {
       async toggleFavorite(page: PageRef) {
         try {
           const next = await apiPost<{ favorite: boolean }>(`/api/pages/${page.id}/favorite`);
-          toast(next.favorite ? "Added to Favorites" : "Removed from Favorites");
+          toast(next.favorite ? "Added to Favourites" : "Removed from Favourites");
         } catch {
-          toast("Couldn't update Favorites", { tone: "error" });
+          toast("Couldn’t update Favourites", { tone: "error" });
           return;
         }
         refreshSidebar();
@@ -236,7 +236,7 @@ export function pageMenuEntries(
     { type: "separator" },
     !linksOnly && {
       type: "item",
-      label: favorite ? "Remove from Favorites" : "Add to Favorites",
+      label: favorite ? "Remove from Favourites" : "Add to Favourites",
       icon: favorite ? <StarOff size={15} /> : <Star size={15} />,
       onSelect: () => void actions.toggleFavorite(page),
     },

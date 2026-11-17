@@ -6,7 +6,7 @@ export const SIDEBAR_ITEMS = {
   bases: { label: "Bases", kind: "nav" },
   updates: { label: "Updates", kind: "nav" },
   recents: { label: "Recents", kind: "section" },
-  favorites: { label: "Favorites", kind: "section" },
+  favorites: { label: "Favourites", kind: "section" },
   teamspaces: { label: "Teamspaces", kind: "section" },
   shared: { label: "Shared", kind: "section" },
   private: { label: "Private", kind: "section" },

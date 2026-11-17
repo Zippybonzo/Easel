@@ -769,8 +769,14 @@ body:has(.easel-tooltip[data-state="instant-open"]) .easel-tooltip[data-state="c
 .easel-page-enter {
   display: contents;
 }
+/* A route arriving eases up from half opacity: soft, without ever dipping towards a blank page. */
+@keyframes easel-page-in {
+  from {
+    opacity: 0.5;
+  }
+}
 .easel-page-enter > * {
-  animation: easel-fade-in var(--dur-fade) var(--ease-out) backwards;
+  animation: easel-page-in var(--dur-fade) var(--ease-out) backwards;
 }
 
 /*
@@ -1302,30 +1308,6 @@ body:has(.easel-tooltip[data-state="instant-open"]) .easel-tooltip[data-state="c
 .easel-skeleton-frame {
   opacity: 0;
   animation: easel-skeleton-in var(--dur-fade) var(--ease-out) var(--skeleton-delay, 120ms) forwards;
-}
-
-/* Route-change progress bar (src/ui/app/nav-progress.tsx): crawls while loading, completes, fades. */
-.easel-progress {
-  position: fixed;
-  inset: 0 0 auto 0;
-  z-index: 90;
-  height: 2px;
-  background: var(--accent);
-  box-shadow: 0 0 8px var(--accent-ring);
-  transform-origin: left center;
-  transform: scaleX(0);
-  opacity: 0;
-  pointer-events: none;
-}
-.easel-progress[data-state="loading"] {
-  transform: scaleX(0.82);
-  opacity: 1;
-  transition: transform 9s cubic-bezier(0.08, 0.75, 0.2, 1), opacity 100ms linear;
-}
-.easel-progress[data-state="done"] {
-  transform: scaleX(1);
-  opacity: 0;
-  transition: transform 140ms var(--ease-out), opacity 260ms var(--ease-out) 140ms;
 }
 
 .easel-reveal {

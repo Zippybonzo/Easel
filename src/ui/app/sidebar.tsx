@@ -1529,13 +1529,28 @@ function NavLink({
   noContextMenu?: boolean;
 }) {
   const prefetch = usePrefetchOnIntent(href);
+  const store = useContext(ActivePathContext);
+  const pathname = usePathname();
+  // The highlight moves on the click, like the page rows': while a navigation is on its way
+  // (the store is ahead of the address), only the row it is heading to is lit.
+  const heading = useSyncExternalStore(
+    store.subscribe,
+    () => store.path,
+    () => store.path,
+  );
+  const lit = heading === pathname ? active : heading === href;
   const link = (
     <Link
       href={href}
       prefetch={false}
       {...prefetch}
-      aria-current={active ? "page" : undefined}
-      className={cn("group", navRowClass(active))}
+      onClick={(e) => {
+        if (!isPlainClick(e) || store.path === href) return;
+        store.path = href;
+        store.notify();
+      }}
+      aria-current={lit ? "page" : undefined}
+      className={cn("group", navRowClass(lit))}
     >
       <NavBody icon={icon} label={label} badge={badge} />
     </Link>
@@ -1619,7 +1634,12 @@ function ShortcutRow({
     }
   };
   return (
-    <div className="group flex h-[30px] min-w-0 items-center rounded-[6px] pr-1 text-[var(--sidebar-text)] hover:bg-[var(--sidebar-hover)]">
+    <div
+      className={cn(
+        rowClass,
+        "group pr-1 text-[var(--sidebar-text)] hover:bg-[var(--sidebar-hover)]",
+      )}
+    >
       <button
         type="button"
         onClick={() => void create()}

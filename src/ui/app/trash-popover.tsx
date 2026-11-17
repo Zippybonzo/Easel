@@ -62,7 +62,7 @@ export function TrashPopover({
               "easel-hover flex h-[30px] w-full cursor-pointer select-none items-center gap-2 rounded-[6px] px-2 text-[14px]",
               open
                 ? "bg-[var(--sidebar-active)] font-medium text-[var(--text-primary)]"
-                : "text-[var(--sidebar-text)] hover:bg-[var(--sidebar-hover)]",
+                : "text-[var(--sidebar-text)] hover:bg-[var(--sidebar-hover)] active:bg-[var(--sidebar-active)]",
             )}
           >
             <span className="flex h-4 w-4 shrink-0 items-center justify-center">

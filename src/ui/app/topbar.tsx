@@ -488,7 +488,9 @@ function TopbarImpl({
           <AgentTopbarButton className={topbarIconClass} />
 
           {page ? (
-            <>
+            // Between two pages the cluster goes with the page that left; it fades back in with
+            // the next one rather than popping.
+            <div className="easel-fade flex items-center gap-0.5">
               {mobile ? null : (
                 <AnchoredShareDialog
                   pageId={page.id}
@@ -791,7 +793,7 @@ function TopbarImpl({
                   ) : null}
                 </MenuContent>
               </Menu>
-            </>
+            </div>
           ) : null}
         </div>
       </div>
