@@ -431,11 +431,11 @@ function DoneView({ done, onClose }: { done: Done; onClose: () => void }) {
     <>
       <DialogHeader title={done.kind === "ready" ? "Your workspace is ready" : "Request sent"} />
       <DialogBody>
-        <div className="flex flex-col items-center gap-3 py-4 text-center">
+        <div className="easel-arrive flex flex-col items-center gap-3 py-4 text-center">
           <span
             aria-hidden
             className={cn(
-              "flex h-10 w-10 items-center justify-center rounded-[8px]",
+              "easel-conjure flex h-10 w-10 items-center justify-center rounded-[8px]",
               done.kind === "ready"
                 ? "bg-[var(--color-bg-green)] text-[var(--color-text-green)]"
                 : "bg-[var(--accent-bg)] text-[var(--accent)]",

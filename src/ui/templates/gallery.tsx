@@ -21,7 +21,7 @@ import { ArrowLeft, ExternalLink, Eye, FilePlus, Link2, Search, X } from "@/ui/i
 import * as DialogPrimitive from "@radix-ui/react-dialog";
 import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useLinkActions } from "../app/page-actions";
 import { useWorkspace } from "../app/providers";
 import { Button, iconButtonClass } from "../button";
@@ -365,6 +365,11 @@ export function TemplateGallery({
     : (categories.find((c) => c.id === category)?.label ?? "");
 
   const open = openKey ? items.find((i) => i.key === openKey) : undefined;
+  // Coming back from a preview, customizer or draft fades the grid in; the first open does not.
+  const wasDetail = useRef(false);
+  const returning = wasDetail.current && !open && !describing;
+  if (open || describing) wasDetail.current = true;
+  else if (returning) wasDetail.current = false;
 
   const finish = async (pageId: string) => {
     window.dispatchEvent(new Event("easel:sidebar-refresh"));
@@ -429,7 +434,7 @@ export function TemplateGallery({
 
   if (describing)
     return (
-      <div className={cn("flex min-h-0 flex-col", className)}>
+      <div className={cn("easel-page-enter flex min-h-0 flex-col", className)}>
         <DialogPrimitive.Title className="sr-only">Describe your database</DialogPrimitive.Title>
         <DescribeDatabase
           busy={busy}
@@ -441,7 +446,7 @@ export function TemplateGallery({
 
   if (open?.kind === "database")
     return (
-      <div className={cn("flex min-h-0 flex-col", className)}>
+      <div className={cn("easel-page-enter flex min-h-0 flex-col", className)}>
         <DialogPrimitive.Title className="sr-only">
           Customize {open.template.name}
         </DialogPrimitive.Title>
@@ -456,7 +461,7 @@ export function TemplateGallery({
 
   if (open)
     return (
-      <div className={cn("flex min-h-0 flex-col", className)}>
+      <div className={cn("easel-page-enter flex min-h-0 flex-col", className)}>
         <PageDetail
           item={open}
           busy={busy}
@@ -501,14 +506,16 @@ export function TemplateGallery({
               type="button"
               aria-label="Clear search"
               onClick={() => setQuery("")}
-              className="easel-hover absolute right-1.5 top-1/2 flex h-5 w-5 -translate-y-1/2 items-center justify-center rounded-full text-[var(--text-tertiary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-secondary)]"
+              className="easel-hover absolute right-1.5 top-1/2 flex h-5 w-5 -translate-y-1/2 items-center justify-center rounded-[4px] text-[var(--text-tertiary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-secondary)]"
             >
               <X size={14} />
             </button>
           ) : null}
         </div>
       </div>
-      <div className="flex min-h-0 flex-1 flex-col md:flex-row">
+      <div
+        className={cn("flex min-h-0 flex-1 flex-col md:flex-row", returning && "easel-page-enter")}
+      >
         <nav
           aria-label="Template categories"
           className="easel-scroll flex shrink-0 gap-0.5 overflow-x-auto border-b border-[var(--border)] p-2 md:w-[212px] md:flex-col md:overflow-y-auto md:border-b-0 md:border-r"
@@ -550,52 +557,55 @@ export function TemplateGallery({
             {!needle && category === SUGGESTED ? (
               <DescribeBanner className="mb-4" onPick={() => setDescribing(true)} />
             ) : null}
-            <h2
-              className="mb-3 text-[14px] font-semibold tabular-nums text-[var(--text-secondary)]"
-              aria-live="polite"
-            >
-              {heading}
-            </h2>
-            {category === WORKSPACE && !needle && workspaceTemplates === null ? (
-              <div className="grid gap-4 @lg:grid-cols-2 @3xl:grid-cols-3">
-                <Skeleton className="h-[222px]" radius={8} />
-                <Skeleton className="h-[222px]" radius={8} />
-              </div>
-            ) : shown.length ? (
-              <div className="grid gap-4 @lg:grid-cols-2 @3xl:grid-cols-3">
-                {shown.map((item) => (
-                  <ItemCard
-                    key={item.key}
-                    item={item}
-                    onOpen={() => setOpenKey(item.key)}
-                    onUse={() =>
-                      void (item.kind === "database"
-                        ? createDatabase(item.template, defaultFeatures(item.template))
-                        : applyPage(item))
-                    }
-                  />
-                ))}
-              </div>
-            ) : (
-              <EmptyState
-                compact
-                icon={<Search size={16} />}
-                title={
-                  needle
-                    ? `No templates match “${query.trim()}”`
-                    : category === WORKSPACE
-                      ? "No workspace templates yet"
-                      : "No templates in this category yet"
-                }
-                description={
-                  needle
-                    ? "Try a different word, or pick a category."
-                    : category === WORKSPACE
-                      ? "Open a page’s menu and choose Use as template."
-                      : undefined
-                }
-              />
-            )}
+            {/* Switching category remounts this block so the new list fades in (search keeps one). */}
+            <div key={needle ? "search" : category} className="easel-page-enter">
+              <h2
+                className="mb-3 text-[14px] font-semibold tabular-nums text-[var(--text-secondary)]"
+                aria-live="polite"
+              >
+                {heading}
+              </h2>
+              {category === WORKSPACE && !needle && workspaceTemplates === null ? (
+                <div className="grid gap-4 @lg:grid-cols-2 @3xl:grid-cols-3">
+                  <Skeleton className="h-[222px]" radius={8} />
+                  <Skeleton className="h-[222px]" radius={8} />
+                </div>
+              ) : shown.length ? (
+                <div className="grid gap-4 @lg:grid-cols-2 @3xl:grid-cols-3">
+                  {shown.map((item) => (
+                    <ItemCard
+                      key={item.key}
+                      item={item}
+                      onOpen={() => setOpenKey(item.key)}
+                      onUse={() =>
+                        void (item.kind === "database"
+                          ? createDatabase(item.template, defaultFeatures(item.template))
+                          : applyPage(item))
+                      }
+                    />
+                  ))}
+                </div>
+              ) : (
+                <EmptyState
+                  compact
+                  icon={<Search size={16} />}
+                  title={
+                    needle
+                      ? `No templates match “${query.trim()}”`
+                      : category === WORKSPACE
+                        ? "No workspace templates yet"
+                        : "No templates in this category yet"
+                  }
+                  description={
+                    needle
+                      ? "Try a different word, or pick a category."
+                      : category === WORKSPACE
+                        ? "Open a page’s menu and choose Use as template."
+                        : undefined
+                  }
+                />
+              )}
+            </div>
           </div>
         </div>
       </div>

@@ -44,11 +44,21 @@ export function JoinButton({ token, workspaceName }: { token: string; workspaceN
         {busy ? <Loader2 size={16} className="easel-spin shrink-0" aria-hidden /> : null}
         <span className="min-w-0 truncate">Join {workspaceName}</span>
       </button>
-      {error ? (
-        <p role="alert" className="text-[13px] leading-[18px] text-[var(--danger-text)]">
-          {error}
-        </p>
-      ) : null}
+      {/* The message eases open instead of nudging the button. */}
+      <div
+        className={`grid transition-[grid-template-rows] duration-[var(--dur-collapse)] ease-[var(--ease-out)] ${
+          error ? "grid-rows-[1fr]" : "grid-rows-[0fr]"
+        }`}
+      >
+        <div className="overflow-hidden">
+          <p
+            role="alert"
+            className="text-[13px] leading-[18px] text-[var(--danger-text)] [text-wrap:pretty]"
+          >
+            {error}
+          </p>
+        </div>
+      </div>
     </div>
   );
 }

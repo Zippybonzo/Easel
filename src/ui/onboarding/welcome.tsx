@@ -169,18 +169,21 @@ export function Welcome({
 
   return (
     <div>
-      <span
-        aria-hidden
-        className="mb-6 flex h-10 w-10 items-center justify-center rounded-[8px] bg-[var(--accent-fill)] text-[18px] font-semibold text-white"
-      >
-        E
-      </span>
-      <h1 className="text-[28px] font-semibold leading-[34px] tracking-[-0.01em] [overflow-wrap:anywhere] [text-wrap:balance]">
-        Welcome, {name}
-      </h1>
-      <p className="mt-1.5 text-[16px] leading-[24px] text-[var(--text-secondary)] [text-wrap:pretty]">
-        {subtitle}
-      </p>
+      {/* Only the greeting is staged in; the lists below fill in as data arrives. */}
+      <div className="easel-arrive">
+        <span
+          aria-hidden
+          className="mb-6 flex h-10 w-10 items-center justify-center rounded-[8px] bg-[var(--accent-fill)] text-[18px] font-semibold text-white"
+        >
+          E
+        </span>
+        <h1 className="text-[28px] font-semibold leading-[34px] tracking-[-0.01em] [overflow-wrap:anywhere] [text-wrap:balance]">
+          Welcome, {name}
+        </h1>
+        <p className="mt-1.5 text-[16px] leading-[24px] text-[var(--text-secondary)] [text-wrap:pretty]">
+          {subtitle}
+        </p>
+      </div>
 
       {unavailableWs && statusNote(unavailableWs) ? (
         <Callout tone="warning" icon={<AlertCircle size={16} />} className="mt-6">
