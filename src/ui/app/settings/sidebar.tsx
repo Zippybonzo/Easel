@@ -16,6 +16,7 @@ import {
   defaultItems,
   newPresetId,
 } from "@/lib/sidebar-prefs";
+import { EaselAgentFace } from "@/ui/ai/agent-avatar";
 import {
   CalendarDays,
   Clock3,
@@ -75,6 +76,7 @@ const ITEM_ICONS: Record<SidebarItemId, React.ReactNode> = {
   updates: <Clock3 size={15} />,
   recents: <History size={15} />,
   favorites: <Star size={15} />,
+  agents: <EaselAgentFace size={16} />,
   teamspaces: <Users size={15} />,
   shared: <LayoutGrid size={15} />,
   private: <Lock size={15} />,
@@ -85,6 +87,7 @@ const ITEM_ICONS: Record<SidebarItemId, React.ReactNode> = {
 
 const ITEM_HINTS: Partial<Record<SidebarItemId, string>> = {
   chat: "Easel Agent, when AI is on",
+  agents: "Easel Agent and your agents, when AI is on",
   recents: "Pages you opened lately",
   favorites: "Shown once you favorite a page",
   teamspaces: "Teamspaces you are in",
@@ -154,7 +157,7 @@ export function SidebarSettings() {
     >
       <SettingsSection
         title="Layouts"
-        description="Each layout is its own arrangement of the sidebar. With more than one, switch between them under the icons at the top of the sidebar."
+        description="Each layout is its own arrangement of the sidebar. With more than one, switch between them from the workspace menu, under Appearance."
       >
         <div className="flex flex-col gap-5 py-2 md:flex-row md:gap-6">
           <div className="flex shrink-0 flex-col gap-px md:w-[188px]">

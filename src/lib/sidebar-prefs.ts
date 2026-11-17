@@ -12,6 +12,7 @@ export const SIDEBAR_ITEMS = {
   inbox: { label: "Inbox", kind: "nav", place: "tab" },
   recents: { label: "Recents", kind: "section", place: "section" },
   favorites: { label: "Favourites", kind: "section", place: "section" },
+  agents: { label: "Agents", kind: "section", place: "section" },
   teamspaces: { label: "Teamspaces", kind: "section", place: "section" },
   shared: { label: "Shared", kind: "section", place: "section" },
   private: { label: "Private", kind: "section", place: "section" },
@@ -24,12 +25,19 @@ export const SIDEBAR_ITEMS = {
 export type SidebarPlace = "tab" | "section" | "bottom";
 
 export type SidebarItemId = keyof typeof SIDEBAR_ITEMS;
-export type SidebarSectionId = "recents" | "favorites" | "teamspaces" | "shared" | "private";
+export type SidebarSectionId =
+  | "recents"
+  | "favorites"
+  | "agents"
+  | "teamspaces"
+  | "shared"
+  | "private";
 
 export const SIDEBAR_ITEM_IDS = Object.keys(SIDEBAR_ITEMS) as SidebarItemId[];
 export const SIDEBAR_SECTION_IDS: SidebarSectionId[] = [
   "recents",
   "favorites",
+  "agents",
   "teamspaces",
   "shared",
   "private",

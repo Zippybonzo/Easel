@@ -320,8 +320,9 @@ the newer copy (`updatedAt`) wins. Saves go to `PATCH /api/me/prefs`, debounced 
   fills in and opens out to show its name, as long as the row has room at the sidebar's current
   width (measured in `SidebarTabs`; the label column animates from `0fr` to `1fr`); its name is
   in a tooltip either way. Chat is Easel Agent's page (`/w/<slug>/ai`) and only shows when the
-  agent is on. Below the tabs the sections scroll (Recents, Favorites, Agents, Teamspaces,
-  Shared, Private), then the quieter rows sit at the foot of the list (Updates, Templates,
+  agent is on. Below the tabs the sections scroll (Recents, Favourites, Agents, Teamspaces,
+  Shared, Private; any of them can be hidden from its right-click menu or Settings > Sidebar,
+  Agents included), then the quieter rows sit at the foot of the list (Updates, Templates,
   Trash, Settings). Floating at the bottom are "New chat" (a fresh conversation with Easel
   Agent in the panel, or on its page when you are already there) and a round New page button
   whose right-click menu has the other "New" entries. Bases are no longer in the sidebar; they
@@ -331,7 +332,8 @@ the newer copy (`updatedAt`) wins. Saves go to `PATCH /api/me/prefs`, debounced 
   in those three groups, reorderable within each. Saves from before the tab row
   (`layout` below 2) have their top-row items put back in the default order once, keeping the
   rest as they were. "Home" is the default layout and cannot be deleted; with more than one,
-  the layouts appear under the tab row.
+  you switch between them in the workspace menu under Appearance (next to the theme), which
+  also links to Settings > Sidebar.
 - Behaviour: density, recent page count, page counts, indent guides, peek on hover, sections
   that start collapsed.
 - Teamspaces: a personal order (drag a teamspace row) and a hidden list; both are per user.

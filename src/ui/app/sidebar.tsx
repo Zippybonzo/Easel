@@ -18,7 +18,6 @@ import {
   MAX_RECENTS,
   type SidebarItemId,
   type SidebarSectionId,
-  activePreset,
   itemsIn,
   moveId,
   orderTeamspaces,
@@ -125,7 +124,6 @@ import {
   zoneFromEvent,
 } from "./sidebar-dnd";
 import { updateSidebarPrefs, useSidebarPrefs } from "./sidebar-prefs";
-import { PresetIcon } from "./sidebar-preset-icon";
 import {
   TeamspaceDialogsHost,
   openCreateTeamspace,
@@ -551,7 +549,6 @@ export const Sidebar = memo(function Sidebar({
   const [animate, setAnimate] = useState(false);
   const [data, setData] = useState(tree);
   const [prefs, updatePrefs] = useSidebarPrefs(data.prefs);
-  const preset = activePreset(prefs);
   const items = useMemo(() => visibleItems(prefs), [prefs]);
   const [inboxOpen, setInboxOpen] = useState(false);
   const shortcuts = useShortcuts(workspace.id);
@@ -1110,41 +1107,42 @@ export const Sidebar = memo(function Sidebar({
             ) : null}
           </Fragment>
         );
+      case "agents":
+        // Easel Agent and custom agents, whenever either is on; hideable like any section.
+        return guest || !aiHub ? null : (
+          <Section
+            key={id}
+            id="agents"
+            title="Agents"
+            defaultOpen={!startsCollapsed("agents")}
+            onAdd={
+              ai.can("customAgents") && ai.canBuild
+                ? () => router.push(workspacePath(workspace.slug, "ai/agents/new"))
+                : undefined
+            }
+            addLabel="New agent"
+          >
+            <SidebarAgentRows />
+          </Section>
+        );
       case "teamspaces":
         return guest ? null : (
-          <Fragment key={id}>
-            {aiHub ? (
-              <Section
-                id={"agents" as SidebarSectionId}
-                title="Agents"
-                defaultOpen
-                onAdd={
-                  ai.can("customAgents") && ai.canBuild
-                    ? () => router.push(workspacePath(workspace.slug, "ai/agents/new"))
-                    : undefined
-                }
-                addLabel="New agent"
-              >
-                <SidebarAgentRows />
-              </Section>
-            ) : null}
-            <TeamspacesSection
-              key={id}
-              teamspaces={data.teamspaces}
-              hidden={prefs.hiddenTeamspaces}
-              order={prefs.teamspaceOrder}
-              showCounts={prefs.showCounts}
-              defaultOpen={!startsCollapsed("teamspaces")}
-              onReorder={(teamspaceOrder) => updatePrefs({ teamspaceOrder })}
-              onHide={(tsId) =>
-                updatePrefs((prev) => ({ hiddenTeamspaces: [...prev.hiddenTeamspaces, tsId] }))
-              }
-              onCreatePage={createPage}
-              onCreateDatabase={createDatabase}
-              onRefresh={refresh}
-              toast={toast}
-            />
-          </Fragment>
+          <TeamspacesSection
+            key={id}
+            teamspaces={data.teamspaces}
+            hidden={prefs.hiddenTeamspaces}
+            order={prefs.teamspaceOrder}
+            showCounts={prefs.showCounts}
+            defaultOpen={!startsCollapsed("teamspaces")}
+            onReorder={(teamspaceOrder) => updatePrefs({ teamspaceOrder })}
+            onHide={(tsId) =>
+              updatePrefs((prev) => ({ hiddenTeamspaces: [...prev.hiddenTeamspaces, tsId] }))
+            }
+            onCreatePage={createPage}
+            onCreateDatabase={createDatabase}
+            onRefresh={refresh}
+            toast={toast}
+          />
         );
       case "shared":
         return data.shared.length ? (
@@ -1368,15 +1366,6 @@ export const Sidebar = memo(function Sidebar({
                 onGo={(id) => setTabIntent(id === routeTab ? null : { id, from: pathname })}
                 onSearch={showSearch ? onOpenSearch : undefined}
               />
-            ) : null}
-            {prefs.presets.length > 1 ? (
-              <div className="flex px-1 pb-1.5">
-                <PresetTabs
-                  presets={prefs.presets}
-                  activeId={preset.id}
-                  onSelect={(activePresetId) => updatePrefs({ activePresetId })}
-                />
-              </div>
             ) : null}
           </div>
 
@@ -1859,54 +1848,6 @@ function SidebarTab({
         </Tooltip>
       </span>
     </EntriesContextMenu>
-  );
-}
-
-function PresetTabs({
-  presets,
-  activeId,
-  onSelect,
-}: {
-  presets: { id: string; name: string; icon: string | null }[];
-  activeId: string;
-  onSelect: (id: string) => void;
-}) {
-  return (
-    <div
-      role="tablist"
-      aria-label="Sidebar layouts"
-      className="flex min-w-0 flex-1 items-center gap-0.5 px-1"
-    >
-      {presets.map((p) => {
-        const active = p.id === activeId;
-        const tab = (
-          <button
-            key={p.id}
-            type="button"
-            role="tab"
-            aria-selected={active}
-            aria-label={p.name}
-            onClick={() => onSelect(p.id)}
-            className={cn(
-              "easel-hover flex h-7 min-w-0 shrink items-center gap-1.5 rounded-[6px] text-[13px]",
-              active
-                ? "bg-[var(--sidebar-active)] px-2 font-medium text-[var(--text-primary)]"
-                : "w-7 shrink-0 justify-center text-[var(--text-tertiary)] hover:bg-[var(--sidebar-hover)] hover:text-[var(--text-secondary)]",
-            )}
-          >
-            <PresetIcon icon={p.icon} name={p.name} size={15} />
-            {active ? <span className="truncate">{p.name}</span> : null}
-          </button>
-        );
-        return active ? (
-          tab
-        ) : (
-          <Tooltip key={p.id} label={p.name}>
-            {tab}
-          </Tooltip>
-        );
-      })}
-    </div>
   );
 }
 

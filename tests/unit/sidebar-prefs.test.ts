@@ -189,6 +189,27 @@ describe("tab row", () => {
     expect(old.layout).toBe(2);
   });
 
+  it("makes Agents a section of its own, after Favourites in older saves", () => {
+    const old = normalizeSidebarPrefs({
+      layout: 2,
+      presets: [
+        {
+          id: DEFAULT_PRESET_ID,
+          items: ["recents", "favorites", "teamspaces", "private"].map((id) => ({ id })),
+        },
+      ],
+    });
+    const sections = itemsIn(
+      old.presets[0]!.items.map((i) => i.id),
+      "section",
+    );
+    expect(sections.slice(0, 4)).toEqual(["recents", "favorites", "agents", "teamspaces"]);
+    expect(old.presets[0]!.items.find((i) => i.id === "agents")!.visible).toBe(true);
+    expect(normalizeSidebarPrefs({ collapsedByDefault: ["agents"] }).collapsedByDefault).toEqual([
+      "agents",
+    ]);
+  });
+
   it("keeps an order chosen after the tab row arrived", () => {
     const mine = normalizeSidebarPrefs({
       layout: 2,
