@@ -480,6 +480,14 @@
 }
 
 /* Menus, dropdowns, popovers, selects and context menus. */
+/*
+ * Inside a popover or menu, focus is a crisp 1px accent edge rather than the page's two-ring
+ * glow: a small floating panel has no room for a halo, and the inner edge alone clears 3:1.
+ */
+[data-radix-popper-content-wrapper] {
+  --shadow-focus: var(--accent) 0 0 0 1px inset;
+}
+
 .easel-popper {
   transform-origin: var(--radix-popper-transform-origin, center);
   animation: easel-pop-in var(--dur-pop-in) var(--ease-out) both;

@@ -151,7 +151,7 @@ export function FormHeaderEditor({
       <input
         data-bare
         aria-label="Form title"
-        className="w-full bg-transparent text-[30px] font-bold leading-[1.2] outline-none placeholder:text-[var(--text-quaternary)]"
+        className="w-full bg-transparent text-[30px] font-semibold leading-[1.2] tracking-[-0.01em] outline-none placeholder:text-[var(--text-quaternary)]"
         placeholder="Form title"
         defaultValue={settings.title ?? ""}
         onBlur={(e) => void onChange({ title: e.target.value })}

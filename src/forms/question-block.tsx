@@ -63,7 +63,7 @@ export const QuestionBlock = createReactBlockSpec(
       };
 
       return (
-        <div className="group my-2 rounded-[8px] bg-[var(--bg-primary)] p-4 shadow-[var(--shadow-card)] transition-shadow focus-within:shadow-[var(--shadow-card-hover)]">
+        <div className="group my-2 w-full min-w-0 rounded-[8px] bg-[var(--bg-primary)] p-4 shadow-[var(--shadow-card)] transition-shadow focus-within:shadow-[var(--shadow-card-hover)]">
           <div className="mb-1 flex min-h-6 items-center gap-2" contentEditable={false}>
             <span className="flex min-w-0 items-center gap-1.5 text-[12px] text-[var(--text-tertiary)]">
               <Icon
@@ -295,7 +295,7 @@ export const QuestionBlock = createReactBlockSpec(
               {block.props.description}
             </p>
           ) : null}
-          <div contentEditable={false} aria-hidden inert className="mt-3 opacity-60">
+          <div contentEditable={false} aria-hidden inert className="mt-3 opacity-80">
             {property ? (
               <QuestionInput
                 property={property}

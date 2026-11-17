@@ -200,11 +200,16 @@ export function BoardView({ store }: { store: DatabaseStore }) {
     [database, view?.group?.propertyId],
   );
 
-  const cardProps = useMemo(() => {
+  const visibleProps = useMemo(() => {
     if (!database || !view) return [];
     const ids = view.visibleProperties ?? [];
     return database.properties.filter((p) => ids.includes(p.id) && p.type !== "title");
   }, [database, view]);
+  // The column already says what the grouping property is, so the card doesn't repeat it.
+  const cardProps = useMemo(
+    () => visibleProps.filter((p) => p.id !== view?.group?.propertyId),
+    [visibleProps, view?.group?.propertyId],
+  );
 
   const preview = view?.options.cardPreview ?? "none";
   const fitImage = !!view?.options.fitImage;
@@ -227,7 +232,7 @@ export function BoardView({ store }: { store: DatabaseStore }) {
     store,
     rootRef: scrollerRef,
     order,
-    visible: cardProps,
+    visible: visibleProps,
     anchorX: () => scrollerRef.current,
     ready: !!groupProperty,
   });

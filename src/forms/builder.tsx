@@ -270,7 +270,7 @@ export function FormBuilder({ viewId, store }: { viewId: string; store: Database
       {tab === "build" ? (
         <BuilderCanvas form={form} doc={doc} store={store} onDocumentChange={onDocumentChange} />
       ) : tab === "preview" ? (
-        <div className="rounded-[8px] border border-[var(--border)] p-4 sm:p-6">
+        <div className="p-1 sm:p-2">
           <FormRuntime form={{ ...form, document: doc }} preview />
         </div>
       ) : (
@@ -532,7 +532,7 @@ function BuilderCanvas({
 
   return (
     <FormSchemaProvider value={{ properties, questions, sections: sectionRefs }}>
-      <div className="easel-editor rounded-[8px] border border-[var(--border)] p-4">
+      <div className="easel-editor p-1 sm:p-2">
         <BlockNoteView
           editor={editor}
           onChange={() => onDocumentChange(editor.document as any[])}
