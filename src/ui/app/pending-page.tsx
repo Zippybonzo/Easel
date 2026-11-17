@@ -42,12 +42,7 @@ export function PendingPage({
 
   const icon = (pending?.icon ?? null) as PageIconValue;
   const kind = pending?.kind ?? "page";
-  const known = useMemo(
-    () => (kind === "page" ? recallPageLayout(pending?.id) : null),
-    [pending?.id, kind],
-  );
-  const style = known?.style ?? DEFAULT_PAGE_STYLE;
-  const hasCover = !!known?.hasCover && !style.coverHidden;
+  const { known, style, cover, hasCover } = useMemo(() => pendingShape(pending), [pending]);
   if (kind === "base") return <BasePendingSkeleton title={pending?.title ?? null} />;
 
   return (
@@ -58,7 +53,7 @@ export function PendingPage({
       hasCover={hasCover}
       hasIcon={!!icon}
       fullWidth={!!known?.fullWidth}
-      cover={<RememberedCover cover={known?.cover} />}
+      cover={<RememberedCover cover={cover} />}
       icon={
         <div className={PAGE_ICON_BOX_CLASS}>
           <PageIcon icon={icon} size={pageIconPixels(style)} kind={kind} />
@@ -98,6 +93,20 @@ export function PendingPage({
       </SkeletonChain>
     </PageFrame>
   );
+}
+
+/**
+ * The header the page on its way in will have: what this browser remembers of it, with the
+ * cover the link knew (fresher than the memory, and there on a first visit) taking precedence.
+ */
+export function pendingShape(pending: NavIntent | null) {
+  const kind = pending?.kind ?? "page";
+  const known = kind === "page" ? recallPageLayout(pending?.id) : null;
+  const style = known?.style ?? DEFAULT_PAGE_STYLE;
+  const hinted = kind !== "base" && pending?.cover !== undefined;
+  const cover = hinted ? (pending?.cover ?? null) : (known?.cover ?? null);
+  const covered = hinted ? !!cover : !!known?.hasCover;
+  return { known, style, cover, hasCover: covered && !style.coverHidden };
 }
 
 function RememberedCover({ cover }: { cover: unknown }) {

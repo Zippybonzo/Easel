@@ -228,6 +228,7 @@ export default async function HomePage() {
                   title: page.title ?? "",
                   icon: parse(page.icon_json),
                   kind: page.kind as never,
+                  cover: parse(page.cover_json),
                 }}
                 // Lifts 2px under the pointer. The shadow is a class, not a style, so hover can
                 // change it.

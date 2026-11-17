@@ -8,7 +8,6 @@ import { useTheme } from "@/ui/app/providers";
 import { useCreateBlockNote } from "@blocknote/react";
 import { BlockNoteView } from "@blocknote/shadcn";
 import { useEffect, useMemo, useState } from "react";
-import "@blocknote/core/fonts/inter.css";
 import "@blocknote/shadcn/style.css";
 import type { ChangeKind, DiffBlock } from "./diff";
 import { historySchema } from "./history-schema";

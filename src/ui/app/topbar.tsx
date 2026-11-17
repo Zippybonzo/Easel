@@ -82,10 +82,12 @@ const MoveToDialog = dynamic(() => import("./move-to").then((m) => m.MoveToDialo
   ssr: false,
 });
 
+const EDITOR_ROOT = ".easel-editor .bn-editor";
+
 function countWords(): number | null {
-  const root = document.querySelector(".easel-editor .bn-editor");
+  const root = document.querySelector<HTMLElement>(EDITOR_ROOT);
   if (!root) return null;
-  const text = (root as HTMLElement).innerText.trim();
+  const text = root.innerText.trim();
   return text ? text.split(/\s+/).length : 0;
 }
 
@@ -187,7 +189,8 @@ function TopbarImpl({
   const [moveOpen, setMoveOpen] = useState(false);
   const shareMounted = useLatch(shareOpen);
   const moveMounted = useLatch(moveOpen);
-  const [wordCount, setWordCount] = useState<number | null>(null);
+  // "counting" holds the line's place while the count waits for the menu's first paint.
+  const [wordCount, setWordCount] = useState<number | "counting" | null>(null);
   const [liveTitle, setLiveTitle] = useState<{ id: string; title: string; at: string } | null>(
     null,
   );
@@ -567,7 +570,16 @@ function TopbarImpl({
                   </Tooltip>
                 </>
               )}
-              <Menu onOpenChange={(open) => open && setWordCount(countWords())}>
+              <Menu
+                onOpenChange={(open) => {
+                  if (!open) return;
+                  // Reading the editor's text forces a layout of the whole document, which
+                  // would hold up the menu's opening; count once the menu is on screen.
+                  if (!document.querySelector(EDITOR_ROOT)) return setWordCount(null);
+                  setWordCount("counting");
+                  requestAnimationFrame(() => setTimeout(() => setWordCount(countWords()), 0));
+                }}
+              >
                 <MenuTrigger asChild>
                   <button
                     type="button"
@@ -778,7 +790,11 @@ function TopbarImpl({
                     <>
                       <MenuSeparator />
                       <div className="px-2 pb-1 pt-0.5 text-[12px] leading-[18px] text-[var(--text-tertiary)]">
-                        {wordCount !== null ? (
+                        {wordCount === "counting" ? (
+                          <div aria-hidden className="invisible">
+                            0 words
+                          </div>
+                        ) : wordCount !== null ? (
                           <div>
                             {wordCount.toLocaleString()} {wordCount === 1 ? "word" : "words"}
                           </div>

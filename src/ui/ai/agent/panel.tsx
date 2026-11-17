@@ -25,7 +25,15 @@ import {
 import { Popover, PopoverContent, PopoverTrigger } from "@/ui/popover";
 import { Tooltip } from "@/ui/tooltip";
 import { usePathname, useRouter } from "next/navigation";
-import { type ReactNode, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import {
+  type ReactNode,
+  memo,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import { useWorkspace } from "../../app/providers";
 import { AgentAvatar, EaselAgentFace } from "../agent-avatar";
 import { AgentPageButton } from "../agents/agent-page-card";
@@ -622,9 +630,10 @@ export function AgentPanel({
 
 /**
  * Mounted once by the shell: the panel, the floating launcher, the shortcut and the
- * `openAgent` listener.
+ * `openAgent` listener. Memoised: the shell re-renders on every scroll past the top and every
+ * page change, and none of that reaches here unless the page itself changes.
  */
-export function AgentHost({
+export const AgentHost = memo(function AgentHost({
   page,
   mobile,
   besidePanel = false,
@@ -784,4 +793,4 @@ export function AgentHost({
       ) : null}
     </>
   );
-}
+});

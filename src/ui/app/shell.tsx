@@ -32,7 +32,7 @@ import { clearNavigation, peekNavigation, useNavIntent } from "./nav-intent";
 import { NavProgress } from "./nav-progress";
 import { isNewPageKey } from "./new-page-key";
 import type { PanelKind } from "./panels";
-import { PendingPage } from "./pending-page";
+import { PendingPage, pendingShape } from "./pending-page";
 import { resolveTheme, useTheme, useWorkspace } from "./providers";
 import {
   RESTORE_WINDOW_MS,
@@ -473,6 +473,21 @@ export function Shell({
     return () => window.removeEventListener("keydown", handler);
   }, [collapsed, isMobile, onCollapsedChange, router, setTheme, preference, toast]);
 
+  // While a page is on its way in, the bar already sits the way it will over that page: clear
+  // over its cover, solid over a plain one (the pending page draws the cover's space).
+  const intent = useNavIntent();
+  const arrivingCover = useMemo(
+    () => (intent && pageMeta?.id !== intent.id ? pendingShape(intent).hasCover : null),
+    [intent, pageMeta?.id],
+  );
+  const overCover = (arrivingCover ?? !!pageMeta?.hasCover) && !scrolled;
+
+  // A new object each render would re-render the agent host with every shell update.
+  const agentPage = useMemo(
+    () => (pageMeta ? { id: pageMeta.id, title: pageMeta.title } : null),
+    [pageMeta?.id, pageMeta?.title],
+  );
+
   const value = useMemo(
     () => ({
       setBreadcrumbs,
@@ -536,12 +551,15 @@ export function Shell({
                   onExpandSidebar={expandSidebar}
                   onTogglePanel={setActivePanel}
                   activePanel={activePanel}
-                  overCover={!!pageMeta?.hasCover && !scrolled}
+                  overCover={overCover}
                   mobile={isMobile}
                   onOpenMobileNav={openMobileNav}
                 />
               </ErrorBoundary>
-              <div className="relative">
+              {/* flow-root: a page with a cover tucks it under the bar with a negative margin,
+                  which would otherwise pull this box (and the pending overlay in it) up with it,
+                  so the overlay hopped by the bar's height just as it handed over. */}
+              <div className="relative flow-root">
                 {children}
                 <PendingOverlay pathname={pathname} />
               </div>
@@ -565,7 +583,7 @@ export function Shell({
             ) : null}
             <ErrorBoundary label="Easel Agent" fallback={() => null}>
               <AgentHost
-                page={pageMeta ? { id: pageMeta.id, title: pageMeta.title } : null}
+                page={agentPage}
                 mobile={isMobile}
                 besidePanel={!!activePanel && !isMobile}
               />
@@ -627,6 +645,8 @@ export function PageChrome({
   useEffect(() => {
     setBreadcrumbs(breadcrumbs);
     setPageMeta(meta);
+    // The page has arrived (a base never mounts a PageView, which clears it for pages).
+    if (meta) clearNavigation(meta.id);
     setOnScreenTrail(breadcrumbs.map((b) => b.id));
     // The sidebar opens every ancestor of the page you're on, so the tree always shows where
     // you are however you got here (search, a link, a mention, the back button).

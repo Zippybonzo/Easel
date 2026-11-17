@@ -31,7 +31,9 @@ import {
 import { BlockNoteView } from "@blocknote/shadcn";
 import { Selection } from "@tiptap/pm/state";
 import { Component, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import "@blocknote/core/fonts/inter.css";
+// Not "@blocknote/core/fonts/inter.css": it declares a second "Inter" (static v12 files) over
+// next/font's, so the editor would fetch four more fonts and swap typeface mid-load. The theme
+// points --bn-font-family at the app's own Inter (theme/notion.css).
 import "@blocknote/shadcn/style.css";
 import { useAi } from "@/ai/context";
 import { type SchemaSource, describeSchema, normaliseBlocks } from "@/lib/block-schema";
