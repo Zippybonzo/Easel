@@ -3,6 +3,7 @@
 import { cn } from "@/lib/cn";
 import { ApiError, apiGet } from "@/lib/fetcher";
 import { newId } from "@/lib/ids";
+import { scrollBehavior } from "@/lib/motion";
 import { Button } from "@/ui/button";
 import { useConfirm } from "@/ui/confirm";
 import {
@@ -1136,7 +1137,7 @@ function PageEditor({
     requestAnimationFrame(() =>
       document
         .querySelector(`[data-interface-panel="${el.id}"]`)
-        ?.scrollIntoView({ block: "nearest", behavior: "smooth" }),
+        ?.scrollIntoView({ block: "nearest", behavior: scrollBehavior() }),
     );
     // A form element (or a button that opens one) is never left without a form.
     const wantsForm = type === "form" || (type === "button" && config.action === "form");

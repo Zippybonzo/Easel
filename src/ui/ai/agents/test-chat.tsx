@@ -2,6 +2,7 @@
 
 import { streamAi } from "@/ai/client";
 import { cn } from "@/lib/cn";
+import { scrollBehavior } from "@/lib/motion";
 import { Button } from "@/ui/button";
 import { RotateCw, X } from "@/ui/icons";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -72,7 +73,7 @@ export function TestChat({
   const working = turns.at(-1)?.running ?? false;
 
   useEffect(() => {
-    endRef.current?.scrollIntoView({ block: "end", behavior: "smooth" });
+    endRef.current?.scrollIntoView({ block: "end", behavior: scrollBehavior() });
   }, [turns]);
   useEffect(() => () => abort.current?.abort(), []);
 

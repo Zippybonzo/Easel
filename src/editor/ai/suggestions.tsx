@@ -8,6 +8,7 @@ import {
 } from "@/ai/suggestions";
 import type { AiSuggestedEdit } from "@/ai/types";
 import { cn } from "@/lib/cn";
+import { scrollBehavior } from "@/lib/motion";
 import { inlineToPlain } from "@/lib/rich-text";
 import { AiMark, AiMarkdown } from "@/ui/ai";
 import { Check, ChevronDown, ChevronUp, X } from "@/ui/icons";
@@ -171,7 +172,7 @@ export function SuggestionsLayer({
               `[data-node-type="blockContainer"][data-id="${CSS.escape(item.edit.blockId)}"]`,
             )
           : null;
-        (block ?? host)?.scrollIntoView({ block: "center", behavior: "smooth" });
+        (block ?? host)?.scrollIntoView({ block: "center", behavior: scrollBehavior() });
       });
     },
     [editor],

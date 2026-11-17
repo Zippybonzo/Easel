@@ -43,7 +43,8 @@ export function revealAnchor(blockId: string | null, threadId?: string) {
         `[data-node-type="blockContainer"][data-id="${CSS.escape(blockId)}"]`,
       ));
   if (!target) return;
-  target.scrollIntoView({ block: "center", behavior: "smooth" });
+  const still = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+  target.scrollIntoView({ block: "center", behavior: still ? "auto" : "smooth" });
   const flash = target.closest('[data-node-type="blockContainer"]') ?? (target as Element);
   flash.classList.add("easel-block-flash");
   setTimeout(() => flash.classList.remove("easel-block-flash"), 2000);

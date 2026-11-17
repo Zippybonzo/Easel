@@ -2,6 +2,7 @@
 
 import { cn } from "@/lib/cn";
 import { chipTextVar, chipVar } from "@/lib/colors";
+import { scrollBehavior } from "@/lib/motion";
 import { useIsMobile } from "@/lib/use-media-query";
 import { useWorkspace } from "@/ui/app/providers";
 import { iconButtonClass } from "@/ui/button";
@@ -395,7 +396,7 @@ export function TimelineView({ store }: { store: DatabaseStore }) {
     const el = scrollRef.current;
     if (!el) return;
     const width = Math.max(120, el.clientWidth - panelWidth);
-    el.scrollBy({ left: direction * width * 0.85, behavior: "smooth" });
+    el.scrollBy({ left: direction * width * 0.85, behavior: scrollBehavior() });
   };
 
   const changeZoom = (next: ZoomKey) => {

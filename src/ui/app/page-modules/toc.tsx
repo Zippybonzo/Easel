@@ -1,6 +1,7 @@
 "use client";
 
 import { wantsContents } from "@/lib/contents-rail";
+import { scrollBehavior } from "@/lib/motion";
 import { ListTree } from "@/ui/icons";
 import { type RefObject, useEffect, useState } from "react";
 
@@ -52,7 +53,7 @@ export function useDocumentHeadings(rootRef: RefObject<HTMLElement | null>, enab
 function scrollToHeading(id: string) {
   document
     .querySelector(`[data-id="${CSS.escape(id)}"]`)
-    ?.scrollIntoView({ behavior: "smooth", block: "start" });
+    ?.scrollIntoView({ behavior: scrollBehavior(), block: "start" });
 }
 
 function useActiveHeading(headings: DocHeading[]) {

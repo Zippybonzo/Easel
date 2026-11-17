@@ -5,6 +5,7 @@ import { useAi } from "@/ai/context";
 import { openAgent } from "@/ai/open";
 import { cn } from "@/lib/cn";
 import { ApiError } from "@/lib/fetcher";
+import { scrollBehavior } from "@/lib/motion";
 import { AiMark, AiPromptBox, type AiPromptBoxHandle, AiThinking } from "@/ui/ai";
 import { ArrowLeft, ChevronRight } from "@/ui/icons";
 import { TextSelection } from "@tiptap/pm/state";
@@ -619,7 +620,10 @@ export function WritingPanel({
     if (rect.top > room) {
       const scroller = scrollParent(el);
       if (scroller)
-        scroller.scrollTo({ top: scroller.scrollTop + rect.top - room, behavior: "smooth" });
+        scroller.scrollTo({
+          top: scroller.scrollTop + rect.top - room,
+          behavior: scrollBehavior(),
+        });
     }
   }, []);
 
