@@ -254,7 +254,7 @@ export function AgentsGallery() {
         <div aria-busy>
           <HubGallery>
             {[0, 1, 2].map((i) => (
-              <Skeleton key={i} className="h-[132px]" radius={10} />
+              <Skeleton key={i} className="h-[132px]" radius={8} />
             ))}
           </HubGallery>
         </div>

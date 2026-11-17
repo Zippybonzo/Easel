@@ -126,14 +126,6 @@
   }
 }
 
-/*
- * A conversation shows what it already holds in place when it opens; only what arrives after
- * (a message sent, a reply, a step) plays its entrance (RowArrival in conversation-view.tsx).
- */
-[data-still] :is(.ai-rise, .ai-ink, .ai-fade, .ai-chip) {
-  animation: none;
-}
-
 /* The conversation's top edge: messages scrolled up under the header thin out, not cut off. */
 .ai-scroll-fade {
   -webkit-mask-image: linear-gradient(to bottom, transparent, #000 12px);
@@ -1138,6 +1130,11 @@ button.ai-block-prompt:hover {
   /* Centred with `translate`, not `transform`, which its rise animates. */
   translate: -50% 0;
   font-size: 13px;
+}
+/* Once the last suggestion is settled, the bar sinks away as a toast does. */
+.ai-review-bar[data-state="closed"] {
+  animation: easel-toast-out 120ms var(--ease-exit) both;
+  pointer-events: none;
 }
 .ai-review-count {
   padding: 0 4px;

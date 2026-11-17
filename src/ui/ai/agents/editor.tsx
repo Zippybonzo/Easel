@@ -1044,7 +1044,7 @@ export function AgentEditor({
       className={cn(
         "min-h-0 outline-none",
         sheet
-          ? "ai-rise fixed inset-x-0 bottom-0 z-50 h-[85dvh] rounded-t-[12px] bg-[var(--bg-primary)] pb-[var(--safe-bottom)] shadow-[var(--shadow-popover)]"
+          ? "easel-sheet fixed inset-x-0 bottom-0 z-50 h-[85dvh] rounded-t-[12px] bg-[var(--bg-primary)] pb-[var(--safe-bottom)] shadow-[var(--shadow-popover)]"
           : peekOpen
             ? "hidden lg:sticky lg:top-12 lg:block lg:h-[calc(100dvh-7rem)] lg:self-start lg:shadow-[inset_1px_0_0_var(--border)]"
             : "hidden",
@@ -1201,7 +1201,7 @@ export function AgentEditor({
       {sheet ? (
         <div
           aria-hidden
-          className="fixed inset-0 z-40 bg-[var(--bg-overlay)]"
+          className="easel-overlay fixed inset-0 z-40 bg-[var(--bg-overlay)]"
           onClick={() => setSheetOpen(false)}
         />
       ) : null}

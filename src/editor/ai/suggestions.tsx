@@ -8,7 +8,7 @@ import {
 } from "@/ai/suggestions";
 import type { AiSuggestedEdit } from "@/ai/types";
 import { cn } from "@/lib/cn";
-import { scrollBehavior } from "@/lib/motion";
+import { scrollBehavior, usePresence } from "@/lib/motion";
 import { inlineToPlain } from "@/lib/rich-text";
 import { AiMark, AiMarkdown } from "@/ui/ai";
 import { Check, ChevronDown, ChevronUp, X } from "@/ui/icons";
@@ -238,9 +238,19 @@ export function SuggestionsLayer({
     return () => window.removeEventListener("keydown", onKey, true);
   }, [items, index, scrollTo, resolveCurrent, resolveAll]);
 
-  if (!items.length) return null;
+  // The bar stays a moment after the last suggestion is settled, to sink away rather than vanish.
+  const bar = usePresence(items.length > 0, 120);
+  const shown = useRef({ position: 0, total: 0, source: "Easel Agent" });
+  if (items.length) {
+    const sources = [...new Set(items.map((item) => item.source))];
+    shown.current = {
+      position: index + 1,
+      total: items.length,
+      source: sources.length === 1 ? (sources[0] ?? "Easel Agent") : "Easel Agent",
+    };
+  }
+  if (!bar.mounted) return null;
 
-  const sources = [...new Set(items.map((item) => item.source))];
   return (
     <>
       {items.map((item) =>
@@ -262,13 +272,19 @@ export function SuggestionsLayer({
         ),
       )}
       {createPortal(
-        <div className="ai-review-bar ai-rise" role="toolbar" aria-label="Suggested edits">
+        <div
+          className="ai-review-bar ai-rise"
+          role="toolbar"
+          aria-label="Suggested edits"
+          data-state={bar.state}
+          inert={bar.state === "closed"}
+        >
           <AiMark size={16} />
           <span className="ai-review-count" aria-live="polite">
-            {index + 1} of {items.length}
+            {shown.current.position} of {shown.current.total}
             <span className="ai-review-source">
               {" · from "}
-              {sources.length === 1 ? sources[0] : "Easel Agent"}
+              {shown.current.source}
             </span>
           </span>
           <Tooltip label="Previous" shortcut={SUGGESTION_KEYS.previous}>

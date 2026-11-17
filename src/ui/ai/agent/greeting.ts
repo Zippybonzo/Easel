@@ -2,9 +2,9 @@
 
 import { useEffect, useState } from "react";
 
-/** “Good morning”, from the reader’s own clock. */
+/** “Good morning”, from the reader’s own clock; the small hours are still evening, as on Home. */
 export function greeting(hour: number): string {
-  if (hour < 5) return "Hello";
+  if (hour < 5) return "Good evening";
   if (hour < 12) return "Good morning";
   if (hour < 18) return "Good afternoon";
   return "Good evening";

@@ -1,7 +1,7 @@
 "use client";
 
 import { cn } from "@/lib/cn";
-import { type ReactNode, useEffect, useRef } from "react";
+import { type ReactNode, useLayoutEffect, useRef } from "react";
 
 /**
  * Where a picture is about to appear: a slow, warm Perlin field that drifts while the model
@@ -152,7 +152,9 @@ export function NoisePlaceholder({
 }) {
   const canvas = useRef<HTMLCanvasElement>(null);
 
-  useEffect(() => {
+  // Set up before the first paint, so the field is there from its first frame (not its backing
+  // colour for one frame, which flashes when it lands over a picture).
+  useLayoutEffect(() => {
     const el = canvas.current;
     const context = el?.getContext("2d");
     if (!el || !context) return;
@@ -204,7 +206,11 @@ export function NoisePlaceholder({
       frame = requestAnimationFrame(loop);
     };
     if (still) draw(started + 4000);
-    else frame = requestAnimationFrame(loop);
+    else {
+      draw(started);
+      drawn = started;
+      frame = requestAnimationFrame(loop);
+    }
 
     const seen = new IntersectionObserver(([entry]) => {
       visible = !!entry?.isIntersecting;

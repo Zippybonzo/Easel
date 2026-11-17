@@ -11,7 +11,6 @@ import { Skeleton } from "@/ui/skeleton";
 import { useToast } from "@/ui/toast";
 import {
   type ReactNode,
-  type RefObject,
   forwardRef,
   memo,
   useCallback,
@@ -35,7 +34,7 @@ import { draftKey } from "./drafts";
 import { QuietRuns, RunSection } from "./run-section";
 import { conversationRows } from "./runs";
 import { distanceFromEnd, readScroll, shouldSnapToEnd } from "./scroll";
-import { AgentMessage, UserMessage } from "./turn-view";
+import { AgentMessage, ArrivalProvider, UserMessage } from "./turn-view";
 
 /**
  * A conversation with the prompt under it, used by the agent panel and the full-page chat.
@@ -75,7 +74,7 @@ export const ConversationView = forwardRef<
   const rowKey = useRowKeys(state.messages);
 
   // A conversation that opens, or loads, appears in place; only what arrives once it has
-  // settled moves (see `RowArrival`).
+  // settled plays its entrance (`useArrival` in turn-view.tsx).
   const settled = useRef(false);
   useEffect(() => {
     if (loading) {
@@ -133,12 +132,17 @@ export const ConversationView = forwardRef<
   };
 
   // Content that grows without a message arriving (a tool step opening, markdown settling)
-  // keeps the end in view while following, and never otherwise.
+  // keeps the end in view while following, and never otherwise. Growing under someone who has
+  // scrolled up can carry the end out of reach, so the way back is offered then too.
   useEffect(() => {
     const el = scroller.current?.firstElementChild;
     if (!el || typeof ResizeObserver === "undefined") return;
     const observer = new ResizeObserver(() => {
-      if (pinned.current) toBottom();
+      if (pinned.current) return toBottom();
+      const view = scroller.current;
+      if (!view) return;
+      const next = readScroll(distanceFromEnd(view)).away;
+      setAway((was) => (was === next ? was : next));
     });
     observer.observe(el);
     return () => observer.disconnect();
@@ -236,82 +240,82 @@ export const ConversationView = forwardRef<
   const overBudget = ai.reason === "over_budget";
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col">
-      {variant === "page" ? (
-        <ChatHeader
-          threadId={state.threadId}
-          title={state.title}
-          agent={state.agent}
-          onNewChat={onNewChat}
-        />
-      ) : null}
-      <div
-        ref={scroller}
-        onScroll={onScroll}
-        className={cn(
-          "ai-scroll-fade easel-scroll easel-touch-scroll relative min-h-0 flex-1 overflow-y-auto overscroll-contain",
-          variant === "panel" ? "px-4" : "px-4 sm:px-6",
-        )}
-      >
+    <ArrivalProvider value={settled}>
+      <div className="flex min-h-0 flex-1 flex-col">
+        {variant === "page" ? (
+          <ChatHeader
+            threadId={state.threadId}
+            title={state.title}
+            agent={state.agent}
+            onNewChat={onNewChat}
+          />
+        ) : null}
         <div
+          ref={scroller}
+          onScroll={onScroll}
           className={cn(
-            "mx-auto flex flex-col gap-5 pb-6 pt-4",
-            variant === "page" && "max-w-[720px] pb-10 pt-4",
+            "ai-scroll-fade easel-scroll easel-touch-scroll relative min-h-0 flex-1 overflow-y-auto overscroll-contain",
+            variant === "panel" ? "px-4" : "px-4 sm:px-6",
           )}
-          aria-live="polite"
-          aria-relevant="additions"
         >
-          {loading ? (
-            <div className="flex flex-col gap-3 pt-2" aria-hidden>
-              <Skeleton className="ml-auto h-9 w-2/3" radius={12} />
-              <Skeleton className="h-4 w-11/12" />
-              <Skeleton className="h-4 w-4/5" />
-            </div>
-          ) : null}
-          {state.loadError ? (
-            <p className="pt-6 text-center text-[14px] text-[var(--text-secondary)]">
-              {state.loadError}
-            </p>
-          ) : null}
-          {state.hasEarlier ? (
-            <button
-              type="button"
-              onClick={showEarlier}
-              disabled={state.loadingEarlier}
-              className="easel-hover mx-auto flex h-7 items-center rounded-[6px] px-2.5 text-[12px] font-medium text-[var(--text-secondary)] outline-none hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] focus-visible:shadow-[var(--shadow-focus)] disabled:opacity-60"
-            >
-              {state.loadingEarlier ? "Loading…" : "Show earlier messages"}
-            </button>
-          ) : null}
-          {state.agent && state.threadId && !state.hasEarlier ? (
-            <AgentThreadBar agent={state.agent} />
-          ) : null}
-          {!state.messages.length && state.status !== "loading" && !state.loadError ? empty : null}
-          {rows.map((row, rowIndex) => {
-            const isLastRow = rowIndex === rows.length - 1;
-            if (row.kind === "quiet")
-              return (
-                <RowArrival key={row.entries[0]!.id} settled={settled}>
-                  <QuietRuns entries={row.entries} onNavigate={navigate} />
-                </RowArrival>
-              );
-            if (row.kind === "run")
-              return (
-                <RowArrival key={row.entry.id} settled={settled}>
+          <div
+            className={cn(
+              "mx-auto flex flex-col gap-5 pb-6 pt-4",
+              variant === "page" && "max-w-[720px] pb-10 pt-4",
+            )}
+            aria-live="polite"
+            aria-relevant="additions"
+          >
+            {loading ? (
+              <div className="flex flex-col gap-3 pt-2" aria-hidden>
+                <Skeleton className="ml-auto h-9 w-2/3" radius={12} />
+                <Skeleton className="h-4 w-11/12" />
+                <Skeleton className="h-4 w-4/5" />
+              </div>
+            ) : null}
+            {state.loadError ? (
+              <p className="pt-6 text-center text-[14px] text-[var(--text-secondary)]">
+                {state.loadError}
+              </p>
+            ) : null}
+            {state.hasEarlier ? (
+              <button
+                type="button"
+                onClick={showEarlier}
+                disabled={state.loadingEarlier}
+                className="easel-hover mx-auto flex h-7 items-center rounded-[6px] px-2.5 text-[12px] font-medium text-[var(--text-secondary)] outline-none hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] focus-visible:shadow-[var(--shadow-focus)] disabled:opacity-60"
+              >
+                {state.loadingEarlier ? "Loading…" : "Show earlier messages"}
+              </button>
+            ) : null}
+            {state.agent && state.threadId && !state.hasEarlier ? (
+              <AgentThreadBar agent={state.agent} />
+            ) : null}
+            {!state.messages.length && state.status !== "loading" && !state.loadError
+              ? empty
+              : null}
+            {rows.map((row, rowIndex) => {
+              const isLastRow = rowIndex === rows.length - 1;
+              if (row.kind === "quiet")
+                return (
+                  <QuietRuns key={row.entries[0]!.id} entries={row.entries} onNavigate={navigate} />
+                );
+              if (row.kind === "run")
+                return (
                   <RunSection
+                    key={row.entry.id}
                     entry={row.entry}
                     working={isLastRow && !!runWorking && !row.entry.reply?.turn.finish}
                     last={isLastRow}
                     onNavigate={navigate}
                     onAddToPage={canInsert && !working ? addToPage : undefined}
                   />
-                </RowArrival>
-              );
-            const { message, index } = row;
-            const isLast = index === state.messages.length - 1;
-            return (
-              <RowArrival key={rowKey(message.id)} settled={settled}>
+                );
+              const { message, index } = row;
+              const isLast = index === state.messages.length - 1;
+              return (
                 <MessageRow
+                  key={rowKey(message.id)}
                   message={message}
                   last={isLast}
                   canRetry={isLast && !working && index > 0 && conversation.canResend}
@@ -326,103 +330,108 @@ export const ConversationView = forwardRef<
                   onRetry={retry}
                   onSaveAsPage={saveAsPage}
                 />
-              </RowArrival>
-            );
-          })}
-          {state.following && !working && !runWorking ? (
-            // A run nobody here is streaming (a schedule, an agent another agent asked) is still
-            // writing this conversation; what it has done so far is above, and fills in.
-            <p
-              role="status"
-              className="ai-rise mt-2 flex items-center gap-2 px-1 text-[13px] text-[var(--text-secondary)]"
-            >
-              <AiMark size={13} working tone="violet" />
-              <span className="ai-shimmer">
-                {state.agent?.name ?? "The agent"} is still working on this…
-              </span>
-            </p>
+              );
+            })}
+            {state.following && !working && !runWorking ? (
+              // A run nobody here is streaming (a schedule, an agent another agent asked) is still
+              // writing this conversation; what it has done so far is above, and fills in.
+              <p
+                role="status"
+                className="ai-rise mt-2 flex items-center gap-2 px-1 text-[13px] text-[var(--text-secondary)]"
+              >
+                <AiMark size={13} working tone="violet" />
+                <span className="ai-shimmer">
+                  {state.agent?.name ?? "The agent"} is still working on this…
+                </span>
+              </p>
+            ) : null}
+            {state.agentsOut?.length && !working && !state.following ? (
+              // Agents a reply here started without waiting: their answers come back on their own.
+              <p
+                role="status"
+                className="ai-rise mt-2 flex items-center gap-2 px-1 text-[13px] text-[var(--text-tertiary)]"
+              >
+                <AiMark size={13} working tone="violet" />
+                <span className="min-w-0 truncate">
+                  {listNames(state.agentsOut)} {state.agentsOut.length === 1 ? "is" : "are"} still
+                  working on what {state.agentsOut.length === 1 ? "it was" : "they were"} handed.
+                  The answer comes back here.
+                </span>
+              </p>
+            ) : null}
+          </div>
+        </div>
+        <div
+          className={cn("relative shrink-0 pb-3", variant === "panel" ? "px-3" : "px-4 sm:px-6")}
+        >
+          {variant === "page" ? (
+            // Messages fade out behind the prompt rather than ending on a hard edge.
+            <div
+              aria-hidden
+              className="pointer-events-none absolute inset-x-0 -top-8 h-8 bg-gradient-to-t from-[var(--bg-primary)] to-transparent"
+            />
           ) : null}
-          {state.agentsOut?.length && !working && !state.following ? (
-            // Agents a reply here started without waiting: their answers come back on their own.
-            <p
-              role="status"
-              className="ai-rise mt-2 flex items-center gap-2 px-1 text-[13px] text-[var(--text-tertiary)]"
+          {jump.mounted ? (
+            <button
+              type="button"
+              onClick={() => {
+                pinned.current = true;
+                setAway(false);
+                toBottom(true);
+              }}
+              data-state={jump.state}
+              tabIndex={away ? undefined : -1}
+              className="ai-jump easel-press absolute -top-11 left-1/2 z-10 flex h-8 -translate-x-1/2 items-center gap-1 rounded-[6px] bg-[var(--bg-primary)] px-3 text-[12px] font-medium text-[var(--text-secondary)] outline-none hover:bg-[var(--bg-secondary)] hover:text-[var(--text-primary)] focus-visible:shadow-[var(--shadow-focus)]"
+              style={{ boxShadow: "var(--shadow-popover)" }}
             >
-              <AiMark size={13} working tone="violet" />
-              <span className="min-w-0 truncate">
-                {listNames(state.agentsOut)} {state.agentsOut.length === 1 ? "is" : "are"} still
-                working on what {state.agentsOut.length === 1 ? "it was" : "they were"} handed. The
-                answer comes back here.
-              </span>
-            </p>
+              <ArrowDown size={14} />
+              {working ? "Jump to latest" : "Back to the end"}
+            </button>
           ) : null}
+          <div className={cn(variant === "page" && "mx-auto max-w-[720px]")}>
+            {state.reconnecting || (!online && working) ? (
+              <p
+                className="ai-rise mb-2 px-1 text-[12px] text-[var(--text-secondary)]"
+                role="status"
+              >
+                {online
+                  ? "Connection lost. Picking the reply back up…"
+                  : "You’re offline. The reply carries on and will catch up when you’re back."}
+              </p>
+            ) : null}
+            {blocked ? (
+              <AiUnavailable className="py-4" />
+            ) : (
+              <>
+                {overBudget ? (
+                  <p className="mb-2 px-1 text-[12px] text-[var(--text-secondary)]">
+                    This month’s AI budget is used up. It resets on the 1st.
+                  </p>
+                ) : null}
+                <Composer
+                  ref={ref}
+                  onSend={(input) => void conversation.send(input)}
+                  onStop={() => conversation.stop()}
+                  working={working}
+                  page={page}
+                  agentName={state.agent?.name ?? null}
+                  autoFocus={autoFocus}
+                  disabled={overBudget || !online}
+                  disabledReason={
+                    overBudget
+                      ? "This month’s AI budget is used up"
+                      : "You’re offline. Your message is kept."
+                  }
+                  draftKey={draftKey(state.threadId, state.agent?.id ?? null)}
+                  onEscape={onEscape}
+                  flat={variant === "panel"}
+                />
+              </>
+            )}
+          </div>
         </div>
       </div>
-      <div className={cn("relative shrink-0 pb-3", variant === "panel" ? "px-3" : "px-4 sm:px-6")}>
-        {variant === "page" ? (
-          // Messages fade out behind the prompt rather than ending on a hard edge.
-          <div
-            aria-hidden
-            className="pointer-events-none absolute inset-x-0 -top-8 h-8 bg-gradient-to-t from-[var(--bg-primary)] to-transparent"
-          />
-        ) : null}
-        {jump.mounted ? (
-          <button
-            type="button"
-            onClick={() => {
-              pinned.current = true;
-              setAway(false);
-              toBottom(true);
-            }}
-            data-state={jump.state}
-            tabIndex={away ? undefined : -1}
-            className="ai-jump easel-press absolute -top-11 left-1/2 z-10 flex h-8 -translate-x-1/2 items-center gap-1 rounded-[6px] bg-[var(--bg-primary)] px-3 text-[12px] font-medium text-[var(--text-secondary)] outline-none hover:bg-[var(--bg-secondary)] hover:text-[var(--text-primary)] focus-visible:shadow-[var(--shadow-focus)]"
-            style={{ boxShadow: "var(--shadow-popover)" }}
-          >
-            <ArrowDown size={14} />
-            {working ? "Jump to latest" : "Back to the end"}
-          </button>
-        ) : null}
-        <div className={cn(variant === "page" && "mx-auto max-w-[720px]")}>
-          {state.reconnecting || (!online && working) ? (
-            <p className="ai-rise mb-2 px-1 text-[12px] text-[var(--text-secondary)]" role="status">
-              {online
-                ? "Connection lost. Picking the reply back up…"
-                : "You’re offline. The reply carries on and will catch up when you’re back."}
-            </p>
-          ) : null}
-          {blocked ? (
-            <AiUnavailable className="py-4" />
-          ) : (
-            <>
-              {overBudget ? (
-                <p className="mb-2 px-1 text-[12px] text-[var(--text-secondary)]">
-                  This month’s AI budget is used up. It resets on the 1st.
-                </p>
-              ) : null}
-              <Composer
-                ref={ref}
-                onSend={(input) => void conversation.send(input)}
-                onStop={() => conversation.stop()}
-                working={working}
-                page={page}
-                agentName={state.agent?.name ?? null}
-                autoFocus={autoFocus}
-                disabled={overBudget || !online}
-                disabledReason={
-                  overBudget
-                    ? "This month’s AI budget is used up"
-                    : "You’re offline. Your message is kept."
-                }
-                draftKey={draftKey(state.threadId, state.agent?.id ?? null)}
-                onEscape={onEscape}
-                flat={variant === "panel"}
-              />
-            </>
-          )}
-        </div>
-      </div>
-    </div>
+    </ArrivalProvider>
   );
 });
 
@@ -566,18 +575,4 @@ function useRowKeys(messages: ChatMessage[]): (id: string) => string {
     committed.current = { keys, messages };
   });
   return (id) => keys.get(id) ?? id;
-}
-
-/**
- * A row that was already there when the conversation opened shows in place; one that arrives
- * after (a message sent, a reply) plays its entrance. Decided once, when the row mounts, so
- * nothing replays later.
- */
-function RowArrival({ settled, children }: { settled: RefObject<boolean>; children: ReactNode }) {
-  const [still] = useState(() => !settled.current);
-  return (
-    <div className="contents" data-still={still || undefined}>
-      {children}
-    </div>
-  );
 }

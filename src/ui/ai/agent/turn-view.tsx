@@ -27,8 +27,11 @@ import { useRouter } from "next/navigation";
 import {
   Fragment,
   type ReactNode,
+  type RefObject,
+  createContext,
   memo,
   useCallback,
+  useContext,
   useId,
   useLayoutEffect,
   useMemo,
@@ -57,6 +60,42 @@ import {
  */
 
 // ---------------------------------------------------------------------------------------------
+// Arrivals
+
+/**
+ * Whether the conversation around has settled (ConversationView provides it). What is already
+ * there when a conversation opens shows in place; what arrives after it (a message sent, the
+ * reply's words, a step, a card) plays its entrance. Without a provider everything arrives.
+ */
+const ArrivalContext = createContext<RefObject<boolean> | null>(null);
+export const ArrivalProvider = ArrivalContext.Provider;
+
+/** `effect` for something mounting now, or nothing if it was there when the view opened. */
+export function useArrival(effect: string): string | undefined {
+  const settled = useContext(ArrivalContext);
+  // Decided once, as it mounts, so an entrance never starts (or replays) later.
+  const [arrives] = useState(() => !settled || settled.current);
+  return arrives ? effect : undefined;
+}
+
+/** A box that plays `effect` if it arrives after the conversation settled. */
+function Arrive({
+  effect,
+  className,
+  children,
+  ...rest
+}: { effect: string; className?: string; children: ReactNode } & Omit<
+  React.HTMLAttributes<HTMLDivElement>,
+  "className" | "children"
+>) {
+  return (
+    <div className={cn(useArrival(effect), className)} {...rest}>
+      {children}
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------------------------------------
 // The person's message
 
 export const UserMessage = memo(function UserMessage({
@@ -68,6 +107,7 @@ export const UserMessage = memo(function UserMessage({
   onEdit?: (text: string) => void;
 }) {
   const [editing, setEditing] = useState(false);
+  const rise = useArrival("ai-rise");
   const chips: ReactNode[] = [];
   if (turn.skill)
     chips.push(
@@ -88,7 +128,7 @@ export const UserMessage = memo(function UserMessage({
       </ContextChip>,
     );
   return (
-    <div className="flex flex-col items-end gap-1.5 ai-rise">
+    <div className={cn("flex flex-col items-end gap-1.5", rise)}>
       {turn.attachments?.length ? (
         <div className="flex max-w-[90%] flex-wrap justify-end gap-1.5">
           {turn.attachments.map((file) => (
@@ -230,8 +270,14 @@ export function ContextChip({
   onRemove?: () => void;
   removeLabel?: string;
 }) {
+  const pop = useArrival("ai-chip");
   return (
-    <span className="ai-chip inline-flex h-[22px] max-w-[220px] items-center gap-1 rounded-[4px] border border-[var(--border)] bg-[var(--bg-primary)] pl-1.5 pr-1.5 text-[12px] text-[var(--text-secondary)]">
+    <span
+      className={cn(
+        "inline-flex h-[22px] max-w-[220px] items-center gap-1 rounded-[4px] border border-[var(--border)] bg-[var(--bg-primary)] pl-1.5 pr-1.5 text-[12px] text-[var(--text-secondary)]",
+        pop,
+      )}
+    >
       {icon ? <span className="flex shrink-0 text-[var(--text-tertiary)]">{icon}</span> : null}
       <span className="truncate">{children}</span>
       {onRemove ? (
@@ -312,6 +358,7 @@ function StepThread({ step }: { step: ToolStep }) {
 }
 
 function StepIcon({ state }: { state: ToolStep["state"] }) {
+  const fade = useArrival("ai-fade");
   if (state === "running")
     return (
       <span className="flex h-4 w-4 items-center justify-center">
@@ -320,12 +367,16 @@ function StepIcon({ state }: { state: ToolStep["state"] }) {
     );
   if (state === "error")
     return (
-      <span className="ai-fade flex h-4 w-4 items-center justify-center text-[var(--text-tertiary)]">
+      <span
+        className={cn("flex h-4 w-4 items-center justify-center text-[var(--text-tertiary)]", fade)}
+      >
         <X size={14} />
       </span>
     );
   return (
-    <span className="ai-fade flex h-4 w-4 items-center justify-center text-[var(--text-tertiary)]">
+    <span
+      className={cn("flex h-4 w-4 items-center justify-center text-[var(--text-tertiary)]", fade)}
+    >
       <Check size={14} />
     </span>
   );
@@ -341,6 +392,7 @@ const ToolSteps = memo(function ToolSteps({
   // Unfolded while the agent works, so each step shows as it happens (following along
   // included); folded once it is done. Opening or closing it by hand wins either way.
   const [toggled, setToggled] = useState<boolean | null>(null);
+  const rise = useArrival("ai-rise");
   const open = toggled ?? live;
   const setOpen = (fn: (open: boolean) => boolean) => setToggled(fn(open));
   const listId = useId();
@@ -350,7 +402,12 @@ const ToolSteps = memo(function ToolSteps({
   if (steps.length === 1 || (running && done.length === 0)) {
     const step = (running ?? steps[0]) as ToolStep;
     return (
-      <div className="ai-rise flex min-h-6 items-center gap-1.5 text-[13px] text-[var(--text-secondary)]">
+      <div
+        className={cn(
+          "flex min-h-6 items-center gap-1.5 text-[13px] text-[var(--text-secondary)]",
+          rise,
+        )}
+      >
         <StepIcon state={step.state} />
         {step.state === "running" ? (
           <span className="ai-shimmer truncate">{step.label}…</span>
@@ -365,7 +422,7 @@ const ToolSteps = memo(function ToolSteps({
     ? `${running.label}…`
     : `${steps.length} steps · ${stepLine(steps[steps.length - 1] as ToolStep)}`;
   return (
-    <div className="ai-rise text-[13px] text-[var(--text-secondary)]">
+    <div className={cn("text-[13px] text-[var(--text-secondary)]", rise)}>
       <div className="flex min-w-0 items-center gap-1.5">
         <button
           type="button"
@@ -396,7 +453,7 @@ const ToolSteps = memo(function ToolSteps({
         <div className="min-h-0 overflow-hidden">
           <ol className="mt-0.5 ml-[7px] flex flex-col gap-0.5 border-l border-[var(--border)] pl-3">
             {steps.map((step) => (
-              <li key={step.id} className="ai-rise flex min-h-6 items-center gap-1.5">
+              <li key={step.id} className={cn("flex min-h-6 items-center gap-1.5", rise)}>
                 <StepIcon state={step.state} />
                 <span className="truncate">
                   {step.state === "running" ? `${step.label}…` : stepLine(step)}
@@ -428,6 +485,7 @@ function ArtifactCard({
   part: Extract<AgentPart, { type: "artifact" }>;
   onOpen: (url: string) => void;
 }) {
+  const rise = useArrival("ai-rise");
   const edited = part.url?.includes("edited=1");
   const url = part.url?.replace(/[?&]edited=1/, "") ?? null;
   const Icon =
@@ -443,7 +501,10 @@ function ArtifactCard({
       type="button"
       disabled={!url}
       onClick={() => url && onOpen(url)}
-      className="ai-rise easel-hover group flex w-full items-center gap-2.5 rounded-[8px] border border-[var(--border)] bg-[var(--bg-primary)] px-2.5 py-2 text-left outline-none hover:bg-[var(--bg-hover)] focus-visible:shadow-[var(--shadow-focus)]"
+      className={cn(
+        "easel-hover group flex w-full items-center gap-2.5 rounded-[8px] border border-[var(--border)] bg-[var(--bg-primary)] px-2.5 py-2 text-left outline-none hover:bg-[var(--bg-hover)] focus-visible:shadow-[var(--shadow-focus)] active:bg-[var(--bg-active)]",
+        rise,
+      )}
     >
       <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-[6px] bg-[var(--ai-bg)] text-[16px] text-[var(--ai-text)]">
         {part.icon ? (
@@ -483,8 +544,14 @@ function SuggestCard({
   onOpen: (url: string) => void;
 }) {
   const n = part.edits.length;
+  const rise = useArrival("ai-rise");
   return (
-    <div className="ai-rise flex items-center gap-2.5 rounded-[8px] border border-[var(--ai-border)] bg-[var(--ai-bg)] px-2.5 py-2">
+    <div
+      className={cn(
+        "flex items-center gap-2.5 rounded-[8px] border border-[var(--ai-border)] bg-[var(--ai-bg)] px-2.5 py-2",
+        rise,
+      )}
+    >
       <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-[6px] bg-[var(--bg-primary)] text-[var(--ai-text)]">
         <PenLine size={16} />
       </span>
@@ -547,13 +614,14 @@ export function Sources({
   text: string;
   onOpen: (url: string, external: boolean) => void;
 }) {
+  const rise = useArrival("ai-rise");
   const used = usedCites(text);
   const list = used.map((n) => cites.find((c) => c.n === n)).filter(Boolean) as CiteSource[];
   // Web sources the model linked without numbering still count as sources.
   for (const c of cites) if (c.url && !list.includes(c) && text.includes(c.url)) list.push(c);
   if (!list.length) return null;
   return (
-    <div className="ai-rise flex flex-wrap gap-1" aria-label="Sources">
+    <div className={cn("flex flex-wrap gap-1", rise)} aria-label="Sources">
       {list.map((c) => {
         // Stored conversations predate the check in `foldEvent`, so links are checked here too.
         const web = webUrl(c.url);
@@ -682,14 +750,14 @@ export const AgentMessage = memo(function AgentMessage({
           case "text": {
             const shown = streaming ? part.text : stripLeakedToolCalls(part.text);
             return shown.trim() ? (
-              <div key={index} className="ai-ink">
+              <Arrive key={index} effect="ai-ink">
                 <AiMarkdown
                   text={shown}
                   streaming={streaming && index === lastText && index === turn.parts.length - 1}
                   onCite={citeOf}
                   onCiteClick={openCite}
                 />
-              </div>
+              </Arrive>
             ) : null;
           }
           case "thoughts":
@@ -707,14 +775,11 @@ export const AgentMessage = memo(function AgentMessage({
                       .filter((step) => step.state === "running" && step.name === "generate_image")
                       .map((step) => (
                         // The picture an agent is making, where it will show, as on a page.
-                        <NoisePlaceholder
-                          key={step.id}
-                          seed={`${step.label}@${step.id}`}
-                          ratio={16 / 9}
-                          className="ai-rise mt-1 max-w-[420px]"
-                        >
-                          <AiThinking label={step.label} />
-                        </NoisePlaceholder>
+                        <Arrive key={step.id} effect="ai-rise" className="mt-1 max-w-[420px]">
+                          <NoisePlaceholder seed={`${step.label}@${step.id}`} ratio={16 / 9}>
+                            <AiThinking label={step.label} />
+                          </NoisePlaceholder>
+                        </Arrive>
                       ))
                   : null}
               </Fragment>
@@ -733,10 +798,11 @@ export const AgentMessage = memo(function AgentMessage({
             );
           case "error":
             return (
-              <div
+              <Arrive
                 key={index}
+                effect="ai-rise"
                 role="alert"
-                className="ai-rise flex items-start gap-2 rounded-[8px] bg-[var(--bg-hover)] px-3 py-2 text-[14px] leading-[20px] text-[var(--text-primary)]"
+                className="flex items-start gap-2 rounded-[8px] bg-[var(--bg-hover)] px-3 py-2 text-[14px] leading-[20px] text-[var(--text-primary)]"
               >
                 <AlertCircle size={16} className="mt-0.5 shrink-0 text-[var(--text-tertiary)]" />
                 <span className="min-w-0 flex-1">{part.message}</span>
@@ -749,7 +815,7 @@ export const AgentMessage = memo(function AgentMessage({
                     Try again
                   </button>
                 ) : null}
-              </div>
+              </Arrive>
             );
           default:
             return null;
@@ -761,11 +827,16 @@ export const AgentMessage = memo(function AgentMessage({
       {!streaming ? (
         <Sources cites={turn.cites} text={text} onOpen={(url) => router.push(url)} />
       ) : null}
-      {note ? <p className="ai-fade text-[12px] text-[var(--text-tertiary)]">{note}</p> : null}
+      {note ? (
+        <Arrive effect="ai-fade" className="text-[12px] text-[var(--text-tertiary)]">
+          {note}
+        </Arrive>
+      ) : null}
       {!streaming && text && !errored ? (
-        <div
+        <Arrive
+          effect="ai-fade"
           className={cn(
-            "ai-fade -ml-1 flex items-center gap-0.5 text-[var(--text-tertiary)] transition-opacity",
+            "-ml-1 flex items-center gap-0.5 text-[var(--text-tertiary)] transition-opacity",
             last
               ? "opacity-100"
               : "opacity-0 group-hover/turn:opacity-100 focus-within:opacity-100 [@media(hover:none)]:opacity-100",
@@ -834,7 +905,7 @@ export const AgentMessage = memo(function AgentMessage({
               </button>
             </Tooltip>
           ) : null}
-        </div>
+        </Arrive>
       ) : null}
     </div>
   );

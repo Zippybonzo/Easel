@@ -216,7 +216,7 @@ export function AgentActivity({ agentId, canSeeSpend }: { agentId: string; canSe
         <div className="mb-4 flex items-end justify-between gap-4 rounded-[8px] bg-[var(--bg-secondary)] px-4 py-3">
           <div>
             <div className="text-[12px] text-[var(--text-secondary)]">Spent this month</div>
-            <div className="text-[24px] font-bold leading-[30px]">
+            <div className="text-[24px] font-semibold leading-[30px] tracking-[-0.01em] tabular-nums">
               {formatMicros(data.month.costMicros)}
             </div>
             <div className="text-[12px] text-[var(--text-tertiary)]">

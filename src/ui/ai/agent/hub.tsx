@@ -43,9 +43,14 @@ type Starter = {
  * chat route, so handing over from one to the other changes nothing on screen: same height,
  * same header, same column.
  */
-function ChatShell({ children }: { children: ReactNode }) {
+function ChatShell({ className, children }: { className?: string; children: ReactNode }) {
   return (
-    <div className="flex h-[calc(100dvh-var(--topbar-height)-var(--easel-banner-height,0px))] flex-col">
+    <div
+      className={cn(
+        "flex h-[calc(100dvh-var(--topbar-height)-var(--easel-banner-height,0px))] flex-col",
+        className,
+      )}
+    >
       {children}
     </div>
   );
@@ -84,7 +89,9 @@ export function AgentHub({
 
   if (state.messages.length)
     return (
-      <ChatShell>
+      // The greeting gives way to the conversation with the hub's short fade, not a cut. (The
+      // chat route it then hands over to draws the same frame, so that step shows nothing.)
+      <ChatShell className="ai-hub-enter">
         <ConversationView
           conversation={conversation}
           variant="page"

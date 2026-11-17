@@ -15,7 +15,7 @@ import {
 import { type ReactNode, memo, useId, useState } from "react";
 import type { AgentTurn } from "./parts";
 import { type RunEntry, runSummary } from "./runs";
-import { AgentMessage } from "./turn-view";
+import { AgentMessage, useArrival } from "./turn-view";
 
 /**
  * A background run inside a conversation it shares with the person (an agent's one continuing
@@ -124,6 +124,7 @@ export const RunSection = memo(function RunSection({
 }) {
   const [open, setOpen] = useState(false);
   const id = useId();
+  const rise = useArrival("ai-rise");
   const Icon = KIND_ICONS[entry.run.kind] ?? FileText;
   const turn = entry.reply?.turn ?? null;
   // What the run said to the person: always in view. A quiet run's words are its notes.
@@ -131,7 +132,7 @@ export const RunSection = memo(function RunSection({
   const asked = entry.asked.trim();
   const showAsked = !!asked && asked !== entry.run.label;
   return (
-    <section className="ai-rise flex flex-col gap-1.5" aria-label={entry.run.label}>
+    <section className={cn("flex flex-col gap-1.5", rise)} aria-label={entry.run.label}>
       <Heading
         open={open}
         onToggle={() => setOpen((o) => !o)}
