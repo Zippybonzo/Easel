@@ -200,6 +200,11 @@ type PageEditorProps = {
   smallText?: boolean;
   teamspaceId?: string | null;
   onReady?: (editor: any) => void;
+  /**
+   * The page body is on screen: the saved copy shown while the live one connects, or the live
+   * editor itself when there is nothing saved to show. For a page's reveal (see page-view).
+   */
+  onShown?: () => void;
 };
 
 function EditorSkeleton({
@@ -290,7 +295,43 @@ function PageEditorSession(props: PageEditorProps) {
       setLocalOpen(true);
   }, [status, provider]);
 
-  if (!provider || (!synced && !localOpen) || !threadsReady) {
+  // What the server last saved, shown at once while the live copy connects: reading a page
+  // never waits on the websocket, the page's object waking up or its comments. The live editor
+  // mounts underneath, hidden, and takes over once it has drawn the document (y-prosemirror
+  // fills the view a tick after it mounts), so nothing blinks or jumps at the handover.
+  const previewable = useMemo(() => hasSavedContent(initialContent), [initialContent]);
+  const [handedOver, setHandedOver] = useState(false);
+  const live = !!provider && (synced || localOpen) && threadsReady;
+  const offline = status === "disconnected" || status === "readonly";
+  const previewing = previewable && !handedOver && !offline;
+  const liveRef = useRef<HTMLDivElement | null>(null);
+  const onShown = props.onShown;
+  const shown = useRef(false);
+  const markShown = useCallback(() => {
+    if (shown.current) return;
+    shown.current = true;
+    onShown?.();
+  }, [onShown]);
+  const onReady = props.onReady;
+  const onLiveReady = useCallback(
+    (editor: any) => {
+      onReady?.(editor);
+      let frames = 0;
+      const check = () => {
+        const drawn = liveRef.current?.querySelector(".bn-block-content");
+        if (drawn || ++frames > HANDOVER_MAX_FRAMES) {
+          setHandedOver(true);
+          markShown();
+          return;
+        }
+        requestAnimationFrame(check);
+      };
+      requestAnimationFrame(check);
+    },
+    [onReady, markShown],
+  );
+
+  if (!live && !previewing) {
     if (status === "disconnected" || status === "readonly")
       return (
         <div className="easel-editor relative" data-font={font} data-small-text={smallText}>
@@ -316,13 +357,71 @@ function PageEditorSession(props: PageEditorProps) {
   }
 
   return (
-    <CollaborativeEditor
-      {...props}
-      provider={provider}
-      threadStore={threadStore}
-      status={status}
-      readOnlyReason={readOnlyReason}
-    />
+    <div className="relative">
+      {previewing ? (
+        <SavedPreview
+          content={initialContent ?? []}
+          font={font}
+          smallText={smallText}
+          onShown={markShown}
+        />
+      ) : null}
+      {live && provider ? (
+        <div
+          ref={liveRef}
+          className={previewing ? "easel-editor-incoming" : undefined}
+          aria-hidden={previewing || undefined}
+          inert={previewing || undefined}
+        >
+          <CollaborativeEditor
+            {...props}
+            onReady={onLiveReady}
+            provider={provider}
+            threadStore={threadStore}
+            status={status}
+            readOnlyReason={readOnlyReason}
+          />
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+/** Frames to wait for the live editor to draw before handing over anyway (about half a second). */
+const HANDOVER_MAX_FRAMES = 30;
+
+/** Whether a saved document has anything worth showing before the live one arrives. */
+function hasSavedContent(blocks: unknown): boolean {
+  if (!Array.isArray(blocks)) return false;
+  return blocks.some((block) => {
+    const b = block as { type?: string; content?: unknown; children?: unknown[] } | null;
+    if (!b) return false;
+    if (b.type && b.type !== "paragraph") return true;
+    if (Array.isArray(b.content) ? b.content.length > 0 : !!b.content) return true;
+    return Array.isArray(b.children) && b.children.length > 0;
+  });
+}
+
+/** The saved copy, read-only, while the live editor connects. */
+function SavedPreview({
+  content,
+  font,
+  smallText,
+  onShown,
+}: {
+  content: any[];
+  font: "default" | "serif" | "mono";
+  smallText: boolean;
+  onShown: () => void;
+}) {
+  useEffect(() => {
+    const frame = requestAnimationFrame(onShown);
+    return () => cancelAnimationFrame(frame);
+  }, [onShown]);
+  return (
+    <div className="easel-editor-saved">
+      <ReadOnlyEditor content={content} font={font} smallText={smallText} />
+    </div>
   );
 }
 

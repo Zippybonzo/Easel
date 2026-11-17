@@ -2400,3 +2400,16 @@ html[data-easel-marquee] .bn-side-menu {
   .bn-block:has(> .bn-block-content[data-content-type="aiBlock"]):focus-within {
   box-shadow: 0 0 0 1px var(--ai-border);
 }
+
+/*
+ * The live editor while the saved copy of the page is still on screen (src/editor/editor.tsx):
+ * mounted and syncing underneath, invisible and out of reach, until it has drawn the document
+ * and takes the copy's place.
+ */
+.easel-editor-incoming {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  opacity: 0;
+  pointer-events: none;
+}

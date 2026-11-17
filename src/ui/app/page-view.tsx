@@ -320,7 +320,7 @@ const PageBody = memo(function PageBody({
                     font={page.font}
                     smallText={page.smallText}
                     teamspaceId={page.teamspaceId}
-                    onReady={onEditorReady}
+                    onShown={onEditorReady}
                   />
                 </RevealOnReady>
               </div>
