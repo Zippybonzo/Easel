@@ -46,7 +46,6 @@ type Feature = {
   body: string;
   points: string[];
   art: (props: { className?: string }) => ReactNode;
-  live?: boolean;
 };
 
 const FEATURES: Feature[] = [
@@ -77,7 +76,6 @@ const FEATURES: Feature[] = [
       "Custom agents that run on a schedule or watch for changes",
     ],
     art: AgentIllustration,
-    live: true,
   },
   {
     id: "databases",
@@ -92,7 +90,6 @@ const FEATURES: Feature[] = [
       "Several data sources in one database",
     ],
     art: BoardIllustration,
-    live: true,
   },
   {
     id: "collaboration",
@@ -107,7 +104,6 @@ const FEATURES: Feature[] = [
       "Page history with restore",
     ],
     art: CollabIllustration,
-    live: true,
   },
   {
     id: "sharing",
@@ -136,7 +132,6 @@ const FEATURES: Feature[] = [
       "Response summaries per question",
     ],
     art: FormsIllustration,
-    live: true,
   },
   {
     id: "self-hosting",
@@ -286,8 +281,8 @@ function FeatureRow({ feature, index }: { feature: Feature; index: number }) {
           ))}
         </ul>
       </div>
-      <div className="mk-panel" data-reveal style={{ "--d": 1 } as CSSProperties}>
-        <div className="mk-panel-art" data-live={feature.live || undefined}>
+      <div className="mk-panel" data-reveal>
+        <div className="mk-panel-art" data-live>
           <Art className="mk-art" />
         </div>
       </div>
@@ -300,6 +295,7 @@ export function Landing({ signInHref }: { signInHref: string }) {
     <div id={ROOT_ID} className="mk">
       <SketchDefs />
       <LandingMotion rootId={ROOT_ID} />
+      <span className="mk-top" data-mk-top aria-hidden />
       <a href="#main" className="mk-skip">
         Skip to content
       </a>
@@ -356,6 +352,9 @@ export function Landing({ signInHref }: { signInHref: string }) {
         </div>
 
         <section className="mk-extras mk-ai-tools" aria-labelledby="mk-ai-title">
+          <span className="mk-ai-badge" data-reveal aria-hidden>
+            <AiMark size={22} />
+          </span>
           <h2 id="mk-ai-title" className="mk-h2 mk-center" data-reveal>
             AI in the places you already work.
           </h2>
@@ -364,14 +363,14 @@ export function Landing({ signInHref }: { signInHref: string }) {
             help, and stays out of the way everywhere else.
           </p>
           <ul className="mk-grid">
-            {AI_TOOLS.map((x, i) => {
+            {AI_TOOLS.map((x) => {
               const Icon = x.icon;
               return (
                 <li
                   key={x.title}
                   className="mk-tile"
                   data-reveal
-                  style={{ ...tint("purple"), "--d": i % 4 } as CSSProperties}
+                  style={tint("purple")}
                 >
                   <span className="mk-tile-icon">
                     <Icon size={18} aria-hidden />
@@ -389,14 +388,14 @@ export function Landing({ signInHref }: { signInHref: string }) {
             And the details you’d expect.
           </h2>
           <ul className="mk-grid">
-            {EXTRAS.map((x, i) => {
+            {EXTRAS.map((x) => {
               const Icon = x.icon;
               return (
                 <li
                   key={x.title}
                   className="mk-tile"
                   data-reveal
-                  style={{ ...tint(x.tint), "--d": i % 4 } as CSSProperties}
+                  style={tint(x.tint)}
                 >
                   <span className="mk-tile-icon">
                     <Icon size={18} aria-hidden />

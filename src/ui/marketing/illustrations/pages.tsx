@@ -1,6 +1,9 @@
 import { Art, INK, Label, PAPER, SKETCH, Sparkle, ink } from "../sketch";
 
-/** A page built from blocks: a toggle, a callout, a diagram, code, a PDF and the slash menu. */
+/**
+ * A page built from blocks: a toggle, a callout, a diagram, code, a PDF and the slash menu, whose
+ * highlight steps through its items (marketing.css, "Pages").
+ */
 export function PagesIllustration({ className }: { className?: string }) {
   return (
     <Art
@@ -59,15 +62,18 @@ export function PagesIllustration({ className }: { className?: string }) {
       <g className="mk-float" style={{ animationDelay: "-2s" }}>
         <g filter={SKETCH} {...ink}>
           <rect x="378" y="22" width="164" height="112" rx="10" fill={PAPER} />
-          <rect
-            x="386"
-            y="92"
-            width="148"
-            height="30"
-            rx="6"
-            fill="var(--accent-bg)"
-            stroke="none"
-          />
+        </g>
+        {/* The menu's highlight, stepping down its items as if someone pressed ↓ */}
+        <rect
+          className="mk-slash-pick"
+          x="386"
+          y="92"
+          width="148"
+          height="30"
+          rx="6"
+          fill="var(--accent-bg)"
+        />
+        <g filter={SKETCH} {...ink}>
           <rect x="394" y="38" width="18" height="18" rx="4" fill="var(--chip-gray)" />
           <path d="M399 44l4 4-4 4" strokeWidth="1.8" />
           <rect x="394" y="68" width="18" height="18" rx="4" fill="var(--chip-yellow)" />

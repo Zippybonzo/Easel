@@ -7,7 +7,11 @@ const ROWS = [
   { y: 228, line: 62, chip: "var(--chip-pink)" },
 ];
 
-/** A form whose answers arrive as database rows, with an automation in between. */
+/**
+ * A form whose answers arrive as database rows, with an automation in between. On a loop
+ * (marketing.css, "Forms"): an answer is typed, Submit is pressed, the response travels along the
+ * arrow and lands as a new row, and the automation fires.
+ */
 export function FormsIllustration({ className }: { className?: string }) {
   return (
     <Art
@@ -24,7 +28,6 @@ export function FormsIllustration({ className }: { className?: string }) {
         <path d="M58 110h122" strokeWidth="7" />
         <path d="M58 136h80" strokeWidth="3" opacity="0.5" />
         <rect x="58" y="146" width="170" height="28" rx="6" fill={PAPER} />
-        <path d="M70 160h74" strokeWidth="3" />
         <path d="M58 200h100" strokeWidth="3" opacity="0.5" />
         <circle cx="66" cy="222" r="7" fill="var(--accent)" />
         <circle cx="66" cy="222" r="2.5" fill="#fff" stroke="none" />
@@ -33,22 +36,42 @@ export function FormsIllustration({ className }: { className?: string }) {
         <path d="M82 246h84" strokeWidth="3" opacity="0.35" />
         <rect x="58" y="266" width="170" height="38" rx="6" fill={PAPER} strokeDasharray="6 7" />
         <path d="M143 294v-16M136 284l7-7 7 7" strokeWidth="2" />
-        <rect x="58" y="320" width="84" height="30" rx="7" fill="var(--accent)" />
       </g>
-      <Label x={100} y={340} anchor="middle" size={13} weight={600} fill="#fff">
-        Submit
-      </Label>
+      <g className="mk-form-fresh" filter={SKETCH} {...ink}>
+        <path className="mk-stream mk-form-type" pathLength={1} d="M70 160h74" strokeWidth="3" />
+      </g>
+      <g className="mk-form-submit">
+        <g filter={SKETCH} {...ink}>
+          <rect x="58" y="320" width="84" height="30" rx="7" fill="var(--accent)" />
+        </g>
+        <Label x={100} y={340} anchor="middle" size={13} weight={600} fill="#fff">
+          Submit
+        </Label>
+      </g>
 
       <g filter={SKETCH} {...ink}>
         <path className="mk-draw" pathLength={1} d="M262 206c26-2 34-42 74-46" />
         <path d="M324 150l14 10-12 12" />
       </g>
+      {/* The response on its way: a dot running along the arrow. */}
+      <path
+        className="mk-form-packet"
+        pathLength={1}
+        d="M262 206c26-2 34-42 74-46"
+        stroke="var(--accent)"
+        strokeWidth="8"
+        strokeLinecap="round"
+      />
 
       <g className="mk-float" style={{ animationDelay: "-2s" }}>
         <g filter={SKETCH} {...ink}>
-          <circle cx="300" cy="258" r="22" fill="var(--chip-yellow)" />
-          <path d="M303 244l-11 16h9l-3 12 11-17h-9l3-11Z" fill={INK} strokeWidth="1.5" />
           <rect x="240" y="294" width="120" height="26" rx="13" fill={PAPER} />
+        </g>
+        <g className="mk-form-bolt">
+          <g filter={SKETCH} {...ink}>
+            <circle cx="300" cy="258" r="22" fill="var(--chip-yellow)" />
+            <path d="M303 244l-11 16h9l-3 12 11-17h-9l3-11Z" fill={INK} strokeWidth="1.5" />
+          </g>
         </g>
         <Label x={300} y={311.5} anchor="middle" size={12} fill="var(--text-primary)">
           Notify the team
