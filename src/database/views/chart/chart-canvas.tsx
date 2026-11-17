@@ -447,6 +447,11 @@ function renderSliceLabel({ cx, cy, midAngle, innerRadius, outerRadius, percent 
       x={cx + radius * Math.cos(-midAngle * RADIAN)}
       y={cy + radius * Math.sin(-midAngle * RADIAN)}
       fill="#ffffff"
+      // A faint dark edge behind the white, so labels hold up on the light slices (yellow, orange).
+      stroke="rgba(15, 15, 15, 0.28)"
+      strokeWidth={2.5}
+      strokeLinejoin="round"
+      paintOrder="stroke"
       fontSize={11}
       fontWeight={500}
       textAnchor="middle"
