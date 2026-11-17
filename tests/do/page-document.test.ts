@@ -1492,6 +1492,55 @@ describe("PageDocument update log coalescing", () => {
     reader.close();
   });
 
+  it("numbers log rows itself, so an insert does not also rewrite sqlite_sequence", async () => {
+    const pageId = "page-log-seq";
+    await seedPage(pageId, JSON.stringify(seededBlocks));
+    const writer = await openClient(pageId, "edit", { userId: "alice" });
+    const quiet = () =>
+      runInDurableObject(stubFor(pageId), (instance: unknown) => {
+        (instance as { loggedAt: number }).loggedAt = 0;
+      });
+    const sequence = () =>
+      runInDurableObject(stubFor(pageId), (_i: unknown, state: DurableObjectState) => {
+        const row = state.storage.sql
+          .exec("SELECT seq FROM sqlite_sequence WHERE name = 'updates'")
+          .toArray()[0];
+        return row ? Number(row.seq) : 0;
+      });
+    const seqs = () =>
+      runInDurableObject(stubFor(pageId), (_i: unknown, state: DurableObjectState) =>
+        state.storage.sql
+          .exec("SELECT seq FROM updates ORDER BY seq")
+          .toArray()
+          .map((row) => Number(row.seq)),
+      );
+
+    // A few rows in an earlier session set the table's high-water mark...
+    for (const word of ["one", "two", "three"]) {
+      await quiet();
+      appendToGroup(writer.doc, `earlier ${word}`);
+      await sleep(150);
+    }
+    expect(await seqs()).toEqual([1, 2, 3]);
+    await forceSnapshot(pageId);
+    expect(await seqs()).toEqual([]);
+    const highWater = await sequence();
+    expect(highWater).toBe(3);
+    // ...and rows after a compaction number from 1 again, under it.
+
+    for (const word of ["second logged", "third logged"]) {
+      await quiet();
+      appendToGroup(writer.doc, word);
+      await sleep(150);
+    }
+    expect(await seqs()).toEqual([1, 2]);
+    expect(await sequence()).toBe(highWater);
+    await runInDurableObject(stubFor(pageId), (_i: unknown, state: DurableObjectState) => {
+      expect(hasText(storedDoc(state), "third logged")).toBe(true);
+    });
+    writer.close();
+  });
+
   it("folds held edits into the snapshot when the last editor leaves", async () => {
     const pageId = "page-coalesce-close";
     await seedPage(pageId, JSON.stringify(seededBlocks));

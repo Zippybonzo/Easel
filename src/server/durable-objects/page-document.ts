@@ -30,13 +30,13 @@ const MAX_ROW_BYTES = 1024 * 1024;
 
 /**
  * SQLite storage bills every row written, and each logged update is written twice (inserted,
- * then deleted by the next compaction or snapshot; the AUTOINCREMENT key adds a third). A
- * typist sends one update per keystroke, so the log takes them a burst at a time: the first
- * update after a quiet spell is written at once, and later ones are held and written as one
- * merged row this long after the first of them. Every update is still applied and relayed the
- * moment it arrives. The pending timer keeps the object from hibernating while anything is
- * held (hibernation would drop it with sockets still open); anything else that drops the object
- * closes its sockets, and the writers' sync on reconnect hands the held updates back.
+ * then deleted by the next compaction or snapshot). A typist sends one update per keystroke,
+ * so the log takes them a burst at a time: the first update after a quiet spell is written at
+ * once, and later ones are held and written as one merged row this long after the first of
+ * them. Every update is still applied and relayed the moment it arrives. The pending timer
+ * keeps the object from hibernating while anything is held (hibernation would drop it with
+ * sockets still open); anything else that drops the object closes its sockets, and the
+ * writers' sync on reconnect hands the held updates back.
  */
 const PERSIST_COALESCE_MS = 1000;
 const PERSIST_COALESCE_BYTES = 64 * 1024;
@@ -464,8 +464,11 @@ export class PageDocument extends DurableObject<EaselEnv> {
     this.loggedAt = Date.now();
     try {
       if (update.byteLength <= MAX_ROW_BYTES) {
+        // The seq is given rather than left to AUTOINCREMENT. Compaction empties the log, so
+        // max + 1 starts low again and stays under the table's high-water mark, and SQLite then
+        // skips its sqlite_sequence update: a second billed row on every insert.
         this.ctx.storage.sql.exec(
-          "INSERT INTO updates (bytes, ts, user_id) VALUES (?, ?, ?)",
+          "INSERT INTO updates (seq, bytes, ts, user_id) VALUES ((SELECT COALESCE(MAX(seq), 0) + 1 FROM updates), ?, ?, ?)",
           update.byteOffset === 0 && update.byteLength === update.buffer.byteLength
             ? (update.buffer as ArrayBuffer)
             : (update.slice().buffer as ArrayBuffer),
