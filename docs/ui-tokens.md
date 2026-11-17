@@ -134,7 +134,7 @@ utilities default to `--dur-hover` / `--ease-out`, so a bare `transition-colors`
 | Editor toggles | the chevron turns 180ms; children transition `height` and `opacity` (`interpolate-size`, `display ... allow-discrete`). Only while `<html data-toggling>` is set, so documents that load with open toggles do not animate. |
 | Side peek, comments and history panels | the peek slides in from the right edge in 200ms and out in 80ms; the panel slot animates its width so the page beside it eases over. The centre peek is a dialog. |
 | Databases | switching view never shows a skeleton when the data is warm: every view's last rows are cached for the session and sibling views are prefetched (on idle and on tab hover), so a switch paints the cached rows at once with a 120ms settle (opacity .5 to 1) and revalidates quietly. A cold view is mounted hidden while the previous view stays on screen, dimming to .55 only if the wait passes 150ms; layout code is preloaded so it never suspends. Only a genuinely cold first load shows the wireframe (after the 120ms grace), which leaves with a 150ms fade (no wipe) and is clipped to the content, so no skeleton trails under a short table. The open view is in the URL (`?v=`, or the `/v/<id>` segment), pushed on switch so back and forward step through views. Filter chips under the toolbar open and close with a `--dur-collapse` height and fade (`.easel-collapse-rows`); new filter rules fade in. Rows and cards added after a view has settled fade in (`.easel-row-in` inside `[data-settled]`); a picked-up board card lifts (rotate 2deg, scale 1.02, popover shadow, 120ms), the column under it tints, and it drops with a 160ms settle; horizontal boards fade the edge that has more columns past it (`.easel-edge-fade`); checkbox fills ease and the tick wipes in left to right (140ms); row hover background, gutter controls and checkboxes ease over `--dur-hover`. |
-| Page load | skeletons stay invisible for 120ms so fast loads never flash one, then fade in with a faint shimmer; a page body loading anywhere (route, editor, row peek, read-only) uses the one `PageBodySkeleton`, so nothing changes shape as it hands over; a database view keeps its wireframe up to 30s while its rows are on the way rather than showing an empty table; the editor, the arriving page (`app/(workspace)/template.tsx`), covers and card images fade in once loaded (`FadeImage`, `useImageReady`). |
+| Page load | skeletons stay invisible for 120ms so fast loads never flash one, then fade in with a faint shimmer; a page body loading anywhere (route, editor, row peek, read-only) uses the one `PageBodySkeleton`, so nothing changes shape as it hands over; a database view keeps its wireframe up to 30s while its rows are on the way rather than showing an empty table; the editor, the arriving page (`app/(workspace)/template.tsx`), covers and card images fade in once loaded (`FadeImage`, `useImageReady`). A page's body never waits on its live connection to be seen: the copy the server sent with the page shows read-only at once, and the live editor mounts hidden under it and takes over once it has drawn the document, with no blank frame (`SavedPreview` in `src/editor/editor.tsx`). A page opened before in this browser is editable straight from its stored copy (IndexedDB) when that copy is current (the viewer made the last edit, or the copy matched the server after it), and Yjs merges the server's state on sync; following any page link also starts fetching its comments, which the editor needs before it opens. A page in a database gets its database's schema and its own values with the page, and a database view loads the row panel's code while idle. Scripts, styles and fonts are cached for a year (`public/_headers`). |
 | Quick find results | while a search is in flight the previous rows dim to .5 over `--dur-hover` (no empty state, three skeleton rows when there is nothing to dim); "No results found" only shows once a response with zero hits has arrived. |
 | Disclosures (login "Trouble signing in?") | the chevron turns over `--dur-collapse` (`.easel-chevron`); the content opens with a `grid-template-rows` 0fr to 1fr height and a `--dur-fade` fade, same as the sidebar tree. |
 | Share dialog | skeleton rows shaped like the final content reserve its height; the loaded body fades in (`easel-fade`) so nothing jumps. The panel slot is `contain: layout paint` with `will-change: width` so the page beside it reflows once per frame at most. |
@@ -315,25 +315,31 @@ server copy rides along with the sidebar tree, so the first paint is already rig
 `localStorage` (`easel-sidebar-prefs`) caches it so changes apply instantly and across tabs;
 the newer copy (`updatedAt`) wins. Saves go to `PATCH /api/me/prefs`, debounced 400ms.
 
-- Layout: like Notion's. The workspace and account row sits at the top, with a row of icon tabs
-  under it (Home, Chat, Calendar, Inbox, and Search at the far end). The tab for where you are
-  fills in and opens out to show its name, as long as the row has room at the sidebar's current
-  width (measured in `SidebarTabs`; the label column animates from `0fr` to `1fr`); its name is
-  in a tooltip either way. Chat is Easel Agent's page (`/w/<slug>/ai`) and only shows when the
-  agent is on. Below the tabs the sections scroll (Recents, Favourites, Agents, Teamspaces,
-  Shared, Private; any of them can be hidden from its right-click menu or Settings > Sidebar,
-  Agents included), then the quieter rows sit at the foot of the list (Updates, Templates,
-  Trash, Settings). Floating at the bottom are "New chat" (a fresh conversation with Easel
-  Agent in the panel, or on its page when you are already there) and a round New page button
-  whose right-click menu has the other "New" entries. Bases are no longer in the sidebar; they
-  are in quick find and at `/w/<slug>/bases`.
-- Layouts (presets; "Tabs" before the tab row): an ordered list of items, each shown or hidden. Every item has a place
-  (`SIDEBAR_ITEMS[id].place`: `tab`, `section` or `bottom`), and Settings > Sidebar lists them
-  in those three groups, reorderable within each. Saves from before the tab row
-  (`layout` below 2) have their top-row items put back in the default order once, keeping the
-  rest as they were. "Home" is the default layout and cannot be deleted; with more than one,
-  you switch between them in the workspace menu under Appearance (next to the theme), which
-  also links to Settings > Sidebar.
+- Layout: like Notion's. The workspace and account row sits at the top. Under it, the tabs are
+  the person's sidebar layouts (`LayoutTabs` in `src/ui/app/sidebar-layouts.tsx`): the one in
+  use opens out to its name when the row has room at the sidebar's width (the label column
+  animates from `0fr` to `1fr`), and one pill slides behind the tabs to it, measured from the
+  row's final shape so it moves with the opening label. + makes a layout (empty, opened for
+  editing); right-click a tab to edit, duplicate or delete it (Home can't be deleted; Undo
+  brings a deleted one back). Below the tabs, the layout's items in its own order: runs of
+  shortcuts and single sections, with the shortcuts after the last section (Updates, Templates,
+  Trash by default) at the foot of the list. Floating at the bottom are "New chat" (a fresh
+  conversation with Easel Agent in the panel, or on its page when you are already there) and a
+  round New page button whose right-click menu has the other "New" entries.
+- Items: shortcuts are Search, Home, Chat (Easel Agent's page, when the agent is on), Calendar,
+  Inbox, New page, New chat, New database, Updates, Templates, Trash, Settings and any page
+  (`page:<id>`); sections are Recents, Favourites, Agents, Teamspaces, Shared, Private and any
+  one teamspace (`teamspace:<id>`). Built-ins are always in a layout's list, shown or hidden;
+  added pages and teamspaces are there only while added (at most 30 per layout).
+- Editing: "Edit layout" turns the list into the layout's editor (`LayoutEditor`): its icon and
+  name, its items as a sortable list (drag to reorder, x to remove), and searchable "Add
+  shortcut" (Create; Go to, with Page for any page) and "Add section" (Pages, with Teamspace for
+  one teamspace; Chats) menus; Done ends it. A shortcut is added after the other shortcuts, a
+  section after the other sections. Any section's right-click menu also has "Hide section".
+  Settings > Sidebar lists the layouts (name, icon, duplicate, delete) and "Edit in sidebar"
+  opens the editor there. Saves are brought forward once (`LAYOUT`): before 2 the top items go
+  back to their default order, before 3 Updates, Templates, Trash and Settings move to the foot.
+  Bases are not in the sidebar; they are in quick find and at `/w/<slug>/bases`.
 - Behaviour: density, recent page count, page counts, indent guides, peek on hover, sections
   that start collapsed.
 - Teamspaces: a personal order (drag a teamspace row) and a hidden list; both are per user.
