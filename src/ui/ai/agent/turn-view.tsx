@@ -450,7 +450,7 @@ const ToolSteps = memo(function ToolSteps({
           open ? "grid-rows-[1fr] [&>*]:opacity-100" : "grid-rows-[0fr] [&>*]:opacity-0",
         )}
       >
-        <div className="min-h-0 overflow-hidden">
+        <div className="min-h-0 overflow-clip [overflow-clip-margin:4px]">
           <ol className="mt-0.5 ml-[7px] flex flex-col gap-0.5 border-l border-[var(--border)] pl-3">
             {steps.map((step) => (
               <li key={step.id} className={cn("flex min-h-6 items-center gap-1.5", rise)}>

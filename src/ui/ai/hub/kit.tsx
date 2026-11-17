@@ -180,7 +180,7 @@ export function HubToggle({
         style={{ gridTemplateRows: open ? "1fr" : "0fr", opacity: open ? 1 : 0 }}
         inert={!open}
       >
-        <div className="min-h-0 overflow-hidden">
+        <div className="min-h-0 overflow-clip [overflow-clip-margin:4px]">
           <div className="pb-2 pl-6 pt-1">{children}</div>
         </div>
       </div>

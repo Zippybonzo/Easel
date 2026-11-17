@@ -95,7 +95,8 @@ function Fold({ id, open, children }: { id: string; open: boolean; children: Rea
         open ? "grid-rows-[1fr] [&>*]:opacity-100" : "grid-rows-[0fr] [&>*]:opacity-0",
       )}
     >
-      <div className="min-h-0 overflow-hidden">{children}</div>
+      {/* Clipped with a margin, so the focus rings of rows inside aren't cut off at its edges. */}
+      <div className="min-h-0 overflow-clip [overflow-clip-margin:4px]">{children}</div>
     </div>
   );
 }

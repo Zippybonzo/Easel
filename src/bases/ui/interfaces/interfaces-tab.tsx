@@ -1288,7 +1288,7 @@ function PageEditor({
                       <Button
                         size="sm"
                         variant="softPrimary"
-                        className="data-[state=open]:bg-[rgba(35,131,226,0.18)]"
+                        className="data-[state=open]:bg-[var(--accent-bg-hover)]"
                       >
                         <Plus size={14} aria-hidden /> Add element
                       </Button>
