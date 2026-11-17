@@ -89,18 +89,23 @@ const EARLY_KEYS_MS = 2000;
 
 /**
  * Keys typed in the instant between "New page" and its title taking focus (a busy main thread
- * can hold that up) are kept for the title instead of falling on whatever had focus.
+ * can hold that up), or between the stand-in's title going and the page's own taking over, are
+ * kept for the title instead of falling on whatever had focus.
  */
-function catchEarlyKeys(id: string) {
+export function catchEarlyKeys(id: string) {
   stopEarlyKeys();
   const onKey = (e: KeyboardEvent) => {
     if (e.defaultPrevented || e.isComposing || e.metaKey || e.ctrlKey || e.altKey) return;
-    if ((e.target as Element | null)?.closest?.("[data-fresh-title]")) return;
+    // Never from a field: the title (stand-in or real) or anything else being typed into.
+    const target = e.target as HTMLElement | null;
+    if (target?.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target?.tagName ?? ""))
+      return;
     // The stand-in's id, or the made page's once it has taken over.
     const page = current?.fresh ? current.id : id;
     const text = readFreshTitle(page)?.text ?? "";
     if (e.key.length === 1) writeFreshTitle(page, text + e.key, text.length + 1);
-    else if (e.key === "Backspace") writeFreshTitle(page, text.slice(0, -1), text.length - 1);
+    else if (e.key === "Backspace")
+      writeFreshTitle(page, text.slice(0, -1), Math.max(0, text.length - 1));
     else return;
     e.preventDefault();
   };

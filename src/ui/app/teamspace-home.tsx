@@ -14,6 +14,7 @@ import { gradientCss } from "../gradients";
 import { PageIcon } from "../page-icon";
 import { PageTitle } from "../page-title";
 import { useToast } from "../toast";
+import { announceNavigation, announceNewPage } from "./nav-intent";
 import { PageLink } from "./page-link";
 import { openTeamspaceSettings, refreshSidebar } from "./teamspace-dialogs";
 import { ACCESS_OPTIONS, type TeamspaceAccess } from "./teamspace-fields";
@@ -97,14 +98,26 @@ export function TeamspaceHome({
 
   const newPage = async () => {
     setCreating(true);
+    // The empty page is on screen, its title taking keys, while the server makes it.
+    const made = announceNewPage();
     try {
       const page = await apiPost<{ id: string }>("/api/pages", {
         parentType: "teamspace",
         parentId: teamspace.id,
       });
       refreshSidebar();
+      made(page.id);
+      announceNavigation({
+        id: page.id,
+        title: "",
+        icon: null,
+        kind: "page",
+        cover: null,
+        fresh: true,
+      });
       router.push(`/${page.id}`);
     } catch (e) {
+      made(null);
       toast((e as Error).message || "Could not create the page", { tone: "error" });
       setCreating(false);
     }

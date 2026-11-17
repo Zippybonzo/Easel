@@ -2,7 +2,7 @@
 
 import type { Room, RoomDelta } from "@/collab/room";
 import { apiGet, apiPatch, apiPost } from "@/lib/fetcher";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { startTransition, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { type BoardMove, type CardDrop, applyBoardMove, planBoardMove, undoOf } from "./board-move";
 import { activeFilter } from "./filters";
 import { type LiveChange, applyDelta, createCoalescer } from "./live-delta";
@@ -572,17 +572,26 @@ export function useDatabaseData(databaseId: string, options: DatabaseDataOptions
     return () => clearTimeout(timer);
   }, [warmed, prefetchView]);
 
+  // Drawing another view (a board, a calendar) is a big render: it runs as a transition, so the
+  // input that asked for it is answered at once (ViewTabs lights the tab) and the view on screen
+  // stays until the next one is ready, as it does while a view's rows load.
   const setViewId = useCallback((id: string | undefined) => {
     const target = id ? live.current.container?.views.find((v) => v.id === id) : undefined;
     const cached = live.current.virtual ? undefined : cachedResultFor(target);
-    if (target && cached !== undefined && resultOwner.current !== target.id) {
-      ++requestId.current;
-      setResult(cached);
-      setResultViewId(target.id);
-      setQueryError(null);
-      setLoading(false);
-    }
-    setViewIdState(id);
+    const hit =
+      target && cached !== undefined && resultOwner.current !== target.id
+        ? { viewId: target.id, result: cached }
+        : null;
+    if (hit) ++requestId.current;
+    startTransition(() => {
+      if (hit) {
+        setResult(hit.result);
+        setResultViewId(hit.viewId);
+        setQueryError(null);
+        setLoading(false);
+      }
+      setViewIdState(id);
+    });
   }, []);
 
   const refresh = useCallback(async () => {

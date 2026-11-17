@@ -16,6 +16,7 @@ import { PageIcon } from "../page-icon";
 import { PageTitle } from "../page-title";
 import { useToast } from "../toast";
 import { Tooltip } from "../tooltip";
+import { markLanded } from "./landed";
 import { announceNavigation } from "./nav-intent";
 import {
   NO_TRASH_FILTERS,
@@ -88,14 +89,23 @@ export function TrashList({
   const restore = async (page: any) => {
     if (busy.current.has(page.id)) return;
     busy.current.add(page.id);
+    // It leaves Trash on the click; if the server says no, it comes back where it was.
+    const at = items.findIndex((p) => p.id === page.id);
+    removeRow(page.id);
     try {
       await apiPost(`/api/pages/${page.id}/restore`);
     } catch {
       busy.current.delete(page.id);
+      setItems((prev) =>
+        prev.some((p) => p.id === page.id)
+          ? prev
+          : [...prev.slice(0, Math.max(at, 0)), page, ...prev.slice(Math.max(at, 0))],
+      );
       toast("Couldn’t restore the page", { tone: "error" });
       return;
     }
-    removeRow(page.id);
+    // Back in the sidebar, it slides into its place with a moment's glow.
+    markLanded(page.id, "restored");
     window.dispatchEvent(new Event("easel:sidebar-refresh"));
     toast("Page restored", {
       action: { label: "Open", onClick: () => router.push(`/${page.id}`) },

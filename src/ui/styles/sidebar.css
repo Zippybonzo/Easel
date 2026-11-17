@@ -27,6 +27,37 @@
   animation: easel-fade-in var(--dur-fade) var(--ease-out) backwards;
 }
 
+/*
+ * A page that just moved, came back from Trash or became a favourite (src/ui/app/landed.ts):
+ * its row glows once where it now is, so the eye finds it; a restored page also slides back in
+ * from where the tree's guides are. Colour and a 6px travel only.
+ */
+.easel-sidebar-row[data-landed] {
+  animation: easel-sidebar-landed 1.2s var(--ease-out);
+}
+.easel-sidebar-row[data-landed="restored"] {
+  animation: easel-sidebar-landed 1.2s var(--ease-out), easel-sidebar-return var(--dur-panel)
+    var(--ease-spatial) backwards;
+}
+@keyframes easel-sidebar-landed {
+  0%,
+  25% {
+    background-color: var(--accent-bg);
+  }
+}
+@keyframes easel-sidebar-return {
+  from {
+    opacity: 0;
+    translate: -6px 0;
+  }
+}
+/* Nothing moves in the glow, so it keeps its fade (an instant one would never be seen). */
+@media (prefers-reduced-motion: reduce) {
+  .easel-sidebar-row[data-landed] {
+    animation: easel-sidebar-landed 1.2s var(--ease-out) !important;
+  }
+}
+
 /* "Loading…" under a row waits a beat, so a quick load never flashes it. */
 .easel-sidebar-loading {
   animation: easel-fade-in var(--dur-fade) var(--ease-out) 150ms backwards;

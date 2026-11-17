@@ -25,3 +25,24 @@ export function useIsFavorite(id: string): boolean {
     () => false,
   );
 }
+
+export function isFavoriteId(id: string): boolean {
+  return ids.has(id);
+}
+
+/**
+ * A star was just clicked: the sidebar's Favourites follow at once (and go back if the server
+ * says no), instead of waiting for the request and the sidebar's reload after it.
+ */
+export const FAVORITE_EVENT = "easel:favorite-toggled";
+
+export type FavoriteToggle = {
+  page: { id: string; title?: string | null; icon?: unknown; kind?: "page" | "database" | "base" };
+  favorite: boolean;
+};
+
+export function announceFavorite(page: FavoriteToggle["page"], favorite: boolean) {
+  window.dispatchEvent(
+    new CustomEvent<FavoriteToggle>(FAVORITE_EVENT, { detail: { page, favorite } }),
+  );
+}

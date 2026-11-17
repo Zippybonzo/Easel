@@ -99,7 +99,20 @@ export function ViewTabs({
   onCreateView?: (layout: LayoutId, sourceId: string) => Promise<string | null>;
   onCreated?: (viewId: string) => void;
 }) {
-  const { container, view: current, setViewId, updateView, refresh } = store;
+  const { container, view: current, updateView, refresh } = store;
+  // The tab picked lights at once; the view itself follows as a transition (store.setViewId).
+  const [picked, setPicked] = useState<string | null>(null);
+  const currentId = current?.id;
+  useEffect(() => setPicked(null), [currentId]);
+  const setViewId = useCallback(
+    (id: string | undefined) => {
+      const known = !!id && !!container?.views.some((v) => v.id === id);
+      setPicked(known && id !== currentId ? (id ?? null) : null);
+      store.setViewId(id);
+    },
+    [store.setViewId, container?.views, currentId],
+  );
+  const activeId = picked ?? currentId;
   const { toast } = useToast();
   const confirm = useConfirm();
   const views = useMemo(() => orderViews(container?.views ?? []), [container?.views]);
@@ -282,7 +295,7 @@ export function ViewTabs({
               <SortableTab
                 key={v.id}
                 view={v}
-                active={v.id === current.id}
+                active={v.id === activeId}
                 compact={compact}
                 draggable={canEdit && !container.locked}
                 title={titleOf(v) ?? longName(v)}
@@ -297,7 +310,7 @@ export function ViewTabs({
                   if (dragged.current) return;
                   const justClosed =
                     closed.current.id === v.id && performance.now() - closed.current.at < 400;
-                  if (v.id === current.id) {
+                  if (v.id === activeId) {
                     if (!justClosed) openMenu(v.id);
                   } else setViewId(v.id);
                 }}

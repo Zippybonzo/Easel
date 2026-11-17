@@ -60,7 +60,7 @@ import { type PageExtras as PageExtrasValue, usePageExtras } from "../wiki/use-p
 import { useDiscardOnLeave } from "./discard-on-leave";
 import { announceFirstLine, editorHasContent, firstLineFromEditor } from "./first-line";
 import { latestSaver } from "./latest-saver";
-import { clearNavigation, takeFreshTitle } from "./nav-intent";
+import { clearNavigation, stopEarlyKeys, takeFreshTitle } from "./nav-intent";
 import {
   PAGE_ACTIONS_CLASS,
   PAGE_DESCRIPTION_CLASS,
@@ -541,6 +541,7 @@ export function PageView({
     // server made it (PendingPage): carry on from there, caret and all. After the reset of
     // `touchedRef` above, so that typing counts as use.
     const typed = takeFreshTitle(page.id);
+    if (typed) stopEarlyKeys();
     clearNavigation(page.id);
     const el = titleRef.current;
     if (!el || !editable || page.title || !isEmptyDocument(initialDocument)) return;

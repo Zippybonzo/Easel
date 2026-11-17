@@ -1,6 +1,7 @@
 "use client";
 
 import { apiPost } from "@/lib/fetcher";
+import { markLanded } from "./landed";
 
 /** Moving a page, and taking the move back. Used by Move to and by sidebar drag and drop. */
 export type MoveParent = {
@@ -48,6 +49,7 @@ export function isOnScreen(ids: readonly string[]): boolean {
  */
 export function announceMoves(moves: readonly MadeMove[], refreshPage: () => void) {
   if (!moves.length) return;
+  for (const move of moves) markLanded(move.id, "moved");
   window.dispatchEvent(
     new CustomEvent("easel:sidebar-remote", {
       detail: { ids: moves.map((m) => m.id), parents: touchedParents(moves) },

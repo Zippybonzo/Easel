@@ -12,6 +12,7 @@ import {
   useState,
 } from "react";
 import { useToast } from "../toast";
+import { markLanded } from "./landed";
 import {
   type MadeMove,
   type MoveResult,
@@ -131,11 +132,16 @@ export function SidebarDndProvider({
         });
         return false;
       }
+      // Where it lands glows once: the row the refresh puts there, or (moved among its
+      // siblings) the same row in its new place.
+      markLanded(pageId, "moved");
       try {
         await onMoved();
       } catch {}
       settled();
       const to = { parentType: target.parentType, parentId: target.parentId };
+      if (!result.from || sameParent(result.from, to))
+        markLanded(pageId, "moved", { inPlace: true });
       // Reordering among siblings needs no word; a new parent gets the same toast as Move to.
       if (result.from && !sameParent(result.from, to)) {
         const made: MadeMove[] = [{ id: pageId, from: result.from, to }];

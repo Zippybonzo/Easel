@@ -7,6 +7,7 @@ import { useState } from "react";
 import { Button } from "../button";
 import { useConfirm } from "../confirm";
 import { useToast } from "../toast";
+import { markLanded } from "./landed";
 
 /** Shown above a page that is in Trash: it opens read-only, with a way out. */
 export function TrashedBanner({ pageId, canManage }: { pageId: string; canManage: boolean }) {
@@ -24,6 +25,7 @@ export function TrashedBanner({ pageId, canManage }: { pageId: string; canManage
       setBusy(false);
       return;
     }
+    markLanded(pageId, "restored");
     window.dispatchEvent(new Event("easel:sidebar-refresh"));
     toast("Page restored");
     router.refresh();

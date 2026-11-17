@@ -97,6 +97,7 @@ import { EmojiMenu, type MentionItem, MentionMenu, SlashMenu } from "./suggestio
 import { parseSyncedClipboard } from "./synced";
 import { TableControls } from "./table-controls";
 import { addRowFromLastCell, tableEditingExtension } from "./table-editing";
+import { installTodoTick } from "./todo-tick";
 import {
   TEXT_TYPES,
   TURN_INTO,
@@ -272,6 +273,8 @@ function PageEditorSession(props: PageEditorProps) {
       offCustom();
     };
   }, [provider]);
+
+  useEffect(installTodoTick, []);
 
   useEffect(() => {
     provider?.setUser({

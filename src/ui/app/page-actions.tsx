@@ -28,7 +28,8 @@ import {
 } from "../context-menu";
 import { ContextMenuEntries, MenuEntries } from "../menu-entries";
 import { useToast } from "../toast";
-import { useIsFavorite } from "./favorites";
+import { announceFavorite, isFavoriteId, useIsFavorite } from "./favorites";
+import { markLanded } from "./landed";
 import { openMoveTo } from "./move-to-host";
 import { announceNavigation } from "./nav-intent";
 import { useWorkspace } from "./providers";
@@ -92,6 +93,8 @@ export function usePageActions() {
         toast(`Couldn’t restore the ${noun(page).toLowerCase()}`, { tone: "error" });
         return false;
       }
+      // It slides back into the tree where it was, with a moment's glow.
+      markLanded(page.id, "restored");
       refreshSidebar(page.parentId);
       return true;
     };
@@ -108,10 +111,15 @@ export function usePageActions() {
         router.push(pageHref(page));
       },
       async toggleFavorite(page: PageRef) {
+        // Favourites change on the click; the server's answer then confirms or undoes it.
+        const was = isFavoriteId(page.id);
+        announceFavorite(page, !was);
         try {
           const next = await apiPost<{ favorite: boolean }>(`/api/pages/${page.id}/favorite`);
+          if (next.favorite === was) announceFavorite(page, next.favorite);
           toast(next.favorite ? "Added to Favourites" : "Removed from Favourites");
         } catch {
+          announceFavorite(page, was);
           toast("Couldn’t update Favourites", { tone: "error" });
           return;
         }
@@ -131,13 +139,16 @@ export function usePageActions() {
         openMoveTo(page.id);
       },
       async trash(page: PageRef) {
+        // The row leaves the sidebar on the click; if the server says no, the reload brings
+        // it back.
+        window.dispatchEvent(new CustomEvent("easel:page-trashed", { detail: { id: page.id } }));
         try {
           await apiDelete(`/api/pages/${page.id}`);
         } catch {
+          refreshSidebar(page.parentId);
           toast("Couldn’t move to Trash", { tone: "error" });
           return;
         }
-        window.dispatchEvent(new CustomEvent("easel:page-trashed", { detail: { id: page.id } }));
         refreshSidebar(page.parentId);
         const wasOpen = pathRef.current.startsWith(`/${page.id}`);
         if (wasOpen) router.push(workspacePath(workspace.slug));

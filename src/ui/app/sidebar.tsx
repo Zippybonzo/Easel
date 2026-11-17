@@ -84,12 +84,18 @@ import { useToast } from "../toast";
 import { Tooltip } from "../tooltip";
 import { useLatch } from "../use-latch";
 import { useLeftPagesSweep } from "./discard-on-leave";
-import { setFavoriteIds } from "./favorites";
+import { FAVORITE_EVENT, type FavoriteToggle, setFavoriteIds } from "./favorites";
 import { onFirstLine } from "./first-line";
 import { HeaderButton } from "./header-button";
 import { patchInbox } from "./inbox-store";
+import { markLanded, useLanded } from "./landed";
 import { MoveToHost } from "./move-to-host";
-import { announceNavigation, announceNewPage, peekNavigation } from "./nav-intent";
+import {
+  announceNavigation,
+  announceNewPage,
+  peekNavigation,
+  subscribeNavigation,
+} from "./nav-intent";
 import { offerDatabaseTemplates } from "./new-database";
 import { NEW_PAGE_COMBO } from "./new-page-key";
 import { LinkContextMenu, PageContextMenu, PageMenuBody, useLinkActions } from "./page-actions";
@@ -594,6 +600,22 @@ export const Sidebar = memo(function Sidebar({
     pathStore.notify();
   }, [pathStore, pathname]);
 
+  // The highlight moves with the click wherever it was (a card on Home, a search result, a
+  // link), as it does for the tree's own rows, and goes back if that navigation is dropped.
+  const pathnameRef = useRef(pathname);
+  pathnameRef.current = pathname;
+  useEffect(
+    () =>
+      subscribeNavigation(() => {
+        const intent = peekNavigation();
+        const path = intent ? `/${intent.id}` : pathnameRef.current;
+        if (pathStore.path === path) return;
+        pathStore.path = path;
+        pathStore.notify();
+      }),
+    [pathStore],
+  );
+
   useEffect(() => setData((prev) => reuseTree(prev, tree)), [tree]);
 
   useEffect(() => {
@@ -618,6 +640,59 @@ export const Sidebar = memo(function Sidebar({
   useEffect(() => setInboxOpen(false), [pathname, collapsed, mobile]);
 
   useEffect(() => setFavoriteIds(data.favorites.map((node) => node.id)), [data.favorites]);
+
+  // Favourites and Trash answer at once; the reload that follows the server's answer settles
+  // the tree (and puts a row back if the server said no).
+  useEffect(() => {
+    const onFavorite = (event: Event) => {
+      const { page, favorite } = (event as CustomEvent<FavoriteToggle>).detail;
+      if (favorite) markLanded(page.id, "favorite");
+      setData((prev) => {
+        const listed = prev.favorites.some((node) => node.id === page.id);
+        if (favorite === listed) return prev;
+        if (!favorite)
+          return { ...prev, favorites: prev.favorites.filter((node) => node.id !== page.id) };
+        const known = findNode(prev, page.id);
+        const node: SidebarNode = {
+          ...(known ?? {
+            id: page.id,
+            title: page.title ?? "",
+            icon: page.icon ?? null,
+            kind: page.kind ?? "page",
+            hasChildren: false,
+            parentId: null,
+            parentType: "page",
+          }),
+          // Sorted last until the server answers, and faded in (.easel-sidebar-new).
+          sortIndex: Number.MAX_SAFE_INTEGER,
+        };
+        return { ...prev, favorites: [...prev.favorites, node] };
+      });
+    };
+    const onTrashed = (event: Event) => {
+      const id = (event as CustomEvent<{ id?: string } | null>).detail?.id;
+      if (!id) return;
+      const drop = (list: SidebarNode[]) =>
+        list.some((node) => node.id === id) ? list.filter((node) => node.id !== id) : list;
+      setData((prev) => ({
+        ...prev,
+        favorites: drop(prev.favorites),
+        private: drop(prev.private),
+        shared: drop(prev.shared),
+        recents: drop(prev.recents),
+        teamspaces: prev.teamspaces.map((ts) => {
+          const pages = drop(ts.pages);
+          return pages === ts.pages ? ts : { ...ts, pages };
+        }),
+      }));
+    };
+    window.addEventListener(FAVORITE_EVENT, onFavorite);
+    window.addEventListener("easel:page-trashed", onTrashed);
+    return () => {
+      window.removeEventListener(FAVORITE_EVENT, onFavorite);
+      window.removeEventListener("easel:page-trashed", onTrashed);
+    };
+  }, []);
 
   useLayoutEffect(() => {
     const stored = Number(readStorage(WIDTH_KEY));
@@ -2546,6 +2621,7 @@ const TreeItem = memo(function TreeItem({
   const rowRef = useRef<HTMLDivElement | null>(null);
   const { draggingId, settlingId, overId, zone, begin, end, hover, leave, drop } = useSidebarDnd();
   const active = useIsActive(node.id);
+  const landing = useLanded(node.id);
   const section = useContext(SectionContext);
   const navigate = useNavigateTo();
   const prefetch = usePrefetchOnIntent(`/${node.id}`, node.kind);
@@ -2838,6 +2914,7 @@ const TreeItem = memo(function TreeItem({
                 }}
                 onDrop={onDrop}
                 data-active={active || undefined}
+                data-landed={landing ?? undefined}
                 className={cn(
                   "group cursor-pointer select-none pr-1",
                   rowClass,

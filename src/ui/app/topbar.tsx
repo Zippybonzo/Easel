@@ -58,6 +58,7 @@ import { Tooltip } from "../tooltip";
 import { useLatch } from "../use-latch";
 import { PageBacklinksMenu, PageKnowledgeMenu } from "../wiki/page-menu";
 import { ExportMenuItems } from "./export-menu";
+import { announceFavorite } from "./favorites";
 import { onFirstLine } from "./first-line";
 import { announceNavigation } from "./nav-intent";
 import { LinkContextMenu, PageContextMenu, usePageActions } from "./page-actions";
@@ -310,14 +311,19 @@ function TopbarImpl({
   const toggleFavorite = async () => {
     if (!page) return;
     // The star answers the click at once; the server's answer then settles it.
+    // The sidebar's Favourites follow along (src/ui/app/favorites.ts).
     const previous = favorite;
+    const ref = { id: page.id, title: page.title, icon: page.icon, kind: page.kind };
     setFavorite(!previous);
+    announceFavorite(ref, !previous);
     try {
       const next = await apiPost<{ favorite: boolean }>(`/api/pages/${page.id}/favorite`);
       setFavorite(next.favorite);
+      if (next.favorite === previous) announceFavorite(ref, next.favorite);
       window.dispatchEvent(new Event("easel:sidebar-refresh"));
     } catch (error) {
       setFavorite(previous);
+      announceFavorite(ref, previous);
       fail(error, "Could not update Favourites");
     }
   };

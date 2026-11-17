@@ -688,7 +688,10 @@ function PendingOverlay({ pathname }: { pathname: string }) {
 
   useEffect(() => {
     if (!intent) return;
-    const timer = setTimeout(() => clearNavigation(intent.id), PENDING_TIMEOUT_MS);
+    // A page being made waits for the server's answer (made or failed) rather than the clock.
+    const wait =
+      intent.fresh && intent.id.startsWith("new:") ? PENDING_TIMEOUT_MS * 3 : PENDING_TIMEOUT_MS;
+    const timer = setTimeout(() => clearNavigation(intent.id), wait);
     return () => clearTimeout(timer);
   }, [intent]);
 

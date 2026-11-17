@@ -11,7 +11,14 @@ import { gradientCss } from "../gradients";
 import { PageIcon, type PageIconValue } from "../page-icon";
 import { SkeletonChain } from "../reveal";
 import { DatabaseSkeleton, PageBodySkeleton, Skeleton } from "../skeleton";
-import { type NavIntent, readFreshTitle, stopEarlyKeys, writeFreshTitle } from "./nav-intent";
+import {
+  type NavIntent,
+  catchEarlyKeys,
+  peekNavigation,
+  readFreshTitle,
+  stopEarlyKeys,
+  writeFreshTitle,
+} from "./nav-intent";
 import {
   PAGE_ACTIONS_CLASS,
   PAGE_DESCRIPTION_CLASS,
@@ -128,6 +135,14 @@ function FreshTitle({ id }: { id: string }) {
     el.focus({ preventScroll: true });
     const caret = Math.min(draft?.caret ?? el.value.length, el.value.length);
     el.setSelectionRange(caret, caret);
+    return () => {
+      // Going because the page is arriving: keys typed before its own title takes the caret
+      // (a frame or so) are kept for it too.
+      const pending = peekNavigation();
+      const focused = document.activeElement === el || document.activeElement === document.body;
+      if (focused && !moved.current && pending?.fresh && readFreshTitle(pending.id))
+        catchEarlyKeys(pending.id);
+    };
   }, [id]);
 
   // A menu that made the page puts focus back on its button as it closes; the caret stays here
