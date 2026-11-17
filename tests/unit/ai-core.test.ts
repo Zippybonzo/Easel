@@ -7,7 +7,7 @@ const { localClear } = await import("@/server/cache/local");
 const { chatStream } = await import("@/server/ai/openrouter");
 const { imageRouterInfo, slimCatalog, slimModel } = await import("@/server/ai/catalog");
 const { monthSpendMicros, usageSummary, writeUsage } = await import("@/server/ai/usage");
-const { toModelRef } = await import("@/ai/models");
+const { imageModels, toModelRef } = await import("@/ai/models");
 
 let env: TestEnv;
 
@@ -147,6 +147,45 @@ describe("catalog slimmer", () => {
     expect(byId["acme/chatty"]).toMatchObject({ imageOut: false });
     // With no router list to go by, image models stay as the main list has them.
     expect(slimCatalog([image("acme/vector")]).map((m) => m.imageOut)).toEqual([true]);
+  });
+
+  it("records which image models have a Zero Data Retention endpoint, when that is known", () => {
+    const image = (id: string) =>
+      raw({ id, architecture: { input_modalities: ["text"], output_modalities: ["image"] } });
+    const router = imageRouterInfo([
+      { id: "acme/private", supported_parameters: {} },
+      { id: "acme/open", supported_parameters: {} },
+    ]);
+    const known = Object.fromEntries(
+      slimCatalog(
+        [image("acme/private"), image("acme/open"), raw()],
+        router,
+        new Set(["acme/private"]),
+      ).map((m) => [m.id, m]),
+    );
+    expect(known["acme/private"]?.imageZdr).toBe(true);
+    expect(known["acme/open"]?.imageZdr).toBe(false);
+    // Text models aren't marked; and the snapshot a grant keeps carries the mark.
+    expect(known["acme/model-a"]?.imageZdr).toBeUndefined();
+    expect(toModelRef(known["acme/open"]!).imageZdr).toBe(false);
+    // The list couldn't be read: unknown, not "none".
+    const unknown = slimCatalog([image("acme/open")], router, null);
+    expect(unknown[0]?.imageZdr).toBeUndefined();
+  });
+
+  it("offers only image models that can work with zero retention when it's on", () => {
+    const ref = (id: string, imageZdr?: boolean) => ({
+      ...toModelRef(slimModel(raw({ id }))!),
+      imageOut: true,
+      ...(imageZdr === undefined ? {} : { imageZdr }),
+    });
+    const grant = {
+      caps: { images: true },
+      models: [ref("acme/yes", true), ref("acme/no", false), ref("acme/maybe")],
+    } as any;
+    expect(imageModels(grant).map((m) => m.id)).toEqual(["acme/yes", "acme/no", "acme/maybe"]);
+    // Known not to work goes; unknown is still offered (the daily refresh will settle it).
+    expect(imageModels(grant, true).map((m) => m.id)).toEqual(["acme/yes", "acme/maybe"]);
   });
 });
 

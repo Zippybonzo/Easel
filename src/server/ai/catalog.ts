@@ -2,7 +2,7 @@ import type { AiCatalog, AiCatalogModel } from "@/ai/types";
 import { nowIso } from "@/lib/time";
 import { edgeGetJson, edgePutJson } from "../cache/edge";
 import { localCached, localDelete } from "../cache/local";
-import { fetchImageModelList, fetchModelList } from "./openrouter";
+import { fetchImageModelList, fetchModelList, fetchZdrModelIds } from "./openrouter";
 
 /**
  * The OpenRouter model catalog, slimmed to what Easel shows.
@@ -139,25 +139,30 @@ export function imageRouterInfo(raw: unknown[]): Map<string, ImageRouterEntry> {
 function withImageInfo(
   model: AiCatalogModel,
   router: Map<string, ImageRouterEntry>,
+  zdr: Set<string> | null,
 ): AiCatalogModel | null {
-  if (!model.imageOut || !router.size) return model;
+  if (!model.imageOut) return model;
+  const zdrInfo = zdr ? { imageZdr: zdr.has(model.id) } : {};
+  if (!router.size) return { ...model, ...zdrInfo };
   const info = router.get(model.id);
   if (!info || info.svgOnly) {
     const textToo = model.outputModalities.includes("text");
     return textToo ? { ...model, imageOut: false } : null;
   }
-  return { ...model, imageRatios: info.ratios, imageReferences: info.references };
+  return { ...model, imageRatios: info.ratios, imageReferences: info.references, ...zdrInfo };
 }
 
 export function slimCatalog(
   raw: unknown[],
   imageRouter: Map<string, ImageRouterEntry> = new Map(),
+  /** Models with a Zero Data Retention endpoint; null when that isn't known. */
+  zdr: Set<string> | null = null,
 ): AiCatalogModel[] {
   const out: AiCatalogModel[] = [];
   const seen = new Set<string>();
   for (const entry of raw) {
     const slim = slimModel(entry);
-    const model = slim ? withImageInfo(slim, imageRouter) : null;
+    const model = slim ? withImageInfo(slim, imageRouter, zdr) : null;
     // Routers ("openrouter/auto") pick a model per request, so their price cannot be capped,
     // and ":batch" endpoints answer hours later, which nothing interactive can wait for.
     if (!model || model.provider === "openrouter" || model.id.endsWith(":batch")) continue;
@@ -168,10 +173,17 @@ export function slimCatalog(
   return out;
 }
 
-/** Both lists, read side by side: the models, and what the image endpoint takes for each. */
+/**
+ * The lists, read side by side: the models, what the image endpoint takes for each, and which
+ * models can be served with Zero Data Retention.
+ */
 async function fetchCatalog(): Promise<AiCatalog> {
-  const [models, images] = await Promise.all([fetchModelList(), fetchImageModelList()]);
-  return { fetchedAt: nowIso(), models: slimCatalog(models, imageRouterInfo(images)) };
+  const [models, images, zdr] = await Promise.all([
+    fetchModelList(),
+    fetchImageModelList(),
+    fetchZdrModelIds(),
+  ]);
+  return { fetchedAt: nowIso(), models: slimCatalog(models, imageRouterInfo(images), zdr) };
 }
 
 async function load(): Promise<AiCatalog> {

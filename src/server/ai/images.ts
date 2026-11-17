@@ -15,7 +15,7 @@ import { getQuotas } from "../tenancy/workspaces";
 import { bill } from "./complete";
 import type { ResolvedAi } from "./config";
 import { modelFor } from "./config";
-import { type GeneratedImage, generateImage } from "./openrouter";
+import { type GeneratedImage, type ImageError, generateImage } from "./openrouter";
 
 /**
  * Image generation for pages: one call to the provider, the picture stored through the normal
@@ -70,10 +70,23 @@ export function imageFileName(prompt: string, mime: string): string {
 export const editingModels = (models: AiModelRef[]): AiModelRef[] =>
   models.filter((m) => m.imageOut && (m.imageReferences ?? m.vision));
 
-function chooseModel(ai: ResolvedAi, requested: string | null | undefined, editing: boolean) {
+function chooseModel(ai: ResolvedAi, wanted: string | null | undefined, editing: boolean) {
   const offered = ai.models.image;
-  if (requested && !offered.some((m) => m.id === requested))
-    throw badRequest("That image model isn’t offered in this workspace");
+  const zeroRetention = ai.settings.privacy.zeroRetention;
+  let requested = wanted;
+  if (requested && !offered.some((m) => m.id === requested)) {
+    // With zero retention on, a granted model that can't keep it is left out of the list; one a
+    // block or a browser remembered falls back to the default rather than failing.
+    const granted = ai.grant.models.some((m) => m.id === requested && m.imageOut);
+    if (!(zeroRetention && granted))
+      throw badRequest("That image model isn’t offered in this workspace");
+    requested = null;
+  }
+  if (zeroRetention && !offered.length && ai.grant.models.some((m) => m.imageOut))
+    throw new AppError(
+      "ai_unavailable",
+      "None of this workspace’s image models can make pictures with zero data retention on. An admin can add one that can, or turn zero retention off in Settings → AI → Privacy.",
+    );
   if (!editing) return modelFor(ai, "image", requested);
   const editors = editingModels(offered);
   const pick = editors.find((m) => m.id === requested) ?? editors[0];
@@ -138,6 +151,22 @@ const usable = (images: GeneratedImage[]) =>
   images.find((image) => image.mediaType.startsWith("image/") && !image.mediaType.includes("svg"));
 
 const NO_PICTURE = "The model didn’t return a picture. Try rewording it, or try another model.";
+
+/**
+ * OpenRouter found nowhere to send the request. With zero retention on, that almost always means
+ * no provider serves this model with Zero Data Retention; otherwise the model has left the image
+ * router. Still a 404 to the caller, so another model gets its turn.
+ */
+const notServed = (zeroRetention: boolean): ImageError =>
+  Object.assign(
+    new AppError(
+      "ai_unavailable",
+      zeroRetention
+        ? "This model can’t make pictures with zero data retention on. Try another model, or an admin can turn zero retention off in Settings → AI → Privacy."
+        : "This model isn’t making pictures right now. Try another one.",
+    ),
+    { providerStatus: 404 },
+  );
 
 /**
  * Whether another model might do what this one couldn't: it was unavailable, broken, busy past
@@ -242,10 +271,18 @@ export async function createAiImage(input: CreateImageInput): Promise<GeneratedP
   // The model asked for first; then, if it can't, the workspace's default and the rest, among
   // those that can do the same job (edit a picture, when that is the job).
   const pool = editing ? editingModels(offered) : offered;
-  const others = [
+  // With zero retention on, a model known to have a Zero Data Retention endpoint goes before one
+  // whose support isn't known (models known to have none aren't offered at all).
+  const zdrFirst = input.ai.settings.privacy.zeroRetention
+    ? (list: AiModelRef[]) => [
+        ...list.filter((m) => m.imageZdr === true),
+        ...list.filter((m) => m.imageZdr !== true),
+      ]
+    : (list: AiModelRef[]) => list;
+  const others = zdrFirst([
     ...pool.filter((m) => m.id === input.ai.models.defaultImage),
     ...pool.filter((m) => m.id !== input.ai.models.defaultImage),
-  ]
+  ])
     .map((m) => m.id)
     .filter((id) => id !== model);
   const candidates = [model, ...others].slice(0, MAX_MODELS);
@@ -345,6 +382,7 @@ async function attemptModel(input: {
         aspectRatio = undefined;
         continue;
       }
+      if (status === 404) throw notServed(input.ai.settings.privacy.zeroRetention);
       if (status !== null && TRANSIENT.has(status) && retries < imageTiming.retryDelaysMs.length) {
         input.onProgress?.({
           message:
