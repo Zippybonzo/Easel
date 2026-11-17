@@ -455,10 +455,7 @@ function PanelThreads({
       {threads === null && !failed ? (
         <div className="flex flex-col gap-1 px-1 py-1" aria-hidden>
           {[0, 1, 2].map((i) => (
-            <div
-              key={i}
-              className="h-8 animate-pulse rounded-[6px] bg-[var(--bg-hover)] opacity-60"
-            />
+            <Skeleton key={i} className="h-8" />
           ))}
         </div>
       ) : null}

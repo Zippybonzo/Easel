@@ -10,7 +10,8 @@ import { useEffect, useId, useRef, useState } from "react";
  * follows its corner radius, so it fits any prompt. It only exists while it is shown.
  */
 export function PromptOrbit({ working }: { working: boolean }) {
-  const presence = usePresence(working, 260);
+  // Kept a little past the end of the work, for the fade out (.ai-prompt-orbit in ai.css).
+  const presence = usePresence(working, 200);
   if (!presence.mounted) return null;
   return <Orbit shown={working} />;
 }
@@ -27,10 +28,17 @@ const TRAIL = [
   { length: 0.07, opacity: 1 },
 ] as const;
 
+/**
+ * Seconds for the head to go once round. The line keeps one calm speed whatever the prompt's
+ * size, so a long single-line ask in a page doesn't race where the agent's box strolls.
+ */
+const lapFor = (w: number, h: number) =>
+  Math.round(Math.min(4.2, Math.max(2.2, (2 * (w + h)) / 380)) * 10) / 10;
+
 function Orbit({ shown }: { shown: boolean }) {
   const svg = useRef<SVGSVGElement>(null);
   const gradient = useId();
-  const [box, setBox] = useState<{ w: number; h: number; r: number } | null>(null);
+  const [box, setBox] = useState<{ w: number; h: number; r: number; lap: number } | null>(null);
   // Fade in on the frame after mounting, so the opacity transition has somewhere to start.
   const [visible, setVisible] = useState(false);
 
@@ -42,7 +50,13 @@ function Orbit({ shown }: { shown: boolean }) {
       const w = host.offsetWidth;
       const h = host.offsetHeight;
       const r = Number.parseFloat(getComputedStyle(host).borderTopLeftRadius) || 0;
-      setBox((prev) => (prev && prev.w === w && prev.h === h && prev.r === r ? prev : { w, h, r }));
+      setBox((prev) =>
+        prev && prev.w === w && prev.h === h && prev.r === r
+          ? prev
+          : // The pace is set once, from the box it starts on: a lap that changed length while
+            // the head was on its way round would make it jump.
+            { w, h, r, lap: prev?.lap ?? lapFor(w, h) },
+      );
     };
     measure();
     const observer = new ResizeObserver(measure);
@@ -60,6 +74,7 @@ function Orbit({ shown }: { shown: boolean }) {
       ref={svg}
       className="ai-prompt-orbit"
       data-shown={(shown && visible) || undefined}
+      style={box ? ({ "--orbit-lap": `${box.lap}s` } as React.CSSProperties) : undefined}
       width={box?.w ?? 0}
       height={box?.h ?? 0}
       viewBox={box ? `0 0 ${box.w} ${box.h}` : undefined}

@@ -8,6 +8,7 @@ import { useConfirm } from "@/ui/confirm";
 import { Dialog, DialogContent } from "@/ui/dialog";
 import { Pencil, Play, Plus, Trash2, Users, Zap } from "@/ui/icons";
 import { Switch } from "@/ui/inputs";
+import { Skeleton } from "@/ui/skeleton";
 import { useToast } from "@/ui/toast";
 import * as DialogPrimitive from "@radix-ui/react-dialog";
 import { useSearchParams } from "next/navigation";
@@ -182,10 +183,7 @@ export function SkillsScreen() {
       ) : !data ? (
         <div className="flex flex-col gap-1" aria-hidden>
           {[0, 1, 2].map((i) => (
-            <div
-              key={i}
-              className="h-[52px] animate-pulse rounded-[6px] bg-[var(--bg-hover)] opacity-60 motion-reduce:animate-none"
-            />
+            <Skeleton key={i} className="h-[52px]" />
           ))}
         </div>
       ) : (

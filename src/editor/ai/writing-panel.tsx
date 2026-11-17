@@ -964,6 +964,7 @@ function CommandList({
         "ai-writing-menu easel-suggestion-menu easel-popper",
         above ? "ai-writing-menu--above" : null,
       )}
+      data-side={above ? "top" : "bottom"}
     >
       <div
         ref={list}

@@ -193,8 +193,14 @@ export function NoisePlaceholder({
       context.putImageData(image, 0, 0);
     };
 
+    // The field drifts slowly enough that thirty frames a second look the same as sixty, for
+    // half the work; off screen it isn't drawn at all.
+    let drawn = 0;
     const loop = (now: number) => {
-      if (visible) draw(now);
+      if (visible && now - drawn >= 32) {
+        drawn = now;
+        draw(now);
+      }
       frame = requestAnimationFrame(loop);
     };
     if (still) draw(started + 4000);

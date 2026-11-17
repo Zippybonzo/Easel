@@ -231,7 +231,7 @@ export function ContextChip({
   removeLabel?: string;
 }) {
   return (
-    <span className="inline-flex h-[22px] max-w-[220px] items-center gap-1 rounded-[4px] border border-[var(--border)] bg-[var(--bg-primary)] pl-1.5 pr-1.5 text-[12px] text-[var(--text-secondary)]">
+    <span className="ai-chip inline-flex h-[22px] max-w-[220px] items-center gap-1 rounded-[4px] border border-[var(--border)] bg-[var(--bg-primary)] pl-1.5 pr-1.5 text-[12px] text-[var(--text-secondary)]">
       {icon ? <span className="flex shrink-0 text-[var(--text-tertiary)]">{icon}</span> : null}
       <span className="truncate">{children}</span>
       {onRemove ? (

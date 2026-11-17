@@ -388,9 +388,7 @@ const BlockView = memo(function BlockView({
                     {here && !nested ? <Caret /> : null}
                   </>
                 )}
-                {nested ? (
-                  <Blocks blocks={item.children} options={options} caret={here} />
-                ) : null}
+                {nested ? <Blocks blocks={item.children} options={options} caret={here} /> : null}
               </li>
             );
           })}

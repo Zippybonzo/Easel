@@ -162,10 +162,8 @@ export function HubToggle({
         >
           <ChevronRight
             size={16}
-            className={cn(
-              "shrink-0 text-[var(--text-tertiary)] transition-transform duration-[var(--dur-collapse)] ease-[var(--ease-out)]",
-              open && "rotate-90",
-            )}
+            data-open={open}
+            className="easel-chevron shrink-0 text-[var(--text-tertiary)]"
           />
           <span className="text-[16px] font-semibold">{title}</span>
           {!open && hint ? (
@@ -261,14 +259,16 @@ export function HubRow({
     </>
   );
   const cls = cn(rowClass, active && "bg-[var(--bg-hover)]", className);
+  // A row that does something darkens while pressed, as the sidebar's rows do.
+  const pressable = cn(cls, "active:bg-[var(--bg-active)]");
   return (
     <li className="relative flex items-center">
       {href ? (
-        <Link href={href} className={cls}>
+        <Link href={href} className={pressable}>
           {body}
         </Link>
       ) : onClick ? (
-        <button type="button" onClick={onClick} className={cls}>
+        <button type="button" onClick={onClick} className={pressable}>
           {body}
         </button>
       ) : (
@@ -321,7 +321,7 @@ export function HubCard({
 }) {
   const cls = cn(
     "group relative flex min-h-[132px] flex-col gap-2 rounded-[8px] bg-[var(--bg-primary)] p-3.5 text-left outline-none",
-    "shadow-[inset_0_0_0_1px_var(--border)] transition-[box-shadow,transform,background-color] duration-[var(--dur-fade)] ease-[var(--ease-out)]",
+    "shadow-[inset_0_0_0_1px_var(--border)] transition-[box-shadow,translate,background-color] duration-[var(--dur-fade)] ease-[var(--ease-out)] active:duration-[var(--dur-press)]",
     "hover:-translate-y-px hover:bg-[var(--bg-secondary)] hover:shadow-[inset_0_0_0_1px_var(--border-strong),var(--shadow-card)] focus-visible:shadow-[var(--shadow-focus)] active:translate-y-0",
     "motion-reduce:transition-none motion-reduce:hover:translate-y-0",
     className,

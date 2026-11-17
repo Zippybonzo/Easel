@@ -8,6 +8,7 @@ import { matches } from "@/lib/keyboard";
 import { usePresence } from "@/lib/motion";
 import { workspacePath } from "@/lib/paths";
 import { readStorage, writeStorage } from "@/lib/storage";
+import { ArriveOnce } from "@/ui/arrive-once";
 import {
   AlignLeft,
   Clock,
@@ -22,7 +23,6 @@ import {
   X,
 } from "@/ui/icons";
 import { Popover, PopoverContent, PopoverTrigger } from "@/ui/popover";
-import { ArriveOnce } from "@/ui/arrive-once";
 import { Tooltip } from "@/ui/tooltip";
 import { usePathname, useRouter } from "next/navigation";
 import { type ReactNode, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
@@ -377,7 +377,7 @@ function Starters({
             type="button"
             onClick={() => onPick(s.prompt, s.send)}
             className={cn(
-              "agent-starter easel-hover easel-press group -mx-2 flex min-h-8 items-center gap-2.5 rounded-[6px] px-2 py-1 text-left text-[14px] leading-[20px] text-[var(--text-secondary)] outline-none hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] focus-visible:shadow-[var(--shadow-focus)]",
+              "agent-starter easel-hover group -mx-2 flex min-h-8 items-center gap-2.5 rounded-[6px] px-2 py-1 text-left text-[14px] leading-[20px] text-[var(--text-secondary)] outline-none hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] focus-visible:shadow-[var(--shadow-focus)] active:bg-[var(--bg-active)]",
               s.late && "ai-fade",
             )}
           >
@@ -389,24 +389,27 @@ function Starters({
         ))}
       </div>
       {earlier.length ? (
-        <div className="ai-fade flex flex-col gap-px">
-          <div className="px-0 pb-1 text-[12px] font-medium text-[var(--text-tertiary)]">
-            Pick up where you left off
+        // Its own fade sits one level in: the greeting's arrival owns the outer box's animation.
+        <div>
+          <div className="ai-fade flex flex-col gap-px">
+            <div className="px-0 pb-1 text-[12px] font-medium text-[var(--text-tertiary)]">
+              Pick up where you left off
+            </div>
+            {earlier.map((t) => (
+              <button
+                key={t.id}
+                type="button"
+                onClick={() => onOpenThread(t.id)}
+                className="easel-hover -mx-2 flex h-8 items-center gap-2.5 rounded-[6px] px-2 text-left text-[14px] text-[var(--text-secondary)] outline-none hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] focus-visible:shadow-[var(--shadow-focus)] active:bg-[var(--bg-active)]"
+              >
+                <MessageSquare size={16} className="shrink-0 text-[var(--text-tertiary)]" />
+                <span className="min-w-0 flex-1 truncate">{t.title}</span>
+                <span className="shrink-0 text-[12px] text-[var(--text-tertiary)]">
+                  {relativeDay(t.lastMessageAt)}
+                </span>
+              </button>
+            ))}
           </div>
-          {earlier.map((t) => (
-            <button
-              key={t.id}
-              type="button"
-              onClick={() => onOpenThread(t.id)}
-              className="easel-hover easel-press -mx-2 flex h-8 items-center gap-2.5 rounded-[6px] px-2 text-left text-[14px] text-[var(--text-secondary)] outline-none hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] focus-visible:shadow-[var(--shadow-focus)]"
-            >
-              <MessageSquare size={16} className="shrink-0 text-[var(--text-tertiary)]" />
-              <span className="min-w-0 flex-1 truncate">{t.title}</span>
-              <span className="shrink-0 text-[12px] text-[var(--text-tertiary)]">
-                {relativeDay(t.lastMessageAt)}
-              </span>
-            </button>
-          ))}
         </div>
       ) : null}
     </ArriveOnce>

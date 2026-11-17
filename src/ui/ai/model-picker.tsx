@@ -152,10 +152,11 @@ export function ModelPicker({
         role="option"
         aria-selected={isSelected}
         data-index={i}
+        data-highlighted={active === i || undefined}
         onMouseMove={() => setActive(i)}
         onClick={() => choose(model)}
         className={cn(
-          "flex cursor-pointer items-center gap-2.5 rounded-[6px] px-2 py-1.5",
+          "easel-row-hover flex cursor-pointer items-center gap-2.5 rounded-[6px] px-2 py-1.5",
           active === i && "bg-[var(--bg-hover)]",
         )}
       >
@@ -237,7 +238,7 @@ export function ModelPicker({
           {defaultOption && !query.trim() ? row(null) : null}
           {rows.map((group) => (
             <div key={group.provider}>
-              <div className="px-2 pt-2 pb-1 text-[11px] font-medium text-[var(--text-tertiary)]">
+              <div className="px-2 pt-2 pb-1 text-[12px] font-medium text-[var(--text-tertiary)]">
                 {group.provider}
               </div>
               {group.models.map((model) => row(model))}

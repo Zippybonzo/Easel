@@ -11,6 +11,7 @@ import { Skeleton } from "@/ui/skeleton";
 import { useToast } from "@/ui/toast";
 import {
   type ReactNode,
+  type RefObject,
   forwardRef,
   memo,
   useCallback,
@@ -73,15 +74,17 @@ export const ConversationView = forwardRef<
   const loading = state.status === "loading";
   const rowKey = useRowKeys(state.messages);
 
-  // A conversation that opens, or loads, appears in place; only what arrives after it has
-  // settled moves (see `.ai-conversation` in ai.css).
-  const [settled, setSettled] = useState(false);
+  // A conversation that opens, or loads, appears in place; only what arrives once it has
+  // settled moves (see `RowArrival`).
+  const settled = useRef(false);
   useEffect(() => {
     if (loading) {
-      setSettled(false);
+      settled.current = false;
       return;
     }
-    const timer = setTimeout(() => setSettled(true), 400);
+    const timer = setTimeout(() => {
+      settled.current = true;
+    }, 400);
     return () => clearTimeout(timer);
   }, [loading]);
 
@@ -246,16 +249,15 @@ export const ConversationView = forwardRef<
         ref={scroller}
         onScroll={onScroll}
         className={cn(
-          "easel-scroll easel-touch-scroll relative min-h-0 flex-1 overflow-y-auto overscroll-contain",
+          "ai-scroll-fade easel-scroll easel-touch-scroll relative min-h-0 flex-1 overflow-y-auto overscroll-contain",
           variant === "panel" ? "px-4" : "px-4 sm:px-6",
         )}
       >
         <div
           className={cn(
-            "ai-conversation mx-auto flex flex-col gap-5 pb-6 pt-4",
+            "mx-auto flex flex-col gap-5 pb-6 pt-4",
             variant === "page" && "max-w-[720px] pb-10 pt-4",
           )}
-          data-settled={settled || undefined}
           aria-live="polite"
           aria-relevant="additions"
         >
@@ -289,38 +291,42 @@ export const ConversationView = forwardRef<
             const isLastRow = rowIndex === rows.length - 1;
             if (row.kind === "quiet")
               return (
-                <QuietRuns key={row.entries[0]!.id} entries={row.entries} onNavigate={navigate} />
+                <RowArrival key={row.entries[0]!.id} settled={settled}>
+                  <QuietRuns entries={row.entries} onNavigate={navigate} />
+                </RowArrival>
               );
             if (row.kind === "run")
               return (
-                <RunSection
-                  key={row.entry.id}
-                  entry={row.entry}
-                  working={isLastRow && !!runWorking && !row.entry.reply?.turn.finish}
-                  last={isLastRow}
-                  onNavigate={navigate}
-                  onAddToPage={canInsert && !working ? addToPage : undefined}
-                />
+                <RowArrival key={row.entry.id} settled={settled}>
+                  <RunSection
+                    entry={row.entry}
+                    working={isLastRow && !!runWorking && !row.entry.reply?.turn.finish}
+                    last={isLastRow}
+                    onNavigate={navigate}
+                    onAddToPage={canInsert && !working ? addToPage : undefined}
+                  />
+                </RowArrival>
               );
             const { message, index } = row;
             const isLast = index === state.messages.length - 1;
             return (
-              <MessageRow
-                key={rowKey(message.id)}
-                message={message}
-                last={isLast}
-                canRetry={isLast && !working && index > 0 && conversation.canResend}
-                canEdit={index === lastUser && !working && !blocked && conversation.canResend}
-                onEdit={edit}
-                onAddToPage={canInsert && !working ? addToPage : undefined}
-                canSaveSkill={!!state.threadId && !state.agent && index >= 3}
-                agent={state.agent}
-                threadId={state.threadId}
-                skillsHref={skillsHref}
-                onNavigate={navigate}
-                onRetry={retry}
-                onSaveAsPage={saveAsPage}
-              />
+              <RowArrival key={rowKey(message.id)} settled={settled}>
+                <MessageRow
+                  message={message}
+                  last={isLast}
+                  canRetry={isLast && !working && index > 0 && conversation.canResend}
+                  canEdit={index === lastUser && !working && !blocked && conversation.canResend}
+                  onEdit={edit}
+                  onAddToPage={canInsert && !working ? addToPage : undefined}
+                  canSaveSkill={!!state.threadId && !state.agent && index >= 3}
+                  agent={state.agent}
+                  threadId={state.threadId}
+                  skillsHref={skillsHref}
+                  onNavigate={navigate}
+                  onRetry={retry}
+                  onSaveAsPage={saveAsPage}
+                />
+              </RowArrival>
             );
           })}
           {state.following && !working && !runWorking ? (
@@ -370,7 +376,7 @@ export const ConversationView = forwardRef<
             }}
             data-state={jump.state}
             tabIndex={away ? undefined : -1}
-            className="ai-jump easel-press absolute -top-11 left-1/2 z-10 flex h-8 -translate-x-1/2 items-center gap-1 rounded-[8px] bg-[var(--bg-primary)] px-3 text-[12px] font-medium text-[var(--text-secondary)] outline-none hover:bg-[var(--bg-secondary)] hover:text-[var(--text-primary)] focus-visible:shadow-[var(--shadow-focus)]"
+            className="ai-jump easel-press absolute -top-11 left-1/2 z-10 flex h-8 -translate-x-1/2 items-center gap-1 rounded-[6px] bg-[var(--bg-primary)] px-3 text-[12px] font-medium text-[var(--text-secondary)] outline-none hover:bg-[var(--bg-secondary)] hover:text-[var(--text-primary)] focus-visible:shadow-[var(--shadow-focus)]"
             style={{ boxShadow: "var(--shadow-popover)" }}
           >
             <ArrowDown size={14} />
@@ -540,14 +546,16 @@ function useRowKeys(messages: ChatMessage[]): (id: string) => string {
     messages: [],
   });
   const { keys: before, messages: was } = committed.current;
+  const present = new Set(messages.map((m) => m.id));
   const keys = new Map<string, string>();
   messages.forEach((message, index) => {
     let key = before.get(message.id);
     const previous = was[index];
+    // Only a local id that is gone hands its key on, so two rows never share one.
     if (
       !key &&
       previous &&
-      previous.id !== message.id &&
+      !present.has(previous.id) &&
       previous.role === message.role &&
       /^[ua]-/.test(previous.id)
     )
@@ -558,4 +566,18 @@ function useRowKeys(messages: ChatMessage[]): (id: string) => string {
     committed.current = { keys, messages };
   });
   return (id) => keys.get(id) ?? id;
+}
+
+/**
+ * A row that was already there when the conversation opened shows in place; one that arrives
+ * after (a message sent, a reply) plays its entrance. Decided once, when the row mounts, so
+ * nothing replays later.
+ */
+function RowArrival({ settled, children }: { settled: RefObject<boolean>; children: ReactNode }) {
+  const [still] = useState(() => !settled.current);
+  return (
+    <div className="contents" data-still={still || undefined}>
+      {children}
+    </div>
+  );
 }

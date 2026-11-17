@@ -159,6 +159,8 @@ export const AiPromptBox = forwardRef<AiPromptBoxHandle, AiPromptBoxProps>(funct
   // same line, as an inline command field does, rather than giving it a row of its own.
   const inline = !!leading && !footer;
 
+  // Stop and Send are the same element, so its fill eases from one to the other while the
+  // icon inside swaps in (.ai-swap).
   const button =
     working && onStop && !sending ? (
       <button
@@ -168,7 +170,7 @@ export const AiPromptBox = forwardRef<AiPromptBoxHandle, AiPromptBoxProps>(funct
         title="Stop (Esc)"
         className="easel-press flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[var(--text-primary)] text-[var(--bg-primary)] outline-none hover:opacity-85 focus-visible:shadow-[var(--shadow-focus)]"
       >
-        <span className="h-[9px] w-[9px] rounded-[2px] bg-current" aria-hidden />
+        <span className="ai-swap h-[9px] w-[9px] rounded-[2px] bg-current" aria-hidden />
       </button>
     ) : (
       <button
@@ -184,7 +186,7 @@ export const AiPromptBox = forwardRef<AiPromptBoxHandle, AiPromptBoxProps>(funct
             : "bg-[var(--bg-hover)] text-[var(--text-tertiary)]",
         )}
       >
-        <ArrowUp size={15} strokeWidth={2.4} />
+        <ArrowUp size={15} strokeWidth={2.4} className="ai-swap" />
       </button>
     );
 

@@ -73,13 +73,7 @@ function Heading({
       aria-controls={controls}
       className="easel-hover group/run -mx-1.5 flex h-7 min-w-0 max-w-full items-center gap-1.5 rounded-[6px] px-1.5 text-left text-[13px] text-[var(--text-tertiary)] outline-none hover:bg-[var(--bg-hover)] hover:text-[var(--text-secondary)] focus-visible:shadow-[var(--shadow-focus)]"
     >
-      <ChevronRight
-        size={12}
-        className={cn(
-          "shrink-0 transition-transform duration-(--dur-hover) ease-(--ease-out)",
-          open && "rotate-90",
-        )}
-      />
+      <ChevronRight size={12} data-open={open} className="easel-chevron shrink-0" />
       <span className="flex shrink-0">{icon}</span>
       <span className="shrink-0 font-medium text-[var(--text-secondary)]">{label}</span>
       {time ? <span className="shrink-0">· {time}</span> : null}

@@ -621,11 +621,12 @@ export const Composer = forwardRef<
               type="button"
               role="option"
               aria-selected={index === active}
+              data-highlighted={index === active || undefined}
               onMouseEnter={() => setActive(index)}
               onMouseDown={(e) => e.preventDefault()}
               onClick={() => pick(index)}
               className={cn(
-                "flex w-full items-center gap-2 rounded-[6px] px-2 py-1.5 text-left text-[14px] outline-none",
+                "easel-row-hover flex w-full items-center gap-2 rounded-[6px] px-2 py-1.5 text-left text-[14px] outline-none",
                 index === active && "bg-[var(--bg-hover)]",
               )}
             >
