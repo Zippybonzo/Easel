@@ -158,6 +158,134 @@ export function instrumentEnv(env: EaselEnv, stats: RequestStats): EaselEnv {
     PAGE_DOC: wrapNamespace(env.PAGE_DOC, stats),
     PRESENCE: wrapNamespace(env.PRESENCE, stats),
     ...(env.RATE_LIMIT ? { RATE_LIMIT: wrapNamespace(env.RATE_LIMIT, stats) } : {}),
+    ...(env.AGENT_RUN ? { AGENT_RUN: wrapNamespace(env.AGENT_RUN, stats) } : {}),
+  };
+}
+
+const DO_HANDLERS = ["fetch", "webSocketMessage", "webSocketClose", "webSocketError", "alarm"];
+
+export type DurableObjectTrace = {
+  ctx: DurableObjectState;
+  env: EaselEnv;
+  /** Wraps the object's event handlers so each one logs what it cost. */
+  attach: (target: object) => void;
+};
+
+/**
+ * Durable Object accounting, off unless `EASEL_PERF_LOG=1` (production gets `ctx` and `env`
+ * back untouched). Counts what billing counts: storage rows read and written (SQL cursors'
+ * own counters; one row per key for the key-value API; one row per alarm set or deleted), plus
+ * D1 statements and queue sends, and logs one `[perf-do]` line per handler with the wall-clock
+ * time it ran. A streamed response (an agent run) logs again when its body ends.
+ */
+export function traceDurableObject(
+  kind: string,
+  ctx: DurableObjectState,
+  env: EaselEnv,
+): DurableObjectTrace {
+  if (env.EASEL_PERF_LOG !== "1") return { ctx, env, attach: () => {} };
+  const id = ctx.id.toString().slice(0, 8);
+  const counts = { kr: 0, kw: 0, al: 0, jobs: 0 };
+  const cursors: { rowsRead: number; rowsWritten: number }[] = [];
+  const d1 = newStats();
+  const bound = (target: object, prop: string | symbol) => {
+    const value = Reflect.get(target, prop);
+    return typeof value === "function" ? value.bind(target) : value;
+  };
+  const keyCount = (arg: unknown) =>
+    Array.isArray(arg) ? arg.length : arg && typeof arg === "object" ? Object.keys(arg).length : 1;
+  const counted =
+    (target: object, prop: string, field: keyof typeof counts, size = keyCount) =>
+    (...args: unknown[]) => {
+      counts[field] += size(args[0]);
+      return (Reflect.get(target, prop) as (...a: unknown[]) => unknown).apply(target, args);
+    };
+  const sql = new Proxy(ctx.storage.sql, {
+    get: (target, prop) =>
+      prop === "exec"
+        ? (query: string, ...bindings: unknown[]) => {
+            const cursor = target.exec(query, ...(bindings as SqlStorageValue[]));
+            cursors.push(cursor);
+            return cursor;
+          }
+        : bound(target, prop),
+  });
+  const storage = new Proxy(ctx.storage, {
+    get: (target, prop) => {
+      if (prop === "sql") return sql;
+      if (prop === "get") return counted(target, prop, "kr");
+      if (prop === "put" || prop === "delete") return counted(target, prop, "kw");
+      if (prop === "setAlarm" || prop === "deleteAlarm")
+        return counted(target, prop, "al", () => 1);
+      return bound(target, prop);
+    },
+  });
+  const tracedCtx = new Proxy(ctx, {
+    get: (target, prop) => (prop === "storage" ? storage : bound(target, prop)),
+  });
+  const jobs = new Proxy(env.JOBS, {
+    get: (target, prop) =>
+      prop === "send" || prop === "sendBatch"
+        ? counted(target, prop, "jobs", (arg) => (Array.isArray(arg) ? arg.length : 1))
+        : bound(target, prop),
+  });
+  const log = (h: string, started: number, extra?: Record<string, unknown>) => {
+    let rr = 0;
+    let rw = 0;
+    for (const cursor of cursors.splice(0)) {
+      rr += cursor.rowsRead;
+      rw += cursor.rowsWritten;
+    }
+    console.log(
+      `[perf-do] ${JSON.stringify({ t: started, do: kind, id, event: "handled", h, ms: Date.now() - started, rr, rw, ...counts, d1: d1.d1, ...extra })}`,
+    );
+    counts.kr = counts.kw = counts.al = counts.jobs = 0;
+    d1.d1 = 0;
+  };
+  console.log(`[perf-do] ${JSON.stringify({ t: Date.now(), do: kind, id, event: "init" })}`);
+
+  const label = (name: string, args: unknown[]): { h: string; extra?: Record<string, unknown> } => {
+    if (name === "fetch") return { h: `fetch ${new URL((args[0] as Request).url).pathname}` };
+    if (name !== "webSocketMessage") return { h: name };
+    const message = args[1];
+    if (typeof message === "string") return { h: "message", extra: { text: message.length } };
+    const bytes = new Uint8Array(message as ArrayBuffer);
+    return { h: "message", extra: { type: bytes[0], sub: bytes[1], bytes: bytes.byteLength } };
+  };
+  return {
+    ctx: tracedCtx,
+    env: { ...env, DB: wrapD1(env.DB, d1), JOBS: jobs },
+    attach(target) {
+      for (const name of DO_HANDLERS) {
+        const original = Reflect.get(target, name);
+        if (typeof original !== "function") continue;
+        Object.defineProperty(target, name, {
+          configurable: true,
+          writable: true,
+          value: async (...args: unknown[]) => {
+            const started = Date.now();
+            const { h, extra } = label(name, args);
+            const result = await Promise.resolve(original.apply(target, args)).finally(() =>
+              log(h, started, extra),
+            );
+            const response = result as Response | undefined;
+            if (
+              name === "fetch" &&
+              response?.body &&
+              response.headers.get("content-type")?.startsWith("text/event-stream")
+            ) {
+              const { readable, writable } = new TransformStream();
+              void response.body
+                .pipeTo(writable)
+                .catch(() => undefined)
+                .finally(() => log(`${h} stream`, started));
+              return new Response(readable, response);
+            }
+            return result;
+          },
+        });
+      }
+    },
   };
 }
 
