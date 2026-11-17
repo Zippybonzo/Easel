@@ -60,6 +60,10 @@ export function announceNavigation(intent: NavIntent) {
   // do its comments, which its editor waits on (a page being made has none).
   warmPageBody(intent.kind);
   if (!intent.fresh && intent.kind !== "base") prefetchComments(intent.id);
+  // Its live connection too: the stored copy starts loading and the sync starts now, beside the
+  // page's own request, rather than once the editor has mounted.
+  if (!intent.fresh && (intent.kind === "page" || intent.kind === undefined))
+    void import("@/editor/collab/pool").then((m) => m.prewarmProvider(intent.id)).catch(() => {});
 }
 
 export function clearNavigation(id?: string) {

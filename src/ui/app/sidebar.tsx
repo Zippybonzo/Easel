@@ -1569,7 +1569,7 @@ export const Sidebar = memo(function Sidebar({
 
           <div className="easel-sidebar-dock shrink-0 px-2 pb-2">
             {editing ? (
-              <Button className="w-full" onClick={() => setEditing(false)}>
+              <Button variant="primary" className="w-full" onClick={() => setEditing(false)}>
                 Done
               </Button>
             ) : (

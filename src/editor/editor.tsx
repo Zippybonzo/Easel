@@ -69,6 +69,7 @@ import { copyBlockLink } from "./block-menu";
 import { BlockSideMenu } from "./block-side-menu";
 import { EaselEditorContext } from "./blocks/editor-context";
 import { codeHighlightExtension } from "./code-highlight";
+import { rememberEditorUser, takeProvider } from "./collab/pool";
 import { type ConnectionStatus, EaselProvider } from "./collab/provider";
 import { BlockColorContextItem, TextColorButton } from "./color-menu";
 import { EaselThreadStore } from "./comments-store";
@@ -250,7 +251,9 @@ function PageEditorSession(props: PageEditorProps) {
   }, [threadStore]);
 
   useEffect(() => {
-    const next = new EaselProvider(pageId, undefined, userId);
+    rememberEditorUser(userId);
+    // Opened when the link was followed, if it was (see ./collab/pool), else now.
+    const next = takeProvider(pageId, userId) ?? new EaselProvider(pageId, undefined, userId);
     setProvider(next);
     return () => {
       try {
