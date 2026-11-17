@@ -2,6 +2,7 @@
 
 import { debounce } from "@/lib/debounce";
 import { ApiError, apiGet } from "@/lib/fetcher";
+import { scrollBehavior } from "@/lib/motion";
 import { pageTitleText } from "@/lib/page-title";
 import { announceNavigation } from "@/ui/app/nav-intent";
 import { FileText, Link2, Lock, Search } from "@/ui/icons";
@@ -601,7 +602,7 @@ export const TableOfContents = createReactBlockSpec(
                   e.preventDefault();
                   document
                     .querySelector(`[data-id="${h.id}"]`)
-                    ?.scrollIntoView({ behavior: "smooth" });
+                    ?.scrollIntoView({ behavior: scrollBehavior() });
                 }}
               >
                 {h.text}

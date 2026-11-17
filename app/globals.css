@@ -470,7 +470,10 @@
   }
 }
 
-/* Lets height animate to and from auto (toggle blocks); other browsers just fade. */
+/*
+ * Lets height animate to and from auto where a transition asks for it, in browsers that allow
+ * it. Toggles no longer rely on it: they collapse with grid rows, which works everywhere.
+ */
 :root {
   /* biome-ignore lint/correctness/noUnknownProperty: too new for Biome's property list */
   interpolate-size: allow-keywords;
