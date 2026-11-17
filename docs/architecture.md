@@ -36,9 +36,14 @@ which is atomic. Denormalised columns (`pages.database_id`, `pages.teamspace_id`
 
 ## Realtime
 
-`PageDocument` owns the Yjs document. Updates are appended to the Durable Object's own SQLite
-(`updates(seq, bytes, ts, user_id)`), compacted to a single state vector every 50 updates or
-256 KB and whenever a snapshot is written, and mirrored to D1 two seconds after the last edit
+`PageDocument` owns the Yjs document. Updates are applied and relayed to peers the moment they
+arrive, and logged to the Durable Object's own SQLite (`updates(seq, bytes, ts, user_id)`) a
+burst at a time: the first update after a quiet second is written at once, the rest of the burst
+is held in memory and written as one merged row a second later (sooner past 64 KB or when a
+different editor starts typing; on close, on the snapshot alarm and before a blank document is
+refused, anything held is flushed). `seq` is numbered by the object rather than AUTOINCREMENT, so
+an insert costs one row, not two. The log is compacted to a single state vector every 50 updates
+or 256 KB and whenever a snapshot is written, and mirrored to D1 two seconds after the last edit
 (at least every ten seconds while edits keep arriving): BlockNote JSON into
 `page_documents.snapshot_json`, derived text into `plain_text`, and block references into
 `page_block_index`. The DO remembers hashes of what it last wrote, so the block index rewrite,
@@ -46,8 +51,9 @@ reminder statements and `index_page` job are skipped when an edit didn't change 
 Read-only clients have their update messages dropped by the DO rather than being trusted to
 behave.
 
-Durable Objects are billed by memory held over wall-clock time, so both classes are built to
-stop holding anything. Keepalive pings are answered by `setWebSocketAutoResponse`, which never
+Durable Objects are billed for requests, for duration while an object can't hibernate, and for
+SQLite rows read and written, so both classes are built to stop holding anything and to write
+as few rows as they can. Keepalive pings are answered by `setWebSocketAutoResponse`, which never
 wakes the object. Editor clients send no awareness at all while nobody else is on the page and
 re-announce their state when a peer appears (see "Durable Object cost" below for the rest of
 the client-side rules). `PageDocument` releases its `Y.Doc` once the
@@ -166,10 +172,14 @@ counters in memory only and lets itself be evicted between bursts.
 
 ## Durable Object cost
 
-The bill is dominated by Durable Object duration: 128 MB × wall-clock seconds for every moment
-an object is in memory and not hibernated. Every inbound WebSocket message (other than the
-auto-answered `"ping"`), alarm and `fetch` wakes an object and restarts a ~10s grace window
-before it can hibernate again, so the lever is how often idle-but-open tabs send anything.
+Three meters matter: requests (inbound WebSocket messages count 1 in 20), duration (128 MB ×
+the seconds an object is handling something or can't hibernate; an idle object that can
+hibernate is not billed), and SQLite rows written (deletes and alarms included). Measured on a
+real build with `EASEL_PERF_LOG=1` (which logs per-handler rows, alarms and D1 calls), typing was
+the biggest cost and it was rows, not wakes: each keystroke is one Yjs update and used to write
+about 3.3 rows. Idle tabs, awareness and scrolling already cost close to nothing. Every inbound
+WebSocket message (other than the auto-answered `"ping"`), alarm and `fetch` still wakes an
+object, so the rules below keep idle-but-open tabs quiet as well.
 
 | Source | Rule | Where |
 |---|---|---|
@@ -180,6 +190,8 @@ before it can hibernate again, so the lever is how often idle-but-open tabs send
 | Idle tab | After `IDLE_PARK_MS` = 5 min without pointer, key, wheel, touch or focus input, the same withdrawal; any input restores it. | same |
 | Cursor bursts | Coalesced to one message per 100ms. This affects request count, not duration — the object is resident anyway while someone is moving. | `AWARENESS_DELAY_MS` |
 | Presence navigation | Announced 1.5s after navigation settles (`PRESENCE_NAVIGATE_DEBOUNCE_MS`) and only when the page id changes, so view switches and quick hops cost nothing. | `providers.tsx` |
+| Update log | Written a burst at a time: the first update after a quiet second at once, the rest merged into one row a second later (64 KB or a change of editor writes sooner). Rows numbered by the object, so no `sqlite_sequence` write. About 86% fewer rows while typing. The held-update timer keeps the object resident for the burst, a deliberate trade of a little duration for most of the rows. | `PageDocument.persistUpdate` / `flushHeld` |
+| Agent edits | A paced agent edit on a page someone is watching writes one snapshot when the agent takes its cursor off the page, not one per step (and one `index_page` job, not one per step); an unwatched edit still saves at once. | `PageDocument` `/agent-presence` |
 | Snapshot alarm | 2s after the last edit, at most 10s while edits continue; a session that ends while the alarm is pending writes its snapshot on close and deletes the alarm instead of being woken again. | `PageDocument.webSocketClose` / `alarm` |
 | Room socket (cursors, selection) | Awareness follows the page rules above: nothing while alone, one message per 100ms, 60s renewal with a peer present, parked after 15s hidden / 5 min idle, slow peer timeout. One message on connect even alone (it is how the first peer sees you). Pointer movement is the same cursor, so ten moves a second is ten messages at most while a peer is present and none while alone. | `RoomClient` |
 | Room occupancy | Two D1 writes per room session (first join, last leave) from the object, plus at most one re-assert per ten minutes while sockets exist. Writers read it through a 30s/3s isolate cache. | `PageDocument.setOccupied`, `publish.ts` |
