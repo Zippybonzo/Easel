@@ -8,7 +8,7 @@ const TEAMS = [
 ];
 
 const PEOPLE = [
-  { y: 228, fill: "var(--chip-purple)", line: 70, role: "Full access" },
+  { y: 228, fill: "var(--chip-blue)", line: 70, role: "Full access" },
   { y: 262, fill: "var(--chip-pink)", line: 92, role: "Can edit" },
   { y: 296, fill: "var(--chip-yellow)", line: 58, role: "Can view" },
 ];

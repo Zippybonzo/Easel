@@ -647,8 +647,12 @@ export function SettingsDialog({
               : { translate: "-50% -50%", boxShadow: "var(--shadow-popover)" }
           }
           onOpenAutoFocus={(e) => {
-            if (isMobile) return;
             e.preventDefault();
+            // On a phone, focusing the search box would raise the keyboard over the list.
+            if (isMobile) {
+              e.currentTarget instanceof HTMLElement && e.currentTarget.focus();
+              return;
+            }
             navRef.current
               ?.querySelector<HTMLButtonElement>(
                 `[data-settings-nav][data-tab-id="${resolveSettingsTab(initialTab, user.role)}"]`,

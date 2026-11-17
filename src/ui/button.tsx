@@ -16,13 +16,13 @@ const button = cva(
         primary:
           "bg-[var(--accent-fill)] text-white hover:bg-[var(--accent-fill-hover)] active:brightness-95",
         softPrimary:
-          "bg-[var(--accent-bg)] text-[var(--accent-text)] hover:bg-[rgba(35,131,226,0.18)] active:brightness-95",
+          "bg-[var(--accent-bg)] text-[var(--accent-text)] hover:bg-[var(--accent-bg-hover)] active:brightness-95",
         dangerFill: "bg-[var(--danger-fill)] text-white hover:opacity-85 active:opacity-70",
         outline:
           "border border-[var(--border-strong)] text-[var(--text-primary)] hover:bg-[var(--bg-hover)] active:bg-[var(--bg-active)]",
         subtle:
           "text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] active:bg-[var(--bg-active)]",
-        danger: "text-[var(--danger)] hover:bg-[var(--bg-hover)] active:bg-[var(--bg-active)]",
+        danger: "text-[var(--danger-text)] hover:bg-[var(--bg-hover)] active:bg-[var(--bg-active)]",
         ghost: "text-[var(--text-secondary)] hover:text-[var(--text-primary)]",
       },
       size: {
@@ -78,4 +78,4 @@ export const iconButtonClass =
   "easel-hover easel-press flex h-7 w-7 shrink-0 items-center justify-center rounded-[6px] text-[var(--text-tertiary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-secondary)] active:bg-[var(--bg-active)] disabled:pointer-events-none disabled:opacity-40";
 
 export const iconButtonSmClass =
-  "easel-hover easel-press flex h-6 w-6 shrink-0 items-center justify-center rounded-[6px] text-[var(--text-quaternary)] hover:bg-[var(--bg-active)] hover:text-[var(--text-secondary)] disabled:pointer-events-none disabled:opacity-40";
+  "easel-hover easel-press flex h-6 w-6 shrink-0 items-center justify-center rounded-[6px] text-[var(--text-tertiary)] hover:bg-[var(--bg-active)] hover:text-[var(--text-secondary)] disabled:pointer-events-none disabled:opacity-40";

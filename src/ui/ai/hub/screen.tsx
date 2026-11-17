@@ -54,7 +54,7 @@ export function AiHubNav({ className }: { className?: string }) {
 
   return (
     <nav aria-label="Easel Agent" className={cn("pt-4 sm:pt-6", className)} data-ai-hub-nav>
-      <div className="easel-scroll -mx-1 flex gap-0.5 overflow-x-auto px-1 pb-1">
+      <div className="easel-scroll -mx-1 -mt-1 flex gap-0.5 overflow-x-auto p-1">
         {tabs.map((tab) => {
           const current = active === tab.id;
           const Icon = tab.icon;

@@ -129,7 +129,7 @@ function shade(stops: Rgb[], t: number): Rgb {
 const isDark = () => {
   const root = document.documentElement;
   const set = root.dataset.theme;
-  if (set === "dark") return true;
+  if (set === "dark" || set === "amoled") return true;
   if (set === "light") return false;
   return window.matchMedia?.("(prefers-color-scheme: dark)").matches ?? false;
 };

@@ -5,7 +5,8 @@
   --font-mono: iawriter-mono, Nitti, Menlo, Courier, monospace;
 
   --text-primary: rgb(55, 53, 47);
-  --text-secondary: rgba(55, 53, 47, 0.7);
+  /* 0.72 keeps secondary text at 4.5:1 on every surface it sits on, hovered rows included. */
+  --text-secondary: rgba(55, 53, 47, 0.72);
   --text-tertiary: rgba(55, 53, 47, 0.5);
   --text-quaternary: rgba(55, 53, 47, 0.25);
   /*
@@ -28,15 +29,17 @@
   --accent: rgb(35, 131, 226);
   /*
    * White text needs 4.5:1, which --accent (3.9:1) misses, so anything filled with the accent
-   * under white text uses --accent-fill (4.7:1), and accent-coloured text uses --accent-text.
-   * Same for red: --danger-fill under white text, --danger-text for red words.
+   * under white text uses --accent-fill (4.7:1), and accent-coloured text uses --accent-text,
+   * which also clears 4.5:1 on --accent-bg and its hover. Same for red: --danger-fill under
+   * white text, --danger-text for red words.
    */
   --accent-fill: rgb(0, 117, 211);
   --accent-fill-hover: rgb(0, 104, 190);
-  --accent-text: rgb(0, 117, 211);
+  --accent-text: rgb(0, 106, 194);
   --danger-fill: rgb(205, 60, 60);
   --danger-text: rgb(196, 52, 52);
   --accent-bg: rgba(35, 131, 226, 0.1);
+  --accent-bg-hover: rgba(35, 131, 226, 0.16);
   --selection: rgba(35, 131, 226, 0.28);
   --search-highlight: rgba(255, 196, 0, 0.42);
   --danger: rgb(235, 87, 87);
@@ -144,7 +147,7 @@
   --ai-squiggle-rest: rgba(55, 53, 47, 0.46);
   --ai-squiggle-from: #6a46ee;
   --ai-squiggle-to: #a35cf2;
-  --ai-shimmer-base: rgba(55, 53, 47, 0.45);
+  --ai-shimmer-base: rgba(55, 53, 47, 0.5);
   --ai-shimmer-peak: rgb(55, 53, 47);
 
   --dur-hover: 90ms;
@@ -222,10 +225,12 @@
   --border-strong: rgba(255, 255, 255, 0.16);
   --accent: rgb(35, 131, 226);
   --accent-bg: rgba(35, 131, 226, 0.2);
+  --accent-bg-hover: rgba(35, 131, 226, 0.26);
   --selection: rgba(35, 131, 226, 0.35);
   --search-highlight: rgba(255, 196, 0, 0.3);
   --danger: rgb(255, 115, 105);
-  --accent-text: rgb(35, 131, 226);
+  /* Lifted from --accent so blue words clear 4.5:1 on the page and on --accent-bg. */
+  --accent-text: rgb(82, 156, 236);
   --danger-text: var(--danger);
   --code-inline-text: #ff7369;
   --bg-tooltip: rgb(47, 47, 47);
@@ -242,7 +247,7 @@
   --ai-squiggle-rest: rgba(255, 255, 255, 0.42);
   --ai-squiggle-from: #8f6cff;
   --ai-squiggle-to: #c79bff;
-  --ai-shimmer-base: rgba(255, 255, 255, 0.36);
+  --ai-shimmer-base: rgba(255, 255, 255, 0.42);
   --ai-shimmer-peak: rgba(255, 255, 255, 0.92);
   --accent-ring: rgba(35, 131, 226, 0.45);
   /* The solid inner ring alone clears 3:1 against every field background. */
@@ -310,26 +315,32 @@
 /*
  * AMOLED: the dark theme on true black. Everything not listed here is inherited from the dark
  * block above, so a new dark token only needs adding in one place. Surfaces step up from #000
- * in small, even increments so panels still separate; borders and popover rings are a little
- * stronger because shadows vanish on black.
+ * in small, even increments so panels still separate. Shadows vanish on black, so borders,
+ * hovers and tints are set to stand off #000 at least as much as dark's do off #191919, and a
+ * floating surface carries a brighter ring and a faint light halo where dark has its shadow.
  */
 :root[data-theme="amoled"] {
+  /* Faint inks lose more on #000 than on #191919: lifted so hints read as they do in dark. */
+  --text-tertiary: rgba(255, 255, 255, 0.38);
+  --text-quaternary: rgba(255, 255, 255, 0.2);
   --bg-primary: #000000;
   --bg-sidebar: #0a0a0a;
   --bg-secondary: #121212;
-  --bg-hover: rgba(255, 255, 255, 0.07);
-  --bg-active: rgba(255, 255, 255, 0.12);
+  --bg-hover: rgba(255, 255, 255, 0.09);
+  --bg-active: rgba(255, 255, 255, 0.14);
   --sidebar-hover: rgba(255, 255, 255, 0.06);
   --sidebar-active: rgba(255, 255, 255, 0.09);
   --bg-overlay: rgba(0, 0, 0, 0.78);
-  --border: rgba(255, 255, 255, 0.11);
+  --border: rgba(255, 255, 255, 0.14);
   --border-strong: rgba(255, 255, 255, 0.2);
   --bg-tooltip: #1c1c1c;
   --bg-input: rgba(255, 255, 255, 0.07);
-  --shadow-popover: rgba(255, 255, 255, 0.12) 0 0 0 1px, rgba(0, 0, 0, 0.6) 0 2px 4px,
+  --ai-bg: rgba(157, 124, 240, 0.15);
+  --ai-bg-strong: rgba(157, 124, 240, 0.24);
+  --shadow-popover: rgba(255, 255, 255, 0.17) 0 0 0 1px, rgba(255, 255, 255, 0.05) 0 0 12px,
     rgba(0, 0, 0, 0.8) 0 12px 28px -6px;
-  --shadow-card: rgba(0, 0, 0, 0.8) 0 1px 2px, rgba(255, 255, 255, 0.09) 0 0 0 1px;
-  --shadow-card-hover: rgba(0, 0, 0, 0.9) 0 2px 6px, rgba(255, 255, 255, 0.14) 0 0 0 1px;
+  --shadow-card: rgba(0, 0, 0, 0.8) 0 1px 2px, rgba(255, 255, 255, 0.12) 0 0 0 1px;
+  --shadow-card-hover: rgba(0, 0, 0, 0.9) 0 2px 6px, rgba(255, 255, 255, 0.17) 0 0 0 1px;
 
   --color-bg-gray: #1c1c1c;
   --color-bg-brown: #2e1f18;

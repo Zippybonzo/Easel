@@ -7,6 +7,16 @@ import { useEffect } from "react";
 const MAX_STAGGER = 5;
 
 /**
+ * Winds a drawing's looping stories back to their first frame. They are held still until the
+ * drawing arrives (marketing.css), but may have run for a moment before this script did.
+ */
+function rewind(el: Element) {
+  for (const a of el.getAnimations?.({ subtree: true }) ?? []) {
+    if (a.timeline === document.timeline && "animationName" in a) a.currentTime = 0;
+  }
+}
+
+/**
  * The landing page's scroll behaviour, all from observers (no per-frame JS):
  *
  *   - the nav takes its hairline once the page has scrolled off the top;
@@ -76,6 +86,7 @@ export function LandingMotion({ rootId }: { rootId: string }) {
           ordered.forEach((el, index) => {
             pending.delete(el);
             reveal.unobserve(el);
+            rewind(el);
             (el as HTMLElement).style.setProperty("--i", String(Math.min(index, MAX_STAGGER)));
             el.setAttribute("data-shown", "");
           });

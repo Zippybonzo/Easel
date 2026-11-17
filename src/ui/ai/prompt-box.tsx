@@ -251,8 +251,9 @@ export const AiPromptBox = forwardRef<AiPromptBoxHandle, AiPromptBoxProps>(funct
       {inline ? null : (
         <div className="flex items-center gap-1 px-2 pb-2">
           {/* One line whatever the width: on a phone the controls scroll sideways rather than
-              wrapping into each other and the send button. */}
-          <div className="easel-scroll -my-1 flex min-w-0 flex-1 items-center gap-0.5 overflow-x-auto whitespace-nowrap py-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden [&>*]:shrink-0">
+              wrapping into each other and the send button. The padding gives their focus rings
+              room inside the scroller, which would otherwise clip them. */}
+          <div className="easel-scroll -m-1 flex min-w-0 flex-1 items-center gap-0.5 overflow-x-auto whitespace-nowrap p-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden [&>*]:shrink-0">
             {footer}
           </div>
           {button}

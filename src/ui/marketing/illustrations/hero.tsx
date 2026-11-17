@@ -124,7 +124,7 @@ export function HeroIllustration({ className }: { className?: string }) {
               d="M676 252h120a12 12 0 0 1 12 12v34a12 12 0 0 1-12 12h-74l-22 16 6-16h-30a12 12 0 0 1-12-12v-34a12 12 0 0 1 12-12Z"
               fill={PAPER}
             />
-            <circle cx="684" cy="281" r="10" fill="var(--chip-purple)" />
+            <circle cx="684" cy="281" r="10" fill="var(--chip-blue)" />
             <path d="M704 274h86M704 288h52" strokeWidth="3" />
           </g>
         </g>
@@ -141,7 +141,7 @@ export function HeroIllustration({ className }: { className?: string }) {
 
       <g className="mk-in" style={delay(6)}>
         <g className="mk-wander-a">
-          <Cursor x={596} y={176} name="Ada" color="var(--color-text-purple)" />
+          <Cursor x={596} y={176} name="Ada" color="var(--color-text-blue)" />
         </g>
         <g className="mk-wander-b">
           <Cursor x={250} y={262} name="Kit" color="var(--color-text-green)" />

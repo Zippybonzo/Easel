@@ -44,6 +44,13 @@
     background-position: -110% 0;
   }
 }
+/* Without motion a stopped sweep would leave half a word lit; the words alone say it. */
+@media (prefers-reduced-motion: reduce) {
+  .ai-shimmer {
+    background: none;
+    color: var(--text-secondary);
+  }
+}
 
 /*
  * The caret that trails text while it is being written, set inside the last block so it sits
@@ -164,6 +171,13 @@
   }
   to {
     transform: translateX(260%);
+  }
+}
+/* Without motion: the whole line lit, still (as the prompt's orbit is), never a part-full bar. */
+@media (prefers-reduced-motion: reduce) {
+  .ai-progress::after {
+    width: 100%;
+    opacity: 0.6;
   }
 }
 
@@ -414,6 +428,12 @@
   }
   to {
     background: transparent;
+  }
+}
+/* Only colour changes here, nothing moves: the wash still shows where the answer went. */
+@media (prefers-reduced-motion: reduce) {
+  .easel-editor .ai-inserted-flash > .bn-block-content {
+    animation-duration: 1.8s !important;
   }
 }
 
@@ -1262,6 +1282,10 @@ button.ai-block-prompt:hover {
 }
 .agent-launcher[data-working] {
   box-shadow: var(--ai-glow);
+}
+/* Its shadow is set here, outside Tailwind's layers, so the focus ring has to be too. */
+.agent-launcher:focus-visible {
+  box-shadow: var(--shadow-focus), var(--shadow-popover);
 }
 .agent-launcher::before {
   content: "";

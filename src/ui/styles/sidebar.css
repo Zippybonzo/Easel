@@ -92,6 +92,11 @@
   background: var(--border-strong);
 }
 
+/* On pure black the sidebar's #0a0a0a is too close to the page to read as an edge: add a hairline. */
+:root[data-theme="amoled"] .easel-sidebar {
+  box-shadow: inset -1px 0 0 var(--border);
+}
+
 /* Trash keeps its own popover trigger; line it up with the other nav rows. */
 .easel-sidebar-trash > button {
   height: var(--sidebar-row);

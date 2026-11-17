@@ -29,6 +29,7 @@ import { type ReactNode, useCallback, useEffect, useLayoutEffect, useRef, useSta
 import { useWorkspace } from "../../app/providers";
 import { AgentAvatar, EaselAgentFace } from "../agent-avatar";
 import { AgentPageButton } from "../agents/agent-page-card";
+import { useVisibleViewport } from "../visible-viewport";
 import type { ComposerHandle } from "./composer";
 import {
   type AgentInfo,
@@ -189,6 +190,28 @@ function ResizeHandle() {
       <span className="easel-sidebar-resize-line !left-0" />
     </div>
   );
+}
+
+const FOCUSABLE =
+  "button:not([disabled]), a[href], input:not([disabled]), textarea:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex='-1'])";
+
+/**
+ * On a phone the panel is a modal sheet over the page, so Tab and Shift+Tab go round inside it
+ * instead of wandering off to the page hidden underneath.
+ */
+function keepFocusInside(event: React.KeyboardEvent<HTMLElement>) {
+  if (event.key !== "Tab" || event.defaultPrevented) return;
+  const items = [...event.currentTarget.querySelectorAll<HTMLElement>(FOCUSABLE)].filter(
+    (el) => el.getClientRects().length > 0 && !el.closest("[inert]"),
+  );
+  const first = items[0];
+  const last = items[items.length - 1];
+  if (!first || !last) return;
+  const active = document.activeElement;
+  if (event.shiftKey ? active === first : active === last) {
+    event.preventDefault();
+    (event.shiftKey ? last : first).focus();
+  }
 }
 
 async function loadAgent(agentId: string): Promise<AgentInfo | null> {
@@ -434,6 +457,8 @@ export function AgentPanel({
   const conversation = usePanelChat();
   const state = useConversation(conversation);
   const [historyOpen, setHistoryOpen] = useState(false);
+  // On a phone the sheet keeps to what the keyboard leaves visible, so the composer sits on it.
+  const visible = useVisibleViewport(mobile);
 
   const navigate = useCallback(
     (url: string) => {
@@ -459,10 +484,19 @@ export function AgentPanel({
       )}
       data-state={closing ? "closed" : "open"}
       style={
-        mobile ? { paddingTop: "var(--safe-top)", paddingBottom: "var(--safe-bottom)" } : undefined
+        mobile
+          ? visible
+            ? {
+                top: visible.top,
+                bottom: "auto",
+                height: visible.height,
+                paddingTop: "var(--safe-top)",
+              }
+            : { paddingTop: "var(--safe-top)", paddingBottom: "var(--safe-bottom)" }
+          : undefined
       }
       aria-label="Easel Agent"
-      {...(mobile ? { role: "dialog", "aria-modal": true } : {})}
+      {...(mobile ? { role: "dialog", "aria-modal": true, onKeyDown: keepFocusInside } : {})}
     >
       {mobile ? null : <ResizeHandle />}
       <div className="flex h-[var(--topbar-height)] shrink-0 items-center gap-1 pl-3 pr-2 md:w-[calc(var(--panel-width)-1px)]">

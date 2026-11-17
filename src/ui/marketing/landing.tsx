@@ -22,6 +22,7 @@ import {
   Workflow,
 } from "@/ui/icons";
 import type { CSSProperties, ComponentType, ReactNode } from "react";
+import { EaselAgentFace } from "../ai/agent-avatar";
 import { AiMark } from "../ai/mark";
 import { AgentIllustration } from "./illustrations/agent";
 import { BlankEaselIllustration } from "./illustrations/blank-easel";
@@ -67,7 +68,7 @@ const FEATURES: Feature[] = [
     id: "ai",
     eyebrow: "Easel Agent",
     icon: AgentMark,
-    tint: "purple",
+    tint: "ai",
     title: "An agent that already knows your work.",
     body: "Ask a question and Easel Agent answers from your own pages, with sources. Then hand it the work: it drafts pages, tidies databases and builds whole trackers in front of you, with exactly your permissions.",
     points: [
@@ -95,7 +96,7 @@ const FEATURES: Feature[] = [
     id: "collaboration",
     eyebrow: "Collaboration",
     icon: Users,
-    tint: "purple",
+    tint: "pink",
     title: "Edit together, in real time.",
     body: "See who is on the page, follow their cursors and talk it through in comments, right where the work is.",
     points: [
@@ -137,7 +138,7 @@ const FEATURES: Feature[] = [
     id: "self-hosting",
     eyebrow: "Self-hosting",
     icon: Code2,
-    tint: "pink",
+    tint: "brown",
     title: "Yours to run, on your own Cloudflare.",
     body: "Easel is open source and deploys to your own Cloudflare account as one Worker with D1, R2 and Durable Objects. Your pages live in your database.",
     points: [
@@ -158,7 +159,7 @@ const EXTRAS: { icon: LucideIcon; tint: string; title: string; body: string }[] 
   },
   {
     icon: MessageSquare,
-    tint: "purple",
+    tint: "pink",
     title: "Comments and mentions",
     body: "Discuss on the page, mention people and pages, and catch up in your inbox.",
   },
@@ -231,15 +232,18 @@ const NAV = [
   { href: "#self-hosting", label: "Self-hosting" },
 ];
 
+/** A colour's tint and ink for an icon's square. Purple is AI's alone, so it is spelled "ai". */
 const tint = (name: string) =>
-  ({
-    "--mk-tint": `var(--color-bg-${name})`,
-    "--mk-tint-ink": `var(--callout-icon-${name})`,
-  }) as CSSProperties;
+  (name === "ai"
+    ? { "--mk-tint": "var(--ai-bg-strong)", "--mk-tint-ink": "var(--ai-text)" }
+    : {
+        "--mk-tint": `var(--color-bg-${name})`,
+        "--mk-tint-ink": `var(--callout-icon-${name})`,
+      }) as CSSProperties;
 
-/** The eyebrow's icon for Easel Agent: its squiggle, purple. */
+/** The eyebrow's icon for Easel Agent: its own face, the little easel, in AI's purple. */
 function AgentMark({ size = 16 }: { size?: number }) {
-  return <AiMark size={size} />;
+  return <EaselAgentFace size={size + 4} />;
 }
 
 function Mark() {
@@ -366,12 +370,7 @@ export function Landing({ signInHref }: { signInHref: string }) {
             {AI_TOOLS.map((x) => {
               const Icon = x.icon;
               return (
-                <li
-                  key={x.title}
-                  className="mk-tile"
-                  data-reveal
-                  style={tint("purple")}
-                >
+                <li key={x.title} className="mk-tile" data-reveal>
                   <span className="mk-tile-icon">
                     <Icon size={18} aria-hidden />
                   </span>
@@ -391,12 +390,7 @@ export function Landing({ signInHref }: { signInHref: string }) {
             {EXTRAS.map((x) => {
               const Icon = x.icon;
               return (
-                <li
-                  key={x.title}
-                  className="mk-tile"
-                  data-reveal
-                  style={tint(x.tint)}
-                >
+                <li key={x.title} className="mk-tile" data-reveal style={tint(x.tint)}>
                   <span className="mk-tile-icon">
                     <Icon size={18} aria-hidden />
                   </span>

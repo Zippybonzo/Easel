@@ -2,7 +2,7 @@ import { Art, Cursor, Label, PAPER, SKETCH, Sparkle, Tick, ink } from "../sketch
 
 const PEOPLE = [
   { x: 398, fill: "var(--chip-pink)", initial: "S" },
-  { x: 422, fill: "var(--chip-purple)", initial: "A" },
+  { x: 422, fill: "var(--chip-blue)", initial: "A" },
   { x: 446, fill: "var(--chip-green)", initial: "K" },
 ];
 
@@ -82,14 +82,14 @@ export function CollabIllustration({ className }: { className?: string }) {
             d="M392 104h140a12 12 0 0 1 12 12v40a12 12 0 0 1-12 12H392a12 12 0 0 1-12-12v-12l-14-6 14-6v-16a12 12 0 0 1 12-12Z"
             fill={PAPER}
           />
-          <circle cx="402" cy="124" r="9" fill="var(--chip-purple)" />
+          <circle cx="402" cy="124" r="9" fill="var(--chip-blue)" />
           <path d="M418 120h60" strokeWidth="3" />
           <path d="M394 146h130M394 158h80" strokeWidth="3" opacity="0.35" />
         </g>
       </g>
 
       <g className="mk-ada">
-        <Cursor x={156} y={134} name="Ada" color="var(--color-text-purple)" />
+        <Cursor x={156} y={134} name="Ada" color="var(--color-text-blue)" />
       </g>
       <g className="mk-kit">
         <Cursor x={90} y={240} name="Kit" color="var(--color-text-green)" />

@@ -1432,8 +1432,9 @@ body:has(.easel-tooltip[data-state="instant-open"]) .easel-tooltip[data-state="c
     opacity: 0;
   }
 }
+/* Only opacity changes, nothing moves, so it keeps its fade: an instant one would never be seen. */
 @media (prefers-reduced-motion: reduce) {
   .easel-collab-flash {
-    animation-duration: 0.01s;
+    animation-duration: 1.4s !important;
   }
 }

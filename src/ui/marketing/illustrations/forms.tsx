@@ -23,11 +23,14 @@ export function FormsIllustration({ className }: { className?: string }) {
         <rect x="36" y="36" width="214" height="332" rx="10" fill={PAPER} />
         <path
           d="M46 36h194a10 10 0 0 1 10 10v36H36V46a10 10 0 0 1 10-10Z"
-          fill="var(--chip-purple)"
+          fill="var(--chip-blue)"
         />
         <path d="M58 110h122" strokeWidth="7" />
         <path d="M58 136h80" strokeWidth="3" opacity="0.5" />
         <rect x="58" y="146" width="170" height="28" rx="6" fill={PAPER} />
+        {/* The answer being typed. It stays in this group: on its own, one level line has no
+            height for the sketch filter's region to cover, and would vanish. */}
+        <path className="mk-stream mk-form-type" pathLength={1} d="M70 160h74" strokeWidth="3" />
         <path d="M58 200h100" strokeWidth="3" opacity="0.5" />
         <circle cx="66" cy="222" r="7" fill="var(--accent)" />
         <circle cx="66" cy="222" r="2.5" fill="#fff" stroke="none" />
@@ -36,9 +39,6 @@ export function FormsIllustration({ className }: { className?: string }) {
         <path d="M82 246h84" strokeWidth="3" opacity="0.35" />
         <rect x="58" y="266" width="170" height="38" rx="6" fill={PAPER} strokeDasharray="6 7" />
         <path d="M143 294v-16M136 284l7-7 7 7" strokeWidth="2" />
-      </g>
-      <g className="mk-form-fresh" filter={SKETCH} {...ink}>
-        <path className="mk-stream mk-form-type" pathLength={1} d="M70 160h74" strokeWidth="3" />
       </g>
       <g className="mk-form-submit">
         <g filter={SKETCH} {...ink}>

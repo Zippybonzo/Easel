@@ -4,7 +4,7 @@ import { useAi } from "@/ai/context";
 import { insertIntoPage, useCanInsertInto } from "@/ai/page-insert";
 import { cn } from "@/lib/cn";
 import { ApiError, apiDelete, apiGet, apiPost } from "@/lib/fetcher";
-import { usePresence } from "@/lib/motion";
+import { scrollBehavior, usePresence } from "@/lib/motion";
 import { workspacePath } from "@/lib/paths";
 import { ArrowDown } from "@/ui/icons";
 import { Skeleton } from "@/ui/skeleton";
@@ -103,7 +103,7 @@ export const ConversationView = forwardRef<
   const toBottom = useCallback((smooth = false) => {
     const el = scroller.current;
     if (!el) return;
-    el.scrollTo({ top: el.scrollHeight, behavior: smooth ? "smooth" : "auto" });
+    el.scrollTo({ top: el.scrollHeight, behavior: smooth ? scrollBehavior() : "auto" });
   }, []);
 
   // Keep up with the reply as it grows, if the person hasn't scrolled away from the bottom.
@@ -381,8 +381,7 @@ export const ConversationView = forwardRef<
               }}
               data-state={jump.state}
               tabIndex={away ? undefined : -1}
-              className="ai-jump easel-press absolute -top-11 left-1/2 z-10 flex h-8 -translate-x-1/2 items-center gap-1 rounded-[6px] bg-[var(--bg-primary)] px-3 text-[12px] font-medium text-[var(--text-secondary)] outline-none hover:bg-[var(--bg-secondary)] hover:text-[var(--text-primary)] focus-visible:shadow-[var(--shadow-focus)]"
-              style={{ boxShadow: "var(--shadow-popover)" }}
+              className="ai-jump easel-press absolute -top-11 left-1/2 z-10 flex h-8 -translate-x-1/2 items-center gap-1 rounded-[6px] bg-[var(--bg-primary)] px-3 text-[12px] font-medium text-[var(--text-secondary)] outline-none shadow-[var(--shadow-popover)] hover:bg-[var(--bg-secondary)] hover:text-[var(--text-primary)] focus-visible:shadow-[var(--shadow-focus),var(--shadow-popover)]"
             >
               <ArrowDown size={14} />
               {working ? "Jump to latest" : "Back to the end"}

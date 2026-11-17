@@ -8,12 +8,12 @@ const COLUMNS = [
 ];
 
 const CARDS = [
-  { col: 0, y: 98, line: 92, tag: "var(--chip-blue)", who: "var(--chip-purple)" },
+  { col: 0, y: 98, line: 92, tag: "var(--chip-blue)", who: "var(--chip-orange)" },
   { col: 0, y: 170, line: 70, tag: "var(--chip-orange)", who: "var(--chip-green)" },
-  { col: 1, y: 98, line: 100, tag: "var(--chip-purple)", who: "var(--chip-pink)" },
+  { col: 1, y: 98, line: 100, tag: "var(--chip-green)", who: "var(--chip-pink)" },
   { col: 1, y: 170, line: 64, tag: "var(--chip-blue)", who: "var(--chip-yellow)" },
   { col: 2, y: 98, line: 84, tag: "var(--chip-green)", who: "var(--chip-blue)" },
-  { col: 2, y: 170, line: 76, tag: "var(--chip-pink)", who: "var(--chip-purple)" },
+  { col: 2, y: 170, line: 76, tag: "var(--chip-pink)", who: "var(--chip-orange)" },
 ];
 
 function Card({

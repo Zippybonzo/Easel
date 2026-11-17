@@ -442,7 +442,9 @@ export function AgentAvatarPicker({
               title={id.charAt(0).toUpperCase() + id.slice(1)}
               name={`${group}-color`}
               onClick={() => onChange(agentArtIcon(art, id))}
-              className="easel-press flex h-[23px] w-[23px] items-center justify-center rounded-full outline-none transition-transform hover:scale-110 focus-visible:shadow-[var(--shadow-focus)]"
+              // The ring round the chosen colour is an inline shadow, which would hide a focus
+              // shadow; the focus ring is an outline outside it instead.
+              className="easel-press flex h-[23px] w-[23px] items-center justify-center rounded-full transition-transform hover:scale-110 focus-visible:outline-offset-[5px]"
               style={{
                 background: AGENT_COLORS[id],
                 boxShadow: selected ? `0 0 0 2px var(--bg-primary), 0 0 0 3.5px ${INK}` : undefined,

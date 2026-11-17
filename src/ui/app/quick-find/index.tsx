@@ -6,10 +6,11 @@ import { apiGet, apiPost } from "@/lib/fetcher";
 import { alt, isMac, mod } from "@/lib/keyboard";
 import { workspacePath } from "@/lib/paths";
 import { readStorage, writeStorage } from "@/lib/storage";
-import { useIsMobile } from "@/lib/use-media-query";
+import { useIsMobile, useMediaQuery } from "@/lib/use-media-query";
 import type { HomeItem } from "@/server/search/home";
 import { ASK_VALUE, AskAnswer, continueInChat, looksLikeQuestion } from "@/ui/ai/agent/ask";
 import { AiMark } from "@/ui/ai/mark";
+import { useVisibleViewport } from "@/ui/ai/visible-viewport";
 import {
   ArrowLeft,
   ArrowRight,
@@ -195,6 +196,10 @@ export function QuickFind({
   const { workspace, user } = useWorkspace();
   const { toast } = useToast();
   const isMobile = useIsMobile();
+  // Full screen below `sm`, where it keeps to what the keyboard leaves visible so results
+  // aren't hidden under the keys.
+  const fullScreen = useMediaQuery("(max-width: 639px)");
+  const visible = useVisibleViewport(open && fullScreen);
 
   const ai = useAi();
   const [asking, setAsking] = useState<string | null>(null);
@@ -948,7 +953,8 @@ export function QuickFind({
               style={{
                 boxShadow: "var(--shadow-popover)",
                 paddingTop: "var(--safe-top)",
-                paddingBottom: "var(--safe-bottom)",
+                paddingBottom: visible ? undefined : "var(--safe-bottom)",
+                ...(visible ? { height: visible.height, marginTop: visible.top } : null),
               }}
               onKeyDown={onKeyDown}
             >
