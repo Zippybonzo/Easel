@@ -2,12 +2,21 @@
 
 import { useEffect, useState } from "react";
 
-const EASE_OUT = "cubic-bezier(0.16, 1, 0.3, 1)";
+/** --ease-out in src/ui/tokens.css, for motion driven from JS. */
+const EASE_OUT = "cubic-bezier(0.2, 0, 0, 1)";
 
 export function prefersReducedMotion(): boolean {
   return (
     typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches
   );
+}
+
+/**
+ * For scrollIntoView / scrollTo: "smooth", or "auto" under reduced motion. The global CSS rule
+ * only covers CSS scrolling; a `behavior: "smooth"` passed from JS animates regardless.
+ */
+export function scrollBehavior(): ScrollBehavior {
+  return prefersReducedMotion() ? "auto" : "smooth";
 }
 
 /**

@@ -30,6 +30,7 @@ const ToastContext = createContext<ToastContextValue>({ toast: () => "", dismiss
 
 export const useToast = () => useContext(ToastContext);
 
+/** The leaving slot's 40ms delay plus its 160ms collapse (`.easel-toast-slot` in globals.css). */
 const EXIT_MS = 200;
 
 const isUndo = (t: Toast) => t.action?.label === "Undo";

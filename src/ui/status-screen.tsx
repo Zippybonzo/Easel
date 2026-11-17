@@ -25,7 +25,8 @@ export function StatusScreen({
   return (
     <Root
       className={cn(
-        "easel-fade mx-auto flex w-full max-w-[420px] flex-col items-center justify-center px-6 text-center",
+        // A rare moment, so its parts stage in (mark, title, words, actions) like sign-in does.
+        "easel-arrive mx-auto flex w-full max-w-[420px] flex-col items-center justify-center px-6 text-center",
         inShell ? "min-h-[60vh] pb-12" : "min-h-dvh py-12",
       )}
     >

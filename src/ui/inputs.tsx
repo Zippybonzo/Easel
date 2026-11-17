@@ -70,8 +70,9 @@ export function Checkbox({
         className,
       )}
     >
-      <CheckboxPrimitive.Indicator>
-        <Check size={12} strokeWidth={3} className="easel-check text-white" />
+      {/* Always mounted so the tick transitions on a change but not on first paint. */}
+      <CheckboxPrimitive.Indicator forceMount>
+        <Check size={12} strokeWidth={3} className="easel-tick text-white" />
       </CheckboxPrimitive.Indicator>
     </CheckboxPrimitive.Root>
   );
@@ -100,9 +101,9 @@ export function Switch({
       checked={checked}
       disabled={disabled}
       onCheckedChange={onCheckedChange}
-      className="relative h-[14px] w-[26px] shrink-0 rounded-full bg-[var(--text-quaternary)] transition-colors data-[state=checked]:bg-[var(--accent)] disabled:opacity-40"
+      className="relative h-[14px] w-[26px] shrink-0 rounded-full bg-[var(--text-quaternary)] transition-colors duration-(--dur-fade) ease-(--ease-out) data-[state=checked]:bg-[var(--accent)] disabled:opacity-40"
     >
-      <SwitchPrimitive.Thumb className="block h-3 w-3 translate-x-[1px] rounded-full bg-white shadow-[0_1px_2px_rgba(0,0,0,0.25)] transition-transform duration-150 ease-(--ease-out) data-[state=checked]:translate-x-[12px]" />
+      <SwitchPrimitive.Thumb className="block h-3 w-3 translate-x-[1px] rounded-full bg-white shadow-[0_1px_2px_rgba(0,0,0,0.25)] transition-transform duration-(--dur-fade) ease-(--ease-out) data-[state=checked]:translate-x-[12px]" />
     </SwitchPrimitive.Root>
   );
 }
@@ -230,9 +231,12 @@ export function RadioGroup({
         <label key={o.value} className="flex cursor-pointer items-start gap-2">
           <RadioGroupPrimitive.Item
             value={o.value}
-            className="mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded-full border border-[var(--border-strong)] data-[state=checked]:border-[var(--accent)]"
+            className="easel-checkbox mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded-full border border-[var(--border-strong)] hover:border-[var(--text-tertiary)] data-[state=checked]:border-[var(--accent)]"
           >
-            <RadioGroupPrimitive.Indicator className="h-2 w-2 rounded-full bg-[var(--accent)]" />
+            <RadioGroupPrimitive.Indicator
+              forceMount
+              className="easel-radio-dot h-2 w-2 rounded-full bg-[var(--accent)]"
+            />
           </RadioGroupPrimitive.Item>
           <span>
             <span className="text-[14px]">{o.label}</span>

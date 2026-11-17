@@ -267,6 +267,8 @@ export function MenuSubContent({
     <DropdownMenu.Portal>
       <DropdownMenu.SubContent
         sideOffset={4}
+        // Lifts the submenu by its own padding so its first row lines up with the row that opened it.
+        alignOffset={-4}
         collisionPadding={12}
         className={cn(menuContentClass, className)}
         style={{

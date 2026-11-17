@@ -15,6 +15,12 @@
   * {
     -webkit-print-color-adjust: exact;
     print-color-adjust: exact;
+  }
+
+  /* Print the settled state: nothing mid-fade, including covers and grips drawn in ::before. */
+  *,
+  *::before,
+  *::after {
     animation: none !important;
     transition: none !important;
   }

@@ -81,7 +81,7 @@ export function DialogContent({
         {!hideClose ? (
           <DialogPrimitive.Close
             className={cn(
-              "easel-hover easel-tap-target absolute right-3 flex h-7 w-7 items-center justify-center rounded-[6px] text-[var(--text-secondary)] hover:bg-[var(--bg-hover)]",
+              "easel-hover easel-press easel-tap-target absolute right-3 flex h-7 w-7 items-center justify-center rounded-[6px] text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] active:bg-[var(--bg-active)]",
               mobile && !fullScreenOnMobile ? "top-5" : "top-3",
             )}
             aria-label="Close"

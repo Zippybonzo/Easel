@@ -295,6 +295,8 @@ export function ContextMenuSubContent({
       <ContextMenuPrimitive.SubContent
         collisionPadding={12}
         sideOffset={4}
+        // Lifts the submenu by its own padding so its first row lines up with the row that opened it.
+        alignOffset={-4}
         className={cn(menuContentClass, "z-[80] min-w-[180px]", className)}
         style={{
           boxShadow: "var(--shadow-popover)",

@@ -19,7 +19,8 @@ export function EmptyState({
   return (
     <div
       className={cn(
-        "flex flex-col items-center justify-center gap-2 text-center",
+        // Fades in, so an empty list that replaces a skeleton doesn't pop.
+        "easel-fade flex flex-col items-center justify-center gap-2 text-center",
         compact ? "px-4 py-10" : "px-6 py-20",
         className,
       )}
