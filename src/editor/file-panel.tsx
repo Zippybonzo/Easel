@@ -80,7 +80,7 @@ export function createFilePanel(options: { teamspaceId?: string | null }): FC<Fi
     const pct = progress?.total ? Math.round((progress.loaded / progress.total) * 100) : 0;
 
     return (
-      <div className="w-[420px] max-w-[calc(100vw-32px)] overflow-hidden rounded-[8px] bg-[var(--bg-primary)] shadow-[var(--shadow-popover)]">
+      <div className="easel-popper w-[420px] max-w-[calc(100vw-32px)] overflow-hidden rounded-[8px] bg-[var(--bg-primary)] shadow-[var(--shadow-popover)]">
         <div
           className="flex items-center gap-1 border-[var(--border)] border-b p-1"
           role="tablist"

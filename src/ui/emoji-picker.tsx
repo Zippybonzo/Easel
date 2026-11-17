@@ -275,7 +275,7 @@ export function IconPicker({
             {tab === t ? (
               <span
                 aria-hidden
-                className="absolute inset-x-1.5 -bottom-px h-0.5 rounded-full bg-[var(--text-primary)]"
+                className="easel-tab-underline absolute inset-x-1.5 -bottom-px h-0.5 rounded-full bg-[var(--text-primary)]"
               />
             ) : null}
           </button>

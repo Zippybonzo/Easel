@@ -21,7 +21,6 @@ import {
   ArrowLeft,
   ArrowRight,
   Check,
-  ChevronDown,
   ChevronRight,
   Code2,
   Copy,
@@ -567,9 +566,9 @@ function QueryOptions({
         type="button"
         aria-expanded={open}
         onClick={() => setOpen((o) => !o)}
-        className="flex w-full min-w-0 items-center gap-1.5 rounded-[6px] px-2 py-1.5 text-left text-[13px] font-medium hover:bg-[var(--bg-hover)]"
+        className="easel-hover flex w-full min-w-0 items-center gap-1.5 rounded-[6px] px-2 py-1.5 text-left text-[13px] font-medium hover:bg-[var(--bg-hover)]"
       >
-        {open ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
+        <ChevronRight size={14} className="easel-chevron shrink-0" data-open={open} aria-hidden />
         Options
         {!open ? (
           <span className="min-w-0 truncate pl-1 font-normal text-[12px] text-[var(--text-tertiary)]">
@@ -578,7 +577,7 @@ function QueryOptions({
         ) : null}
       </button>
       {open ? (
-        <div className="flex flex-wrap items-end gap-x-4 gap-y-3 px-3 pb-3 pt-1">
+        <div className="easel-fade flex flex-wrap items-end gap-x-4 gap-y-3 px-3 pb-3 pt-1">
           <div className="flex flex-col gap-1">
             <FieldLabel hint="Auto names series by the labels that tell them apart. Verbose shows every label. Custom takes a template such as {{instance}}.">
               Legend
@@ -716,7 +715,7 @@ export function QueryRow({
           onClick={() => setCollapsed((c) => !c)}
           className={iconButtonSmClass}
         >
-          {collapsed ? <ChevronRight size={14} /> : <ChevronDown size={14} />}
+          <ChevronRight size={14} className="easel-chevron" data-open={!collapsed} aria-hidden />
         </button>
         <span
           className={cn(
@@ -791,7 +790,13 @@ export function QueryRow({
         </div>
       </header>
       {!collapsed ? (
-        <div className={cn("@container flex flex-col gap-3 p-3", query.hide && "opacity-60")}>
+        <div
+          className={cn(
+            "@container flex flex-col gap-3 p-3",
+            // Opening fades the body in; a hidden query stays dimmed instead.
+            query.hide ? "opacity-60" : "easel-fade",
+          )}
+        >
           <QueryAsk
             query={query}
             datasourceUid={datasourceUid}

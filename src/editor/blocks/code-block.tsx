@@ -132,8 +132,9 @@ function LanguagePicker({
                 type="button"
                 data-index={index}
                 className={cn(
-                  "flex min-h-[28px] w-full items-center gap-2 rounded-[6px] px-2 text-left text-[14px] text-[var(--text-primary)]",
-                  index === active && "bg-[var(--bg-hover)]",
+                  "flex min-h-[28px] w-full scroll-my-1 items-center gap-2 rounded-[6px] px-2 text-left text-[14px] text-[var(--text-primary)]",
+                  // The highlight lands at once and eases off the row it leaves.
+                  index === active ? "bg-[var(--bg-hover)]" : "transition-colors",
                 )}
                 onMouseEnter={() => setActive(index)}
                 onClick={() => choose(lang.id)}
@@ -233,7 +234,11 @@ function CodeBlockView({
             </div>
           ) : null}
           <BarButton label={copied ? "Copied" : "Copy code"} onClick={copy}>
-            {copied ? <Check size={14} aria-hidden /> : <Copy size={14} aria-hidden />}
+            {copied ? (
+              <Check size={14} className="easel-conjure" aria-hidden />
+            ) : (
+              <Copy size={14} aria-hidden />
+            )}
             <span aria-live="polite">{copied ? "Copied" : "Copy"}</span>
           </BarButton>
           {editable ? (

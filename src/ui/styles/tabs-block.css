@@ -156,7 +156,12 @@
   background: var(--bg-active);
 }
 
-.easel-tabs-strip[data-style="underline"] .easel-tab-slot[data-active]::after {
+/*
+ * Every tab carries an underline; only the selected one shows it. Switching tabs hands it over:
+ * the new tab's line grows out from its centre while the old one shrinks away, so the change
+ * reads at a glance without anything sliding across the strip. No motion on first paint.
+ */
+.easel-tabs-strip[data-style="underline"] .easel-tab-slot::after {
   content: "";
   position: absolute;
   left: 6px;
@@ -166,6 +171,17 @@
   border-radius: 2px;
   background: var(--text-primary);
   pointer-events: none;
+  opacity: 0;
+  transform: scaleX(0.5);
+  transition: opacity var(--dur-pop-out) var(--ease-exit), transform var(--dur-pop-out)
+    var(--ease-exit);
+}
+
+.easel-tabs-strip[data-style="underline"] .easel-tab-slot[data-active]::after {
+  opacity: 1;
+  transform: none;
+  transition: opacity var(--dur-collapse) var(--ease-out), transform var(--dur-collapse)
+    var(--ease-out);
 }
 
 .easel-tab-slot[data-dragging] {
@@ -179,8 +195,20 @@
   box-shadow: var(--shadow-card);
 }
 
-.easel-tab-slot[data-dragging]::after {
+.easel-tabs-strip[data-style="underline"] .easel-tab-slot[data-dragging]::after {
   opacity: 0;
+}
+
+/* The same hand-over for tab rows that draw their underline as an element (icon and cover pickers). */
+.easel-tab-underline {
+  animation: easel-tab-underline-in var(--dur-collapse) var(--ease-out);
+}
+
+@keyframes easel-tab-underline-in {
+  from {
+    opacity: 0;
+    transform: scaleX(0.5);
+  }
 }
 
 .easel-tab-label {

@@ -55,7 +55,7 @@ export const Equation = createReactBlockSpec(
           <PopoverTrigger asChild>
             <div
               contentEditable={false}
-              className="my-1 w-full cursor-pointer rounded-[4px] px-2 py-3 text-center hover:bg-[var(--bg-hover)]"
+              className="easel-hover my-1 w-full cursor-pointer rounded-[4px] px-2 py-3 text-center hover:bg-[var(--bg-hover)]"
               dangerouslySetInnerHTML={{
                 __html: block.props.latex
                   ? renderKatex(block.props.latex, true)
@@ -110,7 +110,7 @@ function InlineEquationView({ latex }: { latex: string }) {
   useKatexReady();
   return (
     <span
-      className="rounded-[3px] px-1 hover:bg-[var(--bg-hover)]"
+      className="easel-hover rounded-[3px] px-1 hover:bg-[var(--bg-hover)]"
       dangerouslySetInnerHTML={{ __html: renderKatex(latex, false) }}
     />
   );

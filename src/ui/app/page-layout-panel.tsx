@@ -1102,7 +1102,9 @@ export function PageLayoutPanel({
         </div>
       </div>
       <div className="easel-scroll easel-touch-scroll min-h-0 flex-1 overflow-y-auto px-1 pb-1">
-        {tab === "layout" ? layoutTab : styleTab}
+        <div key={tab} className="easel-fade">
+          {tab === "layout" ? layoutTab : styleTab}
+        </div>
         {mobile ? footer : null}
       </div>
       {mobile ? null : footer}

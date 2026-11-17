@@ -143,7 +143,8 @@ export function PasteTableMenu({
           onClick={() => choose(choice.id)}
           className={cn(
             "flex min-h-[28px] w-full items-center gap-2 rounded-[6px] px-2 text-left text-[var(--text-primary)]",
-            index === active && "bg-[var(--bg-hover)]",
+            // The highlight lands at once and eases off the row it leaves.
+            index === active ? "bg-[var(--bg-hover)]" : "transition-colors",
           )}
         >
           <span className="flex w-4 shrink-0 justify-center text-[var(--text-secondary)]">

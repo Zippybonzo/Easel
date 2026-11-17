@@ -17,7 +17,6 @@ import {
   ArrowLeft,
   BarChart3,
   BarChartHorizontal,
-  ChevronDown,
   ChevronRight,
   Gauge,
   Hash,
@@ -78,16 +77,22 @@ function Section({
         type="button"
         aria-expanded={shown}
         onClick={() => setOpen((o) => !o)}
-        className="flex w-full items-center justify-between gap-2 px-4 py-3 text-left text-[13px] font-semibold hover:bg-[var(--bg-hover)]"
+        className="easel-hover flex w-full items-center justify-between gap-2 px-4 py-3 text-left text-[13px] font-semibold hover:bg-[var(--bg-hover)]"
       >
         {title}
-        {shown ? (
-          <ChevronDown size={14} className="text-[var(--text-tertiary)]" />
-        ) : (
-          <ChevronRight size={14} className="text-[var(--text-tertiary)]" />
-        )}
+        <ChevronRight
+          size={14}
+          className="easel-chevron text-[var(--text-tertiary)]"
+          data-open={shown}
+          aria-hidden
+        />
       </button>
-      {shown ? <div className="flex flex-col gap-4 px-4 pb-4">{children}</div> : null}
+      {/* Eases open and shut; a shut section's fields are out of the tab order. */}
+      <div className="easel-collapse-rows" data-open={shown} inert={!shown}>
+        <div className="min-h-0 overflow-hidden">
+          <div className="flex flex-col gap-4 px-4 pb-4">{children}</div>
+        </div>
+      </div>
     </section>
   );
 }

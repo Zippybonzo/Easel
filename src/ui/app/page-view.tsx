@@ -913,13 +913,13 @@ export function PageView({
           style={coverStyle}
         >
           {repositioning ? (
-            <div className="pointer-events-none absolute inset-x-0 top-1/2 z-[2] -translate-y-1/2 text-center text-[13px] font-medium text-white drop-shadow-[0_1px_3px_rgba(0,0,0,0.7)]">
+            <div className="easel-fade pointer-events-none absolute inset-x-0 top-1/2 z-[2] -translate-y-1/2 text-center text-[13px] font-medium text-white drop-shadow-[0_1px_3px_rgba(0,0,0,0.7)]">
               Drag image to reposition
             </div>
           ) : null}
           {dressable || credit ? (
             <div
-              className="easel-cover-controls absolute bottom-3 right-0 z-[2] flex flex-wrap items-center justify-end gap-1 px-[var(--editor-gutter)] opacity-0 transition-opacity duration-100 focus-within:opacity-100 group-hover:opacity-100 data-[active=true]:opacity-100 [@media(pointer:coarse)]:opacity-100"
+              className="easel-cover-controls absolute bottom-3 right-0 z-[2] flex flex-wrap items-center justify-end gap-1 px-[var(--editor-gutter)] opacity-0 transition-opacity focus-within:opacity-100 group-hover:opacity-100 data-[active=true]:opacity-100 [@media(pointer:coarse)]:opacity-100"
               data-active={repositioning || coverMenuOpen}
             >
               {repositioning ? (
@@ -1032,7 +1032,7 @@ export function PageView({
               ref={iconButtonRef}
               type="button"
               className={cn(
-                "easel-hover rounded-[8px] hover:bg-[var(--bg-hover)]",
+                "easel-hover rounded-[8px] hover:bg-[var(--bg-hover)] active:bg-[var(--bg-active)]",
                 PAGE_ICON_BOX_CLASS,
                 conjured && "easel-conjure",
               )}
