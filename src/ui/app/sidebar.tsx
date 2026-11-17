@@ -89,7 +89,7 @@ import { onFirstLine } from "./first-line";
 import { HeaderButton } from "./header-button";
 import { patchInbox } from "./inbox-store";
 import { MoveToHost } from "./move-to-host";
-import { announceNavigation, peekNavigation } from "./nav-intent";
+import { announceNavigation, announceNewPage, peekNavigation } from "./nav-intent";
 import { offerDatabaseTemplates } from "./new-database";
 import { NEW_PAGE_COMBO } from "./new-page-key";
 import { LinkContextMenu, PageContextMenu, PageMenuBody, useLinkActions } from "./page-actions";
@@ -758,6 +758,8 @@ export const Sidebar = memo(function Sidebar({
         title: kind === "base" ? "Untitled base" : kind === "database" ? "Untitled" : "",
         icon: null,
         kind,
+        cover: null,
+        fresh: true,
       });
       pathStore.path = `/${id}`;
       pathStore.notify();
@@ -769,11 +771,15 @@ export const Sidebar = memo(function Sidebar({
 
   const createPage = useCallback(
     async (container: Container) => {
+      // The empty page is on screen, its title taking keys, before the server has answered.
+      const made = announceNewPage();
       try {
         const page = await apiPost<{ id: string }>("/api/pages", container);
         markOnboardingStep("page");
+        made(page.id);
         showCreated(page.id, "page", container);
       } catch (e) {
+        made(null);
         toast((e as Error).message || "Could not create the page", { tone: "error" });
       }
     },
@@ -2692,6 +2698,7 @@ const TreeItem = memo(function TreeItem({
 
   const addChild = async (kind: "page" | "database") => {
     const body = { parentType: childParentType, parentId: node.id };
+    const made = kind === "page" ? announceNewPage() : null;
     try {
       const created =
         kind === "page"
@@ -2716,13 +2723,22 @@ const TreeItem = memo(function TreeItem({
         },
       ]);
       setOpen(true);
-      announceNavigation({ id, title: kind === "database" ? "Untitled" : "", icon: null, kind });
+      made?.(id);
+      announceNavigation({
+        id,
+        title: kind === "database" ? "Untitled" : "",
+        icon: null,
+        kind,
+        cover: null,
+        fresh: true,
+      });
       router.push(`/${id}`);
       if (kind === "database" && childParentType === "page")
         offerDatabaseTemplates(toast, id, { parentType: "page", parentId: node.id });
       await loadChildren();
       await onRefresh();
     } catch (e) {
+      made?.(null);
       toast((e as Error).message || `Could not create the ${kind}`, { tone: "error" });
     }
   };

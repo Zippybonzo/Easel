@@ -433,7 +433,15 @@ function CollaborativeEditor({
       collaboration: {
         provider: provider as any,
         fragment,
-        user: { name: user.name, color: user.color },
+        // The whole identity the provider announces (provider.setUser above), not just what
+        // BlockNote draws: BlockNote writes this over the awareness "user" field, and without
+        // the id peers can't tell who else has the page open (mention-items' presentPeople).
+        user: {
+          id: user.id,
+          name: user.name,
+          color: user.color,
+          avatarUrl: user.avatarUrl,
+        } as { name: string; color: string },
         showCursorLabels: "activity",
         renderCursor: renderCollabCursor as any,
       },

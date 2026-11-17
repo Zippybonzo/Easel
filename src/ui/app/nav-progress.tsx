@@ -71,7 +71,8 @@ export function NavProgress() {
     document.addEventListener("click", onClick);
     const offIntent = subscribeNavigation(() => {
       const intent = peekNavigation();
-      if (intent && window.location.pathname !== `/${intent.id}`) start();
+      // A page being made is already on screen and taking keys: nothing to wait for.
+      if (intent && !intent.fresh && window.location.pathname !== `/${intent.id}`) start();
     });
     return () => {
       document.removeEventListener("click", onClick);

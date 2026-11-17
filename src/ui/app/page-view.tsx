@@ -60,7 +60,7 @@ import { type PageExtras as PageExtrasValue, usePageExtras } from "../wiki/use-p
 import { useDiscardOnLeave } from "./discard-on-leave";
 import { announceFirstLine, editorHasContent, firstLineFromEditor } from "./first-line";
 import { latestSaver } from "./latest-saver";
-import { clearNavigation } from "./nav-intent";
+import { clearNavigation, takeFreshTitle } from "./nav-intent";
 import {
   PAGE_ACTIONS_CLASS,
   PAGE_DESCRIPTION_CLASS,
@@ -517,15 +517,6 @@ export function PageView({
   const dressable = editable;
   const hasEditor = page.kind !== "database" || !!page.wiki;
 
-  useEffect(() => {
-    clearNavigation(page.id);
-    const el = titleRef.current;
-    if (!el || !editable || page.title || !isEmptyDocument(initialDocument)) return;
-    if (isBusyElement(document.activeElement)) return;
-    el.focus({ preventScroll: true });
-    el.setSelectionRange(el.value.length, el.value.length);
-  }, [page.id]);
-
   // Anything put into the page during this visit (even if cleared again) means it was used:
   // leaving it then never asks for it to be discarded. See ./discard-on-leave.ts.
   const touchedRef = useRef(false);
@@ -544,6 +535,28 @@ export function PageView({
     },
     [page.id],
   );
+
+  useEffect(() => {
+    // A page just made may have had its title typed already, into the stand-in shown while the
+    // server made it (PendingPage): carry on from there, caret and all. After the reset of
+    // `touchedRef` above, so that typing counts as use.
+    const typed = takeFreshTitle(page.id);
+    clearNavigation(page.id);
+    const el = titleRef.current;
+    if (!el || !editable || page.title || !isEmptyDocument(initialDocument)) return;
+    const active = document.activeElement;
+    if (!active?.closest("[data-fresh-title]") && isBusyElement(active)) return;
+    if (typed?.text) {
+      el.value = typed.text;
+      setTitle(typed.text);
+      saveTitle(typed.text);
+      showTitle(typed.text);
+      autosize(el);
+    }
+    el.focus({ preventScroll: true });
+    const caret = Math.min(typed?.caret ?? el.value.length, el.value.length);
+    el.setSelectionRange(caret, caret);
+  }, [page.id]);
 
   useEffect(() => {
     const onMeta = (event: Event) => {
