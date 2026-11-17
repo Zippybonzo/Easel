@@ -272,7 +272,7 @@ function InboxEmpty({ filter, hasRead }: { filter: InboxFilter; hasRead: boolean
   return (
     <EmptyState
       compact
-      className="flex-1 pb-[var(--topbar-height)]"
+      className="easel-fade flex-1 pb-[var(--topbar-height)]"
       icon={<Inbox size={20} />}
       title={filter === "unread" ? "You’re all caught up" : "No notifications yet"}
       description={

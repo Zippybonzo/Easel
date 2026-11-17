@@ -139,7 +139,7 @@ export function PlatformInboxRow({
       <span className="min-w-0 flex-1">
         <span
           className={cn(
-            "block break-words text-[14px] leading-[20px]",
+            "block break-words text-[14px] leading-[20px] transition-colors duration-[var(--dur-fade)] ease-[var(--ease-out)]",
             unread ? "text-[var(--text-primary)]" : "text-[var(--text-secondary)]",
           )}
         >
@@ -154,7 +154,10 @@ export function PlatformInboxRow({
       <span className="flex h-5 shrink-0 items-center gap-1.5">
         <Timestamp iso={item.created_at} className="text-[12px] text-[var(--text-secondary)]" />
         <span
-          className={cn("h-2 w-2 rounded-full", unread && "bg-[var(--accent)]")}
+          className={cn(
+            "h-2 w-2 rounded-full transition-colors duration-[var(--dur-fade)] ease-[var(--ease-out)]",
+            unread && "bg-[var(--accent)]",
+          )}
           role={unread ? "img" : undefined}
           aria-label={unread ? "Unread" : undefined}
         />

@@ -308,47 +308,50 @@ export function PreviewPane({
               ref={scrollRef}
               className="easel-scroll absolute inset-0 overflow-y-auto px-5 pb-10 pt-5"
             >
-              <PageIcon
-                icon={data ? (data.icon as PageIconValue) : seed.icon}
-                size={32}
-                kind={data?.kind ?? seed.kind}
-              />
-              <h3 className="mt-2 line-clamp-3 break-words text-[20px] font-bold leading-[1.25] text-[var(--text-primary)] [text-wrap:balance]">
-                <PageTitle
-                  title={data?.title ?? seed.title}
-                  firstLine={data?.firstLine}
-                  max={160}
+              {/* A different page fades in over the old one's place instead of snapping. */}
+              <div key={pageId} className="easel-fade">
+                <PageIcon
+                  icon={data ? (data.icon as PageIconValue) : seed.icon}
+                  size={32}
+                  kind={data?.kind ?? seed.kind}
                 />
-              </h3>
-              <p
-                className="mt-1 h-4 truncate text-[12px] leading-4 text-[var(--text-tertiary)]"
-                title={
-                  data?.lastEditedAt ? new Date(data.lastEditedAt).toLocaleString() : undefined
-                }
-                suppressHydrationWarning
-              >
-                {data?.lastEditedAt ? `Edited ${relativeTime(data.lastEditedAt)}` : null}
-              </p>
-              {data ? (
-                <PreviewBody data={data} blockId={blockId} reveal={reveal} onSelect={pick} />
-              ) : failed ? (
-                <p role="alert" className="mt-4 text-[13px] text-[var(--text-secondary)]">
-                  Couldn’t load the preview ·{" "}
-                  <button
-                    type="button"
-                    onMouseDown={(e) => e.preventDefault()}
-                    onClick={() => {
-                      setResult(null);
-                      setAttempt((n) => n + 1);
-                    }}
-                    className="easel-hover rounded-[4px] font-medium text-[var(--text-primary)] underline decoration-[var(--text-quaternary)] underline-offset-2 hover:decoration-[var(--text-tertiary)]"
-                  >
-                    Try again
-                  </button>
+                <h3 className="mt-2 line-clamp-3 break-words text-[20px] font-semibold leading-[1.25] tracking-[-0.01em] text-[var(--text-primary)] [text-wrap:balance]">
+                  <PageTitle
+                    title={data?.title ?? seed.title}
+                    firstLine={data?.firstLine}
+                    max={160}
+                  />
+                </h3>
+                <p
+                  className="mt-1 h-4 truncate text-[12px] leading-4 text-[var(--text-tertiary)]"
+                  title={
+                    data?.lastEditedAt ? new Date(data.lastEditedAt).toLocaleString() : undefined
+                  }
+                  suppressHydrationWarning
+                >
+                  {data?.lastEditedAt ? `Edited ${relativeTime(data.lastEditedAt)}` : null}
                 </p>
-              ) : (
-                <BodySkeleton />
-              )}
+                {data ? (
+                  <PreviewBody data={data} blockId={blockId} reveal={reveal} onSelect={pick} />
+                ) : failed ? (
+                  <p role="alert" className="mt-4 text-[13px] text-[var(--text-secondary)]">
+                    Couldn’t load the preview ·{" "}
+                    <button
+                      type="button"
+                      onMouseDown={(e) => e.preventDefault()}
+                      onClick={() => {
+                        setResult(null);
+                        setAttempt((n) => n + 1);
+                      }}
+                      className="easel-hover rounded-[4px] font-medium text-[var(--text-primary)] underline decoration-[var(--text-quaternary)] underline-offset-2 hover:decoration-[var(--text-tertiary)]"
+                    >
+                      Try again
+                    </button>
+                  </p>
+                ) : (
+                  <BodySkeleton />
+                )}
+              </div>
             </div>
             <div
               aria-hidden

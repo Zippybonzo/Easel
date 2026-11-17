@@ -254,25 +254,31 @@ export function CalendarScreen() {
         ) : null}
         <div
           aria-busy={loading || undefined}
-          className={cn("transition-opacity", loading && "opacity-70")}
-        >
-          {mode === "month" ? (
-            <MonthGrid
-              grid={grid}
-              cursor={cursor}
-              today={today}
-              startWeekOn={startWeekOn}
-              placed={placed}
-              onOpen={open}
-              onMoveDays={(id, delta) => delta && move(id, delta)}
-              onShowDay={(day) => {
-                setCursor(day);
-                update({ ...prefs, mode: "week" });
-              }}
-            />
-          ) : (
-            <WeekGrid grid={grid} today={today} placed={placed} onOpen={open} onMove={move} />
+          className={cn(
+            "transition-opacity duration-[var(--dur-fade)] ease-[var(--ease-out)]",
+            loading && "opacity-70",
           )}
+        >
+          {/* Switching between month and week fades the new grid in; stepping stays still. */}
+          <div key={mode} className="easel-fade">
+            {mode === "month" ? (
+              <MonthGrid
+                grid={grid}
+                cursor={cursor}
+                today={today}
+                startWeekOn={startWeekOn}
+                placed={placed}
+                onOpen={open}
+                onMoveDays={(id, delta) => delta && move(id, delta)}
+                onShowDay={(day) => {
+                  setCursor(day);
+                  update({ ...prefs, mode: "week" });
+                }}
+              />
+            ) : (
+              <WeekGrid grid={grid} today={today} placed={placed} onOpen={open} onMove={move} />
+            )}
+          </div>
         </div>
       </section>
     </div>

@@ -369,7 +369,7 @@ export function SearchResults({
         {loading ? (
           <Loader2
             size={15}
-            className="easel-spin absolute right-3 top-1/2 -translate-y-1/2 text-[var(--text-tertiary)]"
+            className="easel-spin easel-fade absolute right-3 top-1/2 -translate-y-1/2 text-[var(--text-tertiary)]"
           />
         ) : null}
       </div>
@@ -459,32 +459,36 @@ export function SearchResults({
           onRetry={() => start(filters)}
         />
       ) : searching && !loading ? (
-        <EmptyState
-          icon={<Search size={16} />}
-          title={query ? `No pages match “${query}”` : "No pages match these filters"}
-          description={
-            filterCount
-              ? `Nothing matches with ${filterCount === 1 ? "this filter" : "these filters"}.`
-              : "Try fewer words, or the start of a word."
-          }
-          action={
-            filterCount ? (
-              <Button variant="outline" size="sm" onClick={clearFilters}>
-                Clear filters
-              </Button>
-            ) : undefined
-          }
-        />
+        <div className="easel-fade">
+          <EmptyState
+            icon={<Search size={16} />}
+            title={query ? `No pages match “${query}”` : "No pages match these filters"}
+            description={
+              filterCount
+                ? `Nothing matches with ${filterCount === 1 ? "this filter" : "these filters"}.`
+                : "Try fewer words, or the start of a word."
+            }
+            action={
+              filterCount ? (
+                <Button variant="outline" size="sm" onClick={clearFilters}>
+                  Clear filters
+                </Button>
+              ) : undefined
+            }
+          />
+        </div>
       ) : !searching ? (
-        <EmptyState
-          icon={<Search size={16} />}
-          title={
-            filters.teamspaceId && teamspaceNames.get(filters.teamspaceId)
-              ? `Search ${teamspaceNames.get(filters.teamspaceId)}`
-              : "Search your workspace"
-          }
-          description="Results appear as you type. Filter by type, place, person or date, or type in:, by:, type:, edited: or is: in the search box."
-        />
+        <div className="easel-fade">
+          <EmptyState
+            icon={<Search size={16} />}
+            title={
+              filters.teamspaceId && teamspaceNames.get(filters.teamspaceId)
+                ? `Search ${teamspaceNames.get(filters.teamspaceId)}`
+                : "Search your workspace"
+            }
+            description="Results appear as you type. Filter by type, place, person or date, or type in:, by:, type:, edited: or is: in the search box."
+          />
+        </div>
       ) : null}
     </div>
   );

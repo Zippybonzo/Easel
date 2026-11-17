@@ -46,7 +46,7 @@ import {
 export type QuickScope = "pages" | "chats";
 
 const chip =
-  "easel-hover flex h-8 shrink-0 items-center gap-1.5 rounded-[6px] px-2.5 text-[13.5px] leading-none outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] data-[state=open]:bg-[var(--bg-hover)] data-[state=open]:text-[var(--text-primary)]";
+  "easel-hover flex h-8 shrink-0 items-center gap-1.5 rounded-[6px] px-2.5 text-[13px] leading-none outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] data-[state=open]:bg-[var(--bg-hover)] data-[state=open]:text-[var(--text-primary)]";
 const quiet =
   "text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]";
 const chosen = "bg-[var(--bg-active)] font-medium text-[var(--text-primary)]";

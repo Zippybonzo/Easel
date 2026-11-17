@@ -81,7 +81,7 @@ export function SourcePanel({
                 }}
               >
                 {isChecked ? (
-                  <Check size={12} strokeWidth={3} className="text-white" aria-hidden />
+                  <Check size={12} strokeWidth={3} className="easel-fade text-white" aria-hidden />
                 ) : null}
               </span>
               <PageIcon icon={database.icon as never} size={16} kind="database" />

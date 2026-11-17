@@ -944,7 +944,7 @@ export function QuickFind({
               value={value}
               onValueChange={setValue}
               loop
-              className="quick-find easel-modal pointer-events-auto flex h-dvh w-full flex-col overflow-hidden bg-[var(--bg-primary)] sm:h-[min(660px,84vh)] sm:w-[min(980px,calc(100vw-32px))] sm:rounded-[8px]"
+              className="quick-find quick-find-pop pointer-events-auto flex h-dvh w-full flex-col overflow-hidden bg-[var(--bg-primary)] sm:h-[min(660px,84vh)] sm:w-[min(980px,calc(100vw-32px))] sm:rounded-[12px]"
               style={{
                 boxShadow: "var(--shadow-popover)",
                 paddingTop: "var(--safe-top)",
@@ -1050,21 +1050,27 @@ export function QuickFind({
                 </DialogPrimitive.Close>
               </div>
 
-              {showFilters || isMobile ? (
-                <QuickFilterBar
-                  filters={filters}
-                  onChange={(next, changed) => {
-                    commit(next, [changed]);
-                  }}
-                  context={filterContext}
-                  scope={scope}
-                  onScope={changeScope}
-                  chats={ai.can("agent")}
-                  onEscape={focusInput}
-                  focusAfter={focusInput}
-                  className="px-4 pb-3 pt-1"
-                />
-              ) : null}
+              <div
+                className="easel-collapse-rows"
+                data-open={showFilters || isMobile}
+                inert={!(showFilters || isMobile)}
+              >
+                <div className="min-h-0 overflow-hidden">
+                  <QuickFilterBar
+                    filters={filters}
+                    onChange={(next, changed) => {
+                      commit(next, [changed]);
+                    }}
+                    context={filterContext}
+                    scope={scope}
+                    onScope={changeScope}
+                    chats={ai.can("agent")}
+                    onEscape={focusInput}
+                    focusAfter={focusInput}
+                    className="px-4 pb-3 pt-1"
+                  />
+                </div>
+              </div>
               <div className="mx-0 h-px shrink-0 bg-[var(--border)]" aria-hidden />
 
               <div className="flex min-h-0 flex-1">
@@ -1094,7 +1100,7 @@ export function QuickFind({
                         <Command.Item
                           value={ASK_VALUE}
                           onSelect={() => setAsking(searchText)}
-                          className="flex h-9 cursor-default items-center gap-2 rounded-[6px] px-2 text-[14px] text-[var(--text-primary)] data-[selected=true]:bg-[var(--bg-hover)]"
+                          className="flex h-9 cursor-default items-center gap-2 rounded-[6px] px-2 text-[14px] text-[var(--text-primary)] transition-colors data-[selected=true]:bg-[var(--bg-hover)] data-[selected=true]:duration-0"
                         >
                           <AiMark size={16} />
                           <span className="min-w-0 truncate">
@@ -1107,11 +1113,11 @@ export function QuickFind({
                   ) : null}
                   {chatScope ? (
                     chatSearch.failed ? (
-                      <p className="px-3 py-6 text-center text-[14px] text-[var(--text-secondary)]">
+                      <p className="easel-fade px-3 py-6 text-center text-[14px] text-[var(--text-secondary)]">
                         Couldn’t load your chats.
                       </p>
                     ) : chatSearch.chats && !chatSearch.chats.length ? (
-                      <p className="px-3 py-6 text-center text-[14px] text-[var(--text-secondary)]">
+                      <p className="easel-fade px-3 py-6 text-center text-[14px] text-[var(--text-secondary)]">
                         {searchText ? `No chats match “${searchText}”` : "No chats yet"}
                       </p>
                     ) : null
@@ -1179,7 +1185,7 @@ export function QuickFind({
                             );
                             focusInput();
                           }}
-                          className="easel-hover rounded-[4px] bg-[var(--bg-hover)] px-1 py-px font-mono text-[11.5px] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+                          className="easel-hover rounded-[4px] bg-[var(--bg-hover)] px-1 py-px font-mono text-[12px] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
                         >
                           {op.key}
                         </button>
@@ -1209,7 +1215,7 @@ export function QuickFind({
                 )}
               </div>
 
-              <div className="flex h-9 shrink-0 items-center justify-between gap-4 overflow-hidden border-t border-[var(--border)] px-3 text-[11.5px] text-[var(--text-secondary)] [@media(pointer:coarse)]:hidden">
+              <div className="flex h-9 shrink-0 items-center justify-between gap-4 overflow-hidden border-t border-[var(--border)] px-3 text-[12px] text-[var(--text-secondary)] [@media(pointer:coarse)]:hidden">
                 <span className="flex min-w-0 items-center gap-3.5">
                   {op ? (
                     <>

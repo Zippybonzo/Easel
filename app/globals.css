@@ -550,6 +550,67 @@
   pointer-events: none;
 }
 
+/*
+ * Quick find (⌘K): settles down from just above its resting place and leaves with a quick
+ * fade; on a phone it rises as a sheet instead.
+ */
+@keyframes quick-find-in {
+  from {
+    opacity: 0;
+    transform: translateY(-6px) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes quick-find-out {
+  from {
+    opacity: 1;
+    transform: none;
+  }
+  to {
+    opacity: 0;
+    transform: scale(0.99);
+  }
+}
+@keyframes quick-find-sheet-in {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes quick-find-sheet-out {
+  from {
+    opacity: 1;
+    transform: none;
+  }
+  to {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+.quick-find-pop {
+  transform-origin: 50% 0;
+  animation: quick-find-in var(--dur-modal) var(--ease-out) both;
+}
+.quick-find-pop[data-state="closed"] {
+  animation: quick-find-out var(--dur-modal-out) var(--ease-exit) both;
+  pointer-events: none;
+}
+@media (max-width: 639px) {
+  .quick-find-pop {
+    animation-name: quick-find-sheet-in;
+  }
+  .quick-find-pop[data-state="closed"] {
+    animation-name: quick-find-sheet-out;
+  }
+}
+
 .easel-modal {
   animation: easel-modal-in var(--dur-modal) var(--ease-out) both;
 }

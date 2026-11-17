@@ -67,7 +67,7 @@ export const TYPE_ORDER: SearchType[] = ["", "page", "row", "database", "base"];
 export const LAYER = "z-[80]";
 
 export const pillBase =
-  "easel-hover flex h-7 shrink-0 items-center gap-1.5 rounded-[6px] border px-2.5 text-[12.5px] leading-none outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] focus-visible:ring-offset-0";
+  "easel-hover flex h-7 shrink-0 items-center gap-1.5 rounded-[6px] border px-2.5 text-[13px] leading-none outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] focus-visible:ring-offset-0";
 export const pillIdle =
   "border-[var(--border)] text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] data-[state=open]:bg-[var(--bg-hover)]";
 export const pillOn =
@@ -230,7 +230,7 @@ export function FilterBar({
                 {count !== null ? (
                   <span
                     className={cn(
-                      "min-w-[1ch] text-[11.5px] tabular-nums",
+                      "min-w-[1ch] text-[12px] tabular-nums",
                       selected ? "text-[var(--text-secondary)]" : "text-[var(--text-tertiary)]",
                       count === 0 && "opacity-60",
                     )}
@@ -247,7 +247,7 @@ export function FilterBar({
             <button
               type="button"
               aria-label={`Sort: ${SORT_LABELS[filters.sort]}`}
-              className="easel-hover flex h-7 shrink-0 items-center gap-1 rounded-[6px] px-2 text-[12.5px] text-[var(--text-secondary)] outline-none hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] focus-visible:ring-2 focus-visible:ring-[var(--accent)] data-[state=open]:bg-[var(--bg-hover)]"
+              className="easel-hover flex h-7 shrink-0 items-center gap-1 rounded-[6px] px-2 text-[13px] text-[var(--text-secondary)] outline-none hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] focus-visible:ring-2 focus-visible:ring-[var(--accent)] data-[state=open]:bg-[var(--bg-hover)]"
             >
               <ArrowDownUp size={13} aria-hidden />
               <span className="hidden sm:inline">{SORT_LABELS[filters.sort]}</span>
@@ -484,7 +484,7 @@ export function FilterBar({
             type="button"
             onMouseDown={keepFocus}
             onClick={() => onChange(withoutFilters(filters), null)}
-            className="easel-hover ml-auto h-7 shrink-0 rounded-[6px] px-2 text-[12.5px] text-[var(--text-secondary)] outline-none hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] focus-visible:ring-2 focus-visible:ring-[var(--accent)]"
+            className="easel-hover ml-auto h-7 shrink-0 rounded-[6px] px-2 text-[13px] text-[var(--text-secondary)] outline-none hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] focus-visible:ring-2 focus-visible:ring-[var(--accent)]"
           >
             Clear
           </button>
@@ -507,7 +507,7 @@ export function ActiveChip({
   onClear: () => void;
 }) {
   return (
-    <span className={cn(pillBase, pillOn, "max-w-[260px] gap-0 pl-0 pr-0")}>
+    <span className={cn(pillBase, pillOn, "easel-fade max-w-[260px] gap-0 pl-0 pr-0")}>
       <MenuTrigger asChild>
         <button
           type="button"

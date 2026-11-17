@@ -40,7 +40,7 @@ export function EventBar({
         onClick={() => onOpen(event)}
         title={event.title}
         className={cn(
-          "easel-hover flex h-[22px] min-w-0 items-center gap-1 px-1.5 text-left text-[12px] text-[var(--text-primary)] hover:brightness-95 active:brightness-90",
+          "flex h-[22px] transition-[filter] duration-[var(--dur-hover)] ease-[var(--ease-out)] min-w-0 items-center gap-1 px-1.5 text-left text-[12px] text-[var(--text-primary)] hover:brightness-95 active:brightness-90",
           event.canEdit && "cursor-grab active:cursor-grabbing",
           continuesBefore ? "rounded-l-none" : "rounded-l-[4px]",
           continuesAfter ? "rounded-r-none" : "rounded-r-[4px]",

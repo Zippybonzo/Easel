@@ -302,7 +302,7 @@ export function InboxRow({
           <span className="min-w-0 flex-1">
             <span
               className={cn(
-                "block break-words text-[14px] leading-[20px]",
+                "block break-words text-[14px] leading-[20px] transition-colors duration-[var(--dur-fade)] ease-[var(--ease-out)]",
                 unread ? "text-[var(--text-primary)]" : "text-[var(--text-secondary)]",
               )}
             >
@@ -328,7 +328,10 @@ export function InboxRow({
             <Timestamp iso={item.created_at} className="text-[12px] text-[var(--text-secondary)]" />
             {/* Always there, so times stay on one edge whether or not a row is unread. */}
             <span
-              className={cn("h-2 w-2 rounded-full", unread && "bg-[var(--accent)]")}
+              className={cn(
+                "h-2 w-2 rounded-full transition-colors duration-[var(--dur-fade)] ease-[var(--ease-out)]",
+                unread && "bg-[var(--accent)]",
+              )}
               role={unread ? "img" : undefined}
               aria-label={unread ? "Unread" : undefined}
             />
@@ -540,22 +543,24 @@ export function InboxList({ notifications }: { notifications: InboxItem[] }) {
           />
         ))
       ) : (
-        <EmptyState
-          icon={<Inbox size={20} />}
-          title={tab === "unread" ? "You’re all caught up" : "No notifications yet"}
-          description={
-            tab === "unread" && items.length
-              ? "Nothing new since you last looked."
-              : "Mentions, comment replies, access requests and workspace updates land here."
-          }
-          action={
-            tab === "unread" && items.length ? (
-              <Button size="sm" variant="outline" onClick={() => setTab("all")}>
-                Show read notifications
-              </Button>
-            ) : undefined
-          }
-        />
+        <div className="easel-fade">
+          <EmptyState
+            icon={<Inbox size={20} />}
+            title={tab === "unread" ? "You’re all caught up" : "No notifications yet"}
+            description={
+              tab === "unread" && items.length
+                ? "Nothing new since you last looked."
+                : "Mentions, comment replies, access requests and workspace updates land here."
+            }
+            action={
+              tab === "unread" && items.length ? (
+                <Button size="sm" variant="outline" onClick={() => setTab("all")}>
+                  Show read notifications
+                </Button>
+              ) : undefined
+            }
+          />
+        </div>
       )}
     </div>
   );
