@@ -1348,7 +1348,7 @@ const Row = memo(function Row(p: RowProps) {
       role="row"
       aria-rowindex={index + 2}
       className={cn(
-        "group/row absolute left-0 flex",
+        "group/row easel-row-hover absolute left-0 flex",
         p.selected ? "bg-[rgba(35,131,226,0.07)]" : "hover:bg-[var(--bg-hover)]",
       )}
       style={{ top: p.top, height: p.height, width: "100%" }}
@@ -1365,7 +1365,7 @@ const Row = memo(function Row(p: RowProps) {
             aria-hidden
             title="Drag to reorder"
             onPointerDown={(e) => p.onReorderDown?.(e, index)}
-            className="absolute inset-y-0 left-0 z-[1] hidden w-3 cursor-grab items-center justify-center text-[var(--text-quaternary)] hover:text-[var(--text-secondary)] active:cursor-grabbing group-hover/row:flex"
+            className="absolute inset-y-0 left-0 z-[1] flex w-3 cursor-grab items-center justify-center text-[var(--text-quaternary)] opacity-0 transition-[opacity,color] hover:text-[var(--text-secondary)] active:cursor-grabbing group-hover/row:opacity-100"
           >
             <GripVertical size={14} className="shrink-0" />
           </span>

@@ -318,12 +318,12 @@ export function FormRenderer({
     return (
       <div
         className={cn(
-          "mx-auto w-full max-w-[640px] px-6 text-center",
+          "easel-fade mx-auto w-full max-w-[640px] px-6 text-center",
           embedded ? "py-10" : "py-16",
         )}
       >
         <div className="mx-auto mb-4 flex h-10 w-10 items-center justify-center rounded-full bg-[var(--color-bg-green)] text-[var(--color-text-green)]">
-          <Check size={16} aria-hidden />
+          <Check size={16} aria-hidden className="easel-check" />
         </div>
         <p role="status" className="whitespace-pre-wrap text-[16px] leading-6 [text-wrap:balance]">
           {done}

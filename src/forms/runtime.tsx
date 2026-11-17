@@ -210,7 +210,7 @@ export function FormRuntime({
         className={`easel-fade flex flex-col items-center px-6 py-14 text-center outline-none ${CARD_CLASS}`}
       >
         <span className="flex h-10 w-10 items-center justify-center rounded-full bg-[var(--accent-bg)] text-[var(--accent)]">
-          <Check size={16} aria-hidden />
+          <Check size={16} aria-hidden className="easel-check" />
         </span>
         <p className="mt-4 max-w-[440px] whitespace-pre-wrap text-[16px] font-medium leading-[24px] [overflow-wrap:anywhere] [text-wrap:balance]">
           {settings.confirmationMessage || "Thanks — your response has been recorded."}
@@ -436,7 +436,13 @@ export function FormRuntime({
       ) : null}
       {paged ? <SectionHeader section={section} index={current} total={sections.length} /> : null}
 
-      {(paged ? section.blocks : form.document).map(renderBlock)}
+      {paged ? (
+        <div key={current} className="easel-fade-up flex flex-col gap-3 sm:gap-4">
+          {section.blocks.map(renderBlock)}
+        </div>
+      ) : (
+        form.document.map(renderBlock)
+      )}
 
       <input
         type="text"
