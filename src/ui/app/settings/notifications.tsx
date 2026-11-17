@@ -1,6 +1,7 @@
 "use client";
 
 import { viewerTimezone } from "@/database/properties/date";
+import { cn } from "@/lib/cn";
 import { ApiError, apiGet, apiPost } from "@/lib/fetcher";
 import { Button } from "@/ui/button";
 import { ChevronRight } from "@/ui/icons";
@@ -155,11 +156,16 @@ export function NotificationSettings({ prefs }: { prefs: any }) {
   return (
     <>
       <div role="status" className="pointer-events-none sticky top-2 z-10 flex h-0 justify-end">
-        {saved ? (
-          <span className="rounded-[6px] bg-[var(--bg-primary)] px-2 py-0.5 text-[12px] text-[var(--text-secondary)] shadow-[var(--shadow-popover)]">
-            Saved
-          </span>
-        ) : null}
+        <span
+          className={cn(
+            "rounded-[6px] bg-[var(--bg-primary)] px-2 py-0.5 text-[12px] text-[var(--text-secondary)] shadow-[var(--shadow-popover)] transition-[opacity,translate] ease-(--ease-out)",
+            saved
+              ? "translate-y-0 opacity-100 duration-(--dur-pop-in)"
+              : "-translate-y-0.5 opacity-0 duration-(--dur-fade)",
+          )}
+        >
+          {saved ? "Saved" : null}
+        </span>
       </div>
       <SettingsSection title="In Easel" description="What shows up in your inbox.">
         {(platformAdmin ? [...KINDS, ...ADMIN_KINDS] : KINDS).map((kind) => (

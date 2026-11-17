@@ -124,6 +124,14 @@ export function ShareDialog({
   const { user: viewer, workspace } = useWorkspace();
   const presence = usePresence();
   const [tab, setTab] = useState<"share" | "publish">("share");
+  const [copied, setCopied] = useState<"link" | "public" | null>(null);
+  const copiedTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  useEffect(() => () => clearTimeout(copiedTimer.current), []);
+  const flashCopied = (which: "link" | "public") => {
+    clearTimeout(copiedTimer.current);
+    setCopied(which);
+    copiedTimer.current = setTimeout(() => setCopied(null), 1600);
+  };
   const [shares, setShares] = useState<ShareRow[]>([]);
   const [candidates, setCandidates] = useState<Candidate[]>([]);
   const [isPrivate, setIsPrivate] = useState(false);
@@ -344,12 +352,13 @@ export function ShareDialog({
             onClick={() => setTab(t)}
           >
             {t}
-            {tab === t ? (
-              <span
-                aria-hidden
-                className="absolute inset-x-1.5 -bottom-px h-0.5 rounded-full bg-[var(--text-primary)]"
-              />
-            ) : null}
+            <span
+              aria-hidden
+              className={cn(
+                "absolute inset-x-1.5 -bottom-px h-0.5 origin-center rounded-full bg-[var(--text-primary)] transition-[opacity,transform] duration-(--dur-fade) ease-(--ease-out)",
+                tab === t ? "scale-x-100 opacity-100" : "scale-x-50 opacity-0",
+              )}
+            />
           </button>
         ))}
         <button
@@ -357,10 +366,12 @@ export function ShareDialog({
           className="easel-hover ml-auto flex h-7 items-center gap-1.5 rounded-[6px] px-2 text-[13px] font-medium text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] outline-none focus-visible:shadow-[var(--shadow-focus)]"
           onClick={() => {
             navigator.clipboard.writeText(`${location.origin}/${pageId}`);
+            flashCopied("link");
             toast("Link copied");
           }}
         >
-          <Link2 size={14} /> Copy link
+          {copied === "link" ? <Check size={14} className="easel-check" /> : <Link2 size={14} />}
+          {copied === "link" ? "Copied" : "Copy link"}
         </button>
       </div>
 
@@ -383,7 +394,7 @@ export function ShareDialog({
           ))}
         </div>
       ) : tab === "share" ? (
-        <DialogBody className="easel-fade px-4 py-3">
+        <DialogBody className="easel-fade min-h-[260px] px-4 py-3">
           {canShare && requests.length ? (
             <section aria-label="Access requests" className="mb-3">
               <div className="mb-1.5 text-[12px] font-medium text-[var(--text-secondary)]">
@@ -618,7 +629,7 @@ export function ShareDialog({
           {canShare && viewer.role !== "guest" ? <GuestInvites pageId={pageId} /> : null}
         </DialogBody>
       ) : (
-        <DialogBody className="px-4 py-4">
+        <DialogBody className="easel-fade min-h-[260px] px-4 py-4">
           <div className="flex items-center justify-between gap-4">
             <div>
               <div className="text-[14px] font-medium">Publish to the web</div>
@@ -651,53 +662,65 @@ export function ShareDialog({
             />
           </div>
 
-          {publish.published ? (
-            <div className="mt-4 flex flex-col gap-3">
-              <div className="flex items-center gap-2">
-                <Input
-                  value={publish.slug}
-                  onChange={(e) => setPublish((p) => ({ ...p, slug: e.target.value }))}
-                  onBlur={async () => {
-                    const res = await apiPost<{ slug: string; path?: string }>(
-                      `/api/pages/${pageId}/publish`,
-                      {
+          <div
+            className="easel-collapse-rows"
+            data-open={publish.published}
+            inert={!publish.published}
+          >
+            <div className="min-h-0 overflow-hidden">
+              <div className="flex flex-col gap-3 px-0.5 pb-0.5 pt-4">
+                <div className="flex items-center gap-2">
+                  <Input
+                    value={publish.slug}
+                    onChange={(e) => setPublish((p) => ({ ...p, slug: e.target.value }))}
+                    onBlur={async () => {
+                      const res = await apiPost<{ slug: string; path?: string }>(
+                        `/api/pages/${pageId}/publish`,
+                        {
+                          slug: publish.slug,
+                          allowSearchEngines: publish.allowSearchEngines,
+                          allowDuplicate: publish.allowDuplicate,
+                        },
+                      );
+                      setPublish((p) => ({ ...p, slug: res.slug, path: res.path ?? p.path }));
+                    }}
+                  />
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    onClick={() => {
+                      navigator.clipboard.writeText(`${location.origin}${publish.path}`);
+                      flashCopied("public");
+                      toast("Public link copied");
+                    }}
+                  >
+                    {copied === "public" ? (
+                      <Check size={14} className="easel-check" />
+                    ) : (
+                      <Copy size={14} />
+                    )}
+                    {copied === "public" ? "Copied" : "Copy"}
+                  </Button>
+                </div>
+                <label className="flex items-center justify-between text-[14px]">
+                  Allow search engines
+                  <Switch
+                    checked={publish.allowSearchEngines}
+                    onCheckedChange={async (v) => {
+                      setPublish((p) => ({ ...p, allowSearchEngines: v }));
+                      await apiPost(`/api/pages/${pageId}/publish`, {
                         slug: publish.slug,
-                        allowSearchEngines: publish.allowSearchEngines,
+                        allowSearchEngines: v,
                         allowDuplicate: publish.allowDuplicate,
-                      },
-                    );
-                    setPublish((p) => ({ ...p, slug: res.slug, path: res.path ?? p.path }));
-                  }}
-                />
-                <Button
-                  size="sm"
-                  variant="outline"
-                  onClick={() => {
-                    navigator.clipboard.writeText(`${location.origin}${publish.path}`);
-                    toast("Public link copied");
-                  }}
-                >
-                  <Copy size={14} /> Copy
-                </Button>
-              </div>
-              <label className="flex items-center justify-between text-[14px]">
-                Allow search engines
-                <Switch
-                  checked={publish.allowSearchEngines}
-                  onCheckedChange={async (v) => {
-                    setPublish((p) => ({ ...p, allowSearchEngines: v }));
-                    await apiPost(`/api/pages/${pageId}/publish`, {
-                      slug: publish.slug,
-                      allowSearchEngines: v,
-                      allowDuplicate: publish.allowDuplicate,
-                    });
-                  }}
-                />
-              </label>
-              {/* No "Allow duplicate as template" switch: public pages have no Duplicate button
+                      });
+                    }}
+                  />
+                </label>
+                {/* No "Allow duplicate as template" switch: public pages have no Duplicate button
                   yet, so it would promise something that doesn't happen. The stored flag is kept. */}
+              </div>
             </div>
-          ) : null}
+          </div>
         </DialogBody>
       )}
     </ShareShell>
