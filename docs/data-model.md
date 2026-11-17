@@ -73,6 +73,12 @@ How a page looks lives in three places, all copied by duplicate and by database 
   writes with `zPageStyle` and stores `compactPageStyle(...)`.
 - `pages.page_settings_json` keeps `backlinks` (`expanded`, `popover`, `off`) and `wiki`. The
   layout panel reorders backlinks through `modules` but switches them through this key.
+- A wiki is a page turned into a database (`wiki: true`; `src/server/wiki/wiki.ts`): its child
+  pages become its rows and it gains Owner, Verification and Tags. It still opens as a page: its
+  home (`/<pageId>`) shows its own notes on the left and its pages in a column on the right
+  (`src/ui/wiki/wiki-home.tsx`, fed by `GET /api/pages/:id/wiki/pages`), with no view tabs or
+  table. "Open as a table" goes to a view (`/<pageId>/v/<viewId>`), which shows the database as
+  before with a link back to the home.
 
 `workspace.settings_json.defaultPageStyle` (`{ style, fullWidth, smallText, font }`, set by an
 admin from a page's Customize panel) is applied by `createPage` to new ordinary pages (not rows,

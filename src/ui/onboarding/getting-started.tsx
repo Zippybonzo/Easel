@@ -67,8 +67,8 @@ function StepCheck({ done }: { done: boolean }) {
 }
 
 /**
- * The getting-started card at the bottom of the sidebar, above the workspace row (and so also in
- * the phone drawer). One quiet row with a progress ring; its popover lists the steps, each done
+ * The getting-started card at the bottom of the sidebar, above New chat and New page (and so also
+ * in the phone drawer). One quiet row with a progress ring; its popover lists the steps, each done
  * by actually doing it anywhere in the app, each with a "Show me".
  */
 export function GettingStarted({
@@ -149,13 +149,13 @@ export function GettingStarted({
 
   const endTour = useCallback((_reason: CoachCloseReason) => setTour(null), []);
 
-  // The card goes away, so focus moves on to the workspace row below it, which is also where
-  // "Show getting started" lives. No Undo: a toast with an action stays until dismissed, and
-  // this one would sit over that very row.
+  // The card goes away, so focus moves on to the workspace row at the top of the sidebar, which
+  // is also where "Show getting started" lives. No Undo: a toast with an action stays until
+  // dismissed, and this one would sit over the New chat and New page buttons.
   const hide = () => {
-    const footer = rowRef.current?.closest(".easel-sidebar-footer");
+    const header = rowRef.current?.closest("aside")?.querySelector(".easel-sidebar-header");
     focusAfterHide.current =
-      footer?.querySelector<HTMLElement>("button[aria-haspopup='menu']:not([data-onboarding])") ??
+      header?.querySelector<HTMLElement>("button[aria-haspopup='menu']:not([data-onboarding])") ??
       null;
     keepFocus.current = true;
     setOpen(false);

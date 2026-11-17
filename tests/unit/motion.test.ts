@@ -62,10 +62,17 @@ describe("motion rules", () => {
       expect(ms, text).toBeLessThanOrEqual(250);
   });
 
-  it("collapses animations and transitions under prefers-reduced-motion", () => {
-    const block = globals.slice(globals.indexOf("@media (prefers-reduced-motion: reduce)"));
-    expect(block).toMatch(/animation-duration:\s*0\.01ms\s*!important/);
-    expect(block).toMatch(/transition-duration:\s*0\.01ms\s*!important/);
+  it("keeps fades but drops movement under prefers-reduced-motion", () => {
+    const start = globals.indexOf("* Reduced motion: nothing moves");
+    expect(start).toBeGreaterThan(-1);
+    const block = globals.slice(start);
+    expect(block).toMatch(/transition-property:\s*opacity,/);
+    expect(block).not.toMatch(/translate|scale\(|rotate\(|blur\(/);
+    for (const name of ["easel-pop-in", "easel-modal-in", "easel-peek-in", "easel-toast-in"])
+      expect(block, name).toMatch(new RegExp(`@keyframes ${name} {\\s*from {\\s*opacity: 0;`));
+    // After every keyframe it redefines, so its versions are the ones that apply.
+    for (const name of ["easel-pop-in", "easel-reveal-lift"])
+      expect(globals.lastIndexOf(`@keyframes ${name} `), name).toBeGreaterThan(start);
   });
 
   it("hands tooltips over without a flicker inside the skip-delay window", () => {

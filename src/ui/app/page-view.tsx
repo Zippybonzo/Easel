@@ -57,6 +57,7 @@ import { Tooltip } from "../tooltip";
 import { PageBacklinks } from "../wiki/page-backlinks";
 import { PageExtras } from "../wiki/page-extras";
 import { type PageExtras as PageExtrasValue, usePageExtras } from "../wiki/use-page-extras";
+import { WikiHome, WikiHomeLink } from "../wiki/wiki-home";
 import { useDiscardOnLeave } from "./discard-on-leave";
 import { announceFirstLine, editorHasContent, firstLineFromEditor } from "./first-line";
 import { latestSaver } from "./latest-saver";
@@ -283,6 +284,8 @@ const PageBody = memo(function PageBody({
   const propertiesInPanel = !!page.databaseId && style.propertiesPlacement === "panel";
   const showProperties = !!page.databaseId && (!isPage || moduleOn(style, "properties"));
   const rowLayoutInline = showProperties && !propertiesInPanel;
+  // A wiki opens on its home (notes and pages); a view's own link opens the table.
+  const wikiHome = page.kind === "database" && !!page.wiki && !viewId;
 
   const properties = page.databaseId ? (
     <ErrorBoundary label="Properties" resetKey={page.id}>
@@ -330,6 +333,13 @@ const PageBody = memo(function PageBody({
               />
             )
           ) : null;
+        // A wiki's home: its notes beside the list of its pages, with no table under them.
+        if (wikiHome)
+          return (
+            <WikiHome wikiId={page.id} canEdit={canEdit && !page.locked}>
+              {body}
+            </WikiHome>
+          );
         // Inline, the database's row layout arranges the properties around the page body.
         return rowLayoutInline && page.databaseId ? (
           <ErrorBoundary label="Properties" resetKey={page.id}>
@@ -345,8 +355,9 @@ const PageBody = memo(function PageBody({
           body
         );
       })()}
-      {page.kind === "database" ? (
+      {page.kind === "database" && !wikiHome ? (
         <div className={page.wiki ? "mt-6" : undefined}>
+          {page.wiki ? <WikiHomeLink wikiId={page.id} /> : null}
           <ErrorBoundary label="Database" resetKey={`${page.id}:${viewId ?? ""}`}>
             <DatabaseSurface
               databaseId={page.id}

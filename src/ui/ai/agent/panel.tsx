@@ -498,7 +498,10 @@ export function AgentHost({
       else if (request.agentId && conversation.get().agent?.id !== request.agentId) {
         const agent = await loadAgent(request.agentId);
         resetPanelChat(agent);
-      } else if (!request.agentId && conversation.get().agent && (request.prompt || request.send)) {
+      } else if (
+        !request.agentId &&
+        (request.fresh || (conversation.get().agent && (request.prompt || request.send)))
+      ) {
         resetPanelChat(null);
       }
       if (request.pageId && request.pageId !== page?.id) {

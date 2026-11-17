@@ -10,6 +10,7 @@ import {
   SIDEBAR_SECTION_IDS,
   type SidebarItem,
   type SidebarItemId,
+  type SidebarPlace,
   type SidebarPreset,
   type SidebarSectionId,
   defaultItems,
@@ -20,7 +21,6 @@ import {
   Clock3,
   Eye,
   EyeOff,
-  Grid3X3,
   GripVertical,
   History,
   Home,
@@ -28,6 +28,7 @@ import {
   LayoutGrid,
   LayoutTemplate,
   Lock,
+  MessageSquare,
   MoreHorizontal,
   Plus,
   RotateCcw,
@@ -68,9 +69,9 @@ import { SettingsPage, SettingsRow, SettingsSection } from "./primitives";
 const ITEM_ICONS: Record<SidebarItemId, React.ReactNode> = {
   search: <Search size={15} />,
   home: <Home size={15} />,
+  chat: <MessageSquare size={15} />,
   inbox: <Inbox size={15} />,
   calendar: <CalendarDays size={15} />,
-  bases: <Grid3X3 size={15} />,
   updates: <Clock3 size={15} />,
   recents: <History size={15} />,
   favorites: <Star size={15} />,
@@ -83,6 +84,7 @@ const ITEM_ICONS: Record<SidebarItemId, React.ReactNode> = {
 };
 
 const ITEM_HINTS: Partial<Record<SidebarItemId, string>> = {
+  chat: "Easel Agent, when AI is on",
   recents: "Pages you opened lately",
   favorites: "Shown once you favorite a page",
   teamspaces: "Teamspaces you are in",
@@ -92,6 +94,13 @@ const ITEM_HINTS: Partial<Record<SidebarItemId, string>> = {
   templates: "Also in the workspace menu",
   trash: "Also in the workspace menu",
 };
+
+/** The parts of the sidebar, top to bottom, as the list of items is grouped here. */
+const PLACES: { place: SidebarPlace; title: string }[] = [
+  { place: "tab", title: "Along the top" },
+  { place: "section", title: "Sections" },
+  { place: "bottom", title: "At the bottom" },
+];
 
 export function SidebarSettings() {
   const [prefs] = useSidebarPrefs();
@@ -108,7 +117,7 @@ export function SidebarSettings() {
     updateSidebarPrefs((prev) => ({
       presets: [
         ...prev.presets,
-        { id, name: `Tab ${prev.presets.length + 1}`, icon: "star", items: defaultItems() },
+        { id, name: `Layout ${prev.presets.length + 1}`, icon: "star", items: defaultItems() },
       ],
       activePresetId: id,
     }));
@@ -144,8 +153,8 @@ export function SidebarSettings() {
       description="Choose what appears in the sidebar and how it behaves. Changes apply right away."
     >
       <SettingsSection
-        title="Tabs"
-        description="Each tab is its own arrangement of the sidebar. Switch between them from the top of the sidebar."
+        title="Layouts"
+        description="Each layout is its own arrangement of the sidebar. With more than one, switch between them under the icons at the top of the sidebar."
       >
         <div className="flex flex-col gap-5 py-2 md:flex-row md:gap-6">
           <div className="flex shrink-0 flex-col gap-px md:w-[188px]">
@@ -188,7 +197,7 @@ export function SidebarSettings() {
                 <span className="flex h-5 w-5 shrink-0 items-center justify-center text-[var(--text-tertiary)]">
                   <Plus size={15} />
                 </span>
-                New tab
+                New layout
               </button>
             ) : null}
           </div>
@@ -345,7 +354,7 @@ function PresetEditor({
           <MenuTrigger asChild>
             <button
               type="button"
-              aria-label="Tab icon"
+              aria-label="Layout icon"
               className="easel-hover flex h-8 w-8 shrink-0 items-center justify-center rounded-[8px] text-[var(--text-secondary)] shadow-[inset_0_0_0_1px_var(--border)] outline-none hover:bg-[var(--bg-hover)] focus-visible:shadow-[var(--shadow-focus)] data-[state=open]:bg-[var(--bg-hover)]"
             >
               <PresetIcon icon={preset.icon} name={preset.name} size={16} />
@@ -372,7 +381,7 @@ function PresetEditor({
         <Input
           value={name}
           maxLength={40}
-          aria-label="Tab name"
+          aria-label="Layout name"
           onChange={(e) => setName(e.target.value)}
           onBlur={() => {
             const next = name.trim();
@@ -389,14 +398,14 @@ function PresetEditor({
           <span className="shrink-0 px-1 text-[12px] text-[var(--text-secondary)]">In use</span>
         ) : (
           <Button size="sm" variant="outline" onClick={onActivate}>
-            Use this tab
+            Use this layout
           </Button>
         )}
         <Menu>
           <MenuTrigger asChild>
             <button
               type="button"
-              aria-label="Tab options"
+              aria-label="Layout options"
               className={cn(iconButtonClass, "data-[state=open]:bg-[var(--bg-hover)]")}
             >
               <MoreHorizontal size={16} />
@@ -411,14 +420,14 @@ function PresetEditor({
             </MenuItem>
             {onDuplicate ? (
               <MenuItem icon={<Plus size={15} />} onSelect={onDuplicate}>
-                Duplicate tab
+                Duplicate layout
               </MenuItem>
             ) : null}
             {onDelete ? (
               <>
                 <MenuSeparator />
                 <MenuItem icon={<Trash2 size={15} />} destructive onSelect={onDelete}>
-                  Delete tab
+                  Delete layout
                 </MenuItem>
               </>
             ) : null}
@@ -426,26 +435,37 @@ function PresetEditor({
         </Menu>
       </div>
       <div className="rounded-[12px] bg-[var(--bg-sidebar)] p-1.5 shadow-[inset_0_0_0_1px_var(--border)]">
-        <DndContext
-          sensors={sensors}
-          collisionDetection={closestCenter}
-          modifiers={[restrictToVerticalAxis, restrictToParentElement]}
-          onDragEnd={onDragEnd}
-        >
-          <SortableContext
-            items={preset.items.map((i) => i.id)}
-            strategy={verticalListSortingStrategy}
-          >
-            <ul className="flex flex-col gap-px" aria-label="Sidebar items">
-              {preset.items.map((item) => (
-                <SortableItem key={item.id} item={item} onVisible={setVisible} />
-              ))}
-            </ul>
-          </SortableContext>
-        </DndContext>
+        {PLACES.map(({ place, title }) => {
+          const list = preset.items.filter((i) => SIDEBAR_ITEMS[i.id].place === place);
+          return (
+            <section key={place} aria-label={title} className="[&+&]:mt-2">
+              <h4 className="px-2 pb-1 pt-1 text-[12px] font-medium text-[var(--text-tertiary)]">
+                {title}
+              </h4>
+              <DndContext
+                sensors={sensors}
+                collisionDetection={closestCenter}
+                modifiers={[restrictToVerticalAxis, restrictToParentElement]}
+                onDragEnd={onDragEnd}
+              >
+                <SortableContext
+                  items={list.map((i) => i.id)}
+                  strategy={verticalListSortingStrategy}
+                >
+                  <ul className="flex flex-col gap-px" aria-label={`${title} items`}>
+                    {list.map((item) => (
+                      <SortableItem key={item.id} item={item} onVisible={setVisible} />
+                    ))}
+                  </ul>
+                </SortableContext>
+              </DndContext>
+            </section>
+          );
+        })}
       </div>
       <p className="mt-2 text-[12px] text-[var(--text-tertiary)]">
-        Drag to reorder. Hidden items stay reachable from search and the workspace menu.
+        Drag to reorder within each part. Hidden items stay reachable from search and the workspace
+        menu.
       </p>
     </div>
   );
@@ -490,9 +510,6 @@ function SortableItem({
       </span>
       <span className="easel-sbs-label min-w-0 flex-1 truncate text-[14px] text-[var(--sidebar-text)]">
         {meta.label}
-        {meta.kind === "section" ? (
-          <span className="ml-1.5 text-[12px] text-[var(--text-tertiary)]">Section</span>
-        ) : null}
       </span>
       {hint ? (
         <span className="hidden shrink-0 truncate text-[12px] text-[var(--text-tertiary)] sm:group-focus-within:block sm:group-hover:block">

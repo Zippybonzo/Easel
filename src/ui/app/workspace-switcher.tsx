@@ -136,10 +136,17 @@ function useMemberCount(active: boolean, workspaceId: string) {
 const switchTo = (w: SwitcherWorkspace) => window.location.assign(workspacePath(w.slug));
 
 /**
- * The compact account row at the foot of the sidebar: workspace and avatar on one line, opening
+ * The compact account row at the top of the sidebar: workspace and avatar on one line, opening
  * a Notion-style popover with the workspace, quick actions, every workspace and the account.
  */
-export function AccountMenu({ mobile = false }: { mobile?: boolean }) {
+export function AccountMenu({
+  mobile = false,
+  side = "top",
+}: {
+  mobile?: boolean;
+  /** Where its menu opens: below it at the top of the sidebar, above it at the foot. */
+  side?: "top" | "bottom";
+}) {
   const { user, workspace } = useWorkspace();
   const { preference, setTheme } = useTheme();
   const router = useRouter();
@@ -230,7 +237,7 @@ export function AccountMenu({ mobile = false }: { mobile?: boolean }) {
         </MenuTrigger>
         <MenuContent
           className="w-[min(300px,calc(100vw-24px))]"
-          side="top"
+          side={side}
           align="start"
           sideOffset={6}
         >

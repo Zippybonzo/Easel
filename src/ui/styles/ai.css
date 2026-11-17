@@ -5,8 +5,9 @@
  *   - Text being written fades in a few characters at a time (.ai-ink) with a soft caret
  *     (.ai-caret). Waiting is a shimmer across words (.ai-shimmer), never a spinner.
  *   - The prompt (.ai-prompt) is the one place with a glow, and only while focused or working.
- *   - Motion follows the rest of the app: quick, eased out, nothing bounces, and it all stops
- *     under prefers-reduced-motion (the global rule in globals.css collapses the durations).
+ *   - Motion follows the rest of the app: quick, eased out, nothing bounces. Under
+ *     prefers-reduced-motion nothing moves but things still fade (see globals.css), and the
+ *     loops below (the mark turning, the shimmer, the rise) hold still or fade.
  */
 
 /* The mark: a four-point spark with a small companion. Gradient-filled when .ai-mark--color. */
@@ -1245,17 +1246,32 @@ button.ai-block-prompt:hover {
     opacity: 0;
   }
 }
+.ai-attachment-image {
+  outline: 1px solid oklch(0 0 0 / 0.1);
+  outline-offset: -1px;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .ai-hub-enter {
     animation: none;
+  }
+  /* The mark stops turning and the shimmer stops sweeping; the words that say it is working
+     stay. The working line keeps moving: it is the one sign that something is going on. */
+  .ai-mark--working .ai-mark__big,
+  .ai-mark--working .ai-mark__small,
+  .ai-shimmer,
+  .agent-face__eyes,
+  .agent-face__spark {
+    animation: none !important;
+  }
+  @keyframes ai-rise {
+    from {
+      opacity: 0;
+    }
   }
 }
 
 :is(:root[data-theme="dark"], :root[data-theme="amoled"])
   :is(.ai-image-figure img, .ai-attachment-image) {
   outline-color: oklch(1 0 0 / 0.1);
-}
-.ai-attachment-image {
-  outline: 1px solid oklch(0 0 0 / 0.1);
-  outline-offset: -1px;
 }

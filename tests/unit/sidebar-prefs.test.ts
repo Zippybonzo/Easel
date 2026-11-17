@@ -1,8 +1,10 @@
 import {
   DEFAULT_PRESET_ID,
   MAX_PRESETS,
+  SIDEBAR_ITEMS,
   SIDEBAR_ITEM_IDS,
   defaultSidebarPrefs,
+  itemsIn,
   mergeSidebarPrefs,
   moveId,
   newerPrefs,
@@ -106,7 +108,7 @@ describe("normalizeItems", () => {
       visible: true,
     }));
     const ids = normalizeItems(stored).map((i) => i.id);
-    expect(ids.indexOf("calendar")).toBe(ids.indexOf("inbox") + 1);
+    expect(ids.indexOf("calendar")).toBe(ids.indexOf("chat") + 1);
   });
 
   it("puts a missing first item at the top", () => {
@@ -143,6 +145,61 @@ describe("merging", () => {
     expect(visible[0]).toBe("private");
     expect(visible.indexOf("private")).toBeLessThan(visible.indexOf("search"));
     expect(visible).not.toContain("settings");
+  });
+});
+
+describe("tab row", () => {
+  const tabsOf = (prefs: ReturnType<typeof normalizeSidebarPrefs>) =>
+    itemsIn(
+      prefs.presets[0]!.items.map((i) => i.id),
+      "tab",
+    );
+
+  it("puts Home, Chat, Calendar and Inbox in the tabs, and no Bases anywhere", () => {
+    expect(tabsOf(defaultSidebarPrefs())).toEqual(["search", "home", "chat", "calendar", "inbox"]);
+    expect(Object.keys(SIDEBAR_ITEMS)).not.toContain("bases");
+    expect(itemsIn(SIDEBAR_ITEM_IDS, "bottom")).toEqual([
+      "updates",
+      "templates",
+      "trash",
+      "settings",
+    ]);
+  });
+
+  it("drops Bases from an older save and puts its tabs back in the default order once", () => {
+    const old = normalizeSidebarPrefs({
+      presets: [
+        {
+          id: DEFAULT_PRESET_ID,
+          items: ["inbox", "private", "bases", "calendar", "home", "search", "recents"].map(
+            (id) => ({
+              id,
+              visible: id !== "calendar",
+            }),
+          ),
+        },
+      ],
+    });
+    const ids = old.presets[0]!.items.map((i) => i.id);
+    expect(ids).not.toContain("bases");
+    expect(tabsOf(old)).toEqual(["search", "home", "chat", "calendar", "inbox"]);
+    // Non-tab items keep their places, and visibility travels with each item.
+    expect(ids.indexOf("private")).toBeLessThan(ids.indexOf("recents"));
+    expect(old.presets[0]!.items.find((i) => i.id === "calendar")!.visible).toBe(false);
+    expect(old.layout).toBe(2);
+  });
+
+  it("keeps an order chosen after the tab row arrived", () => {
+    const mine = normalizeSidebarPrefs({
+      layout: 2,
+      presets: [
+        {
+          id: DEFAULT_PRESET_ID,
+          items: ["inbox", "home", "chat", "calendar", "search"].map((id) => ({ id })),
+        },
+      ],
+    });
+    expect(tabsOf(mine)).toEqual(["inbox", "home", "chat", "calendar", "search"]);
   });
 });
 

@@ -1,19 +1,27 @@
+/**
+ * What the sidebar can show, in its default order. `place` says where each sits: in the row of
+ * icon tabs at the top (`tab`), in the scrolling list of sections, or with the quieter rows
+ * at the foot of the list (`bottom`). A person can hide any of them and reorder them within
+ * their place in Settings > Sidebar.
+ */
 export const SIDEBAR_ITEMS = {
-  search: { label: "Search", kind: "nav" },
-  home: { label: "Home", kind: "nav" },
-  inbox: { label: "Inbox", kind: "nav" },
-  calendar: { label: "Calendar", kind: "nav" },
-  bases: { label: "Bases", kind: "nav" },
-  updates: { label: "Updates", kind: "nav" },
-  recents: { label: "Recents", kind: "section" },
-  favorites: { label: "Favorites", kind: "section" },
-  teamspaces: { label: "Teamspaces", kind: "section" },
-  shared: { label: "Shared", kind: "section" },
-  private: { label: "Private", kind: "section" },
-  templates: { label: "Templates", kind: "nav" },
-  trash: { label: "Trash", kind: "nav" },
-  settings: { label: "Settings", kind: "nav" },
+  search: { label: "Search", kind: "nav", place: "tab" },
+  home: { label: "Home", kind: "nav", place: "tab" },
+  chat: { label: "Chat", kind: "nav", place: "tab" },
+  calendar: { label: "Calendar", kind: "nav", place: "tab" },
+  inbox: { label: "Inbox", kind: "nav", place: "tab" },
+  recents: { label: "Recents", kind: "section", place: "section" },
+  favorites: { label: "Favorites", kind: "section", place: "section" },
+  teamspaces: { label: "Teamspaces", kind: "section", place: "section" },
+  shared: { label: "Shared", kind: "section", place: "section" },
+  private: { label: "Private", kind: "section", place: "section" },
+  updates: { label: "Updates", kind: "nav", place: "bottom" },
+  templates: { label: "Templates", kind: "nav", place: "bottom" },
+  trash: { label: "Trash", kind: "nav", place: "bottom" },
+  settings: { label: "Settings", kind: "nav", place: "bottom" },
 } as const;
+
+export type SidebarPlace = "tab" | "section" | "bottom";
 
 export type SidebarItemId = keyof typeof SIDEBAR_ITEMS;
 export type SidebarSectionId = "recents" | "favorites" | "teamspaces" | "shared" | "private";
@@ -41,6 +49,8 @@ export type SidebarPreset = {
 export type SidebarDensity = "comfortable" | "compact";
 
 export type SidebarPrefs = {
+  /** Which arrangement the items were saved under (see `LAYOUT`). */
+  layout: number;
   presets: SidebarPreset[];
   activePresetId: string;
   density: SidebarDensity;
@@ -55,6 +65,12 @@ export type SidebarPrefs = {
 };
 
 export const DEFAULT_PRESET_ID = "home";
+/**
+ * The arrangement the sidebar is drawn in. 2 is the row of tabs at the top: saves from before
+ * it had the top-row items in an order picked for a list, so they are put back in the default
+ * order once (Home, Chat, Calendar, Inbox), keeping whatever else was moved where it was.
+ */
+export const LAYOUT = 2;
 export const MAX_PRESETS = 6;
 export const RECENTS_LIMITS = [3, 5, 8, 10] as const;
 export const MAX_RECENTS = 10;
@@ -72,6 +88,7 @@ export const defaultPreset = (): SidebarPreset => ({
 });
 
 export const defaultSidebarPrefs = (): SidebarPrefs => ({
+  layout: LAYOUT,
   presets: [defaultPreset()],
   activePresetId: DEFAULT_PRESET_ID,
   density: "comfortable",
@@ -129,12 +146,22 @@ export function normalizeItems(value: unknown): SidebarItem[] {
   return items;
 }
 
+/** The top-row items back in their default order, in the slots they already hold. */
+export function reorderTabs(items: SidebarItem[]): SidebarItem[] {
+  const isTab = (item: SidebarItem) => SIDEBAR_ITEMS[item.id].place === "tab";
+  const tabs = items
+    .filter(isTab)
+    .sort((a, b) => SIDEBAR_ITEM_IDS.indexOf(a.id) - SIDEBAR_ITEM_IDS.indexOf(b.id));
+  let next = 0;
+  return items.map((item) => (isTab(item) ? tabs[next++]! : item));
+}
+
 const cleanName = (value: unknown, fallback: string) => {
   const name = typeof value === "string" ? value.trim().slice(0, NAME_MAX) : "";
   return name || fallback;
 };
 
-function normalizePresets(value: unknown): SidebarPreset[] {
+function normalizePresets(value: unknown, older: boolean): SidebarPreset[] {
   const presets: SidebarPreset[] = [];
   const ids = new Set<string>();
   if (Array.isArray(value)) {
@@ -147,7 +174,7 @@ function normalizePresets(value: unknown): SidebarPreset[] {
         id,
         name: cleanName(raw.name, id === DEFAULT_PRESET_ID ? "Home" : "Untitled"),
         icon: typeof raw.icon === "string" && raw.icon.length <= 64 ? raw.icon : null,
-        items: normalizeItems(raw.items),
+        items: older ? reorderTabs(normalizeItems(raw.items)) : normalizeItems(raw.items),
       });
     }
   }
@@ -162,13 +189,14 @@ function normalizePresets(value: unknown): SidebarPreset[] {
 export function normalizeSidebarPrefs(value: unknown): SidebarPrefs {
   const base = defaultSidebarPrefs();
   if (!isRecord(value)) return base;
-  const presets = normalizePresets(value.presets);
+  const presets = normalizePresets(value.presets, value.layout !== LAYOUT);
   const activePresetId =
     typeof value.activePresetId === "string" && presets.some((p) => p.id === value.activePresetId)
       ? value.activePresetId
       : DEFAULT_PRESET_ID;
   const limit = Number(value.recentsLimit);
   return {
+    layout: LAYOUT,
     presets,
     activePresetId,
     density: value.density === "compact" ? "compact" : "comfortable",
@@ -203,6 +231,10 @@ export const visibleItems = (prefs: SidebarPrefs): SidebarItemId[] =>
   activePreset(prefs)
     .items.filter((item) => item.visible)
     .map((item) => item.id);
+
+/** The visible items that sit in one place, in the person's order. */
+export const itemsIn = (ids: SidebarItemId[], place: SidebarPlace): SidebarItemId[] =>
+  ids.filter((id) => SIDEBAR_ITEMS[id].place === place);
 
 /** Applies the user's own teamspace order; teamspaces they never placed keep the shared order. */
 export function orderTeamspaces<T extends { id: string }>(teamspaces: T[], order: string[]): T[] {

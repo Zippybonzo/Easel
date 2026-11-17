@@ -552,3 +552,44 @@ main:has(.easel-page[data-page-bg]) > header:not([data-over-cover="true"]) {
     right: 328px;
   }
 }
+
+/*
+ * A wiki's home (src/ui/wiki/wiki-home.tsx): its notes on the left and its pages in a column on
+ * the right, side by side once the page is wide enough for both, one above the other before.
+ * The pages column stays in view while the notes scroll.
+ */
+.easel-wiki-home {
+  container-type: inline-size;
+  max-width: 1180px;
+}
+.easel-wiki-home-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 32px;
+}
+.easel-wiki-pages {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  padding: 6px;
+  border-radius: 12px;
+  background: var(--bg-secondary);
+  box-shadow: inset 0 0 0 1px var(--border);
+}
+.easel-wiki-pages-list {
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+@container (min-width: 720px) {
+  .easel-wiki-home-grid {
+    grid-template-columns: minmax(0, 1fr) minmax(240px, 300px);
+    gap: 48px;
+    align-items: start;
+  }
+  .easel-wiki-pages {
+    position: sticky;
+    top: calc(var(--topbar-height) + 16px);
+    max-height: calc(100dvh - var(--topbar-height) - 32px);
+  }
+}

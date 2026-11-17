@@ -92,8 +92,9 @@
 }
 
 /*
- * The header and the account row are fixed; the list scrolls between them. Each draws a
- * hairline only while rows are hidden behind it (data-scrolled / data-more, set in sidebar.tsx).
+ * The header (account row and tabs) and the dock are fixed; the list scrolls between them. The
+ * header draws a hairline once rows have scrolled under it, and the dock fades the list out
+ * above its buttons while there is more below (data-scrolled / data-more, set in sidebar.tsx).
  */
 .easel-sidebar-header {
   border-bottom: 1px solid transparent;
@@ -102,12 +103,157 @@
 .easel-sidebar[data-scrolled] .easel-sidebar-header {
   border-bottom-color: var(--border);
 }
-.easel-sidebar-footer {
-  border-top: 1px solid transparent;
-  transition: border-color var(--dur-fade) var(--ease-out);
+.easel-sidebar-dock {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding-top: 6px;
 }
-.easel-sidebar[data-more] .easel-sidebar-footer {
-  border-top-color: var(--border);
+.easel-sidebar-dock::before {
+  content: "";
+  position: absolute;
+  inset: auto 0 100% 0;
+  height: 28px;
+  background: linear-gradient(to bottom, transparent, var(--bg-sidebar));
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity var(--dur-fade) var(--ease-out);
+}
+.easel-sidebar[data-more] .easel-sidebar-dock::before {
+  opacity: 1;
+}
+
+/* A row scrolled into view stops short of the dock's fade rather than under it. */
+.easel-sidebar-list {
+  scroll-padding-block: 8px 36px;
+}
+
+/* The quieter rows (Updates, Templates, Trash…) sit at the foot of the list when it is short. */
+.easel-sidebar-bottom {
+  margin-top: auto;
+  padding-top: 14px;
+  padding-bottom: 8px;
+}
+
+/*
+ * The row of icon tabs. Each is an icon cell plus a label column that is 0fr wide until the tab
+ * is the current one and there is room, then 1fr: the pill opens out to its name and closes
+ * again as you move on. Whether there is room is measured in sidebar.tsx (SidebarTabs).
+ */
+.easel-sidebar-tabs {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 0 8px 8px;
+  --tab: 28px;
+}
+@media (pointer: coarse) {
+  .easel-sidebar-tabs {
+    --tab: 36px;
+  }
+}
+.easel-sidebar-tab {
+  display: inline-grid;
+  grid-template-columns: var(--tab) 0fr;
+  align-items: center;
+  flex-shrink: 0;
+  height: var(--tab);
+  border-radius: 8px;
+  color: var(--sidebar-text);
+  outline-offset: -2px;
+  transition-property: grid-template-columns, background-color, color, transform;
+  transition-duration: var(--dur-collapse), var(--dur-hover), var(--dur-hover), var(--dur-press);
+  transition-timing-function: var(--ease-out);
+}
+.easel-sidebar-tab:hover {
+  background-color: var(--sidebar-hover);
+  color: var(--text-primary);
+}
+.easel-sidebar-tab[data-selected] {
+  background-color: var(--sidebar-active);
+  color: var(--text-primary);
+}
+.easel-sidebar-tab[data-open] {
+  grid-template-columns: var(--tab) 1fr;
+}
+.easel-sidebar-tab-icon {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--tab);
+  height: var(--tab);
+}
+.easel-sidebar-tab-label {
+  min-width: 0;
+  overflow: hidden;
+}
+.easel-sidebar-tab-text {
+  display: block;
+  width: max-content;
+  padding-right: 10px;
+  font-size: 14px;
+  font-weight: 500;
+  line-height: var(--tab);
+  opacity: 0;
+  transition: opacity var(--dur-fade) var(--ease-out);
+}
+.easel-sidebar-tab[data-open] .easel-sidebar-tab-text {
+  opacity: 1;
+}
+.easel-sidebar-tab-badge {
+  position: absolute;
+  top: 1px;
+  right: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 14px;
+  height: 14px;
+  padding: 0 3px;
+  border-radius: 999px;
+  background: var(--danger-fill);
+  box-shadow: 0 0 0 2px var(--bg-sidebar);
+  color: white;
+  font-size: 9px;
+  font-weight: 600;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+.easel-sidebar-tab-badge[data-tone="ai"] {
+  background: var(--ai-fill);
+}
+
+/* New chat and New page, floating at the foot of the sidebar. */
+.easel-sidebar-float {
+  --float-bg: var(--bg-primary);
+  height: 36px;
+  background-color: var(--float-bg);
+  color: var(--text-primary);
+  box-shadow: var(--shadow-card);
+  transition-property: background-color, box-shadow, transform;
+  transition-duration: var(--dur-hover), var(--dur-hover), var(--dur-press);
+  transition-timing-function: var(--ease-out);
+}
+.easel-sidebar-float[data-round] {
+  width: 36px;
+}
+.easel-sidebar-float:hover {
+  background-image: linear-gradient(var(--sidebar-hover), var(--sidebar-hover));
+  box-shadow: var(--shadow-card-hover);
+}
+:root[data-theme="dark"] .easel-sidebar-float,
+:root[data-theme="amoled"] .easel-sidebar-float {
+  --float-bg: color-mix(in srgb, var(--bg-sidebar), white 6%);
+}
+@media (pointer: coarse) {
+  .easel-sidebar-float {
+    height: 44px;
+  }
+  .easel-sidebar-float[data-round] {
+    width: 44px;
+  }
 }
 
 /* Teamspace icon tiles. */

@@ -1152,19 +1152,6 @@ body:has(.easel-tooltip[data-state="instant-open"]) .easel-tooltip[data-state="c
   pointer-events: none;
 }
 
-@media (prefers-reduced-motion: reduce) {
-  *,
-  *::before,
-  *::after {
-    animation-duration: 0.01ms !important;
-    animation-delay: 0ms !important;
-    animation-iteration-count: 1 !important;
-    transition-duration: 0.01ms !important;
-    transition-delay: 0ms !important;
-    scroll-behavior: auto !important;
-  }
-}
-
 .easel-comment-flash {
   background: var(--accent-bg);
   border-radius: 8px;
@@ -1338,5 +1325,191 @@ body:has(.easel-tooltip[data-state="instant-open"]) .easel-tooltip[data-state="c
 @media (prefers-reduced-motion: reduce) {
   .easel-collab-flash {
     animation-duration: 0.01s;
+  }
+}
+
+/*
+ * Reduced motion: nothing moves, but things still fade. Movement (position, size, rotation,
+ * blur) changes at once, while opacity and colour keep their transitions, and every entrance
+ * and exit that slides, scales or lifts becomes a plain cross-fade of the same length. Removing
+ * all motion outright, as this once did, made the app feel broken for anyone whose system asks
+ * for less of it (macOS Reduce motion, Windows with animations off), in every browser.
+ */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    transition-property: opacity, color, background-color, border-color, outline-color, fill, stroke,
+      box-shadow, text-decoration-color !important;
+    scroll-behavior: auto !important;
+  }
+  /* Decorative loops hold still; a spinner keeps turning, since it says work is going on. */
+  .easel-skeleton {
+    animation: easel-skeleton-in var(--dur-fade) var(--ease-out) 120ms forwards;
+  }
+  .auth-float {
+    animation: none;
+  }
+  @keyframes easel-pop-in {
+    from {
+      opacity: 0;
+    }
+    to {
+      opacity: 1;
+    }
+  }
+  @keyframes easel-modal-in {
+    from {
+      opacity: 0;
+    }
+    to {
+      opacity: 1;
+    }
+  }
+  @keyframes easel-fade-up-in {
+    from {
+      opacity: 0;
+    }
+    to {
+      opacity: 1;
+    }
+  }
+  @keyframes easel-slide-in {
+    from {
+      opacity: 0;
+    }
+    to {
+      opacity: 1;
+    }
+  }
+  @keyframes easel-inbox-in {
+    from {
+      opacity: 0;
+    }
+    to {
+      opacity: 1;
+    }
+  }
+  @keyframes easel-peek-in {
+    from {
+      opacity: 0;
+    }
+    to {
+      opacity: 1;
+    }
+  }
+  @keyframes easel-toast-in {
+    from {
+      opacity: 0;
+    }
+    to {
+      opacity: 1;
+    }
+  }
+  @keyframes easel-sheet-in {
+    from {
+      opacity: 0;
+    }
+    to {
+      opacity: 1;
+    }
+  }
+  @keyframes easel-drawer-in {
+    from {
+      opacity: 0;
+    }
+    to {
+      opacity: 1;
+    }
+  }
+  @keyframes easel-pop-out {
+    from {
+      opacity: 1;
+    }
+    to {
+      opacity: 0;
+    }
+  }
+  @keyframes easel-modal-out {
+    from {
+      opacity: 1;
+    }
+    to {
+      opacity: 0;
+    }
+  }
+  @keyframes easel-fade-up-out {
+    from {
+      opacity: 1;
+    }
+    to {
+      opacity: 0;
+    }
+  }
+  @keyframes easel-slide-out {
+    from {
+      opacity: 1;
+    }
+    to {
+      opacity: 0;
+    }
+  }
+  @keyframes easel-inbox-out {
+    from {
+      opacity: 1;
+    }
+    to {
+      opacity: 0;
+    }
+  }
+  @keyframes easel-peek-out {
+    from {
+      opacity: 1;
+    }
+    to {
+      opacity: 0;
+    }
+  }
+  @keyframes easel-toast-out {
+    from {
+      opacity: 1;
+    }
+    to {
+      opacity: 0;
+    }
+  }
+  @keyframes easel-sheet-out {
+    from {
+      opacity: 1;
+    }
+    to {
+      opacity: 0;
+    }
+  }
+  @keyframes easel-drawer-out {
+    from {
+      opacity: 1;
+    }
+    to {
+      opacity: 0;
+    }
+  }
+  @keyframes easel-lift {
+    from {
+      opacity: 1;
+    }
+    to {
+      opacity: 1;
+    }
+  }
+  @keyframes easel-reveal-lift {
+    from {
+      opacity: 0;
+    }
+  }
+  @keyframes easel-reveal-rise {
+    from {
+      opacity: 0;
+    }
   }
 }

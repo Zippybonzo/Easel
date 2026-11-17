@@ -17,6 +17,8 @@ export type OpenAgentRequest = {
   /** Text the person had selected, attached as context. */
   selection?: string;
   mode?: "ask" | "research";
+  /** Start a new conversation with Easel Agent rather than carrying on the one in the panel. */
+  fresh?: boolean;
 };
 
 export const OPEN_AGENT_EVENT = "easel:open-agent";

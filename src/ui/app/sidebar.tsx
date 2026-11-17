@@ -1,6 +1,9 @@
 "use client";
 
 import { useAi } from "@/ai/context";
+import { openAgent } from "@/ai/open";
+import { EaselAgentFace } from "@/ui/ai/agent-avatar";
+import { useAgentUnread } from "@/ui/ai/agent/panel-state";
 import { SidebarAgentRows } from "@/ui/ai/agent/sidebar-agents";
 
 import { SidebarViewItem } from "@/database/ui/sidebar-view-item";
@@ -16,6 +19,7 @@ import {
   type SidebarItemId,
   type SidebarSectionId,
   activePreset,
+  itemsIn,
   moveId,
   orderTeamspaces,
   visibleItems,
@@ -43,6 +47,7 @@ import {
   Link2,
   Lock,
   LogOut,
+  MessageSquarePlus,
   MoreHorizontal,
   PanelLeft,
   Plus,
@@ -170,14 +175,6 @@ const addButtonClass =
   "easel-hover flex h-6 w-6 shrink-0 items-center justify-center rounded-[6px] text-[var(--text-tertiary)] opacity-0 hover:bg-[var(--bg-active)] hover:text-[var(--text-secondary)] focus-visible:opacity-100 group-hover:opacity-100 group-focus-within:opacity-100 data-[state=open]:opacity-100 [@media(pointer:coarse)]:opacity-100";
 
 const rowClass = "easel-sidebar-row easel-hover relative flex min-w-0 items-center rounded-[8px]";
-
-const SECTION_IDS = new Set<SidebarItemId>([
-  "recents",
-  "favorites",
-  "teamspaces",
-  "shared",
-  "private",
-]);
 
 const TOGGLE_ALL = "easel:sidebar-toggle-all";
 const EXPAND_ALL_DEPTH = 3;
@@ -564,7 +561,8 @@ export const Sidebar = memo(function Sidebar({
     let tries = 0;
     const attempt = () => {
       const aside = asideRef.current;
-      const current = aside?.querySelector<HTMLElement>('[aria-current="page"]');
+      // A row in the list, not the tab row (a focused tab would pop its tooltip).
+      const current = aside?.querySelector<HTMLElement>('.easel-scroll [aria-current="page"]');
       const target = current ?? aside?.querySelector<HTMLElement>("button, a[href]");
       target?.focus({ preventScroll: true });
       if (target && document.activeElement === target) {
@@ -953,76 +951,6 @@ export const Sidebar = memo(function Sidebar({
 
   const renderItem = (id: SidebarItemId): React.ReactNode => {
     switch (id) {
-      case "search":
-        return (
-          <span key={id} className="contents" data-tour="search">
-            <NavButton
-              icon={<Search size={16} />}
-              label="Search"
-              hint={formatCombo("mod+k")}
-              onClick={onOpenSearch}
-            />
-          </span>
-        );
-      case "home":
-        return (
-          <NavLink
-            key={id}
-            icon={<Home size={16} />}
-            label="Home"
-            href={homePath}
-            active={isWorkspaceHome(pathname, workspace.slug)}
-          />
-        );
-      case "inbox":
-        return (
-          <EntriesContextMenu key={id} entries={inboxEntries}>
-            <span className="contents">
-              {mobile ? (
-                <NavLink
-                  icon={<Inbox size={16} />}
-                  label="Inbox"
-                  href={inboxPath}
-                  active={isWorkspaceScreen(pathname, workspace.slug, "inbox")}
-                  badge={unreadCount}
-                  noContextMenu
-                />
-              ) : (
-                <NavButton
-                  icon={<Inbox size={16} />}
-                  label="Inbox"
-                  onClick={toggleInbox}
-                  active={inboxOpen || isWorkspaceScreen(pathname, workspace.slug, "inbox")}
-                  badge={unreadCount}
-                  expanded={inboxOpen}
-                  controls={INBOX_PANEL_ID}
-                  buttonRef={inboxButtonRef}
-                  onIntent={warmInbox}
-                />
-              )}
-            </span>
-          </EntriesContextMenu>
-        );
-      case "calendar":
-        return (
-          <NavLink
-            key={id}
-            icon={<CalendarDays size={16} />}
-            label="Calendar"
-            href={screenPath("calendar")}
-            active={isWorkspaceScreen(pathname, workspace.slug, "calendar")}
-          />
-        );
-      case "bases":
-        return (
-          <NavLink
-            key={id}
-            icon={<Grid3X3 size={16} />}
-            label="Bases"
-            href={workspacePath(workspace.slug, "bases")}
-            active={pathname.startsWith(workspacePath(workspace.slug, "bases"))}
-          />
-        );
       case "updates":
         return (
           <NavLink
@@ -1182,13 +1110,70 @@ export const Sidebar = memo(function Sidebar({
     }
   };
 
-  const groups: { kind: "nav" | "section"; ids: SidebarItemId[] }[] = [];
-  for (const id of items) {
-    const kind = SECTION_IDS.has(id) ? "section" : "nav";
-    const last = groups[groups.length - 1];
-    if (last && last.kind === kind && kind === "nav") last.ids.push(id);
-    else groups.push({ kind, ids: [id] });
+  const aiPath = workspacePath(workspace.slug, "ai");
+  const inChat = pathname === aiPath || pathname.startsWith(`${aiPath}/`);
+  const canChat = ai.can("agent") && !guest;
+  const chatUnread = useAgentUnread(canChat);
+  const sections = itemsIn(items, "section");
+  const bottom = itemsIn(items, "bottom").filter((id) => !(guest && id === "templates"));
+  const showSearch = items.includes("search");
+  // The tab for where the person is; the inbox while its panel is open over the page.
+  const selectedTab: SidebarItemId | null = inboxOpen
+    ? "inbox"
+    : isWorkspaceHome(pathname, workspace.slug)
+      ? "home"
+      : inChat
+        ? "chat"
+        : isWorkspaceScreen(pathname, workspace.slug, "calendar")
+          ? "calendar"
+          : isWorkspaceScreen(pathname, workspace.slug, "inbox")
+            ? "inbox"
+            : null;
+  const tabs: TabSpec[] = [];
+  for (const id of itemsIn(items, "tab")) {
+    if (id === "home") tabs.push({ id, label: "Home", icon: <Home size={16} />, href: homePath });
+    else if (id === "chat" && canChat)
+      tabs.push({
+        id,
+        label: "Chat",
+        icon: <EaselAgentFace size={18} />,
+        href: aiPath,
+        badge: chatUnread,
+        badgeTone: "ai",
+      });
+    else if (id === "calendar")
+      tabs.push({
+        id,
+        label: "Calendar",
+        icon: <CalendarDays size={16} />,
+        href: screenPath("calendar"),
+      });
+    else if (id === "inbox")
+      tabs.push(
+        mobile
+          ? { id, label: "Inbox", icon: <Inbox size={16} />, href: inboxPath, badge: unreadCount }
+          : {
+              id,
+              label: "Inbox",
+              icon: <Inbox size={16} />,
+              onClick: toggleInbox,
+              badge: unreadCount,
+              expanded: inboxOpen,
+              controls: INBOX_PANEL_ID,
+              buttonRef: inboxButtonRef,
+              onIntent: warmInbox,
+              entries: inboxEntries,
+            },
+      );
   }
+
+  // A new conversation with Easel Agent: on the agent's own page, a fresh one there; anywhere
+  // else, in the panel beside whatever is open.
+  const startChat = () => {
+    if (inChat) router.push(aiPath);
+    else openAgent({ fresh: true });
+    if (mobile) onMobileClose?.();
+  };
 
   const peekable = collapsed && !mobile && prefs.peekOnHover;
 
@@ -1244,65 +1229,64 @@ export const Sidebar = memo(function Sidebar({
           aria-hidden={!visible}
           {...(mobile ? { role: "dialog", "aria-modal": true, "aria-label": "Navigation" } : {})}
         >
-          <div className="easel-sidebar-header flex h-[var(--topbar-height)] shrink-0 items-center gap-0.5 px-2">
-            {mobile ? (
-              <HeaderButton label="Close navigation" onClick={onMobileClose} size="touch">
-                <X size={16} />
-              </HeaderButton>
-            ) : collapsed ? (
-              <HeaderButton
-                label="Keep sidebar open"
-                shortcut="mod+\"
-                onClick={() => onCollapsedChange(false)}
-              >
-                <ChevronsRight size={16} />
-              </HeaderButton>
-            ) : (
-              <HeaderButton
-                label="Close sidebar"
-                shortcut="mod+\"
-                onClick={() => onCollapsedChange(true)}
-              >
-                <PanelLeft size={16} />
-              </HeaderButton>
-            )}
-            {prefs.presets.length > 1 ? (
-              <PresetTabs
-                presets={prefs.presets}
-                activeId={preset.id}
-                onSelect={(activePresetId) => updatePrefs({ activePresetId })}
-              />
-            ) : (
-              <div className="flex-1" />
-            )}
-            <EntriesContextMenu entries={newEntries}>
-              <span className="contents" data-tour="page">
-                <HeaderButton
-                  label="New page"
-                  shortcut={NEW_PAGE_COMBO}
-                  onClick={() => createPage(privateHome)}
-                  size={mobile ? "touch" : undefined}
-                >
-                  <SquarePen size={16} />
+          <div className="easel-sidebar-header shrink-0">
+            <div className="flex h-[var(--topbar-height)] items-center gap-1 px-2">
+              <WorkspaceContextMenu>
+                <div className="flex min-w-0 flex-1">
+                  <AccountMenu mobile={mobile} side="bottom" />
+                </div>
+              </WorkspaceContextMenu>
+              {mobile ? (
+                <HeaderButton label="Close navigation" onClick={onMobileClose} size="touch">
+                  <X size={16} />
                 </HeaderButton>
-              </span>
-            </EntriesContextMenu>
+              ) : collapsed ? (
+                <HeaderButton
+                  label="Keep sidebar open"
+                  shortcut="mod+\"
+                  onClick={() => onCollapsedChange(false)}
+                >
+                  <ChevronsRight size={16} />
+                </HeaderButton>
+              ) : (
+                <HeaderButton
+                  label="Close sidebar"
+                  shortcut="mod+\"
+                  onClick={() => onCollapsedChange(true)}
+                >
+                  <PanelLeft size={16} />
+                </HeaderButton>
+              )}
+            </div>
+            {tabs.length || showSearch ? (
+              <SidebarTabs
+                tabs={tabs}
+                selected={selectedTab}
+                onSearch={showSearch ? onOpenSearch : undefined}
+              />
+            ) : null}
+            {prefs.presets.length > 1 ? (
+              <div className="flex px-1 pb-1.5">
+                <PresetTabs
+                  presets={prefs.presets}
+                  activeId={preset.id}
+                  onSelect={(activePresetId) => updatePrefs({ activePresetId })}
+                />
+              </div>
+            ) : null}
           </div>
 
           <div
             ref={scrollRef}
-            className="easel-scroll easel-scroll-hover flex-1 overflow-y-auto px-2 pb-3"
+            className="easel-sidebar-list easel-scroll easel-scroll-hover flex flex-1 flex-col overflow-y-auto px-2 pt-1.5"
           >
-            {groups.map((group) =>
-              group.kind === "nav" ? (
-                <div key={group.ids.join()} className="easel-sidebar-navgroup flex flex-col gap-px">
-                  {group.ids.map(renderItem)}
-                </div>
-              ) : (
-                renderItem(group.ids[0]!)
-              ),
-            )}
-            {items.length ? null : (
+            {sections.map(renderItem)}
+            {bottom.length ? (
+              <div className="easel-sidebar-navgroup easel-sidebar-bottom flex flex-col gap-px">
+                {bottom.map(renderItem)}
+              </div>
+            ) : null}
+            {sections.length || bottom.length ? null : (
               <div className="px-2 py-6 text-center text-[12px] text-[var(--text-tertiary)]">
                 Everything is hidden.{" "}
                 <button
@@ -1320,16 +1304,40 @@ export const Sidebar = memo(function Sidebar({
             )}
           </div>
 
-          <div className="easel-sidebar-footer shrink-0 px-2 pb-2 pt-1">
+          <div className="easel-sidebar-dock shrink-0 px-2 pb-2">
             <GettingStarted
               initial={tree.onboarding}
               onCloseDrawer={mobile ? onMobileClose : undefined}
             />
-            <WorkspaceContextMenu>
-              <div className="flex min-w-0">
-                <AccountMenu mobile={mobile} />
-              </div>
-            </WorkspaceContextMenu>
+            <div className="flex items-center gap-1.5">
+              {canChat ? (
+                <button
+                  type="button"
+                  onClick={startChat}
+                  className="easel-sidebar-float easel-press flex min-w-0 flex-1 items-center gap-2 rounded-full pl-3 pr-4 text-[14px] font-medium"
+                >
+                  <MessageSquarePlus size={16} className="shrink-0 text-[var(--text-secondary)]" />
+                  <span className="truncate">New chat</span>
+                </button>
+              ) : (
+                <span className="flex-1" />
+              )}
+              <EntriesContextMenu entries={newEntries}>
+                <span className="contents" data-tour="page">
+                  <Tooltip label="New page" shortcut={NEW_PAGE_COMBO} side="top">
+                    <button
+                      type="button"
+                      aria-label="New page"
+                      onClick={() => createPage(privateHome)}
+                      className="easel-sidebar-float easel-press flex shrink-0 items-center justify-center rounded-full"
+                      data-round
+                    >
+                      <SquarePen size={16} />
+                    </button>
+                  </Tooltip>
+                </span>
+              </EntriesContextMenu>
+            </div>
           </div>
 
           {mobile ? null : (
@@ -1535,6 +1543,178 @@ function NavLink({
   return noContextMenu ? link : <LinkContextMenu href={href}>{link}</LinkContextMenu>;
 }
 
+/** One destination in the row of icon tabs at the top of the sidebar. */
+type TabSpec = {
+  id: SidebarItemId;
+  label: string;
+  icon: React.ReactNode;
+  /** A page to go to; otherwise `onClick` (the inbox opens as a panel). */
+  href?: string;
+  onClick?: () => void;
+  badge?: number;
+  badgeTone?: "ai";
+  expanded?: boolean;
+  controls?: string;
+  buttonRef?: React.Ref<HTMLButtonElement>;
+  onIntent?: () => void;
+  /** Right-click menu for a tab that isn't a link. */
+  entries?: MenuInput[];
+};
+
+/** Breathing room kept between the tabs and the search button when a label opens. */
+const TAB_AIR = 6;
+
+/**
+ * The row of icon tabs at the top of the sidebar, like Notion's: Home, Chat, Calendar, Inbox,
+ * with search at the far end. The tab for where you are fills in and opens out to show its
+ * name, as long as the row has room for it at the sidebar's current width; otherwise it stays
+ * an icon (the name is in its tooltip either way).
+ */
+function SidebarTabs({
+  tabs,
+  selected,
+  onSearch,
+}: {
+  tabs: TabSpec[];
+  selected: SidebarItemId | null;
+  onSearch?: () => void;
+}) {
+  const ref = useRef<HTMLElement | null>(null);
+  const [room, setRoom] = useState(true);
+
+  useLayoutEffect(() => {
+    const nav = ref.current;
+    if (!nav || !selected) return;
+    let live = true;
+    const measure = () => {
+      if (!live) return;
+      const text = nav.querySelector<HTMLElement>("[data-selected] .easel-sidebar-tab-text");
+      if (!text || !nav.clientWidth) return;
+      const style = getComputedStyle(nav);
+      const gap = Number.parseFloat(style.columnGap) || 0;
+      const inner =
+        nav.clientWidth -
+        (Number.parseFloat(style.paddingLeft) || 0) -
+        (Number.parseFloat(style.paddingRight) || 0);
+      const fixed = [...nav.querySelectorAll<HTMLElement>("[data-tab-fixed]")];
+      const used =
+        fixed.reduce((sum, el) => sum + el.offsetWidth, 0) +
+        gap * Math.max(0, fixed.length - 1) +
+        TAB_AIR;
+      setRoom(inner - used >= text.offsetWidth);
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(nav);
+    void document.fonts?.ready.then(measure);
+    return () => {
+      live = false;
+      observer.disconnect();
+    };
+  }, [selected, tabs.length, !!onSearch]);
+
+  return (
+    <nav ref={ref} aria-label="Go to" className="easel-sidebar-tabs">
+      {tabs.map((tab) => (
+        <SidebarTab
+          key={tab.id}
+          tab={tab}
+          selected={tab.id === selected}
+          open={tab.id === selected && room}
+        />
+      ))}
+      <span className="flex-1" />
+      {onSearch ? (
+        <span className="contents" data-tour="search">
+          <Tooltip label="Search" shortcut="mod+k">
+            <button
+              type="button"
+              aria-label="Search"
+              onClick={onSearch}
+              data-tab-fixed
+              className="easel-sidebar-tab easel-press"
+            >
+              <span className="easel-sidebar-tab-icon">
+                <Search size={16} />
+              </span>
+            </button>
+          </Tooltip>
+        </span>
+      ) : null}
+    </nav>
+  );
+}
+
+function SidebarTab({ tab, selected, open }: { tab: TabSpec; selected: boolean; open: boolean }) {
+  const prefetch = usePrefetchOnIntent(tab.href ?? "");
+  const label = tab.badge ? `${tab.label} (${tab.badge} unread)` : tab.label;
+  const body = (
+    <>
+      <span className="easel-sidebar-tab-icon" data-tab-fixed>
+        {tab.icon}
+        {tab.badge ? (
+          <span
+            aria-hidden
+            className="easel-sidebar-tab-badge"
+            data-tone={tab.badgeTone}
+            suppressHydrationWarning
+          >
+            {tab.badge > 9 ? "9+" : tab.badge}
+          </span>
+        ) : null}
+      </span>
+      <span className="easel-sidebar-tab-label" aria-hidden>
+        <span className="easel-sidebar-tab-text">{tab.label}</span>
+      </span>
+    </>
+  );
+  const shared = {
+    "aria-label": label,
+    "data-selected": selected || undefined,
+    "data-open": open || undefined,
+    className: "easel-sidebar-tab easel-press",
+  };
+  if (tab.href)
+    return (
+      <LinkContextMenu href={tab.href}>
+        <span className="contents">
+          <Tooltip label={tab.label}>
+            <Link
+              href={tab.href}
+              prefetch={false}
+              {...prefetch}
+              aria-current={selected ? "page" : undefined}
+              {...shared}
+            >
+              {body}
+            </Link>
+          </Tooltip>
+        </span>
+      </LinkContextMenu>
+    );
+  return (
+    <EntriesContextMenu entries={tab.entries ?? []}>
+      <span className="contents">
+        <Tooltip label={tab.label}>
+          <button
+            ref={tab.buttonRef}
+            type="button"
+            onClick={tab.onClick}
+            onPointerEnter={tab.onIntent}
+            onFocus={tab.onIntent}
+            aria-haspopup={tab.expanded === undefined ? undefined : "dialog"}
+            aria-expanded={tab.expanded}
+            aria-controls={tab.expanded ? tab.controls : undefined}
+            {...shared}
+          >
+            {body}
+          </button>
+        </Tooltip>
+      </span>
+    </EntriesContextMenu>
+  );
+}
+
 function PresetTabs({
   presets,
   activeId,
@@ -1547,7 +1727,7 @@ function PresetTabs({
   return (
     <div
       role="tablist"
-      aria-label="Sidebar"
+      aria-label="Sidebar layouts"
       className="flex min-w-0 flex-1 items-center gap-0.5 px-1"
     >
       {presets.map((p) => {

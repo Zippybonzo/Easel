@@ -156,15 +156,19 @@ when the page comes back with an error, so the message reads at once), and onboa
 icon "Add icon" picks: opacity, scale .25 and 4px of blur to rest. Nothing a person repeats
 often ever uses either. The hidden state lives only in the keyframe, so content whose animation
 never runs is still visible, and without `prefers-reduced-motion: no-preference` only the opacity
-fade remains (which the reduce block then collapses). `tests/unit/motion.test.ts` holds both
+fade remains. `tests/unit/motion.test.ts` holds both
 rules.
 
 Switching theme pauses every transition for two frames (`applyTheme()`), so the colour change is
 one clean cut instead of every hover transition firing at once.
 
-`prefers-reduced-motion: reduce` collapses every animation and transition to 0.01ms with no
-delay (including inline dnd-kit transitions) and removes smooth scrolling; the end states are
-unchanged, so nothing depends on an animation finishing. `dragDropAnimation()` and
+`prefers-reduced-motion: reduce` (macOS Reduce motion, Windows with animations off) keeps the
+fades and drops the movement: transitions are limited to opacity and colour, every entrance and
+exit that slides, scales or lifts is redefined as a plain cross-fade of the same length (the
+block at the end of `app/globals.css`, after the keyframes it replaces), decorative loops (the
+skeleton shimmer, the agent's face, the AI mark turning) hold still, and smooth scrolling is
+off. Spinners and the AI working line keep moving, since they say something is happening. The
+end states are unchanged, so nothing depends on an animation finishing. `dragDropAnimation()` and
 `usePresence()` in `src/lib/motion.ts` are the two JS helpers; the latter keeps something
 mounted for its exit.
 
@@ -310,10 +314,23 @@ server copy rides along with the sidebar tree, so the first paint is already rig
 `localStorage` (`easel-sidebar-prefs`) caches it so changes apply instantly and across tabs;
 the newer copy (`updatedAt`) wins. Saves go to `PATCH /api/me/prefs`, debounced 400ms.
 
-- Tabs (presets): an ordered list of items (Search, Home, Inbox, Calendar, Updates, Recents,
-  Favorites, Teamspaces, Shared, Private, Templates, Trash, Settings), each shown or hidden.
-  "Home" is the default tab and cannot be deleted; with more than one tab, the tabs appear at
-  the top of the sidebar.
+- Layout: like Notion's. The workspace and account row sits at the top, with a row of icon tabs
+  under it (Home, Chat, Calendar, Inbox, and Search at the far end). The tab for where you are
+  fills in and opens out to show its name, as long as the row has room at the sidebar's current
+  width (measured in `SidebarTabs`; the label column animates from `0fr` to `1fr`); its name is
+  in a tooltip either way. Chat is Easel Agent's page (`/w/<slug>/ai`) and only shows when the
+  agent is on. Below the tabs the sections scroll (Recents, Favorites, Agents, Teamspaces,
+  Shared, Private), then the quieter rows sit at the foot of the list (Updates, Templates,
+  Trash, Settings). Floating at the bottom are "New chat" (a fresh conversation with Easel
+  Agent in the panel, or on its page when you are already there) and a round New page button
+  whose right-click menu has the other "New" entries. Bases are no longer in the sidebar; they
+  are in quick find and at `/w/<slug>/bases`.
+- Layouts (presets; "Tabs" before the tab row): an ordered list of items, each shown or hidden. Every item has a place
+  (`SIDEBAR_ITEMS[id].place`: `tab`, `section` or `bottom`), and Settings > Sidebar lists them
+  in those three groups, reorderable within each. Saves from before the tab row
+  (`layout` below 2) have their top-row items put back in the default order once, keeping the
+  rest as they were. "Home" is the default layout and cannot be deleted; with more than one,
+  the layouts appear under the tab row.
 - Behaviour: density, recent page count, page counts, indent guides, peek on hover, sections
   that start collapsed.
 - Teamspaces: a personal order (drag a teamspace row) and a hidden list; both are per user.

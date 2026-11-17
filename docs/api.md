@@ -44,6 +44,7 @@ GET    /api/pages/:id/document              PUT    /api/pages/:id/document
 GET    /api/pages/:id/versions?limit&cursor POST   /api/pages/:id/versions
 GET    /api/pages/:id/versions/:vid|current POST   /api/pages/:id/versions/:vid/restore
 GET    /api/pages/:id/activity  /backlinks  /children  /breadcrumbs
+GET/POST /api/pages/:id/wiki                GET    /api/pages/:id/wiki/pages
 GET    /api/pages/:id/export?format=markdown|html&zip=1
 GET/POST /api/pages/:id/comments            PATCH/DELETE /api/comments/:id
 POST   /api/comments/:id/resolve            POST   /api/comments/:id/reactions
