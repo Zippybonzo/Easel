@@ -68,7 +68,7 @@ export function PageExtras({
       {badges && (extras.wiki || extras.verification) ? (
         <div className="mb-2 flex min-w-0 flex-wrap items-center gap-2">
           {extras.wiki ? (
-            <span className="inline-flex h-6 items-center gap-1 rounded-[4px] bg-[var(--bg-hover)] px-2 text-[12px] font-medium text-[var(--text-secondary)]">
+            <span className="inline-flex h-6 items-center gap-1 rounded-full bg-[var(--bg-hover)] px-2 text-[12px] font-medium text-[var(--text-secondary)]">
               <BookMarked size={14} aria-hidden className="shrink-0" />
               Wiki
             </span>

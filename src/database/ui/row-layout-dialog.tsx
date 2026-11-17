@@ -750,7 +750,7 @@ export function RowLayoutDialog({
                           PANEL,
                           <button
                             type="button"
-                            className="easel-hover easel-press flex h-8 items-center gap-1.5 rounded-[6px] bg-[var(--accent-bg)] px-3 text-[14px] font-medium text-[var(--accent-text)] shadow-[inset_0_0_0_1px_var(--accent)] hover:bg-[color-mix(in_srgb,var(--accent)_18%,transparent)]"
+                            className="easel-hover easel-press flex h-8 items-center gap-1.5 rounded-full bg-[var(--accent-bg)] px-3 text-[14px] font-medium text-[var(--accent-text)] shadow-[inset_0_0_0_1px_var(--accent)] hover:bg-[color-mix(in_srgb,var(--accent)_18%,transparent)]"
                           >
                             <Plus size={15} /> Add to panel
                           </button>,

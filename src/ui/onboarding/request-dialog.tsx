@@ -435,7 +435,7 @@ function DoneView({ done, onClose }: { done: Done; onClose: () => void }) {
           <span
             aria-hidden
             className={cn(
-              "easel-conjure flex h-10 w-10 items-center justify-center rounded-[8px]",
+              "easel-conjure flex h-10 w-10 items-center justify-center rounded-full",
               done.kind === "ready"
                 ? "bg-[var(--color-bg-green)] text-[var(--color-text-green)]"
                 : "bg-[var(--accent-bg)] text-[var(--accent)]",

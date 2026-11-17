@@ -503,7 +503,7 @@ function RowGap({
             <button
               type="button"
               aria-label="Add a widget here"
-              className="easel-hover relative flex h-5 items-center gap-0.5 rounded-[4px] bg-[var(--bg-primary)] pl-1 pr-2 text-[12px] text-[var(--text-secondary)] shadow-[0_0_0_1px_var(--border-strong)] hover:text-[var(--text-primary)] data-[state=open]:text-[var(--text-primary)]"
+              className="easel-hover relative flex h-5 items-center gap-0.5 rounded-full bg-[var(--bg-primary)] pl-1 pr-2 text-[12px] text-[var(--text-secondary)] shadow-[0_0_0_1px_var(--border-strong)] hover:text-[var(--text-primary)] data-[state=open]:text-[var(--text-primary)]"
             >
               <Plus size={14} aria-hidden /> Add a widget
             </button>

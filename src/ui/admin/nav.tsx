@@ -69,7 +69,7 @@ export function AdminNav({ pending }: { pending: number }) {
             <Icon size={15} aria-hidden className="shrink-0" />
             <span className="whitespace-nowrap">{item.label}</span>
             {item.badge && pending > 0 ? (
-              <span className="flex h-[18px] min-w-[18px] items-center justify-center rounded-[4px] bg-[var(--accent-fill)] px-1.5 text-[11px] font-semibold tabular-nums text-white">
+              <span className="flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-[var(--accent-fill)] px-1.5 text-[11px] font-semibold tabular-nums text-white">
                 {pending}
                 <span className="sr-only"> pending</span>
               </span>

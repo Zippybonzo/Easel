@@ -39,7 +39,7 @@ const LAYOUTS: { layout: DatabaseLayout; label: string; icon: React.ReactNode }[
 ];
 
 const chipClass =
-  "easel-hover easel-press flex h-9 shrink-0 items-center gap-2 rounded-[8px] bg-[var(--bg-hover)] px-3 text-[14px] font-medium text-[var(--text-primary)] hover:bg-[var(--bg-active)] disabled:pointer-events-none disabled:opacity-60 data-[state=open]:bg-[var(--bg-active)]";
+  "easel-hover easel-press flex h-9 shrink-0 items-center gap-2 rounded-full bg-[var(--bg-hover)] px-3.5 text-[14px] font-medium text-[var(--text-primary)] hover:bg-[var(--bg-active)] disabled:pointer-events-none disabled:opacity-60 data-[state=open]:bg-[var(--bg-active)]";
 
 function useDock(anchor: React.RefObject<HTMLDivElement | null>) {
   const [box, setBox] = useState<{ left: number; width: number } | null>(null);

@@ -923,7 +923,7 @@ function CollaborativeEditor({
         >
           {status === "disconnected" ? (
             <div
-              className="fixed bottom-4 left-1/2 z-40 flex -translate-x-1/2 items-center gap-2 rounded-[8px] bg-[var(--bg-tooltip)] px-3 py-1.5 text-[13px] text-white/90 easel-fade-up"
+              className="fixed bottom-4 left-1/2 z-40 flex -translate-x-1/2 items-center gap-2 rounded-full bg-[var(--bg-tooltip)] px-3 py-1.5 text-[13px] text-white/90 easel-fade-up"
               role="status"
             >
               <WifiOff size={14} className="shrink-0" />

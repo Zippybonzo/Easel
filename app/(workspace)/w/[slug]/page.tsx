@@ -413,7 +413,7 @@ export default async function HomePage() {
                 <span className="text-[var(--text-tertiary)]">{item.icon}</span>
                 <span className="flex-1 truncate">{item.label}</span>
                 {item.badge ? (
-                  <span className="flex h-[18px] min-w-[18px] items-center justify-center rounded-[4px] bg-[var(--danger-fill)] px-1 text-[11px] font-semibold leading-none tabular-nums text-white">
+                  <span className="flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-[var(--danger-fill)] px-1 text-[11px] font-semibold leading-none tabular-nums text-white">
                     {item.badge > 99 ? "99+" : item.badge}
                   </span>
                 ) : null}

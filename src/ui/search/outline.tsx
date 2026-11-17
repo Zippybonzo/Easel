@@ -48,7 +48,7 @@ export function PreviewOutline({
           </button>
         ) : null}
         {selectedId ? (
-          <span className="ml-auto flex h-6 min-w-0 items-center gap-0.5 rounded-[6px] bg-[var(--accent-bg)] pl-2 pr-0.5 text-[12px] text-[var(--accent)]">
+          <span className="ml-auto flex h-6 min-w-0 items-center gap-0.5 rounded-full bg-[var(--accent-bg)] pl-2 pr-0.5 text-[12px] text-[var(--accent)]">
             <span className="min-w-0 truncate">Opens at “{label}”</span>
             <Tooltip label="Open from the top">
               <button
@@ -56,7 +56,7 @@ export function PreviewOutline({
                 aria-label="Open the page from the top instead"
                 onMouseDown={(e) => e.preventDefault()}
                 onClick={onClear}
-                className="easel-hover flex h-5 w-5 shrink-0 items-center justify-center rounded-[4px] hover:bg-[color-mix(in_srgb,var(--accent)_16%,transparent)]"
+                className="easel-hover flex h-5 w-5 shrink-0 items-center justify-center rounded-full hover:bg-[color-mix(in_srgb,var(--accent)_16%,transparent)]"
               >
                 <X size={14} aria-hidden />
               </button>

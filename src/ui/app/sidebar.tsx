@@ -1457,7 +1457,7 @@ function NavBody({
       <span className="flex h-5 w-5 shrink-0 items-center justify-center">{icon}</span>
       <span className="min-w-0 flex-1 truncate">{label}</span>
       {badge ? (
-        <span className="flex h-[18px] min-w-[18px] shrink-0 items-center justify-center rounded-[4px] bg-[var(--danger-fill)] px-1 text-[11px] font-semibold leading-none tabular-nums text-white">
+        <span className="flex h-[18px] min-w-[18px] shrink-0 items-center justify-center rounded-full bg-[var(--danger-fill)] px-1 text-[11px] font-semibold leading-none tabular-nums text-white">
           {badge > 99 ? "99+" : badge}
         </span>
       ) : hint ? (

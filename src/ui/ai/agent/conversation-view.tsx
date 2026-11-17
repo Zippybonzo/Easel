@@ -283,7 +283,7 @@ export const ConversationView = forwardRef<
                 type="button"
                 onClick={showEarlier}
                 disabled={state.loadingEarlier}
-                className="easel-hover mx-auto flex h-7 items-center rounded-[6px] px-2.5 text-[12px] font-medium text-[var(--text-secondary)] outline-none hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] focus-visible:shadow-[var(--shadow-focus)] disabled:opacity-60"
+                className="easel-hover mx-auto flex h-7 items-center rounded-full px-2.5 text-[12px] font-medium text-[var(--text-secondary)] outline-none hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] focus-visible:shadow-[var(--shadow-focus)] disabled:opacity-60"
               >
                 {state.loadingEarlier ? "Loading…" : "Show earlier messages"}
               </button>
@@ -381,7 +381,7 @@ export const ConversationView = forwardRef<
               }}
               data-state={jump.state}
               tabIndex={away ? undefined : -1}
-              className="ai-jump easel-press absolute -top-11 left-1/2 z-10 flex h-8 -translate-x-1/2 items-center gap-1 rounded-[6px] bg-[var(--bg-primary)] px-3 text-[12px] font-medium text-[var(--text-secondary)] outline-none shadow-[var(--shadow-popover)] hover:bg-[var(--bg-secondary)] hover:text-[var(--text-primary)] focus-visible:shadow-[var(--shadow-focus),var(--shadow-popover)]"
+              className="ai-jump easel-press absolute -top-11 left-1/2 z-10 flex h-8 -translate-x-1/2 items-center gap-1 rounded-full bg-[var(--bg-primary)] px-3 text-[12px] font-medium text-[var(--text-secondary)] outline-none shadow-[var(--shadow-popover)] hover:bg-[var(--bg-secondary)] hover:text-[var(--text-primary)] focus-visible:shadow-[var(--shadow-focus),var(--shadow-popover)]"
             >
               <ArrowDown size={14} />
               {working ? "Jump to latest" : "Back to the end"}

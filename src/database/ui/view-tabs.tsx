@@ -50,8 +50,8 @@ const tabClass = (compact: boolean) =>
   cn(
     "flex shrink-0 select-none items-center whitespace-nowrap font-medium focus-visible:outline-offset-[-2px]",
     compact
-      ? "h-7 gap-1.5 rounded-[6px] px-2 text-[14px]"
-      : "h-8 gap-1.5 rounded-[6px] px-2.5 text-[14px]",
+      ? "h-7 gap-1.5 rounded-full px-2.5 text-[14px]"
+      : "h-8 gap-1.5 rounded-full px-3 text-[14px]",
   );
 
 function TabFace({ view, compact, fresh }: { view: ViewDTO; compact: boolean; fresh?: boolean }) {

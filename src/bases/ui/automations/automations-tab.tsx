@@ -938,7 +938,7 @@ function StepCard({
       )}
     >
       <header className="flex h-10 items-center gap-2 border-b border-[var(--border)] px-3">
-        <span className="flex h-5 min-w-5 items-center justify-center rounded-[4px] bg-[var(--bg-hover)] px-1 text-[11px] tabular-nums text-[var(--text-secondary)]">
+        <span className="flex h-5 min-w-5 items-center justify-center rounded-full bg-[var(--bg-hover)] px-1 text-[11px] tabular-nums text-[var(--text-secondary)]">
           {index + 1}
         </span>
         <span className="min-w-0 truncate text-[14px] font-medium">{STEP_LABELS[step.type]}</span>
@@ -1014,7 +1014,7 @@ function NotifyEditor({
           {step.userIds.map((id) => (
             <span
               key={id}
-              className="flex items-center gap-1 rounded-[4px] bg-[var(--bg-hover)] py-0.5 pl-0.5 pr-2 text-[13px]"
+              className="flex items-center gap-1 rounded-full bg-[var(--bg-hover)] py-0.5 pl-0.5 pr-2 text-[13px]"
             >
               <Avatar
                 name={memberById.get(id)?.name ?? "?"}

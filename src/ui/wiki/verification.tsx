@@ -169,7 +169,7 @@ export function VerificationBadge({
           <button
             type="button"
             className={cn(
-              "easel-hover inline-flex h-6 max-w-full items-center gap-1 rounded-[4px] px-2 text-[12px] font-medium hover:brightness-95 data-[state=open]:brightness-95",
+              "easel-hover inline-flex h-6 max-w-full items-center gap-1 rounded-full px-2 text-[12px] font-medium hover:brightness-95 data-[state=open]:brightness-95",
               expired
                 ? "bg-[var(--color-bg-orange)] text-[var(--color-text-orange)]"
                 : "bg-[var(--color-bg-blue)] text-[var(--color-text-blue)]",

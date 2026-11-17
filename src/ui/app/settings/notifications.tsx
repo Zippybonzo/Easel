@@ -158,7 +158,7 @@ export function NotificationSettings({ prefs }: { prefs: any }) {
       <div role="status" className="pointer-events-none sticky top-2 z-10 flex h-0 justify-end">
         <span
           className={cn(
-            "rounded-[6px] bg-[var(--bg-primary)] px-2 py-0.5 text-[12px] text-[var(--text-secondary)] shadow-[var(--shadow-popover)] transition-[opacity,translate] ease-(--ease-out)",
+            "rounded-full bg-[var(--bg-primary)] px-2 py-0.5 text-[12px] text-[var(--text-secondary)] shadow-[var(--shadow-popover)] transition-[opacity,translate] ease-(--ease-out)",
             saved
               ? "translate-y-0 opacity-100 duration-(--dur-pop-in)"
               : "-translate-y-0.5 opacity-0 duration-(--dur-fade)",

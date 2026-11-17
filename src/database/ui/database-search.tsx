@@ -75,7 +75,7 @@ export function DatabaseSearch({ store, iconClass }: { store: DatabaseStore; ico
             setQuery("");
             focus();
           }}
-          className="easel-hover mr-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-[4px] text-[var(--text-tertiary)] hover:bg-[var(--bg-active)] hover:text-[var(--text-secondary)]"
+          className="easel-hover mr-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-[var(--text-tertiary)] hover:bg-[var(--bg-active)] hover:text-[var(--text-secondary)]"
         >
           <X size={14} />
         </button>

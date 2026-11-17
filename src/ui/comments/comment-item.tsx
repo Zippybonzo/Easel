@@ -127,7 +127,7 @@ export function ReactionPills({
               aria-pressed={mine}
               onClick={() => onToggle(r.emoji)}
               className={cn(
-                "easel-hover easel-press flex h-6 items-center gap-1 rounded-[6px] px-2 text-[12px] leading-none",
+                "easel-hover easel-press flex h-6 items-center gap-1 rounded-full px-2 text-[12px] leading-none",
                 mine
                   ? "bg-[var(--accent-bg)] text-[var(--accent)] shadow-[inset_0_0_0_1px_var(--accent)]"
                   : "bg-[var(--bg-hover)] text-[var(--text-secondary)] hover:bg-[var(--bg-active)]",

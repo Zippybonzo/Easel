@@ -299,7 +299,7 @@ export function AccountMenu({ mobile = false }: { mobile?: boolean }) {
               <span className="flex items-center justify-between gap-2">
                 Admin console
                 {reviewCount > 0 ? (
-                  <span className="flex h-[18px] min-w-[18px] items-center justify-center rounded-[4px] bg-[var(--accent-bg)] px-1.5 text-[12px] font-medium tabular-nums text-[var(--accent)]">
+                  <span className="flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-[var(--accent-bg)] px-1.5 text-[12px] font-medium tabular-nums text-[var(--accent)]">
                     {reviewCount}
                     <span className="sr-only"> to review</span>
                   </span>
