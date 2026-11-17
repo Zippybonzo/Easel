@@ -200,8 +200,8 @@ export function TeamspaceHome({
                 <PageLink
                   key={p.id}
                   intent={intent(p)}
-                  className="easel-hover flex h-[84px] flex-col justify-between rounded-[8px] bg-[var(--bg-primary)] p-3 transition-shadow hover:shadow-[var(--shadow-card-hover)]"
-                  style={{ boxShadow: "var(--shadow-card)" }}
+                  // Lifts like Home's Jump back in cards; the shadow is a class so hover can change it.
+                  className="flex h-[84px] flex-col justify-between rounded-[8px] bg-[var(--bg-primary)] p-3 shadow-[var(--shadow-card)] transition-[box-shadow,translate] duration-(--dur-fade) ease-(--ease-out) hover:-translate-y-0.5 hover:shadow-[var(--shadow-card-hover)] active:translate-y-0"
                 >
                   <PageIcon icon={p.icon} size={22} kind={p.kind} />
                   <PageTitle

@@ -166,8 +166,9 @@ type Notify = ReturnType<typeof useToast>["toast"];
 type Teamspace = SidebarTeamspace;
 type MetaPatch = { title?: string; icon?: unknown; firstLine?: string };
 
+// easel-press, not easel-hover: it eases opacity too, so the row's "…" and "+" fade in.
 const addButtonClass =
-  "easel-hover flex h-6 w-6 shrink-0 items-center justify-center rounded-[4px] text-[var(--text-tertiary)] opacity-0 hover:bg-[var(--bg-active)] hover:text-[var(--text-secondary)] focus-visible:opacity-100 group-hover:opacity-100 group-focus-within:opacity-100 data-[state=open]:opacity-100 [@media(pointer:coarse)]:opacity-100";
+  "easel-press flex h-6 w-6 shrink-0 items-center justify-center rounded-[4px] text-[var(--text-tertiary)] opacity-0 hover:bg-[var(--bg-active)] hover:text-[var(--text-secondary)] focus-visible:opacity-100 group-hover:opacity-100 group-focus-within:opacity-100 data-[state=open]:opacity-100 [@media(pointer:coarse)]:opacity-100";
 
 const rowClass = "easel-sidebar-row easel-hover relative flex min-w-0 items-center rounded-[6px]";
 
@@ -1078,7 +1079,7 @@ export const Sidebar = memo(function Sidebar({
             {data.favorites.length ? (
               <Section
                 id="favorites"
-                title="Favorites"
+                title="Favourites"
                 count={prefs.showCounts ? data.favorites.length : undefined}
                 defaultOpen={!startsCollapsed("favorites")}
               >
@@ -1207,11 +1208,17 @@ export const Sidebar = memo(function Sidebar({
           ref={asideRef}
           data-density={prefs.density}
           data-guides={prefs.indentGuides || undefined}
+          // Collapsed and not peeking: sidebar.css times the way out (it slides away whole).
+          data-away={(!mobile && collapsed && !peeking) || undefined}
           onMouseEnter={peekable ? openPeek : undefined}
           onMouseLeave={collapsed && !mobile ? closePeek : undefined}
           className={cn(
             "easel-sidebar relative z-30 flex h-full shrink-0 flex-col bg-[var(--bg-sidebar)] text-[14px]",
-            mobile && "transition-[transform,opacity] duration-(--dur-panel) ease-(--ease-spatial)",
+            // The drawer leaves quicker than it arrives, with the backdrop (.easel-drawer timing).
+            mobile &&
+              (mobileOpen
+                ? "transition-transform duration-(--dur-panel) ease-(--ease-spatial)"
+                : "transition-transform duration-(--dur-modal-out) ease-(--ease-exit)"),
             !mobile && animate && !resizing && "easel-sidebar-motion",
             mobile && "easel-touch-scroll fixed inset-y-0 left-0 z-50",
             mobile && !mobileOpen && "-translate-x-full",
@@ -1225,7 +1232,8 @@ export const Sidebar = memo(function Sidebar({
                   paddingBottom: "var(--safe-bottom)",
                   boxShadow: mobileOpen ? "var(--shadow-popover)" : undefined,
                   visibility: mobileOpen ? "visible" : "hidden",
-                  transitionProperty: "transform, visibility",
+                  // Tailwind's -translate-x-full sets `translate`, not `transform`.
+                  transitionProperty: "translate, visibility",
                 }
               : {
                   width,
@@ -1867,7 +1875,7 @@ function Section({
                   )}
                 />
                 {count !== undefined ? (
-                  <span className="ml-auto pr-1 text-[12px] tabular-nums text-[var(--text-tertiary)] group-hover:hidden group-focus-within:hidden">
+                  <span className="ml-auto pr-1 text-[12px] tabular-nums text-[var(--text-tertiary)] transition-opacity group-hover:opacity-0 group-focus-within:opacity-0">
                     {count}
                   </span>
                 ) : null}
@@ -2220,7 +2228,7 @@ function TeamspaceRow({
                 ) : null}
               </Link>
               {showCounts && ts.pages.length ? (
-                <span className="shrink-0 px-1 text-[12px] tabular-nums text-[var(--text-tertiary)] group-hover:hidden group-focus-within:hidden">
+                <span className="shrink-0 px-1 text-[12px] tabular-nums text-[var(--text-tertiary)] transition-opacity group-hover:opacity-0 group-focus-within:opacity-0">
                   {ts.pages.length}
                 </span>
               ) : null}
@@ -2283,11 +2291,23 @@ function TeamspaceRow({
 /** Where an indent guide sits: under the centre of the parent row's icon. */
 const guideStyle = (indent: number) => ({ "--guide-x": `${indent + 10}px` }) as React.CSSProperties;
 
-function EmptyChildren({ indent, label = "No pages inside" }: { indent: number; label?: string }) {
+function EmptyChildren({
+  indent,
+  label = "No pages inside",
+  loading,
+}: {
+  indent: number;
+  label?: string;
+  /** Waits a beat before showing, so a quick load never flashes "Loading…". */
+  loading?: boolean;
+}) {
   return (
     <div
       style={{ paddingLeft: indent + 26 }}
-      className="easel-sidebar-empty flex items-center text-[13px] text-[var(--text-tertiary)]"
+      className={cn(
+        "easel-sidebar-empty flex items-center text-[13px] text-[var(--text-tertiary)]",
+        loading && "easel-sidebar-loading",
+      )}
     >
       {label}
     </div>
@@ -2495,8 +2515,10 @@ const TreeItem = memo(function TreeItem({
   };
   const [children, setChildren] = useState<SidebarNode[] | null>(null);
   const [loading, setLoading] = useState(false);
+  // The chevron turns on the click itself; the rows open once they have arrived, in one go.
+  const [opening, setOpening] = useState(false);
   const rowRef = useRef<HTMLDivElement | null>(null);
-  const { draggingId, overId, zone, begin, end, hover, leave, drop } = useSidebarDnd();
+  const { draggingId, settlingId, overId, zone, begin, end, hover, leave, drop } = useSidebarDnd();
   const active = useIsActive(node.id);
   const section = useContext(SectionContext);
   const navigate = useNavigateTo();
@@ -2567,11 +2589,14 @@ const TreeItem = memo(function TreeItem({
 
   const toggle = async () => {
     if (!open && !children) {
+      setOpening(true);
       try {
         await loadChildren();
       } catch {
         toast("Couldn’t load the pages inside", { tone: "error" });
         return;
+      } finally {
+        setOpening(false);
       }
     }
     setOpen((v) => !v);
@@ -2740,7 +2765,12 @@ const TreeItem = memo(function TreeItem({
   const pageIcon = <PageIcon icon={node.icon} size={15} kind={node.kind} />;
 
   return (
-    <div ref={spring.wrapperRef}>
+    // A page made a moment ago (its optimistic row, sorted last until the server answers)
+    // fades into the tree rather than popping in.
+    <div
+      ref={spring.wrapperRef}
+      className={node.sortIndex === Number.MAX_SAFE_INTEGER ? "easel-sidebar-new" : undefined}
+    >
       <Popover open={renaming} onOpenChange={setRenaming}>
         <ContextMenu>
           <ContextMenuTrigger asChild>
@@ -2778,7 +2808,7 @@ const TreeItem = memo(function TreeItem({
                   active
                     ? "bg-[var(--sidebar-active)] text-[var(--text-primary)]"
                     : "hover:bg-[var(--sidebar-hover)] data-[state=open]:bg-[var(--sidebar-hover)]",
-                  draggingId === node.id && "opacity-40",
+                  (draggingId === node.id || settlingId === node.id) && "opacity-40",
                   insideClass(isOver, zone),
                 )}
                 style={{ paddingLeft: indent }}
@@ -2801,7 +2831,7 @@ const TreeItem = memo(function TreeItem({
                       {pageIcon}
                     </span>
                     <span className="hidden items-center justify-center group-hover:flex group-focus-visible/toggle:flex">
-                      <span className="easel-chevron flex" data-open={open}>
+                      <span className="easel-chevron flex" data-open={open || opening}>
                         <ChevronRight size={14} />
                       </span>
                     </span>
@@ -2890,7 +2920,7 @@ const TreeItem = memo(function TreeItem({
       <div className={collapseClass(open, animate)} inert={!open}>
         <div className="overflow-hidden">
           {loading ? (
-            <EmptyChildren indent={indent + INDENT_STEP} label="Loading…" />
+            <EmptyChildren indent={indent + INDENT_STEP} label="Loading…" loading />
           ) : children?.length ? (
             <div
               className="easel-sidebar-children mt-px flex flex-col gap-px"

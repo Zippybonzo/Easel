@@ -33,6 +33,8 @@ type DragState = {
   draggingId: string | null;
   overId: string | null;
   zone: DropZone | null;
+  /** A dropped page whose move is still on its way: its row stays dimmed until it lands. */
+  settlingId: string | null;
 };
 
 type SidebarDndValue = DragState & {
@@ -49,6 +51,7 @@ const SidebarDndContext = createContext<SidebarDndValue>({
   draggingId: null,
   overId: null,
   zone: null,
+  settlingId: null,
   begin: () => {},
   end: () => {},
   hover: () => {},
@@ -72,6 +75,7 @@ export function SidebarDndProvider({
     draggingId: null,
     overId: null,
     zone: null,
+    settlingId: null,
   });
   const draggingRef = useRef<string | null>(null);
   draggingRef.current = state.draggingId;
@@ -79,7 +83,7 @@ export function SidebarDndProvider({
 
   const begin = useCallback((id: string) => {
     dropTarget.current = null;
-    setState({ draggingId: id, overId: null, zone: null });
+    setState((prev) => ({ ...prev, draggingId: id, overId: null, zone: null }));
   }, []);
 
   // Remember where a drop lands (before any row's own handler runs), so rows that opened while
@@ -95,7 +99,7 @@ export function SidebarDndProvider({
   }, [dragging]);
 
   const end = useCallback(() => {
-    setState({ draggingId: null, overId: null, zone: null });
+    setState((prev) => ({ ...prev, draggingId: null, overId: null, zone: null }));
   }, []);
 
   const hover = useCallback((id: string, zone: DropZone) => {
@@ -111,12 +115,15 @@ export function SidebarDndProvider({
   const drop = useCallback(
     async (target: MoveTarget) => {
       const pageId = draggingRef.current;
-      setState({ draggingId: null, overId: null, zone: null });
+      setState({ draggingId: null, overId: null, zone: null, settlingId: pageId });
       if (!pageId) return false;
+      const settled = () =>
+        setState((prev) => (prev.settlingId === pageId ? { ...prev, settlingId: null } : prev));
       let result: MoveResult;
       try {
         result = await requestMove(pageId, target);
       } catch (error) {
+        settled();
         // The server says why when it can ("not allowed to edit that teamspace", a page into
         // its own sub-page); otherwise the plain failure.
         toast(error instanceof Error && error.message ? error.message : "Couldn’t move the page", {
@@ -127,6 +134,7 @@ export function SidebarDndProvider({
       try {
         await onMoved();
       } catch {}
+      settled();
       const to = { parentType: target.parentType, parentId: target.parentId };
       // Reordering among siblings needs no word; a new parent gets the same toast as Move to.
       if (result.from && !sameParent(result.from, to)) {

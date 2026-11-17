@@ -11,6 +11,41 @@
   height: var(--sidebar-row);
   flex-shrink: 0;
 }
+/* Rows also ease their opacity (a page being dragged dims, and comes back where it lands). */
+.easel-sidebar .easel-sidebar-row {
+  transition: background-color var(--dur-hover) var(--ease-out), color var(--dur-hover)
+    var(--ease-out), opacity var(--dur-fade) var(--ease-out);
+}
+/* A row darkens while pressed, as Notion's do; not when the press is on one of its own buttons. */
+.easel-sidebar .easel-sidebar-row:active:not(:has(button:active)) {
+  background-color: var(--sidebar-active);
+  transition-duration: var(--dur-press);
+}
+
+/* A page made a moment ago fades into the tree. */
+.easel-sidebar-new {
+  animation: easel-fade-in var(--dur-fade) var(--ease-out) backwards;
+}
+
+/* "Loading…" under a row waits a beat, so a quick load never flashes it. */
+.easel-sidebar-loading {
+  animation: easel-fade-in var(--dur-fade) var(--ease-out) 150ms backwards;
+}
+
+/*
+ * Collapsing, or a peek letting go: the sidebar slides away whole and fades only as it goes
+ * (.easel-sidebar-motion alone fades it out in the first few frames, before it has moved).
+ * Its floating shape (inset, rounded) waits until it is out of sight. Coming back keeps
+ * .easel-sidebar-motion's quick fade-in. Properties as listed in .easel-sidebar-motion.
+ */
+.easel-sidebar-motion[data-away] {
+  transition-duration: var(--dur-sidebar), var(--dur-sidebar), var(--dur-sidebar),
+    var(--dur-sidebar), var(--dur-sidebar), 0s, 0s, 0s;
+  transition-timing-function: var(--ease-spatial), var(--ease-spatial), var(--ease-in-out),
+    var(--ease-spatial), var(--ease-spatial), var(--ease-spatial), var(--ease-spatial),
+    var(--ease-spatial);
+  transition-delay: 0s, 0s, 0s, 0s, 0s, var(--dur-sidebar), var(--dur-sidebar), var(--dur-sidebar);
+}
 @media (pointer: coarse) {
   .easel-sidebar {
     --sidebar-row: 34px;
@@ -160,4 +195,41 @@
     position: fixed;
     visibility: hidden;
   }
+}
+
+/*
+ * Route-change progress (src/ui/app/nav-progress.tsx): a quiet 2px line that runs out quickly,
+ * creeps while the route loads, then completes and fades. Its timings match FINISH_MS there.
+ */
+.easel-nav-progress {
+  position: fixed;
+  inset: 0 0 auto 0;
+  z-index: 90;
+  height: 2px;
+  background: var(--accent);
+  transform-origin: left center;
+  transform: scaleX(0);
+  opacity: 0;
+  pointer-events: none;
+}
+.easel-nav-progress[data-state="loading"] {
+  transform: scaleX(0.9);
+  opacity: 1;
+  transition: transform 10s cubic-bezier(0.05, 0.7, 0.1, 1), opacity var(--dur-hover) linear;
+}
+.easel-nav-progress[data-state="done"] {
+  transform: scaleX(1);
+  opacity: 0;
+  transition: transform var(--dur-pop-in) var(--ease-out), opacity var(--dur-fade) var(--ease-out)
+    var(--dur-pop-in);
+}
+
+/*
+ * The pending page over the one you are leaving (PendingOverlay in shell.tsx) appears at once,
+ * and hands over to what arrives beneath it (which is fading in) with a short crossfade.
+ * Linear, so the two together hold steady instead of dipping towards a blank page.
+ */
+.easel-pending-overlay[data-state="closed"] {
+  animation: easel-fade-out var(--dur-fade) linear both;
+  pointer-events: none;
 }

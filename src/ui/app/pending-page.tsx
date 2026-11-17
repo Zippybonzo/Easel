@@ -22,16 +22,23 @@ import {
 import { PAGE_ICON_BOX_CLASS, recallPageLayout } from "./page-layout";
 import { useShell } from "./shell";
 
-export function PendingPage({ pending }: { pending: NavIntent | null }) {
+export function PendingPage({
+  pending,
+  crumbs = true,
+}: {
+  pending: NavIntent | null;
+  /** Off while the shell's overlay crossfades out, so it leaves the arriving page's trail be. */
+  crumbs?: boolean;
+}) {
   const { setBreadcrumbs } = useShell();
 
   useEffect(() => {
-    if (!pending) return;
+    if (!pending || !crumbs) return;
     setBreadcrumbs([
       { id: pending.id, title: pending.title, icon: pending.icon, kind: pending.kind },
     ]);
     return () => setBreadcrumbs([]);
-  }, [pending, setBreadcrumbs]);
+  }, [pending, crumbs, setBreadcrumbs]);
 
   const icon = (pending?.icon ?? null) as PageIconValue;
   const kind = pending?.kind ?? "page";

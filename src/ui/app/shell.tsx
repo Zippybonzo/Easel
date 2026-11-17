@@ -642,6 +642,8 @@ export function PageChrome({
 
 const PAGE_ID_PATH = /^\/([0-9A-HJKMNP-TV-Z]{26})(?:\/|$)/;
 const PENDING_TIMEOUT_MS = 10_000;
+/** The overlay's crossfade out (.easel-pending-overlay, --dur-fade). */
+const PENDING_EXIT_MS = 150;
 
 function PendingOverlay({ pathname }: { pathname: string }) {
   const intent = useNavIntent();
@@ -649,6 +651,11 @@ function PendingOverlay({ pathname }: { pathname: string }) {
   const lastPath = useRef(pathname);
   const currentId = PAGE_ID_PATH.exec(pathname)?.[1] ?? null;
   const show = !!intent && intent.id !== currentId;
+  // It covers the page you are leaving at once, and when the next one arrives it stays a moment
+  // to crossfade into it (that page is fading in itself), so there is never a blank frame.
+  const presence = usePresence(show, PENDING_EXIT_MS);
+  const shown = useRef(intent);
+  if (show) shown.current = intent;
 
   useEffect(() => {
     if (lastPath.current === pathname) return;
@@ -667,10 +674,14 @@ function PendingOverlay({ pathname }: { pathname: string }) {
     if (show) ref.current?.closest("main")?.scrollTo({ top: 0 });
   }, [show]);
 
-  if (!show) return null;
+  if (!presence.mounted) return null;
   return (
-    <div ref={ref} className="absolute inset-0 z-[3] bg-[var(--bg-primary)]">
-      <PendingPage pending={intent} />
+    <div
+      ref={ref}
+      data-state={presence.state}
+      className="easel-pending-overlay absolute inset-0 z-[3] bg-[var(--bg-primary)]"
+    >
+      <PendingPage pending={shown.current} crumbs={show} />
     </div>
   );
 }

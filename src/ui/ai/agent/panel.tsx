@@ -22,6 +22,7 @@ import {
   X,
 } from "@/ui/icons";
 import { Popover, PopoverContent, PopoverTrigger } from "@/ui/popover";
+import { ArriveOnce } from "@/ui/arrive-once";
 import { Tooltip } from "@/ui/tooltip";
 import { usePathname, useRouter } from "next/navigation";
 import { type ReactNode, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
@@ -225,7 +226,14 @@ async function pageTitle(pageId: string): Promise<string | null> {
   }
 }
 
-type Starter = { label: string; prompt: string; send: boolean; icon: ReactNode };
+type Starter = {
+  label: string;
+  prompt: string;
+  send: boolean;
+  icon: ReactNode;
+  /** Arrives after the rest (it waits on the reader's recent pages), so it fades in. */
+  late?: boolean;
+};
 
 type RecentPage = { id: string; title: string };
 
@@ -323,6 +331,7 @@ function Starters({
         },
         // Last, so the rows above don't move when the reader's recent pages arrive.
         ...recent.slice(0, 1).map((r) => ({
+          late: true,
           label: `Catch me up on “${r.title}”`,
           prompt: `Catch me up on the page “${r.title}” (id ${r.id}): what it says and what changed lately.`,
           send: true,
@@ -333,7 +342,7 @@ function Starters({
   const earlier = (threads ?? []).filter((t) => t.title?.trim()).slice(0, 3);
 
   return (
-    <div className="agent-greeting flex flex-col gap-5 pt-7">
+    <ArriveOnce id="agent-greeting" className="agent-greeting flex flex-col gap-5 pt-7">
       <div className="flex flex-col items-start gap-3">
         <EaselAgentFace size={44} className="text-[var(--text-secondary)]" />
         <div className="flex flex-col gap-1">
@@ -367,7 +376,10 @@ function Starters({
             key={s.label}
             type="button"
             onClick={() => onPick(s.prompt, s.send)}
-            className="agent-starter easel-hover group -mx-2 flex min-h-8 items-center gap-2.5 rounded-[6px] px-2 py-1 text-left text-[14px] leading-[20px] text-[var(--text-secondary)] outline-none hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] focus-visible:shadow-[var(--shadow-focus)]"
+            className={cn(
+              "agent-starter easel-hover easel-press group -mx-2 flex min-h-8 items-center gap-2.5 rounded-[6px] px-2 py-1 text-left text-[14px] leading-[20px] text-[var(--text-secondary)] outline-none hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] focus-visible:shadow-[var(--shadow-focus)]",
+              s.late && "ai-fade",
+            )}
           >
             <span className="flex h-5 w-5 shrink-0 items-center justify-center text-[var(--text-tertiary)] transition-colors group-hover:text-[var(--ai-text)]">
               {s.icon}
@@ -377,7 +389,7 @@ function Starters({
         ))}
       </div>
       {earlier.length ? (
-        <div className="flex flex-col gap-px">
+        <div className="ai-fade flex flex-col gap-px">
           <div className="px-0 pb-1 text-[12px] font-medium text-[var(--text-tertiary)]">
             Pick up where you left off
           </div>
@@ -386,7 +398,7 @@ function Starters({
               key={t.id}
               type="button"
               onClick={() => onOpenThread(t.id)}
-              className="easel-hover -mx-2 flex h-8 items-center gap-2.5 rounded-[6px] px-2 text-left text-[14px] text-[var(--text-secondary)] outline-none hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] focus-visible:shadow-[var(--shadow-focus)]"
+              className="easel-hover easel-press -mx-2 flex h-8 items-center gap-2.5 rounded-[6px] px-2 text-left text-[14px] text-[var(--text-secondary)] outline-none hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] focus-visible:shadow-[var(--shadow-focus)]"
             >
               <MessageSquare size={16} className="shrink-0 text-[var(--text-tertiary)]" />
               <span className="min-w-0 flex-1 truncate">{t.title}</span>
@@ -397,7 +409,7 @@ function Starters({
           ))}
         </div>
       ) : null}
-    </div>
+    </ArriveOnce>
   );
 }
 
@@ -584,12 +596,15 @@ export function AgentHost({
   const opener = useRef<HTMLElement | null>(null);
 
   const close = useCallback(() => setAgentPanelOpen(false), []);
+  const pathname = usePathname();
+  // The hub is already the agent: no launcher floating over it.
+  const onHub = /^\/w\/[^/]+\/ai(\/|$)/.test(pathname);
+  const launcher = usePresence(!open && !onHub, 100);
   // Both hooks run on every render: `a || useB()` would skip the second while the first is true,
   // changing the hook order the moment a reply starts and crashing the whole panel.
   const panelWorking = useConversation(usePanelChat()).status === "streaming";
   const anyWorking = useAnyAgentWorking();
   const launcherWorking = panelWorking || anyWorking;
-  const pathname = usePathname();
 
   // Focus goes back to whatever opened the panel.
   useEffect(() => {
@@ -685,8 +700,6 @@ export function AgentHost({
   }, [mobile, open]);
 
   if (!enabled) return null;
-  // The hub is already the agent: no launcher floating over it.
-  const onHub = /^\/w\/[^/]+\/ai(\/|$)/.test(pathname);
   return (
     <>
       {presence.mounted ? (
@@ -698,19 +711,22 @@ export function AgentHost({
           composer={composer}
         />
       ) : null}
-      {!open && !onHub ? (
+      {launcher.mounted ? (
         <Tooltip label="Ask Easel Agent" shortcut={AGENT_SHORTCUT} side="left">
           <button
             type="button"
             onClick={() => setAgentPanelOpen(true)}
             aria-label={unread ? `Ask Easel Agent (${unread} unread)` : "Ask Easel Agent"}
-            className="agent-launcher easel-press ai-rise fixed z-30 flex h-11 w-11 items-center justify-center rounded-full outline-none transition-[right,transform,box-shadow] duration-[var(--dur-panel)] ease-[var(--ease-spatial)] hover:-translate-y-px focus-visible:shadow-[var(--shadow-focus)]"
+            className="agent-launcher easel-press fixed z-30 flex h-11 w-11 items-center justify-center rounded-full outline-none focus-visible:shadow-[var(--shadow-focus)]"
             style={{
-              right: besidePanel ? "calc(var(--panel-width) + 16px)" : "16px",
+              right: "16px",
               bottom: "calc(var(--safe-bottom, 0px) + 16px)",
             }}
             data-agent-launcher
+            data-beside={besidePanel || undefined}
+            data-state={launcher.state}
             data-working={launcherWorking || undefined}
+            tabIndex={launcher.state === "closed" ? -1 : undefined}
           >
             <EaselAgentFace size={28} working={launcherWorking} />
             <UnreadBadge count={unread} className="right-0 top-0" />

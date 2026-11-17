@@ -228,8 +228,9 @@ export default async function HomePage() {
                   icon: parse(page.icon_json),
                   kind: page.kind as never,
                 }}
-                className="group relative flex h-[144px] w-[144px] shrink-0 flex-col overflow-hidden rounded-[8px] bg-[var(--bg-primary)] transition-shadow hover:shadow-[var(--shadow-card-hover)]"
-                style={{ boxShadow: "var(--shadow-card)" }}
+                // Lifts 2px under the pointer. The shadow is a class, not a style, so hover can
+                // change it.
+                className="group relative flex h-[144px] w-[144px] shrink-0 flex-col overflow-hidden rounded-[8px] bg-[var(--bg-primary)] shadow-[var(--shadow-card)] transition-[box-shadow,translate] duration-(--dur-fade) ease-(--ease-out) hover:-translate-y-0.5 hover:shadow-[var(--shadow-card-hover)] active:translate-y-0"
               >
                 <div
                   className="h-[44px] shrink-0 bg-[var(--bg-secondary)]"
@@ -357,7 +358,7 @@ export default async function HomePage() {
       </ScreenSection>
     ),
     favorites: () => (
-      <ScreenSection title="Favorites" icon={<Star size={14} />} className="mb-0">
+      <ScreenSection title="Favourites" icon={<Star size={14} />} className="mb-0">
         <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 md:grid-cols-3">
           {favorites.map((page: any) => (
             <PageLink

@@ -134,7 +134,7 @@ export const UserMessage = memo(function UserMessage({
                 type="button"
                 aria-label="Edit message"
                 onClick={() => setEditing(true)}
-                className="easel-hover mt-1 flex h-7 w-7 shrink-0 items-center justify-center rounded-[6px] text-[var(--text-tertiary)] opacity-0 outline-none transition-opacity hover:bg-[var(--bg-hover)] hover:text-[var(--text-secondary)] focus-visible:opacity-100 focus-visible:shadow-[var(--shadow-focus)] group-hover/user:opacity-100 [@media(hover:none)]:opacity-100"
+                className="mt-1 flex h-7 w-7 shrink-0 items-center justify-center rounded-[6px] text-[var(--text-tertiary)] opacity-0 outline-none transition-[opacity,background-color,color] hover:bg-[var(--bg-hover)] hover:text-[var(--text-secondary)] focus-visible:opacity-100 focus-visible:shadow-[var(--shadow-focus)] group-hover/user:opacity-100 [@media(hover:none)]:opacity-100"
               >
                 <Pencil size={14} />
               </button>
@@ -320,12 +320,12 @@ function StepIcon({ state }: { state: ToolStep["state"] }) {
     );
   if (state === "error")
     return (
-      <span className="flex h-4 w-4 items-center justify-center text-[var(--text-tertiary)]">
+      <span className="ai-fade flex h-4 w-4 items-center justify-center text-[var(--text-tertiary)]">
         <X size={14} />
       </span>
     );
   return (
-    <span className="flex h-4 w-4 items-center justify-center text-[var(--text-tertiary)]">
+    <span className="ai-fade flex h-4 w-4 items-center justify-center text-[var(--text-tertiary)]">
       <Check size={14} />
     </span>
   );
@@ -378,10 +378,8 @@ const ToolSteps = memo(function ToolSteps({
           <span className={cn("truncate", running && live && "ai-shimmer")}>{summary}</span>
           <ChevronRight
             size={14}
-            className={cn(
-              "easel-chevron shrink-0 text-[var(--text-tertiary)]",
-              open && "rotate-90",
-            )}
+            data-open={open}
+            className="easel-chevron shrink-0 text-[var(--text-tertiary)]"
           />
         </button>
         {running ? <StepThread step={running} /> : null}
@@ -398,7 +396,7 @@ const ToolSteps = memo(function ToolSteps({
         <div className="min-h-0 overflow-hidden">
           <ol className="mt-0.5 ml-[7px] flex flex-col gap-0.5 border-l border-[var(--border)] pl-3">
             {steps.map((step) => (
-              <li key={step.id} className="flex min-h-6 items-center gap-1.5">
+              <li key={step.id} className="ai-rise flex min-h-6 items-center gap-1.5">
                 <StepIcon state={step.state} />
                 <span className="truncate">
                   {step.state === "running" ? `${step.label}…` : stepLine(step)}
@@ -763,11 +761,11 @@ export const AgentMessage = memo(function AgentMessage({
       {!streaming ? (
         <Sources cites={turn.cites} text={text} onOpen={(url) => router.push(url)} />
       ) : null}
-      {note ? <p className="text-[12px] text-[var(--text-tertiary)]">{note}</p> : null}
+      {note ? <p className="ai-fade text-[12px] text-[var(--text-tertiary)]">{note}</p> : null}
       {!streaming && text && !errored ? (
         <div
           className={cn(
-            "-ml-1 flex items-center gap-0.5 text-[var(--text-tertiary)] transition-opacity",
+            "ai-fade -ml-1 flex items-center gap-0.5 text-[var(--text-tertiary)] transition-opacity",
             last
               ? "opacity-100"
               : "opacity-0 group-hover/turn:opacity-100 focus-within:opacity-100 [@media(hover:none)]:opacity-100",

@@ -306,60 +306,100 @@ export function renderInline(
   return out;
 }
 
+/** The writing caret, set inside the last block so it trails the newest words. */
+const Caret = () => <span className="ai-caret" aria-hidden />;
+
 const BlockView = memo(function BlockView({
   block,
   options,
+  caret = false,
 }: {
   block: Block;
   options: InlineOptions;
+  /** This is the last block of text still being written: the caret goes at its end. */
+  caret?: boolean;
 }) {
+  const end = caret ? <Caret /> : null;
   switch (block.type) {
     case "p":
-      return <p>{renderInline(block.text, options)}</p>;
+      return (
+        <p>
+          {renderInline(block.text, options)}
+          {end}
+        </p>
+      );
     case "h": {
       const Tag = `h${Math.min(4, block.level)}` as "h1" | "h2" | "h3" | "h4";
-      return <Tag>{renderInline(block.text, options)}</Tag>;
+      return (
+        <Tag>
+          {renderInline(block.text, options)}
+          {end}
+        </Tag>
+      );
     }
     case "code":
       return (
         <pre data-lang={block.lang || undefined}>
-          <code>{block.text}</code>
+          <code>
+            {block.text}
+            {end}
+          </code>
         </pre>
       );
     case "quote":
       return (
         <blockquote>
-          <Blocks blocks={parseMarkdown(block.text)} options={options} />
+          <Blocks blocks={parseMarkdown(block.text)} options={options} caret={caret} />
         </blockquote>
       );
     case "hr":
-      return <hr />;
+      return (
+        <>
+          <hr />
+          {end}
+        </>
+      );
     case "list": {
       const Tag = block.ordered ? "ol" : "ul";
+      const lastItem = block.items.length - 1;
       return (
         <Tag start={block.ordered && block.start !== 1 ? block.start : undefined}>
-          {block.items.map((item, index) => (
-            <li key={index} className={item.task !== null ? "ai-md-task" : undefined}>
-              {item.task !== null ? (
-                <>
-                  <span
-                    className="ai-md-check"
-                    data-checked={item.task}
-                    role="img"
-                    aria-label={item.task ? "Done" : "Not done"}
-                  />
-                  <span>{renderInline(item.text, options)}</span>
-                </>
-              ) : (
-                renderInline(item.text, options)
-              )}
-              {item.children.length ? <Blocks blocks={item.children} options={options} /> : null}
-            </li>
-          ))}
+          {block.items.map((item, index) => {
+            const here = caret && index === lastItem;
+            const nested = item.children.length > 0;
+            return (
+              <li key={index} className={item.task !== null ? "ai-md-task" : undefined}>
+                {item.task !== null ? (
+                  <>
+                    <span
+                      className="ai-md-check"
+                      data-checked={item.task}
+                      role="img"
+                      aria-label={item.task ? "Done" : "Not done"}
+                    />
+                    <span>
+                      {renderInline(item.text, options)}
+                      {here && !nested ? <Caret /> : null}
+                    </span>
+                  </>
+                ) : (
+                  <>
+                    {renderInline(item.text, options)}
+                    {here && !nested ? <Caret /> : null}
+                  </>
+                )}
+                {nested ? (
+                  <Blocks blocks={item.children} options={options} caret={here} />
+                ) : null}
+              </li>
+            );
+          })}
         </Tag>
       );
     }
-    case "table":
+    case "table": {
+      const lastRow = block.rows.length - 1;
+      const lastCell = block.head.length - 1;
       return (
         <table>
           <thead>
@@ -367,6 +407,7 @@ const BlockView = memo(function BlockView({
               {block.head.map((cell, index) => (
                 <th key={index} scope="col">
                   {renderInline(cell, options)}
+                  {caret && lastRow < 0 && index === lastCell ? <Caret /> : null}
                 </th>
               ))}
             </tr>
@@ -375,24 +416,38 @@ const BlockView = memo(function BlockView({
             {block.rows.map((row, r) => (
               <tr key={r}>
                 {block.head.map((_, c) => (
-                  <td key={c}>{renderInline(row[c] ?? "", options)}</td>
+                  <td key={c}>
+                    {renderInline(row[c] ?? "", options)}
+                    {caret && r === lastRow && c === lastCell ? <Caret /> : null}
+                  </td>
                 ))}
               </tr>
             ))}
           </tbody>
         </table>
       );
+    }
   }
 });
 
-function Blocks({ blocks, options }: { blocks: Block[]; options: InlineOptions }) {
+function Blocks({
+  blocks,
+  options,
+  caret = false,
+}: {
+  blocks: Block[];
+  options: InlineOptions;
+  caret?: boolean;
+}) {
+  const last = blocks.length - 1;
   return (
     <>
       {blocks.map((block, index) => (
         <Fragment key={index}>
-          <BlockView block={block} options={options} />
+          <BlockView block={block} options={options} caret={caret && index === last} />
         </Fragment>
       ))}
+      {caret && last < 0 ? <Caret /> : null}
     </>
   );
 }
@@ -424,7 +479,7 @@ export function AiMarkdown({
   onCiteClick,
 }: {
   text: string;
-  /** Shows the writing caret after the last block. */
+  /** Shows the writing caret at the end of the newest words. */
   streaming?: boolean;
   /** "page" matches the editor's 16px body; "chat" is the 14px used in panels. */
   size?: "chat" | "page";
@@ -436,8 +491,7 @@ export function AiMarkdown({
   const options = useMemo(() => ({ onCite, onCiteClick }), [onCite, onCiteClick]);
   return (
     <div className={cn("ai-md", className)} data-size={size}>
-      <Blocks blocks={blocks} options={options} />
-      {streaming ? <span className="ai-caret" aria-hidden /> : null}
+      <Blocks blocks={blocks} options={options} caret={streaming} />
     </div>
   );
 }

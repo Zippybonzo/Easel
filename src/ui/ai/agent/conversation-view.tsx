@@ -4,8 +4,10 @@ import { useAi } from "@/ai/context";
 import { insertIntoPage, useCanInsertInto } from "@/ai/page-insert";
 import { cn } from "@/lib/cn";
 import { ApiError, apiDelete, apiGet, apiPost } from "@/lib/fetcher";
+import { usePresence } from "@/lib/motion";
 import { workspacePath } from "@/lib/paths";
 import { ArrowDown } from "@/ui/icons";
+import { Skeleton } from "@/ui/skeleton";
 import { useToast } from "@/ui/toast";
 import {
   type ReactNode,
@@ -68,6 +70,22 @@ export const ConversationView = forwardRef<
   const [away, setAway] = useState(false);
   const [online, setOnline] = useState(true);
   const working = state.status === "streaming";
+  const loading = state.status === "loading";
+  const rowKey = useRowKeys(state.messages);
+
+  // A conversation that opens, or loads, appears in place; only what arrives after it has
+  // settled moves (see `.ai-conversation` in ai.css).
+  const [settled, setSettled] = useState(false);
+  useEffect(() => {
+    if (loading) {
+      setSettled(false);
+      return;
+    }
+    const timer = setTimeout(() => setSettled(true), 400);
+    return () => clearTimeout(timer);
+  }, [loading]);
+
+  const jump = usePresence(away, 100);
 
   useEffect(() => {
     const update = () => setOnline(navigator.onLine);
@@ -234,17 +252,18 @@ export const ConversationView = forwardRef<
       >
         <div
           className={cn(
-            "mx-auto flex flex-col gap-5 pb-6 pt-4",
+            "ai-conversation mx-auto flex flex-col gap-5 pb-6 pt-4",
             variant === "page" && "max-w-[720px] pb-10 pt-4",
           )}
+          data-settled={settled || undefined}
           aria-live="polite"
           aria-relevant="additions"
         >
-          {state.status === "loading" ? (
+          {loading ? (
             <div className="flex flex-col gap-3 pt-2" aria-hidden>
-              <div className="ml-auto h-9 w-2/3 animate-pulse rounded-[12px] bg-[var(--bg-hover)]" />
-              <div className="h-4 w-11/12 animate-pulse rounded bg-[var(--bg-hover)]" />
-              <div className="h-4 w-4/5 animate-pulse rounded bg-[var(--bg-hover)]" />
+              <Skeleton className="ml-auto h-9 w-2/3" radius={12} />
+              <Skeleton className="h-4 w-11/12" />
+              <Skeleton className="h-4 w-4/5" />
             </div>
           ) : null}
           {state.loadError ? (
@@ -287,7 +306,7 @@ export const ConversationView = forwardRef<
             const isLast = index === state.messages.length - 1;
             return (
               <MessageRow
-                key={message.id}
+                key={rowKey(message.id)}
                 message={message}
                 last={isLast}
                 canRetry={isLast && !working && index > 0 && conversation.canResend}
@@ -341,7 +360,7 @@ export const ConversationView = forwardRef<
             className="pointer-events-none absolute inset-x-0 -top-8 h-8 bg-gradient-to-t from-[var(--bg-primary)] to-transparent"
           />
         ) : null}
-        {away ? (
+        {jump.mounted ? (
           <button
             type="button"
             onClick={() => {
@@ -349,7 +368,9 @@ export const ConversationView = forwardRef<
               setAway(false);
               toBottom(true);
             }}
-            className="easel-press ai-rise absolute -top-11 left-1/2 z-10 flex h-8 -translate-x-1/2 items-center gap-1 rounded-full bg-[var(--bg-primary)] px-3 text-[12px] font-medium text-[var(--text-secondary)] outline-none hover:text-[var(--text-primary)] focus-visible:shadow-[var(--shadow-focus)]"
+            data-state={jump.state}
+            tabIndex={away ? undefined : -1}
+            className="ai-jump easel-press absolute -top-11 left-1/2 z-10 flex h-8 -translate-x-1/2 items-center gap-1 rounded-[8px] bg-[var(--bg-primary)] px-3 text-[12px] font-medium text-[var(--text-secondary)] outline-none hover:bg-[var(--bg-secondary)] hover:text-[var(--text-primary)] focus-visible:shadow-[var(--shadow-focus)]"
             style={{ boxShadow: "var(--shadow-popover)" }}
           >
             <ArrowDown size={14} />
@@ -506,4 +527,35 @@ function AgentThreadBar({ agent }: { agent: { id: string; name: string; icon: st
 function listNames(names: string[]): string {
   if (names.length < 2) return names[0] ?? "";
   return `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`;
+}
+
+/**
+ * Keys for message rows that outlive a reply's id: a reply is written under a local id (`a-…`)
+ * and takes its stored one when saved, which would otherwise remount the row the moment it
+ * finishes, playing its arrival again and dropping what was open in it.
+ */
+function useRowKeys(messages: ChatMessage[]): (id: string) => string {
+  const committed = useRef<{ keys: Map<string, string>; messages: ChatMessage[] }>({
+    keys: new Map(),
+    messages: [],
+  });
+  const { keys: before, messages: was } = committed.current;
+  const keys = new Map<string, string>();
+  messages.forEach((message, index) => {
+    let key = before.get(message.id);
+    const previous = was[index];
+    if (
+      !key &&
+      previous &&
+      previous.id !== message.id &&
+      previous.role === message.role &&
+      /^[ua]-/.test(previous.id)
+    )
+      key = before.get(previous.id) ?? previous.id;
+    keys.set(message.id, key ?? message.id);
+  });
+  useLayoutEffect(() => {
+    committed.current = { keys, messages };
+  });
+  return (id) => keys.get(id) ?? id;
 }

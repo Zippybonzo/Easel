@@ -12,12 +12,13 @@ export function headerButtonClass({
   active?: boolean;
   size?: "default" | "touch";
 }) {
+  // easel-press: the same hover ease as the other icon buttons, plus their dip while pressed.
   return cn(
-    "easel-hover relative flex shrink-0 items-center justify-center rounded-[6px] disabled:pointer-events-none disabled:opacity-40",
+    "easel-press relative flex shrink-0 items-center justify-center rounded-[6px] disabled:pointer-events-none disabled:opacity-40",
     size === "touch" ? "easel-tap-target h-9 w-9" : "h-7 w-7",
     active
       ? "bg-[var(--sidebar-active)] text-[var(--text-primary)]"
-      : "text-[var(--text-tertiary)] hover:bg-[var(--sidebar-hover)] hover:text-[var(--text-secondary)]",
+      : "text-[var(--text-tertiary)] hover:bg-[var(--sidebar-hover)] hover:text-[var(--text-secondary)] active:bg-[var(--sidebar-active)]",
   );
 }
 

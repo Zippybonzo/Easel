@@ -315,7 +315,7 @@ function TopbarImpl({
       window.dispatchEvent(new Event("easel:sidebar-refresh"));
     } catch (error) {
       setFavorite(previous);
-      fail(error, "Could not update Favorites");
+      fail(error, "Could not update Favourites");
     }
   };
 
@@ -338,15 +338,17 @@ function TopbarImpl({
           : "bg-[var(--bg-primary)] [--tb-hover:var(--bg-hover)] [--tb-text:var(--text-secondary)]",
       )}
     >
-      {overCover ? (
-        <div
-          className="pointer-events-none absolute inset-x-0 top-0 h-[72px]"
-          style={{
-            background: "linear-gradient(to bottom, rgba(0,0,0,0.5), rgba(0,0,0,0))",
-          }}
-          aria-hidden
-        />
-      ) : null}
+      {/* Always there, so it fades with the bar's background as you scroll off the cover. */}
+      <div
+        className={cn(
+          "pointer-events-none absolute inset-x-0 top-0 h-[72px] transition-opacity duration-(--dur-fade)",
+          overCover ? "opacity-100" : "opacity-0",
+        )}
+        style={{
+          background: "linear-gradient(to bottom, rgba(0,0,0,0.5), rgba(0,0,0,0))",
+        }}
+        aria-hidden
+      />
       <div className="relative flex w-full items-center gap-1">
         {mobile ? (
           <button
@@ -468,10 +470,13 @@ function TopbarImpl({
           ) : null}
 
           {onPage.length ? (
-            <AvatarStack
-              users={onPage.map((p) => ({ id: p.userId, name: p.name, avatarUrl: p.avatarUrl }))}
-              size={22}
-            />
+            // Someone arriving on the page fades in beside the actions rather than popping in.
+            <span className="easel-fade flex">
+              <AvatarStack
+                users={onPage.map((p) => ({ id: p.userId, name: p.name, avatarUrl: p.avatarUrl }))}
+                size={22}
+              />
+            </span>
           ) : null}
 
           {page?.published ? (
@@ -541,17 +546,20 @@ function TopbarImpl({
                       <Clock size={16} />
                     </button>
                   </Tooltip>
-                  <Tooltip label={favorite ? "Remove from Favorites" : "Add to Favorites"}>
+                  <Tooltip label={favorite ? "Remove from Favourites" : "Add to Favourites"}>
                     <button
                       type="button"
                       className={topbarIconClass}
-                      aria-label={favorite ? "Remove from Favorites" : "Add to Favorites"}
+                      aria-label={favorite ? "Remove from Favourites" : "Add to Favourites"}
                       aria-pressed={favorite}
                       onClick={toggleFavorite}
                     >
                       <Star
                         size={16}
-                        className={favorite ? "fill-[#f5c518] text-[#f5c518]" : undefined}
+                        className={cn(
+                          "transition-colors",
+                          favorite && "fill-[#f5c518] text-[#f5c518]",
+                        )}
                       />
                     </button>
                   </Tooltip>
@@ -634,7 +642,7 @@ function TopbarImpl({
                         }
                         onSelect={toggleFavorite}
                       >
-                        {favorite ? "Remove from Favorites" : "Add to Favorites"}
+                        {favorite ? "Remove from Favourites" : "Add to Favourites"}
                       </MenuItem>
                     </>
                   ) : null}
