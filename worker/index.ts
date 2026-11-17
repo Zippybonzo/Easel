@@ -36,28 +36,28 @@ export default {
 export class PageDocument extends PageDocumentDO {
   constructor(ctx: DurableObjectState, env: EaselEnv) {
     const trace = traceDurableObject("page", ctx, env);
-    super(trace.ctx, trace.env);
+    super(ctx, trace.env);
     trace.attach(this);
   }
 }
 export class WorkspacePresence extends WorkspacePresenceDO {
   constructor(ctx: DurableObjectState, env: EaselEnv) {
     const trace = traceDurableObject("presence", ctx, env);
-    super(trace.ctx, trace.env);
+    super(ctx, trace.env);
     trace.attach(this);
   }
 }
 export class RateLimiter extends RateLimiterDO {
   constructor(ctx: DurableObjectState, env: EaselEnv) {
     const trace = traceDurableObject("limiter", ctx, env);
-    super(trace.ctx, trace.env);
+    super(ctx, trace.env);
     trace.attach(this);
   }
 }
 export class AgentRun extends AgentRunDO {
   constructor(ctx: DurableObjectState, env: EaselEnv) {
     const trace = traceDurableObject("agent", ctx, env);
-    super(trace.ctx, trace.env);
+    super(ctx, trace.env);
     trace.attach(this);
   }
 }

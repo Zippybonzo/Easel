@@ -165,9 +165,11 @@ export function instrumentEnv(env: EaselEnv, stats: RequestStats): EaselEnv {
 const DO_HANDLERS = ["fetch", "webSocketMessage", "webSocketClose", "webSocketError", "alarm"];
 
 export type DurableObjectTrace = {
-  ctx: DurableObjectState;
   env: EaselEnv;
-  /** Wraps the object's event handlers so each one logs what it cost. */
+  /**
+   * Call right after `super(ctx, trace.env)`: swaps in the counting `ctx` (the runtime only
+   * accepts the real one in the constructor) and wraps the event handlers so each logs its cost.
+   */
   attach: (target: object) => void;
 };
 
@@ -183,7 +185,7 @@ export function traceDurableObject(
   ctx: DurableObjectState,
   env: EaselEnv,
 ): DurableObjectTrace {
-  if (env.EASEL_PERF_LOG !== "1") return { ctx, env, attach: () => {} };
+  if (env.EASEL_PERF_LOG !== "1") return { env, attach: () => {} };
   const id = ctx.id.toString().slice(0, 8);
   const counts = { kr: 0, kw: 0, al: 0, jobs: 0 };
   const cursors: { rowsRead: number; rowsWritten: number }[] = [];
@@ -245,7 +247,11 @@ export function traceDurableObject(
   console.log(`[perf-do] ${JSON.stringify({ t: Date.now(), do: kind, id, event: "init" })}`);
 
   const label = (name: string, args: unknown[]): { h: string; extra?: Record<string, unknown> } => {
-    if (name === "fetch") return { h: `fetch ${new URL((args[0] as Request).url).pathname}` };
+    if (name === "fetch") {
+      const url = new URL((args[0] as Request).url);
+      // The query names the page or room on a socket upgrade, which ties this object to it.
+      return { h: `fetch ${url.pathname}`, extra: { q: url.search.slice(0, 80) || undefined } };
+    }
     if (name !== "webSocketMessage") return { h: name };
     const message = args[1];
     if (typeof message === "string") return { h: "message", extra: { text: message.length } };
@@ -253,9 +259,17 @@ export function traceDurableObject(
     return { h: "message", extra: { type: bytes[0], sub: bytes[1], bytes: bytes.byteLength } };
   };
   return {
-    ctx: tracedCtx,
     env: { ...env, DB: wrapD1(env.DB, d1), JOBS: jobs },
     attach(target) {
+      try {
+        Object.defineProperty(target, "ctx", {
+          configurable: true,
+          writable: true,
+          value: tracedCtx,
+        });
+      } catch (e) {
+        console.error("perf-do: storage is not counted for this object", e);
+      }
       for (const name of DO_HANDLERS) {
         const original = Reflect.get(target, name);
         if (typeof original !== "function") continue;
