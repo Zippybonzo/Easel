@@ -44,7 +44,7 @@ export function AdminStandalone({
       <header className="sticky top-0 z-20 flex h-[var(--topbar-height,44px)] items-center gap-2 border-b border-[var(--border)] bg-[var(--bg-primary)] px-3">
         <span
           aria-hidden
-          className="flex h-6 w-6 items-center justify-center rounded-[6px] bg-[var(--accent-fill)] text-[13px] font-bold text-white"
+          className="flex h-6 w-6 items-center justify-center rounded-[4px] bg-[var(--accent-fill)] text-[13px] font-semibold text-white"
         >
           E
         </span>
@@ -54,7 +54,7 @@ export function AdminStandalone({
         </span>
         <Link
           href="/welcome"
-          className="easel-hover inline-flex h-7 shrink-0 items-center gap-1 rounded-[8px] px-2 text-[13px] font-medium text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
+          className="easel-hover inline-flex h-7 shrink-0 items-center gap-1 rounded-[6px] px-2 text-[13px] font-medium text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
         >
           <ArrowLeft size={14} aria-hidden />
           Your workspaces

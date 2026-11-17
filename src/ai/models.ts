@@ -20,6 +20,7 @@ export const toModelRef = (m: AiCatalogModel): AiModelRef => ({
   imageOut: m.imageOut,
   ...(m.imageRatios ? { imageRatios: m.imageRatios } : {}),
   ...(m.imageReferences !== undefined ? { imageReferences: m.imageReferences } : {}),
+  ...(m.imageZdr !== undefined ? { imageZdr: m.imageZdr } : {}),
 });
 
 /** A rough "price of a typical turn" used only to rank models from cheap to dear. */
@@ -36,8 +37,15 @@ export function agentModels(grant: AiGrant, shortlist: string[]): AiModelRef[] {
   return picked.length ? picked : capable;
 }
 
-export const imageModels = (grant: AiGrant): AiModelRef[] =>
-  grant.caps.images ? grant.models.filter((m) => m.imageOut) : [];
+/**
+ * The image models a workspace can use. With zero retention on, a model no provider serves with
+ * Zero Data Retention can't make a picture at all, so it isn't offered; one whose support isn't
+ * known yet still is.
+ */
+export const imageModels = (grant: AiGrant, zeroRetention = false): AiModelRef[] =>
+  grant.caps.images
+    ? grant.models.filter((m) => m.imageOut && !(zeroRetention && m.imageZdr === false))
+    : [];
 
 /** The model for quick, single-shot work: the admin's pick, else the cheapest granted one. */
 export function fastModel(grant: AiGrant, settings: WorkspaceAiSettings): string | null {

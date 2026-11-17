@@ -86,7 +86,7 @@ export function useInboxActions(
       try {
         marked = (await apiPost<{ marked?: string[] }>("/api/notifications/read", {})).marked;
       } catch {
-        toast("Couldn't mark notifications as read", { tone: "error" });
+        toast("Couldn’t mark notifications as read", { tone: "error" });
         return;
       }
       apply();
@@ -103,7 +103,7 @@ export function useInboxActions(
                 applyUnread?.(ids);
                 setUnreadCount(unreadRef.current + ids.length);
               })
-              .catch(() => toast("Couldn't mark them as unread again", { tone: "error" })),
+              .catch(() => toast("Couldn’t mark them as unread again", { tone: "error" })),
         },
       });
     },
@@ -132,7 +132,7 @@ export function useInboxActions(
       try {
         await apiPost("/api/notifications/unread", { ids: [item.id] });
       } catch {
-        toast("Couldn't mark the notification as unread", { tone: "error" });
+        toast("Couldn’t mark the notification as unread", { tone: "error" });
         return;
       }
       applyUnread?.([item.id]);
@@ -283,7 +283,7 @@ export function InboxRow({
               threadId: comment.threadId ?? comment.commentId,
             });
           }}
-          className="easel-hover flex gap-2.5 rounded-[8px] px-2 py-2.5 hover:bg-[var(--bg-hover)] active:bg-[var(--bg-active)]"
+          className="easel-hover flex gap-2.5 rounded-[6px] px-2 py-2.5 hover:bg-[var(--bg-hover)] active:bg-[var(--bg-active)]"
         >
           {agentMessage ? (
             agentMessage.agentId ? (
@@ -302,7 +302,7 @@ export function InboxRow({
           <span className="min-w-0 flex-1">
             <span
               className={cn(
-                "block break-words text-[14px] leading-[20px]",
+                "block break-words text-[14px] leading-[20px] transition-colors duration-[var(--dur-fade)] ease-[var(--ease-out)]",
                 unread ? "text-[var(--text-primary)]" : "text-[var(--text-secondary)]",
               )}
             >
@@ -328,7 +328,10 @@ export function InboxRow({
             <Timestamp iso={item.created_at} className="text-[12px] text-[var(--text-secondary)]" />
             {/* Always there, so times stay on one edge whether or not a row is unread. */}
             <span
-              className={cn("h-2 w-2 rounded-full", unread && "bg-[var(--accent)]")}
+              className={cn(
+                "h-2 w-2 rounded-full transition-colors duration-[var(--dur-fade)] ease-[var(--ease-out)]",
+                unread && "bg-[var(--accent)]",
+              )}
               role={unread ? "img" : undefined}
               aria-label={unread ? "Unread" : undefined}
             />
@@ -447,11 +450,11 @@ function InboxJoinRequestActions({
           onClick: () =>
             void apiDelete(url)
               .then(() => setMember(false))
-              .catch(() => toast(`Couldn't remove ${name}`, { tone: "error" })),
+              .catch(() => toast(`Couldn’t remove ${name}`, { tone: "error" })),
         },
       });
     } catch (e) {
-      toast(e instanceof ApiError ? e.message : `Couldn't add ${name}`, { tone: "error" });
+      toast(e instanceof ApiError ? e.message : `Couldn’t add ${name}`, { tone: "error" });
     } finally {
       setBusy(false);
     }
@@ -499,7 +502,7 @@ export function InboxList({ notifications }: { notifications: InboxItem[] }) {
             }}
             aria-pressed={tab === t}
             className={cn(
-              "easel-hover flex h-7 items-center gap-1.5 rounded-[8px] px-2 text-[14px]",
+              "easel-hover flex h-7 items-center gap-1.5 rounded-[6px] px-2 text-[14px]",
               tab === t
                 ? "bg-[var(--bg-active)] font-medium text-[var(--text-primary)]"
                 : "text-[var(--text-secondary)] hover:bg-[var(--bg-hover)]",
@@ -540,22 +543,24 @@ export function InboxList({ notifications }: { notifications: InboxItem[] }) {
           />
         ))
       ) : (
-        <EmptyState
-          icon={<Inbox size={20} />}
-          title={tab === "unread" ? "You're all caught up" : "No notifications yet"}
-          description={
-            tab === "unread" && items.length
-              ? "Nothing new since you last looked."
-              : "Mentions, comment replies, access requests and workspace updates land here."
-          }
-          action={
-            tab === "unread" && items.length ? (
-              <Button size="sm" variant="outline" onClick={() => setTab("all")}>
-                Show read notifications
-              </Button>
-            ) : undefined
-          }
-        />
+        <div className="easel-fade">
+          <EmptyState
+            icon={<Inbox size={20} />}
+            title={tab === "unread" ? "You’re all caught up" : "No notifications yet"}
+            description={
+              tab === "unread" && items.length
+                ? "Nothing new since you last looked."
+                : "Mentions, comment replies, access requests and reminders land here."
+            }
+            action={
+              tab === "unread" && items.length ? (
+                <Button size="sm" variant="outline" onClick={() => setTab("all")}>
+                  Show read notifications
+                </Button>
+              ) : undefined
+            }
+          />
+        </div>
       )}
     </div>
   );

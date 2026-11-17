@@ -174,7 +174,7 @@ export function KanbanView({
               setDragging(null);
             }}
             className={cn(
-              "flex w-[272px] shrink-0 flex-col rounded-[12px] p-1.5 transition-colors",
+              "flex w-[272px] shrink-0 flex-col rounded-[8px] p-1.5 transition-colors",
               over === col.key ? "bg-[var(--bg-active)]" : "bg-[var(--bg-sidebar)]",
             )}
           >
@@ -257,7 +257,7 @@ export function KanbanView({
                     onOpenRecord(created.id);
                   }
                 }}
-                className="easel-hover mt-1 flex h-[30px] shrink-0 items-center gap-1.5 rounded-[8px] px-2 text-left text-[14px] text-[var(--text-tertiary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-secondary)] active:bg-[var(--bg-active)]"
+                className="easel-hover mt-1 flex h-[30px] shrink-0 items-center gap-1.5 rounded-[6px] px-2 text-left text-[14px] text-[var(--text-tertiary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-secondary)] active:bg-[var(--bg-active)]"
               >
                 <Plus size={15} aria-hidden /> New record
               </button>

@@ -32,7 +32,7 @@ import { clearNavigation, peekNavigation, useNavIntent } from "./nav-intent";
 import { NavProgress } from "./nav-progress";
 import { isNewPageKey } from "./new-page-key";
 import type { PanelKind } from "./panels";
-import { PendingPage } from "./pending-page";
+import { PendingPage, pendingShape } from "./pending-page";
 import { resolveTheme, useTheme, useWorkspace } from "./providers";
 import {
   RESTORE_WINDOW_MS,
@@ -48,7 +48,6 @@ import {
 import { OPEN_SHORTCUTS_EVENT, ShortcutsHelp } from "./shortcuts-help";
 import { CREATE_PAGE_EVENT, REVEAL_EVENT, Sidebar } from "./sidebar";
 import { type BreadcrumbEntry, type PageMeta, Topbar } from "./topbar";
-import { warmEditor } from "./warm";
 
 const RightPanel = dynamic(() => import("./panels").then((m) => m.RightPanel), {
   ssr: false,
@@ -182,9 +181,12 @@ export function Shell({
   useInternalLinkRouting();
   useToggleMotion();
 
+  // The overlays any screen can open load while the shell is idle. The editor is not among
+  // them: evaluating it is the biggest single task in the app, and screens without one would pay
+  // for it at every load. It loads on intent instead: a pointer or focus reaching a page link or
+  // sidebar row, or the start of a navigation (./nav-intent, ./warm).
   useEffect(() => {
     const warm = () => {
-      warmEditor();
       void import("./quick-find");
       void import("./panels");
     };
@@ -471,6 +473,21 @@ export function Shell({
     return () => window.removeEventListener("keydown", handler);
   }, [collapsed, isMobile, onCollapsedChange, router, setTheme, preference, toast]);
 
+  // While a page is on its way in, the bar already sits the way it will over that page: clear
+  // over its cover, solid over a plain one (the pending page draws the cover's space).
+  const intent = useNavIntent();
+  const arrivingCover = useMemo(
+    () => (intent && pageMeta?.id !== intent.id ? pendingShape(intent).hasCover : null),
+    [intent, pageMeta?.id],
+  );
+  const overCover = (arrivingCover ?? !!pageMeta?.hasCover) && !scrolled;
+
+  // A new object each render would re-render the agent host with every shell update.
+  const agentPage = useMemo(
+    () => (pageMeta ? { id: pageMeta.id, title: pageMeta.title } : null),
+    [pageMeta?.id, pageMeta?.title],
+  );
+
   const value = useMemo(
     () => ({
       setBreadcrumbs,
@@ -534,12 +551,15 @@ export function Shell({
                   onExpandSidebar={expandSidebar}
                   onTogglePanel={setActivePanel}
                   activePanel={activePanel}
-                  overCover={!!pageMeta?.hasCover && !scrolled}
+                  overCover={overCover}
                   mobile={isMobile}
                   onOpenMobileNav={openMobileNav}
                 />
               </ErrorBoundary>
-              <div className="relative">
+              {/* flow-root: a page with a cover tucks it under the bar with a negative margin,
+                  which would otherwise pull this box (and the pending overlay in it) up with it,
+                  so the overlay hopped by the bar's height just as it handed over. */}
+              <div className="relative flow-root">
                 {children}
                 <PendingOverlay pathname={pathname} />
               </div>
@@ -563,7 +583,7 @@ export function Shell({
             ) : null}
             <ErrorBoundary label="Easel Agent" fallback={() => null}>
               <AgentHost
-                page={pageMeta ? { id: pageMeta.id, title: pageMeta.title } : null}
+                page={agentPage}
                 mobile={isMobile}
                 besidePanel={!!activePanel && !isMobile}
               />
@@ -625,6 +645,8 @@ export function PageChrome({
   useEffect(() => {
     setBreadcrumbs(breadcrumbs);
     setPageMeta(meta);
+    // The page has arrived (a base never mounts a PageView, which clears it for pages).
+    if (meta) clearNavigation(meta.id);
     setOnScreenTrail(breadcrumbs.map((b) => b.id));
     // The sidebar opens every ancestor of the page you're on, so the tree always shows where
     // you are however you got here (search, a link, a mention, the back button).
@@ -642,6 +664,8 @@ export function PageChrome({
 
 const PAGE_ID_PATH = /^\/([0-9A-HJKMNP-TV-Z]{26})(?:\/|$)/;
 const PENDING_TIMEOUT_MS = 10_000;
+/** The overlay's crossfade out (.easel-pending-overlay, --dur-fade). */
+const PENDING_EXIT_MS = 150;
 
 function PendingOverlay({ pathname }: { pathname: string }) {
   const intent = useNavIntent();
@@ -649,6 +673,11 @@ function PendingOverlay({ pathname }: { pathname: string }) {
   const lastPath = useRef(pathname);
   const currentId = PAGE_ID_PATH.exec(pathname)?.[1] ?? null;
   const show = !!intent && intent.id !== currentId;
+  // It covers the page you are leaving at once, and when the next one arrives it stays a moment
+  // to crossfade into it (that page is fading in itself), so there is never a blank frame.
+  const presence = usePresence(show, PENDING_EXIT_MS);
+  const shown = useRef(intent);
+  if (show) shown.current = intent;
 
   useEffect(() => {
     if (lastPath.current === pathname) return;
@@ -659,7 +688,10 @@ function PendingOverlay({ pathname }: { pathname: string }) {
 
   useEffect(() => {
     if (!intent) return;
-    const timer = setTimeout(() => clearNavigation(intent.id), PENDING_TIMEOUT_MS);
+    // A page being made waits for the server's answer (made or failed) rather than the clock.
+    const wait =
+      intent.fresh && intent.id.startsWith("new:") ? PENDING_TIMEOUT_MS * 3 : PENDING_TIMEOUT_MS;
+    const timer = setTimeout(() => clearNavigation(intent.id), wait);
     return () => clearTimeout(timer);
   }, [intent]);
 
@@ -667,10 +699,14 @@ function PendingOverlay({ pathname }: { pathname: string }) {
     if (show) ref.current?.closest("main")?.scrollTo({ top: 0 });
   }, [show]);
 
-  if (!show) return null;
+  if (!presence.mounted) return null;
   return (
-    <div ref={ref} className="absolute inset-0 z-[3] bg-[var(--bg-primary)]">
-      <PendingPage pending={intent} />
+    <div
+      ref={ref}
+      data-state={presence.state}
+      className="easel-pending-overlay absolute inset-0 z-[3] bg-[var(--bg-primary)]"
+    >
+      <PendingPage pending={shown.current} crumbs={show} />
     </div>
   );
 }

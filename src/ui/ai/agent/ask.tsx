@@ -4,6 +4,7 @@ import { browserTimeZone, createTypewriter, streamAi } from "@/ai/client";
 import { openAgent } from "@/ai/open";
 import { ApiError } from "@/lib/fetcher";
 import { ArrowRight } from "@/ui/icons";
+import { Command } from "cmdk";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { AiMark, AiMarkdown, AiThinking } from "..";
 import { type AgentTurn, emptyTurn, foldEvent, turnText, webUrl } from "./parts";
@@ -30,10 +31,17 @@ export function AskAnswer({
   question,
   onNavigate,
   onContinue,
+  itemValue,
 }: {
   question: string;
   onNavigate: (url: string) => void;
   onContinue: () => void;
+  /**
+   * Inside a command list (quick find): “Continue in chat” is one of its items under this
+   * value, so once the answer is in, Enter carries the question on instead of acting on
+   * whatever row happens to be next.
+   */
+  itemValue?: string;
 }) {
   const [turn, setTurn] = useState<AgentTurn>(emptyTurn);
   const [state, setState] = useState<"working" | "done" | "error">("working");
@@ -97,7 +105,7 @@ export function AskAnswer({
 
   return (
     <div
-      className="ai-rise mx-1 mb-2 mt-1 rounded-[12px] border border-[var(--ai-border)] bg-[var(--ai-bg)] px-3 py-2.5"
+      className="ai-rise mx-1 mb-2 mt-1 rounded-[8px] border border-[var(--ai-border)] bg-[var(--ai-bg)] px-3 py-2.5"
       aria-live="polite"
     >
       <div className="mb-1.5 flex items-center gap-1.5 text-[12px] font-medium text-[var(--ai-text)]">
@@ -137,14 +145,25 @@ export function AskAnswer({
       {state === "done" ? (
         <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
           <Sources cites={turn.cites} text={text} onOpen={(url) => onNavigate(url)} />
-          <button
-            type="button"
-            onClick={onContinue}
-            className="easel-hover ml-auto flex h-7 items-center gap-1 rounded-[8px] px-2 text-[13px] font-medium text-[var(--ai-text)] outline-none hover:bg-[var(--ai-bg-strong)] focus-visible:shadow-[var(--shadow-focus)]"
-          >
-            Continue in chat
-            <ArrowRight size={14} />
-          </button>
+          {itemValue ? (
+            <Command.Item
+              value={itemValue}
+              onSelect={onContinue}
+              className="easel-hover ml-auto flex h-7 cursor-pointer items-center gap-1 rounded-[6px] px-2 text-[13px] font-medium text-[var(--ai-text)] outline-none hover:bg-[var(--ai-bg-strong)] data-[selected=true]:bg-[var(--ai-bg-strong)]"
+            >
+              Continue in chat
+              <ArrowRight size={14} />
+            </Command.Item>
+          ) : (
+            <button
+              type="button"
+              onClick={onContinue}
+              className="easel-hover ml-auto flex h-7 items-center gap-1 rounded-[6px] px-2 text-[13px] font-medium text-[var(--ai-text)] outline-none hover:bg-[var(--ai-bg-strong)] focus-visible:shadow-[var(--shadow-focus)]"
+            >
+              Continue in chat
+              <ArrowRight size={14} />
+            </button>
+          )}
         </div>
       ) : null}
     </div>

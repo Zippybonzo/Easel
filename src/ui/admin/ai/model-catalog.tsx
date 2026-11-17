@@ -7,7 +7,7 @@ import { useCatalog } from "./use-catalog";
 export function ModelCatalog() {
   const state = useCatalog();
   return (
-    <div className="overflow-hidden rounded-[12px] border border-[var(--border)]">
+    <div className="overflow-hidden rounded-[8px] border border-[var(--border)]">
       <CatalogBrowser state={state} className="h-[calc(100dvh-250px)] min-h-[520px]" />
     </div>
   );

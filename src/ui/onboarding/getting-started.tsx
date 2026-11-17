@@ -36,7 +36,7 @@ const RING_R = 6;
 const RING_C = 2 * Math.PI * RING_R;
 
 const rowClass =
-  "easel-sidebar-row easel-hover relative flex w-full min-w-0 cursor-pointer select-none items-center gap-2 rounded-[8px] px-1 text-left text-[14px] text-[var(--sidebar-text)] hover:bg-[var(--sidebar-hover)] focus-visible:outline-offset-[-2px] data-[state=open]:bg-[var(--sidebar-hover)]";
+  "easel-sidebar-row easel-hover relative flex w-full min-w-0 cursor-pointer select-none items-center gap-2 rounded-[6px] px-1 text-left text-[14px] text-[var(--sidebar-text)] hover:bg-[var(--sidebar-hover)] focus-visible:outline-offset-[-2px] data-[state=open]:bg-[var(--sidebar-hover)]";
 
 function ProgressRing({ done }: { done: number }) {
   if (done >= TOTAL) return <StepCheck done />;
@@ -114,7 +114,7 @@ export function GettingStarted({
       setOpen(false);
       setFlash(null);
       setPhase((p) => (p === "idle" ? "all-set" : p));
-      setAnnouncement("You're all set. Every getting started step is done.");
+      setAnnouncement("You’re all set. Every getting started step is done.");
       return;
     }
     setFlash(step);
@@ -175,7 +175,7 @@ export function GettingStarted({
         <div className="easel-onboarding mb-1" data-phase={phase}>
           <div>
             {phase === "all-set" || phase === "leaving" ? (
-              <div className="rounded-[8px] px-1 py-1.5">
+              <div className="rounded-[6px] px-1 py-1.5">
                 <div className="easel-conjure mb-1 flex justify-center">
                   <AllSetArt className="h-[64px] w-auto" />
                 </div>
@@ -185,7 +185,7 @@ export function GettingStarted({
                   </span>
                   <span className="min-w-0 flex-1">
                     <span className="block text-[14px] font-medium leading-5 text-[var(--text-primary)]">
-                      You're all set
+                      You’re all set
                     </span>
                     <span className="block text-[12px] leading-4 text-[var(--text-secondary)] [text-wrap:pretty]">
                       Your Getting started page stays in Private.
@@ -234,7 +234,7 @@ export function GettingStarted({
                   }}
                   onEscapeKeyDown={(event) => event.stopPropagation()}
                 >
-                  <div className="flex h-[88px] items-center justify-center rounded-[8px] bg-[var(--bg-secondary)]">
+                  <div className="flex h-[88px] items-center justify-center rounded-[6px] bg-[var(--bg-secondary)]">
                     <ChecklistEaselArt className="h-[80px] w-auto" />
                   </div>
                   <div className="mt-1 flex h-[30px] items-center gap-2 pl-2">
@@ -276,7 +276,7 @@ export function GettingStarted({
                       return (
                         <li
                           key={step}
-                          className="group flex items-start gap-2.5 rounded-[8px] px-2 py-1.5"
+                          className="group flex items-start gap-2.5 rounded-[6px] px-2 py-1.5"
                         >
                           <span className="mt-px">
                             <StepCheck done={isDone} />

@@ -12,6 +12,7 @@ import { cn } from "@/lib/cn";
 import { ApiError } from "@/lib/fetcher";
 import { AiMark, AiPromptBox, type AiPromptBoxHandle, AiThinking, ModelPicker } from "@/ui/ai";
 import { NoisePlaceholder } from "@/ui/ai/noise-placeholder";
+import { FadeImage } from "@/ui/fade-image";
 import { Check, CornerDownRight, RotateCcw, X } from "@/ui/icons";
 import { useToast } from "@/ui/toast";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -272,7 +273,7 @@ export function ImagePanel({
           {phase === "running" || phase === "done" ? (
             <figure>
               {result && phase === "done" ? (
-                <img src={result.url} alt={altFrom(asked)} className="ai-rise" />
+                <FadeImage src={result.url} alt={altFrom(asked)} />
               ) : (
                 <NoisePlaceholder seed={`${asked}@${startedAt}`} ratio={1}>
                   <AiThinking label={progress ?? "Editing image"} />

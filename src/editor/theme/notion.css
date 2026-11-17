@@ -15,7 +15,7 @@
   --bn-colors-border: var(--border);
   --bn-colors-side-menu: var(--text-tertiary);
   --bn-font-family: var(--font-sans);
-  --bn-border-radius: 10px;
+  --bn-border-radius: 8px;
   font-family: var(--font-sans);
   color: var(--text-primary);
 }
@@ -64,6 +64,11 @@
 
 .easel-editor .bn-block-content {
   padding-block: 3px;
+  /*
+   * BlockNote eases font-size (a paragraph turning into a heading), which reflows everything
+   * below it on every frame. The change lands at once, as in Notion.
+   */
+  transition: none;
 }
 
 .easel-editor [data-content-type="heading"] {
@@ -142,11 +147,34 @@
   content: "Heading 4";
 }
 
+/*
+ * BlockNote marks the empty line its selection rests on even while the caret is elsewhere (in the
+ * title, or before the page has been clicked at all), so "Press ‘/’ …" sat on a line nobody was
+ * writing in. As in Notion, the hint is for the line being written: it waits for the editor's
+ * focus. An empty page keeps its hint.
+ */
+.easel-editor
+  .bn-editor:not(.ProseMirror-focused)
+  .bn-block-content[data-is-empty-and-focused]:not(
+    [data-is-only-empty-block]
+  )[data-content-type="paragraph"]
+  .bn-inline-content:has(> .ProseMirror-trailingBreak:only-child)::before {
+  content: none;
+}
+
 .easel-editor .bn-block-content[data-is-empty-and-focused]::before {
   color: var(--text-tertiary);
   content: attr(data-placeholder);
   pointer-events: none;
   position: absolute;
+}
+
+/*
+ * A placeholder ("Type ‘/’ for commands") eases in where the caret lands on an empty line,
+ * rather than flashing on with each Enter; the first keystroke still clears it at once.
+ */
+.easel-editor .bn-inline-content:has(> .ProseMirror-trailingBreak:only-child)::before {
+  animation: easel-fade-in var(--dur-fade) var(--ease-out);
 }
 
 .easel-editor .bn-side-menu {
@@ -185,7 +213,14 @@
 /*
  * BlockNote mounts the side menu as a floating element (outside the block) only
  * while a block is hovered, and fades it in itself, so the buttons stay visible.
+ * Moving to the next block carries the open menu across without fading it. When it
+ * does close (the pointer left the page, or typing began), it waits a beat first, so
+ * crossing a gap where no block is under the pointer never blinks it out and back.
  */
+.easel-editor div:has(> :is(.easel-side-menu, .bn-side-menu))[style*="opacity: 0"] {
+  transition-delay: 60ms;
+}
+
 .easel-editor .bn-side-menu button.bn-button {
   display: flex;
   align-items: center;
@@ -193,16 +228,22 @@
   width: 24px;
   height: 24px;
   padding: 0;
-  border-radius: 8px;
+  border-radius: 6px;
   background: transparent;
   color: var(--text-tertiary);
   box-shadow: none;
-  transition: background-color var(--dur-hover) var(--ease-out);
+  cursor: pointer;
+  transition: background-color var(--dur-hover) var(--ease-out), color var(--dur-hover)
+    var(--ease-out);
 }
 
 .easel-editor .bn-side-menu button.bn-button[draggable="true"] {
   width: 18px;
   cursor: grab;
+}
+
+.easel-editor .bn-side-menu button.bn-button[draggable="true"]:active {
+  cursor: grabbing;
 }
 
 /* The "+" click handler sits on the icon, so it fills the button and the padding shrinks the glyph. */
@@ -262,7 +303,7 @@
 
 .easel-code {
   position: relative;
-  border-radius: 8px;
+  border-radius: 6px;
   background: var(--bg-sidebar);
   font-family: var(--font-mono);
   font-size: 0.85em;
@@ -293,7 +334,7 @@
   gap: 2px;
   height: 22px;
   padding: 0 4px 0 6px;
-  border-radius: 8px;
+  border-radius: 6px;
   font-size: 12px;
   color: var(--text-secondary);
   transition: background-color var(--dur-hover) var(--ease-out);
@@ -378,7 +419,7 @@ button.easel-code-lang:hover,
   align-self: stretch;
   margin: 0;
   padding: 8px 10px;
-  border-radius: 8px;
+  border-radius: 6px;
   background: color-mix(in srgb, var(--danger) 8%, transparent);
   color: var(--danger);
   font-family: var(--font-mono);
@@ -392,14 +433,14 @@ button.easel-code-lang:hover,
   height: 22px;
   margin-right: 4px;
   padding: 2px;
-  border-radius: 8px;
+  border-radius: 6px;
   background: var(--bg-hover);
 }
 
 .easel-segmented > button {
   height: 18px;
   padding: 0 8px;
-  border-radius: 6px;
+  border-radius: 4px;
   font-size: 12px;
   color: var(--text-secondary);
   transition: background-color var(--dur-hover) var(--ease-out), color var(--dur-hover)
@@ -432,7 +473,7 @@ button.easel-code-lang:hover,
   min-width: 22px;
   height: 22px;
   padding: 0 4px;
-  border-radius: 8px;
+  border-radius: 6px;
   font-size: 12px;
   color: var(--text-secondary);
   transition: background-color var(--dur-hover) var(--ease-out), color var(--dur-hover)
@@ -501,7 +542,7 @@ button.easel-code-lang:hover,
   width: 100%;
   min-height: 46px;
   padding: 0 14px;
-  border-radius: 8px;
+  border-radius: 6px;
   background: var(--bg-hover);
   color: var(--text-secondary);
   font-size: 14px;
@@ -519,7 +560,7 @@ button.easel-code-lang:hover,
   height: 28px;
   padding: 0 8px;
   border: none;
-  border-radius: 8px;
+  border-radius: 6px;
   outline: none;
   background: var(--bg-input);
   box-shadow: inset 0 0 0 1px var(--border);
@@ -685,7 +726,7 @@ button.easel-code-lang:hover,
   justify-content: center;
   padding: 0;
   border: none;
-  border-radius: 5px;
+  border-radius: 4px;
   background: var(--bg-primary);
   box-shadow: 0 0 0 1px var(--border-strong), 0 1px 2px rgba(15, 15, 15, 0.06);
   color: var(--text-tertiary);
@@ -714,6 +755,11 @@ button.easel-code-lang:hover,
 
 .easel-editor .easel-table-handle-column > svg {
   transform: rotate(90deg);
+}
+
+.easel-editor .easel-table-handle:active,
+.easel-editor .easel-table-handle.bn-table-handle-dragging {
+  cursor: grabbing;
 }
 
 .easel-editor .easel-table-handle.bn-table-handle-not-draggable {
@@ -750,7 +796,7 @@ button.easel-code-lang:hover,
   margin: 3px 3px 0 0;
   padding: 0;
   border: none;
-  border-radius: 5px;
+  border-radius: 4px;
   background: var(--bg-primary);
   box-shadow: 0 0 0 1px var(--border-strong);
   color: var(--text-tertiary);
@@ -780,7 +826,7 @@ button.easel-code-lang:hover,
 .easel-editor .bn-extend-button {
   padding: 0;
   border: none;
-  border-radius: 5px;
+  border-radius: 4px;
   background: var(--bg-hover);
   color: var(--text-tertiary);
   transition: background-color var(--dur-hover) var(--ease-out), color var(--dur-hover)
@@ -864,7 +910,7 @@ button.easel-code-lang:hover,
   display: flex;
   align-items: center;
   justify-content: center;
-  border-radius: 4px;
+  border-radius: 6px;
   transition: background-color var(--dur-hover) var(--ease-out);
 }
 
@@ -887,8 +933,11 @@ button.easel-code-lang:hover,
   display: flex;
   align-items: center;
   justify-content: center;
-  border-radius: 8px;
+  border-radius: 6px;
   color: var(--text-secondary);
+  /* Keeps .easel-hover-reveal's fade alongside its own hover. */
+  transition: opacity var(--dur-hover) var(--ease-out), background-color var(--dur-hover)
+    var(--ease-out), color var(--dur-hover) var(--ease-out);
 }
 
 .easel-editor .easel-callout-color:hover,
@@ -904,7 +953,7 @@ button.easel-code-lang:hover,
 .easel-editor .bn-formatting-toolbar {
   background: var(--bg-primary);
   box-shadow: var(--shadow-popover);
-  border-radius: 12px;
+  border-radius: 8px;
   height: 36px;
   padding: 0 4px;
   display: flex;
@@ -915,7 +964,7 @@ button.easel-code-lang:hover,
 .easel-editor .bn-formatting-toolbar button {
   height: 28px;
   min-width: 28px;
-  border-radius: 8px;
+  border-radius: 6px;
 }
 
 .easel-editor .bn-formatting-toolbar button:hover {
@@ -930,7 +979,7 @@ button.easel-code-lang:hover,
   scrollbar-color: var(--text-quaternary) transparent;
   background: var(--bg-primary);
   box-shadow: var(--shadow-popover);
-  border-radius: 12px;
+  border-radius: 8px;
   padding: 8px;
 }
 
@@ -940,7 +989,7 @@ button.easel-code-lang:hover,
   align-items: center;
   height: 40px;
   padding: 0 6px;
-  border-radius: 8px;
+  border-radius: 6px;
 }
 
 .easel-editor .bn-suggestion-menu-item[aria-selected="true"] {
@@ -984,6 +1033,15 @@ button.easel-code-lang:hover,
 .easel-editor ::selection,
 .easel-editor .bn-block-content[data-selected] {
   background: var(--selection);
+}
+
+/*
+ * While the comment composer has focus, BlockNote keeps the commented words marked with the
+ * system Highlight colour, a saturated blue nothing else uses. They keep the selection's own
+ * tint instead, so the words read as still selected, as they do in Notion.
+ */
+.easel-editor [data-show-selection] {
+  background-color: var(--selection);
 }
 
 .easel-editor a {
@@ -1031,6 +1089,21 @@ button.easel-code-lang:hover,
   opacity: 1;
 }
 
+/*
+ * BlockNote's image and video width grips: mounted while the media is hovered, so they fade in
+ * on arrival rather than popping. Drawn like the embed grips (.easel-resize-x).
+ */
+.easel-editor [data-file-block] .bn-resize-handle {
+  width: 6px;
+  height: min(48px, 40%);
+  border: none;
+  border-radius: 4px;
+  background: rgba(15, 15, 15, 0.6);
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.9);
+  cursor: col-resize;
+  animation: easel-fade-in var(--dur-hover) var(--ease-out);
+}
+
 .easel-editor .bn-editor a,
 .easel-editor .bn-shadcn .bn-editor a {
   color: inherit;
@@ -1039,7 +1112,8 @@ button.easel-code-lang:hover,
   text-decoration-thickness: max(1px, 0.06em);
   text-underline-offset: 0.14em;
   border-radius: 2px;
-  transition: background-color var(--dur-hover) var(--ease-out);
+  transition: background-color var(--dur-hover) var(--ease-out), text-decoration-color
+    var(--dur-hover) var(--ease-out);
 }
 
 .easel-editor .bn-editor a:hover,
@@ -1057,7 +1131,7 @@ button.easel-code-lang:hover,
   height: 36px;
   padding: 0 4px;
   border: none;
-  border-radius: 12px;
+  border-radius: 8px;
   background: var(--bg-primary);
   box-shadow: var(--shadow-popover);
   color: var(--text-primary);
@@ -1074,7 +1148,7 @@ button.easel-code-lang:hover,
   height: 28px;
   padding: 0 6px;
   border: none;
-  border-radius: 8px;
+  border-radius: 6px;
   background: transparent;
   color: var(--text-primary);
   font-size: 14px;
@@ -1113,7 +1187,7 @@ button.easel-code-lang:hover,
   min-width: 0;
   padding: 0 4px 0 6px;
   border: none;
-  border-radius: 8px;
+  border-radius: 6px;
   background: transparent;
   box-shadow: none;
   color: var(--text-primary);
@@ -1130,7 +1204,7 @@ button.easel-code-lang:hover,
 .easel-editor .bn-color-picker-dropdown,
 .easel-editor .bn-popover-content {
   border: none;
-  border-radius: 12px;
+  border-radius: 8px;
   background: var(--bg-primary);
   box-shadow: var(--shadow-popover);
   padding: 4px;
@@ -1140,8 +1214,8 @@ button.easel-code-lang:hover,
 .easel-editor .bn-menu-dropdown [role="menuitem"],
 .easel-editor .bn-menu-dropdown [role="menuitemcheckbox"],
 .easel-editor .bn-menu-dropdown [role="option"] {
-  border-radius: 8px;
-  min-height: 30px;
+  border-radius: 6px;
+  min-height: 28px;
   font-size: 14px;
   transition: background-color var(--dur-hover) var(--ease-out);
 }
@@ -1149,7 +1223,7 @@ button.easel-code-lang:hover,
 .easel-editor .bn-editor [data-file-block] .bn-add-file-button {
   background: var(--bg-hover);
   color: var(--text-secondary);
-  border-radius: 8px;
+  border-radius: 6px;
   transition: background-color var(--dur-hover) var(--ease-out);
 }
 
@@ -1170,9 +1244,40 @@ button.easel-code-lang:hover,
   border-radius: 4px;
 }
 
-.easel-editor .bn-editor .prosemirror-dropcursor-block,
 .easel-editor .bn-editor .bn-table-drop-cursor {
   background-color: var(--accent) !important;
+}
+
+/*
+ * Where a dragged block will land. The drop cursor is appended to the editor's positioned
+ * ancestor, outside .bn-editor (and, in an editor that sets no position, outside .easel-editor
+ * too), and carries a pale blue inline, so it is matched on its own and overridden. A soft
+ * accent bar like Notion's: it fades in when the drag reaches the page and glides from gap to
+ * gap rather than jumping.
+ */
+:is(.prosemirror-dropcursor-block, .prosemirror-dropcursor-inline) {
+  border-radius: 3px;
+  background-color: color-mix(in srgb, var(--accent) 50%, transparent) !important;
+  transition-duration: var(--dur-pop-in);
+  transition-timing-function: var(--ease-out);
+  animation: easel-fade-in var(--dur-hover) var(--ease-out);
+}
+
+/*
+ * The block being dragged stays in place, dimmed, while its copy follows the pointer; BlockNote
+ * keeps that copy (.bn-drag-preview) on the body only for the length of the drag. When the drag
+ * ends the block it selected eases back to full strength where it landed.
+ */
+.easel-editor .bn-block-outer {
+  transition: margin 0.2s, opacity var(--dur-fade) var(--ease-out);
+}
+
+body:has(> .bn-drag-preview) .easel-editor .bn-block-outer.ProseMirror-selectednode {
+  opacity: 0.4;
+}
+
+body:has(> .bn-drag-preview) .easel-editor .bn-editor .ProseMirror-selectednode > * {
+  outline-color: transparent;
 }
 
 /* ---------------------------------------------------------------- *
@@ -1244,10 +1349,12 @@ button.easel-code-lang:hover,
 /*
  * BlockNote's floating menus are portalled to the body and sized for a mouse.
  * Keep them inside the viewport and give their rows a real touch target.
+ * (BlockNote's own `.bn-toolbar { max-width: 100vw }` loads later, hence the doubled class.)
  */
 .bn-formatting-toolbar,
 .bn-suggestion-menu,
-.bn-link-toolbar {
+.bn-link-toolbar,
+.bn-toolbar:is(.bn-formatting-toolbar, .bn-link-toolbar) {
   max-width: calc(100vw - 16px);
 }
 
@@ -1260,6 +1367,11 @@ button.easel-code-lang:hover,
   .bn-formatting-toolbar {
     overflow-x: auto;
     -webkit-overflow-scrolling: touch;
+  }
+
+  /* On a phone the toolbar is as wide as the screen: it keeps a gutter instead of meeting the edges. */
+  .bn-toolbar:is(.bn-formatting-toolbar, .bn-link-toolbar) {
+    margin-inline: 8px;
   }
 }
 
@@ -1282,7 +1394,7 @@ button.easel-code-lang:hover,
   --bn-colors-tooltip-text: #ffffff;
   --bn-colors-tooltip-background: var(--bg-tooltip);
   --bn-colors-border: var(--border);
-  --bn-border-radius: 10px;
+  --bn-border-radius: 8px;
   font-family: var(--font-sans);
 }
 
@@ -1295,7 +1407,7 @@ button.easel-code-lang:hover,
   max-width: calc(100vw - 24px);
   padding: 4px;
   border: none;
-  border-radius: 12px;
+  border-radius: 8px;
   background: var(--bg-primary);
   color: var(--text-primary);
   font-size: 14px;
@@ -1311,9 +1423,9 @@ button.easel-code-lang:hover,
   display: flex;
   align-items: center;
   gap: 8px;
-  min-height: 30px;
+  min-height: 28px;
   padding: 2px 8px;
-  border-radius: 8px;
+  border-radius: 6px;
   font-size: 14px;
   color: var(--text-primary);
   cursor: pointer;
@@ -1343,10 +1455,30 @@ button.easel-code-lang:hover,
   background: var(--bg-hover);
 }
 
+/* A block jumped to (from a link, comment or search) lights up at once, then lets go slowly. */
 .easel-editor .easel-block-flash > .bn-block-content {
-  background: var(--accent-bg);
   border-radius: 4px;
-  transition: background 600ms var(--ease-out);
+  animation: easel-block-flash 2s var(--ease-out) both;
+}
+
+@keyframes easel-block-flash {
+  0% {
+    background-color: transparent;
+  }
+  8%,
+  55% {
+    background-color: var(--accent-bg);
+  }
+  100% {
+    background-color: transparent;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .easel-editor .easel-block-flash > .bn-block-content {
+    animation: none;
+    background-color: var(--accent-bg);
+  }
 }
 
 .bn-drag-handle-menu {
@@ -1360,7 +1492,7 @@ button.easel-code-lang:hover,
   padding: 0 8px;
   font-size: 12px;
   font-weight: 500;
-  color: var(--text-tertiary);
+  color: var(--text-secondary);
 }
 
 .bn-menu-dropdown .easel-menu-danger,
@@ -1415,7 +1547,7 @@ button.easel-code-lang:hover,
 .easel-embed-box {
   position: relative;
   max-width: 100%;
-  border-radius: 8px;
+  border-radius: 6px;
 }
 
 .easel-embed-box[data-framed] {
@@ -1428,7 +1560,7 @@ button.easel-code-lang:hover,
   width: 100%;
   height: 100%;
   border: none;
-  border-radius: 8px;
+  border-radius: 6px;
   background: transparent;
   color-scheme: normal;
 }
@@ -1440,7 +1572,7 @@ button.easel-code-lang:hover,
   align-items: center;
   justify-content: center;
   gap: 8px;
-  border-radius: 8px;
+  border-radius: 6px;
   font-size: 13px;
   color: var(--text-tertiary);
   background: linear-gradient(
@@ -1483,7 +1615,7 @@ button.easel-code-lang:hover,
   z-index: 4;
   height: 28px;
   padding: 0 3px;
-  border-radius: 10px;
+  border-radius: 8px;
   background: var(--bg-primary);
   box-shadow: var(--shadow-popover);
   opacity: 0;
@@ -1509,7 +1641,7 @@ button.easel-code-lang:hover,
   z-index: 4;
   width: 6px;
   height: min(48px, 40%);
-  border-radius: 6px;
+  border-radius: 4px;
   background: rgba(15, 15, 15, 0.6);
   box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.9);
   transform: translateY(-50%);
@@ -1543,7 +1675,7 @@ button.easel-code-lang:hover,
   content: "";
   position: absolute;
   inset: 2px 0;
-  border-radius: 6px;
+  border-radius: 4px;
   background: rgba(15, 15, 15, 0.6);
   box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.9);
   opacity: 0;
@@ -1575,7 +1707,7 @@ button.easel-code-lang:hover,
   min-width: 0;
   margin: 0;
   padding: 8px 10px 10px;
-  border-radius: 10px;
+  border-radius: 8px;
   box-shadow: inset 0 0 0 1px var(--border);
   background: var(--bg-primary);
 }
@@ -1610,7 +1742,7 @@ button.easel-code-lang:hover,
   height: 22px;
   margin-left: auto;
   padding: 0 6px;
-  border-radius: 6px;
+  border-radius: 4px;
   font-size: 12px;
   font-variant-numeric: tabular-nums;
   color: var(--text-tertiary);
@@ -1637,7 +1769,7 @@ button.easel-code-lang:hover,
   right: 8px;
   z-index: 2;
   padding: 1px;
-  border-radius: 8px;
+  border-radius: 6px;
   background: var(--bg-primary);
   opacity: 0;
   pointer-events: none;
@@ -1709,14 +1841,14 @@ html[data-easel-resizing] * {
   gap: 10px;
   min-height: 56px;
   padding: 10px 12px;
-  border-radius: 8px;
+  border-radius: 6px;
   box-shadow: inset 0 0 0 1px var(--border-strong);
   background: var(--bg-primary);
 }
 
 .easel-gist {
   overflow-y: auto;
-  border-radius: 8px;
+  border-radius: 6px;
   box-shadow: inset 0 0 0 1px var(--border-strong);
 }
 
@@ -1763,7 +1895,7 @@ html[data-easel-resizing] * {
   width: 100%;
   min-height: 72px;
   overflow: hidden;
-  border-radius: 8px;
+  border-radius: 6px;
   box-shadow: inset 0 0 0 1px var(--border-strong);
   color: inherit;
   text-decoration: none !important;
@@ -1787,7 +1919,7 @@ html[data-easel-resizing] * {
   width: 100%;
   height: 100%;
   object-fit: cover;
-  border-radius: 0 8px 8px 0;
+  border-radius: 0 6px 6px 0;
 }
 
 @media (max-width: 520px) {
@@ -1803,7 +1935,7 @@ html[data-easel-resizing] * {
   flex-direction: column;
   width: 100vw;
   max-width: 100%;
-  border-radius: 8px;
+  border-radius: 6px;
   box-shadow: inset 0 0 0 1px var(--border-strong);
   background: var(--bg-sidebar);
 }
@@ -1855,19 +1987,21 @@ html[data-easel-resizing] * {
   max-width: 100%;
 }
 
-/* Slash menu: the description card beside the highlighted item. */
+/* Slash menu: the description card beside the highlighted item. It glides from row to row. */
 .easel-slash-preview {
   position: absolute;
+  top: 0;
   z-index: 1;
   width: 228px;
   padding: 10px 12px;
-  border-radius: 12px;
+  border-radius: 8px;
   background: var(--bg-primary);
   box-shadow: var(--shadow-popover);
   font-size: 13px;
   line-height: 1.4;
   pointer-events: none;
   animation: easel-preview-in var(--dur-pop-in) var(--ease-out);
+  transition: transform var(--dur-pop-in) var(--ease-out);
 }
 
 .easel-slash-preview[data-side="right"] {
@@ -1898,7 +2032,11 @@ html[data-easel-resizing] * {
   color: var(--text-secondary);
 }
 
-/* xl-multi-column paints a hard-coded grey bar while a column boundary is hovered. */
+/* xl-multi-column paints a hard-coded grey bar while a column boundary is hovered. It fades. */
+.easel-editor .bn-block-column {
+  transition: box-shadow var(--dur-hover) var(--ease-out);
+}
+
 .easel-editor .bn-block-column[style*="col-resize"][style*="box-shadow"] {
   box-shadow: 3px 0 0 var(--accent-ring) !important;
 }
@@ -1915,7 +2053,7 @@ html[data-easel-resizing] * {
 
 .easel-editor .bn-block:has(> .bn-block-content[data-content-type="syncedBlock"]) {
   position: relative;
-  border-radius: 8px;
+  border-radius: 6px;
   transition: box-shadow var(--dur-hover) var(--ease-out);
 }
 
@@ -1951,7 +2089,7 @@ html[data-easel-resizing] * {
   gap: 2px;
   height: 28px;
   padding: 0 2px;
-  border-radius: 8px;
+  border-radius: 6px;
   background: var(--bg-primary);
   box-shadow: var(--shadow-popover);
   opacity: 0;
@@ -2009,7 +2147,8 @@ html[data-easel-resizing] * {
   color: inherit;
   font-size: inherit;
   cursor: pointer;
-  transition: background-color var(--dur-hover) var(--ease-out);
+  transition: background-color var(--dur-hover) var(--ease-out), border-color var(--dur-hover)
+    var(--ease-out);
 }
 
 .easel-editor .bn-block-content[data-content-type="checkListItem"] > input[type="checkbox"]:hover {
@@ -2021,7 +2160,12 @@ html[data-easel-resizing] * {
   > input[type="checkbox"]:checked {
   border-color: transparent;
   background-color: var(--accent);
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M2.5 6.2 4.9 8.6 9.5 3.6' fill='none' stroke='%23fff' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  /* A fill layer over the tick, at zero width: src/editor/todo-tick.ts runs it from full width to
+     nothing when a to-do is ticked, so the tick wipes in left to right. */
+  background-image: linear-gradient(var(--accent), var(--accent)),
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M2.5 6.2 4.9 8.6 9.5 3.6' fill='none' stroke='%23fff' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  background-position: right center, center;
+  background-size: 0 100%, 12px 12px;
 }
 
 .easel-editor
@@ -2092,6 +2236,8 @@ html[data-easel-marquee] .bn-side-menu {
   border-radius: 4px;
   background: var(--selection);
   pointer-events: none;
+  /* Blocks tint in as the marquee reaches them, rather than snapping on. */
+  animation: easel-fade-in var(--dur-hover) var(--ease-out);
 }
 
 .easel-editor .bn-editor.easel-block-selecting {
@@ -2121,7 +2267,7 @@ html[data-easel-marquee] .bn-side-menu {
   height: 24px;
   height: 1lh;
   padding: 0;
-  border-radius: 4px;
+  border-radius: 6px;
 }
 
 .easel-editor .bn-editor .bn-toggle-button > svg {
@@ -2138,13 +2284,14 @@ html[data-easel-marquee] .bn-side-menu {
   outline-offset: 1px;
 }
 
-/* ==== Motion: toggle blocks (motion agent) ====
- * Toggle and toggle-heading children ease open and shut: height and opacity
- * transition and BlockNote's `display: none` is held back until the exit has
- * played (allow-discrete). The transitions only exist while
- * <html data-toggling> is set (see useToggleMotion), so an editor that loads
- * with open toggles does not animate them in. Browsers without
- * interpolate-size still fade.
+/* ==== Motion: toggle blocks ====
+ * Toggle and toggle-heading children open and shut on the same grid-rows collapse as
+ * .easel-collapse-rows: a toggle's block is a two-row grid (its own line, then its children)
+ * and the second row eases between 1fr and 0fr while the children fade, so the blocks below
+ * glide rather than jump, in every browser. BlockNote's `display: none` on shut children is
+ * held back until the row has closed (allow-discrete). The motion only runs while
+ * <html data-toggling> is set (see useToggleMotion), so an editor that loads with toggles
+ * open or shut draws them in place.
  */
 .easel-editor .bn-toggle-button {
   transition: transform var(--dur-collapse) var(--ease-out), background-color var(--dur-hover)
@@ -2152,6 +2299,31 @@ html[data-easel-marquee] .bn-side-menu {
 }
 .easel-editor .easel-toggle-chevron {
   transition: transform var(--dur-collapse) var(--ease-out);
+}
+
+.easel-editor .bn-block:has(> .bn-block-content > div > .bn-toggle-wrapper),
+.easel-editor .bn-block:has(> .react-renderer > .bn-block-content > div > .bn-toggle-wrapper) {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto 1fr;
+  /* The toggle's own line keeps its height while the children's row eases. */
+  align-content: start;
+}
+
+.easel-editor
+  .bn-block:has(> .bn-block-content > div > .bn-toggle-wrapper[data-show-children="false"]),
+.easel-editor
+  .bn-block:has(
+    > .react-renderer > .bn-block-content > div > .bn-toggle-wrapper[data-show-children="false"]
+  ) {
+  grid-template-rows: auto 0fr;
+}
+
+:root[data-toggling] .easel-editor .bn-block:has(> .bn-block-content > div > .bn-toggle-wrapper),
+:root[data-toggling]
+  .easel-editor
+  .bn-block:has(> .react-renderer > .bn-block-content > div > .bn-toggle-wrapper) {
+  transition: grid-template-rows var(--dur-collapse) var(--ease-out);
 }
 
 :root[data-toggling]
@@ -2162,11 +2334,9 @@ html[data-easel-marquee] .bn-side-menu {
   .easel-editor
   .bn-block:has(> .react-renderer > .bn-block-content > div > .bn-toggle-wrapper)
   > .bn-block-group {
-  transition:
-    height var(--dur-collapse) var(--ease-out),
-    opacity var(--dur-fade) var(--ease-out),
-    display var(--dur-collapse) allow-discrete,
-    overflow var(--dur-collapse) step-end allow-discrete;
+  min-height: 0;
+  overflow: hidden;
+  transition: opacity var(--dur-fade) var(--ease-out), display var(--dur-collapse) allow-discrete;
 }
 
 :root[data-toggling]
@@ -2179,14 +2349,8 @@ html[data-easel-marquee] .bn-side-menu {
     > .react-renderer > .bn-block-content > div > .bn-toggle-wrapper[data-show-children="false"]
   )
   > .bn-block-group {
-  height: 0;
   opacity: 0;
-  overflow: hidden;
-  transition:
-    height var(--dur-collapse) var(--ease-out),
-    opacity var(--dur-hover) var(--ease-exit),
-    display var(--dur-collapse) allow-discrete,
-    overflow var(--dur-collapse) step-start allow-discrete;
+  transition: opacity var(--dur-hover) var(--ease-exit), display var(--dur-collapse) allow-discrete;
 }
 
 @starting-style {
@@ -2200,9 +2364,7 @@ html[data-easel-marquee] .bn-side-menu {
       > .react-renderer > .bn-block-content > div > .bn-toggle-wrapper[data-show-children="true"]
     )
     > .bn-block-group {
-    height: 0;
     opacity: 0;
-    overflow: hidden;
   }
 }
 
@@ -2227,7 +2389,7 @@ html[data-easel-marquee] .bn-side-menu {
 }
 .easel-editor .bn-block:has(> .bn-block-content[data-content-type="aiBlock"]) {
   position: relative;
-  border-radius: 10px;
+  border-radius: 8px;
   transition: box-shadow var(--dur-hover) var(--ease-out);
 }
 .easel-editor

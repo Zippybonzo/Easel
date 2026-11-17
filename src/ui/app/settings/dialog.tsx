@@ -30,7 +30,15 @@ import {
   X,
 } from "@/ui/icons";
 import * as DialogPrimitive from "@radix-ui/react-dialog";
-import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  type ReactNode,
+  isValidElement,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { ErrorBoundary } from "../../error-boundary";
 import { type CurrentUser, useWorkspace } from "../providers";
 import { AccountSettings, PreferencesSettings } from "./account";
@@ -639,8 +647,12 @@ export function SettingsDialog({
               : { translate: "-50% -50%", boxShadow: "var(--shadow-popover)" }
           }
           onOpenAutoFocus={(e) => {
-            if (isMobile) return;
             e.preventDefault();
+            // On a phone, focusing the search box would raise the keyboard over the list.
+            if (isMobile) {
+              e.currentTarget instanceof HTMLElement && e.currentTarget.focus();
+              return;
+            }
             navRef.current
               ?.querySelector<HTMLButtonElement>(
                 `[data-settings-nav][data-tab-id="${resolveSettingsTab(initialTab, user.role)}"]`,
@@ -764,7 +776,7 @@ export function SettingsDialog({
               {!flat.length ? (
                 <div
                   role="status"
-                  className="px-2 py-4 text-[13px] text-[var(--text-secondary)] [overflow-wrap:anywhere]"
+                  className="easel-fade px-2 py-4 text-[13px] text-[var(--text-secondary)] [overflow-wrap:anywhere]"
                 >
                   No settings match “{query.trim()}”.
                 </div>
@@ -786,7 +798,7 @@ export function SettingsDialog({
                   <button
                     type="button"
                     onClick={() => setShowNav(true)}
-                    className="easel-hover -ml-1.5 flex h-9 items-center gap-1 rounded-[8px] px-1.5 text-[14px] font-medium text-[var(--text-secondary)] outline-none hover:bg-[var(--bg-hover)] focus-visible:shadow-[var(--shadow-focus)] active:bg-[var(--bg-active)]"
+                    className="easel-hover -ml-1.5 flex h-9 items-center gap-1 rounded-[6px] px-1.5 text-[14px] font-medium text-[var(--text-secondary)] outline-none hover:bg-[var(--bg-hover)] focus-visible:shadow-[var(--shadow-focus)] active:bg-[var(--bg-active)]"
                   >
                     <ChevronLeft size={16} />
                     Settings
@@ -803,7 +815,7 @@ export function SettingsDialog({
             </div>
           </div>
           <DialogPrimitive.Close
-            className="easel-hover easel-tap-target absolute right-3 z-10 flex h-7 w-7 items-center justify-center rounded-[8px] text-[var(--text-secondary)] outline-none hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] focus-visible:shadow-[var(--shadow-focus)] active:bg-[var(--bg-active)]"
+            className="easel-hover easel-tap-target absolute right-3 z-10 flex h-7 w-7 items-center justify-center rounded-[6px] text-[var(--text-secondary)] outline-none hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] focus-visible:shadow-[var(--shadow-focus)] active:bg-[var(--bg-active)]"
             style={{ top: isMobile ? "calc(var(--safe-top) + 12px)" : "12px" }}
             aria-label="Close settings"
           >
@@ -817,10 +829,15 @@ export function SettingsDialog({
 
 /** Panes render sections; the dialog gives each one its header. The sidebar pane brings its own. */
 function PaneFrame({ tab, children }: { tab: Tab; children: ReactNode }) {
-  if (tab.id === "sidebar") return <>{children}</>;
+  // Rows that replace a skeleton fade in; a pane that never waited is already fading in as a whole.
+  const waited = useRef(false);
+  const loading = isValidElement(children) && children.type === SettingsSkeleton;
+  if (loading) waited.current = true;
+  const body = !loading && waited.current ? <div className="easel-fade">{children}</div> : children;
+  if (tab.id === "sidebar") return <>{body}</>;
   return (
     <SettingsPage title={tab.title ?? tab.label} description={tab.description}>
-      {children}
+      {body}
     </SettingsPage>
   );
 }

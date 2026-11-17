@@ -15,7 +15,7 @@ import {
 import { type ReactNode, memo, useId, useState } from "react";
 import type { AgentTurn } from "./parts";
 import { type RunEntry, runSummary } from "./runs";
-import { AgentMessage } from "./turn-view";
+import { AgentMessage, useArrival } from "./turn-view";
 
 /**
  * A background run inside a conversation it shares with the person (an agent's one continuing
@@ -71,15 +71,9 @@ function Heading({
       onClick={onToggle}
       aria-expanded={open}
       aria-controls={controls}
-      className="easel-hover group/run -mx-1.5 flex h-7 min-w-0 max-w-full items-center gap-1.5 rounded-[8px] px-1.5 text-left text-[13px] text-[var(--text-tertiary)] outline-none hover:bg-[var(--bg-hover)] hover:text-[var(--text-secondary)] focus-visible:shadow-[var(--shadow-focus)]"
+      className="easel-hover group/run -mx-1.5 flex h-7 min-w-0 max-w-full items-center gap-1.5 rounded-[6px] px-1.5 text-left text-[13px] text-[var(--text-tertiary)] outline-none hover:bg-[var(--bg-hover)] hover:text-[var(--text-secondary)] focus-visible:shadow-[var(--shadow-focus)]"
     >
-      <ChevronRight
-        size={12}
-        className={cn(
-          "shrink-0 transition-transform duration-(--dur-hover) ease-(--ease-out)",
-          open && "rotate-90",
-        )}
-      />
+      <ChevronRight size={12} data-open={open} className="easel-chevron shrink-0" />
       <span className="flex shrink-0">{icon}</span>
       <span className="shrink-0 font-medium text-[var(--text-secondary)]">{label}</span>
       {time ? <span className="shrink-0">· {time}</span> : null}
@@ -101,7 +95,8 @@ function Fold({ id, open, children }: { id: string; open: boolean; children: Rea
         open ? "grid-rows-[1fr] [&>*]:opacity-100" : "grid-rows-[0fr] [&>*]:opacity-0",
       )}
     >
-      <div className="min-h-0 overflow-hidden">{children}</div>
+      {/* Clipped with a margin, so the focus rings of rows inside aren't cut off at its edges. */}
+      <div className="min-h-0 overflow-clip [overflow-clip-margin:4px]">{children}</div>
     </div>
   );
 }
@@ -130,6 +125,7 @@ export const RunSection = memo(function RunSection({
 }) {
   const [open, setOpen] = useState(false);
   const id = useId();
+  const rise = useArrival("ai-rise");
   const Icon = KIND_ICONS[entry.run.kind] ?? FileText;
   const turn = entry.reply?.turn ?? null;
   // What the run said to the person: always in view. A quiet run's words are its notes.
@@ -137,7 +133,7 @@ export const RunSection = memo(function RunSection({
   const asked = entry.asked.trim();
   const showAsked = !!asked && asked !== entry.run.label;
   return (
-    <section className="ai-rise flex flex-col gap-1.5" aria-label={entry.run.label}>
+    <section className={cn("flex flex-col gap-1.5", rise)} aria-label={entry.run.label}>
       <Heading
         open={open}
         onToggle={() => setOpen((o) => !o)}

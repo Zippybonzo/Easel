@@ -20,7 +20,7 @@ export default function GlobalError({
   return (
     <StatusScreen
       title="Something went wrong"
-      description="Easel hit an unexpected problem. Your content is safe. Try again, or reload the page if that doesn’t help."
+      description="Easel hit an unexpected problem, but your content is safe."
       detail={error.digest ? <ErrorReference digest={error.digest} /> : null}
       actions={
         <>

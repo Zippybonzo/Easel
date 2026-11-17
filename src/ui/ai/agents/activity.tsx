@@ -126,7 +126,7 @@ function RunDetail({ agentId, run }: { agentId: string; run: Run }) {
           <div className="mb-1 text-[12px] font-medium text-[var(--text-tertiary)]">
             {run.trigger === "message" ? "The message" : "It was asked"}
           </div>
-          <p className="whitespace-pre-wrap rounded-[8px] bg-[var(--bg-hover)] px-3 py-2 text-[14px] leading-[20px] [overflow-wrap:anywhere]">
+          <p className="whitespace-pre-wrap rounded-[6px] bg-[var(--bg-hover)] px-3 py-2 text-[14px] leading-[20px] [overflow-wrap:anywhere]">
             {userText.length > 1200 ? `${userText.slice(0, 1200)}…` : userText}
           </p>
         </div>
@@ -193,7 +193,7 @@ export function AgentActivity({ agentId, canSeeSpend }: { agentId: string; canSe
     return (
       <div
         role="alert"
-        className="flex items-center justify-between gap-3 rounded-[10px] bg-[var(--bg-secondary)] px-3 py-3 text-[14px] text-[var(--text-secondary)]"
+        className="flex items-center justify-between gap-3 rounded-[8px] bg-[var(--bg-secondary)] px-3 py-3 text-[14px] text-[var(--text-secondary)]"
       >
         {error}{" "}
         <Button size="sm" onClick={() => void load()}>
@@ -213,10 +213,10 @@ export function AgentActivity({ agentId, canSeeSpend }: { agentId: string; canSe
   return (
     <div>
       {canSeeSpend && data.month ? (
-        <div className="mb-4 flex items-end justify-between gap-4 rounded-[10px] bg-[var(--bg-secondary)] px-4 py-3">
+        <div className="mb-4 flex items-end justify-between gap-4 rounded-[8px] bg-[var(--bg-secondary)] px-4 py-3">
           <div>
             <div className="text-[12px] text-[var(--text-secondary)]">Spent this month</div>
-            <div className="text-[24px] font-bold leading-[30px]">
+            <div className="text-[24px] font-semibold leading-[30px] tracking-[-0.01em] tabular-nums">
               {formatMicros(data.month.costMicros)}
             </div>
             <div className="text-[12px] text-[var(--text-tertiary)]">
@@ -244,7 +244,7 @@ export function AgentActivity({ agentId, canSeeSpend }: { agentId: string; canSe
                   type="button"
                   aria-expanded={isOpen}
                   onClick={() => setOpen(isOpen ? null : r.id)}
-                  className="easel-hover flex min-h-[52px] w-full items-center gap-3 rounded-[8px] px-2 py-2 text-left outline-none hover:bg-[var(--bg-hover)] focus-visible:shadow-[var(--shadow-focus)]"
+                  className="easel-hover flex min-h-[52px] w-full items-center gap-3 rounded-[6px] px-2 py-2 text-left outline-none hover:bg-[var(--bg-hover)] focus-visible:shadow-[var(--shadow-focus)]"
                 >
                   <TriggerIcon trigger={r.trigger} />
                   <span className="min-w-0 flex-1">

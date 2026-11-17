@@ -62,7 +62,7 @@ export function SourcePanel({
         return (
           <div
             key={database.id}
-            className="easel-hover flex min-h-[30px] items-center gap-1 rounded-[8px] pl-2 pr-1 hover:bg-[var(--bg-hover)]"
+            className="easel-hover flex min-h-[30px] items-center gap-1 rounded-[6px] pl-2 pr-1 hover:bg-[var(--bg-hover)]"
           >
             <button
               type="button"
@@ -81,7 +81,7 @@ export function SourcePanel({
                 }}
               >
                 {isChecked ? (
-                  <Check size={12} strokeWidth={3} className="text-white" aria-hidden />
+                  <Check size={12} strokeWidth={3} className="easel-fade text-white" aria-hidden />
                 ) : null}
               </span>
               <PageIcon icon={database.icon as never} size={16} kind="database" />

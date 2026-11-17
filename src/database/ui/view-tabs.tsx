@@ -28,6 +28,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { preloadLayout } from "../layout-intent";
 import { sourceById, sourceTitle } from "../sources";
 import type { DatabaseStore } from "../store";
 import type { ViewDTO } from "../types";
@@ -50,8 +51,8 @@ const tabClass = (compact: boolean) =>
   cn(
     "flex shrink-0 select-none items-center whitespace-nowrap font-medium focus-visible:outline-offset-[-2px]",
     compact
-      ? "h-7 gap-1.5 rounded-[8px] px-2 text-[14px]"
-      : "h-8 gap-1.5 rounded-[8px] px-2.5 text-[14px]",
+      ? "h-7 gap-1.5 rounded-full px-2.5 text-[14px]"
+      : "h-8 gap-1.5 rounded-full px-3 text-[14px]",
   );
 
 function TabFace({ view, compact, fresh }: { view: ViewDTO; compact: boolean; fresh?: boolean }) {
@@ -98,7 +99,20 @@ export function ViewTabs({
   onCreateView?: (layout: LayoutId, sourceId: string) => Promise<string | null>;
   onCreated?: (viewId: string) => void;
 }) {
-  const { container, view: current, setViewId, updateView, refresh } = store;
+  const { container, view: current, updateView, refresh } = store;
+  // The tab picked lights at once; the view itself follows as a transition (store.setViewId).
+  const [picked, setPicked] = useState<string | null>(null);
+  const currentId = current?.id;
+  useEffect(() => setPicked(null), [currentId]);
+  const setViewId = useCallback(
+    (id: string | undefined) => {
+      const known = !!id && !!container?.views.some((v) => v.id === id);
+      setPicked(known && id !== currentId ? (id ?? null) : null);
+      store.setViewId(id);
+    },
+    [store.setViewId, container?.views, currentId],
+  );
+  const activeId = picked ?? currentId;
   const { toast } = useToast();
   const confirm = useConfirm();
   const views = useMemo(() => orderViews(container?.views ?? []), [container?.views]);
@@ -281,7 +295,7 @@ export function ViewTabs({
               <SortableTab
                 key={v.id}
                 view={v}
-                active={v.id === current.id}
+                active={v.id === activeId}
                 compact={compact}
                 draggable={canEdit && !container.locked}
                 title={titleOf(v) ?? longName(v)}
@@ -296,12 +310,15 @@ export function ViewTabs({
                   if (dragged.current) return;
                   const justClosed =
                     closed.current.id === v.id && performance.now() - closed.current.at < 400;
-                  if (v.id === current.id) {
+                  if (v.id === activeId) {
                     if (!justClosed) openMenu(v.id);
                   } else setViewId(v.id);
                 }}
                 onContextMenu={() => openMenu(v.id)}
-                onHover={() => void store.prefetchView(v.id)}
+                onHover={() => {
+                  void store.prefetchView(v.id);
+                  preloadLayout(v.layout);
+                }}
                 onArrow={(to) => {
                   const index = shown.findIndex((x) => x.id === v.id);
                   const next =
@@ -524,6 +541,7 @@ function SortableTab({
             title={title}
             onClick={onClick}
             onPointerEnter={onHover}
+            onFocus={onHover}
             onContextMenu={(e) => {
               e.preventDefault();
               onContextMenu();

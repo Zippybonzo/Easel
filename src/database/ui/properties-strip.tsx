@@ -50,7 +50,7 @@ export function PropertiesStrip({
           <PropertyMenu property={property} store={store} contextMenu>
             <button
               type="button"
-              className="easel-hover flex h-7 w-[180px] shrink-0 items-center gap-1.5 rounded-[8px] px-1.5 text-left text-[14px] text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] data-[state=open]:bg-[var(--bg-hover)] max-sm:w-[132px]"
+              className="easel-hover flex h-7 w-[180px] shrink-0 items-center gap-1.5 rounded-[6px] px-1.5 text-left text-[14px] text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] data-[state=open]:bg-[var(--bg-hover)] max-sm:w-[132px]"
             >
               {showIcons ? (
                 <Icon
@@ -65,7 +65,7 @@ export function PropertiesStrip({
           {/* 2px above and below a 24px cell: the same 28px as the label beside it. */}
           <div
             className={cn(
-              "easel-hover flex min-h-[28px] min-w-0 flex-1 items-center rounded-[8px] px-1.5 py-0.5 text-[14px] hover:bg-[var(--bg-hover)]",
+              "easel-hover flex min-h-[28px] min-w-0 flex-1 items-center rounded-[6px] px-1.5 py-0.5 text-[14px] hover:bg-[var(--bg-hover)]",
               // Shown in full: text-like values become multi-line fields (`wrapAll`), and names
               // that are cut off elsewhere (people, related pages, files) are written out.
               inFull &&
@@ -90,7 +90,7 @@ export function PropertiesStrip({
           <NewPropertyMenu store={store}>
             <button
               type="button"
-              className="easel-hover flex h-7 items-center gap-1.5 rounded-[8px] px-1.5 text-[14px] text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] data-[state=open]:bg-[var(--bg-hover)] data-[state=open]:text-[var(--text-primary)]"
+              className="easel-hover flex h-7 items-center gap-1.5 rounded-[6px] px-1.5 text-[14px] text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] data-[state=open]:bg-[var(--bg-hover)] data-[state=open]:text-[var(--text-primary)]"
             >
               <Plus size={15} className="shrink-0" /> Add a property
             </button>
@@ -105,7 +105,7 @@ export function PropertiesStrip({
               type="button"
               aria-pressed={inFull}
               className={cn(
-                "easel-hover flex h-7 items-center gap-1.5 rounded-[8px] px-1.5 text-[14px] text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]",
+                "easel-hover flex h-7 items-center gap-1.5 rounded-[6px] px-1.5 text-[14px] text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]",
                 inFull && "text-[var(--text-primary)]",
               )}
               onClick={() => setInFull(!inFull)}
@@ -118,7 +118,7 @@ export function PropertiesStrip({
             <button
               type="button"
               aria-expanded={showHidden}
-              className="easel-hover flex h-7 items-center gap-1 rounded-[8px] px-1.5 text-[14px] tabular-nums text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
+              className="easel-hover flex h-7 items-center gap-1 rounded-[6px] px-1.5 text-[14px] tabular-nums text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
               onClick={() => setShowHidden((v) => !v)}
             >
               {showHidden ? <ChevronDown size={14} /> : <ChevronRight size={14} />}

@@ -9,6 +9,7 @@ import { useRoom } from "@/collab/room";
 import { cn } from "@/lib/cn";
 import { apiGet, apiPost } from "@/lib/fetcher";
 import { useWorkspace } from "@/ui/app/providers";
+import { warmEditor } from "@/ui/app/warm";
 import { Button } from "@/ui/button";
 import { EmptyState } from "@/ui/empty-state";
 import { ErrorBoundary, ErrorNotice } from "@/ui/error-boundary";
@@ -18,6 +19,7 @@ import { DatabaseSkeleton, DatabaseViewSkeleton } from "@/ui/skeleton";
 import { useToast } from "@/ui/toast";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { provideLayoutLoader } from "./layout-intent";
 import { type DatabaseStore, useDatabaseData } from "./store";
 import type { RowDTO, ViewDTO } from "./types";
 import {
@@ -167,6 +169,28 @@ function loadLayout(layout: string): Promise<void> {
 }
 
 const layoutReady = (layout: string) => loadedLayouts.has(layout) || !layoutLoaders[layout];
+
+/*
+ * Layouts whose code is large: the form builder carries the whole editor and the chart and
+ * dashboard carry the charting library. They load when they are the open view, or when their
+ * tab is pointed at or focused (see ./layout-intent), not with every database.
+ */
+const HEAVY_LAYOUTS = new Set(["form", "chart", "dashboard"]);
+
+provideLayoutLoader((layout) => void loadLayout(layout));
+
+/*
+ * A row opens in a peek that holds the editor, the largest chunk in the app. It loads once a
+ * pointer or focus reaches the database, while the browser is idle, rather than with every
+ * screen.
+ */
+let rowPeekWarmed = false;
+function warmRowPeek() {
+  if (rowPeekWarmed) return;
+  rowPeekWarmed = true;
+  if ("requestIdleCallback" in window) window.requestIdleCallback(warmEditor, { timeout: 2000 });
+  else setTimeout(warmEditor, 200);
+}
 
 function LayoutView({ view, store, inline, chartEmbed }: LayoutProps) {
   const Layout = loadedLayouts.get(view.layout);
@@ -338,10 +362,10 @@ export function DatabaseSurface({
     const current = view?.layout;
     if (current && !layoutReady(current))
       void loadLayout(current).then(() => setLayoutsLoaded((n) => n + 1));
-    // The other layouts load once the browser is idle, so their tabs open at once.
+    // The other light layouts load once the browser is idle, so their tabs open at once.
     const timer = setTimeout(() => {
       for (const layout of layouts.split(","))
-        if (layout && !layoutReady(layout))
+        if (layout && !HEAVY_LAYOUTS.has(layout) && !layoutReady(layout))
           void loadLayout(layout).then(() => setLayoutsLoaded((n) => n + 1));
     }, 800);
     return () => clearTimeout(timer);
@@ -518,7 +542,7 @@ export function DatabaseSurface({
     return (
       <div
         role="alert"
-        className="flex items-center gap-2 rounded-[8px] bg-[var(--bg-hover)] px-3 py-3 text-[14px] text-[var(--text-secondary)]"
+        className="flex items-center gap-2 rounded-[6px] bg-[var(--bg-hover)] px-3 py-3 text-[14px] text-[var(--text-secondary)]"
       >
         {store.accessDenied ? (
           <Lock size={15} className="shrink-0 text-[var(--text-tertiary)]" />
@@ -604,7 +628,7 @@ export function DatabaseSurface({
     filteredOut && !readOnly && !REPLACED_WHEN_FILTERED.has(view.layout) ? (
       <div
         role="status"
-        className="mb-2 flex min-h-8 items-center gap-2 rounded-[8px] bg-[var(--bg-hover)] py-1 pl-3 pr-1 text-[13px] text-[var(--text-secondary)]"
+        className="mb-2 flex min-h-8 items-center gap-2 rounded-[6px] bg-[var(--bg-hover)] py-1 pl-3 pr-1 text-[13px] text-[var(--text-secondary)]"
       >
         <ListFilter size={14} aria-hidden className="shrink-0" />
         <span className="min-w-0 flex-1 [text-wrap:pretty]">{filteredMessage}</span>
@@ -625,7 +649,7 @@ export function DatabaseSurface({
   ) : null;
 
   const body = !store.sourceAccessible ? (
-    <div className="flex items-center gap-2 rounded-[8px] bg-[var(--bg-hover)] px-3 py-3 text-[14px] text-[var(--text-secondary)]">
+    <div className="flex items-center gap-2 rounded-[6px] bg-[var(--bg-hover)] px-3 py-3 text-[14px] text-[var(--text-secondary)]">
       <Lock size={15} className="shrink-0 text-[var(--text-tertiary)]" />
       <span className="min-w-0 flex-1 [text-wrap:pretty]">
         You do not have access to this view’s data source. Ask someone with access to share it with
@@ -683,7 +707,12 @@ export function DatabaseSurface({
 
   return (
     <DatabaseContext.Provider value={contextValue}>
-      <div className="easel-db-surface flex w-full flex-col" data-database-surface="">
+      <div
+        className="easel-db-surface flex w-full flex-col"
+        data-database-surface=""
+        onPointerOver={warmRowPeek}
+        onFocus={warmRowPeek}
+      >
         {inline && !chartOnly && view.options.showTitle !== false && store.container ? (
           <DatabaseTitle
             databaseId={linked ? database.pageId : store.container.pageId}

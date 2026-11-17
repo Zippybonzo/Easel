@@ -157,12 +157,15 @@ export function ActivitySettings() {
       </div>
 
       {error && !rows ? (
-        <div className="py-6 text-[14px]">
-          <p className="text-[var(--text-secondary)]">{error}</p>
-          <Button className="mt-3" variant="outline" onClick={() => setTick((t) => t + 1)}>
-            Try again
-          </Button>
-        </div>
+        <SettingsEmpty
+          action={
+            <Button size="sm" variant="outline" onClick={() => setTick((t) => t + 1)}>
+              Try again
+            </Button>
+          }
+        >
+          {error}
+        </SettingsEmpty>
       ) : !rows ? (
         <SettingsSkeleton rows={5} table />
       ) : rows.length ? (
@@ -194,7 +197,7 @@ export function ActivitySettings() {
                       </span>
                       <span aria-hidden>·</span>
                       <span className="inline-flex items-center gap-1">
-                        <AiMark size={11} tone="current" />
+                        <AiMark size={12} tone="current" />
                         {r.agentId ? (r.agentName ?? "Deleted agent") : "Easel Agent"}
                       </span>
                       <span aria-hidden>·</span>
@@ -258,7 +261,7 @@ function Target({ row }: { row: AiActionRow }) {
     return (
       <Link
         href={`/${row.target.pageId}`}
-        className="easel-hover -mx-1 inline-flex max-w-full items-center gap-1.5 rounded-[6px] px-1 py-0.5 text-[13px] outline-none hover:bg-[var(--bg-hover)] focus-visible:shadow-[var(--shadow-focus)]"
+        className="easel-hover -mx-1 inline-flex max-w-full items-center gap-1.5 rounded-[4px] px-1 py-0.5 text-[13px] outline-none hover:bg-[var(--bg-hover)] focus-visible:shadow-[var(--shadow-focus)]"
       >
         {row.target.kind === "database" ? (
           <Table2 size={13} className="shrink-0 text-[var(--text-tertiary)]" aria-hidden />

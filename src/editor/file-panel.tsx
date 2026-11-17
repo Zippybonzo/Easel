@@ -80,7 +80,7 @@ export function createFilePanel(options: { teamspaceId?: string | null }): FC<Fi
     const pct = progress?.total ? Math.round((progress.loaded / progress.total) * 100) : 0;
 
     return (
-      <div className="w-[420px] max-w-[calc(100vw-32px)] overflow-hidden rounded-[12px] bg-[var(--bg-primary)] shadow-[var(--shadow-popover)]">
+      <div className="easel-popper w-[420px] max-w-[calc(100vw-32px)] overflow-hidden rounded-[8px] bg-[var(--bg-primary)] shadow-[var(--shadow-popover)]">
         <div
           className="flex items-center gap-1 border-[var(--border)] border-b p-1"
           role="tablist"
@@ -93,7 +93,7 @@ export function createFilePanel(options: { teamspaceId?: string | null }): FC<Fi
               role="tab"
               aria-selected={tab === t.id}
               onClick={() => setTab(t.id)}
-              className={`h-7 rounded-[8px] px-2 text-[14px] transition-colors ${
+              className={`h-7 rounded-[6px] px-2 text-[14px] transition-colors ${
                 tab === t.id
                   ? "bg-[var(--bg-hover)] font-medium text-[var(--text-primary)]"
                   : "text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
@@ -122,7 +122,7 @@ export function createFilePanel(options: { teamspaceId?: string | null }): FC<Fi
               }}
               disabled={!!progress}
               aria-busy={!!progress || undefined}
-              className={`flex w-full flex-col items-center gap-1.5 rounded-[8px] border border-dashed px-4 py-7 text-[14px] transition-colors [&>*]:pointer-events-none ${
+              className={`flex w-full flex-col items-center gap-1.5 rounded-[6px] border border-dashed px-4 py-7 text-[14px] transition-colors [&>*]:pointer-events-none ${
                 dragging
                   ? "border-[var(--accent)] bg-[var(--accent-bg)]"
                   : "border-[var(--border-strong)] hover:bg-[var(--bg-hover)]"

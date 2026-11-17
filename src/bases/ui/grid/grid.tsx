@@ -1117,9 +1117,9 @@ export function Grid(props: GridProps) {
         {win.error ? (
           <div
             role="alert"
-            className="absolute inset-x-0 top-24 mx-auto flex w-fit max-w-[calc(100%-32px)] items-center gap-2 rounded-[8px] bg-[var(--bg-primary)] py-1 pl-3 pr-1 text-[14px] shadow-[var(--shadow-popover)]"
+            className="absolute inset-x-0 top-24 mx-auto flex w-fit max-w-[calc(100%-32px)] items-center gap-2 rounded-[6px] bg-[var(--bg-primary)] py-1 pl-3 pr-1 text-[14px] shadow-[var(--shadow-popover)]"
           >
-            <span className="min-w-0 truncate text-[var(--danger)]">{win.error}</span>
+            <span className="min-w-0 truncate text-[var(--danger-text)]">{win.error}</span>
             <Button size="xs" variant="outline" onClick={() => void win.reload()}>
               Try again
             </Button>
@@ -1292,7 +1292,7 @@ const Row = memo(function Row(p: RowProps) {
                 disabled={!p.canEdit || !field.config.automationId}
                 onPointerDown={(e) => e.stopPropagation()}
                 onClick={() => p.onButton(record, field)}
-                className="easel-hover easel-press h-6 max-w-full truncate rounded-[8px] px-2 text-[12px] font-medium hover:brightness-95 disabled:pointer-events-none disabled:opacity-40"
+                className="easel-hover easel-press h-6 max-w-full truncate rounded-[6px] px-2 text-[12px] font-medium hover:brightness-95 disabled:pointer-events-none disabled:opacity-40"
                 style={{ background: chipVar(field.config.color ?? "blue") }}
               >
                 {field.config.label ?? "Run"}
@@ -1348,7 +1348,7 @@ const Row = memo(function Row(p: RowProps) {
       role="row"
       aria-rowindex={index + 2}
       className={cn(
-        "group/row absolute left-0 flex",
+        "group/row easel-row-hover absolute left-0 flex",
         p.selected ? "bg-[rgba(35,131,226,0.07)]" : "hover:bg-[var(--bg-hover)]",
       )}
       style={{ top: p.top, height: p.height, width: "100%" }}
@@ -1365,7 +1365,7 @@ const Row = memo(function Row(p: RowProps) {
             aria-hidden
             title="Drag to reorder"
             onPointerDown={(e) => p.onReorderDown?.(e, index)}
-            className="absolute inset-y-0 left-0 z-[1] hidden w-3 cursor-grab items-center justify-center text-[var(--text-quaternary)] hover:text-[var(--text-secondary)] active:cursor-grabbing group-hover/row:flex"
+            className="absolute inset-y-0 left-0 z-[1] flex w-3 cursor-grab items-center justify-center text-[var(--text-quaternary)] opacity-0 transition-[opacity,color] hover:text-[var(--text-secondary)] active:cursor-grabbing group-hover/row:opacity-100"
           >
             <GripVertical size={14} className="shrink-0" />
           </span>
@@ -1406,7 +1406,7 @@ const Row = memo(function Row(p: RowProps) {
               aria-label="Expand record"
               onPointerDown={(e) => e.stopPropagation()}
               onClick={() => p.onOpen(record.id)}
-              className="easel-hover ml-auto flex h-6 w-6 shrink-0 items-center justify-center rounded-[8px] text-[var(--text-tertiary)] opacity-0 hover:bg-[var(--bg-active)] hover:text-[var(--text-primary)] group-hover/row:opacity-100 group-focus-within/row:opacity-100 focus-visible:opacity-100 [@media(pointer:coarse)]:opacity-100"
+              className="easel-hover ml-auto flex h-6 w-6 shrink-0 items-center justify-center rounded-[6px] text-[var(--text-tertiary)] opacity-0 hover:bg-[var(--bg-active)] hover:text-[var(--text-primary)] group-hover/row:opacity-100 group-focus-within/row:opacity-100 focus-visible:opacity-100 [@media(pointer:coarse)]:opacity-100"
             >
               <Maximize2 size={14} />
             </button>
@@ -1482,7 +1482,7 @@ function GroupHeader({
         type="button"
         onClick={onToggle}
         aria-expanded={!collapsed}
-        className="easel-hover sticky left-0 flex h-[34px] items-center gap-2 rounded-[8px] px-3 text-[14px] hover:bg-[var(--bg-hover)] active:bg-[var(--bg-active)]"
+        className="easel-hover sticky left-0 flex h-[34px] items-center gap-2 rounded-[6px] px-3 text-[14px] hover:bg-[var(--bg-hover)] active:bg-[var(--bg-active)]"
       >
         <ChevronRight
           size={14}
@@ -1536,9 +1536,9 @@ function SelectionBar({
     <div
       role="toolbar"
       aria-label="Selected records"
-      className="easel-fade-up absolute bottom-[46px] left-1/2 z-[20] flex h-10 max-w-[calc(100%-16px)] -translate-x-1/2 items-center gap-1 rounded-[12px] bg-[var(--bg-primary)] pl-3 pr-1.5 text-[14px] shadow-[var(--shadow-popover)]"
+      className="easel-fade-up absolute bottom-[46px] left-1/2 z-[20] flex h-10 max-w-[calc(100%-16px)] -translate-x-1/2 items-center gap-1 rounded-[8px] bg-[var(--bg-primary)] pl-3 pr-1.5 text-[14px] shadow-[var(--shadow-popover)]"
     >
-      <span className="whitespace-nowrap font-medium tabular-nums text-[var(--accent)]">
+      <span className="whitespace-nowrap font-medium tabular-nums text-[var(--accent-text)]">
         {count.toLocaleString()} selected
       </span>
       {canEdit ? (

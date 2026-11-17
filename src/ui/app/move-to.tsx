@@ -28,6 +28,7 @@ import {
   undoMoves,
 } from "./move-undo";
 import { useOptionalWorkspace } from "./providers";
+import { TeamspaceTile } from "./teamspace-tile";
 
 type Target = MoveDestination;
 type Option = {
@@ -110,16 +111,23 @@ export function MoveToDialog({
     setQuery("");
     setActive(0);
     setTeamspaces(null);
-    apiGet<{ teamspaces: { id: string; name: string; icon_json?: any; iconJson?: any }[] }>(
-      "/api/teamspaces",
-    )
+    apiGet<{
+      teamspaces: {
+        id: string;
+        name: string;
+        icon?: string | null;
+        icon_json?: any;
+        iconJson?: any;
+      }[];
+    }>("/api/teamspaces")
       .then((r) =>
         setTeamspaces(
           (r.teamspaces ?? []).map((t) => ({
             kind: "teamspace" as const,
             id: t.id,
             title: t.name,
-            icon: t.iconJson ?? t.icon_json ?? null,
+            // A teamspace's icon is its own string (an emoji or icon id), drawn by TeamspaceTile.
+            icon: t.icon ?? t.iconJson ?? t.icon_json ?? null,
           })),
         ),
       )
@@ -288,8 +296,8 @@ export function MoveToDialog({
             error instanceof Error && error.message
               ? error.message
               : made.length > 1
-                ? "Couldn't move the pages back"
-                : "Couldn't move the page back",
+                ? "Couldn’t move the pages back"
+                : "Couldn’t move the page back",
             { tone: "error" },
           );
         }
@@ -313,8 +321,8 @@ export function MoveToDialog({
         error instanceof Error && error.message
           ? error.message
           : ids.length > 1
-            ? "Couldn't move the pages"
-            : "Couldn't move the page",
+            ? "Couldn’t move the pages"
+            : "Couldn’t move the page",
         { tone: "error" },
       );
     } finally {
@@ -402,13 +410,20 @@ export function MoveToDialog({
                 onMouseEnter={() => setActive(index)}
                 onClick={() => void move(option)}
                 className={cn(
-                  "easel-hover flex min-h-[30px] w-full items-center gap-2 rounded-[8px] px-2 text-left text-[14px] active:bg-[var(--bg-active)]",
+                  "easel-hover flex min-h-[30px] w-full items-center gap-2 rounded-[6px] px-2 text-left text-[14px] active:bg-[var(--bg-active)]",
                   index === active && "bg-[var(--bg-hover)]",
                 )}
               >
                 <span className="flex h-5 w-5 shrink-0 items-center justify-center">
                   {option.kind === "private" ? (
                     <Lock size={15} className="text-[var(--text-secondary)]" aria-hidden />
+                  ) : option.kind === "teamspace" ? (
+                    // The teamspace's own tile, as in the sidebar, not a page's document icon.
+                    <TeamspaceTile
+                      name={option.title}
+                      icon={typeof option.icon === "string" ? option.icon : null}
+                      size={18}
+                    />
                   ) : (
                     <PageIcon icon={option.icon as any} size={16} />
                   )}

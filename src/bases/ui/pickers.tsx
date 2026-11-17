@@ -21,7 +21,7 @@ import { useBase } from "./context";
 const COLORS = ["blue", "green", "orange", "purple", "pink", "yellow", "red", "brown", "gray"];
 
 const rowClass =
-  "easel-hover flex min-h-[30px] w-full cursor-pointer items-center gap-2 rounded-[8px] px-2 text-left text-[14px] outline-none hover:bg-[var(--bg-hover)] active:bg-[var(--bg-active)] data-[active=true]:bg-[var(--bg-hover)]";
+  "easel-hover flex min-h-[30px] w-full cursor-pointer items-center gap-2 rounded-[6px] px-2 text-left text-[14px] outline-none hover:bg-[var(--bg-hover)] active:bg-[var(--bg-active)] data-[active=true]:bg-[var(--bg-hover)]";
 
 const hintClass = "px-2 py-1.5 text-[13px] text-[var(--text-tertiary)]";
 
@@ -308,7 +308,7 @@ export function DatePicker({
         }}
         aria-label="Date"
         placeholder={includeTime ? "2026-01-31 14:30" : "2026-01-31"}
-        className="h-8 w-full rounded-[8px] bg-[var(--bg-input)] px-2 text-[14px] tabular-nums shadow-[inset_0_0_0_1px_var(--border)] outline-none transition-shadow placeholder:text-[var(--text-tertiary)] focus:shadow-[var(--shadow-focus)]"
+        className="h-8 w-full rounded-[6px] bg-[var(--bg-input)] px-2 text-[14px] tabular-nums shadow-[inset_0_0_0_1px_var(--border)] outline-none transition-shadow placeholder:text-[var(--text-tertiary)] focus:shadow-[var(--shadow-focus)]"
       />
       <DayHint hint={hint} className="mb-2" />
       <Calendar selected={selected} month={month} onMonthChange={setMonth} onSelect={setDay} />
@@ -326,7 +326,7 @@ export function DatePicker({
                 onChange(new Date(p.y, p.m - 1, p.d, hh ?? 0, mm ?? 0).toISOString());
               }
             }}
-            className="h-8 rounded-[8px] bg-[var(--bg-input)] px-2 text-[14px] tabular-nums shadow-[inset_0_0_0_1px_var(--border)] outline-none transition-shadow focus:shadow-[var(--shadow-focus)]"
+            className="h-8 rounded-[6px] bg-[var(--bg-input)] px-2 text-[14px] tabular-nums shadow-[inset_0_0_0_1px_var(--border)] outline-none transition-shadow focus:shadow-[var(--shadow-focus)]"
           />
         </label>
       ) : null}
@@ -384,7 +384,7 @@ export function AttachmentEditor({
         {value.map((a) => (
           <div
             key={a.id}
-            className="easel-hover group flex items-center gap-2 rounded-[8px] p-1 hover:bg-[var(--bg-hover)]"
+            className="easel-hover group flex items-center gap-2 rounded-[6px] p-1 hover:bg-[var(--bg-hover)]"
           >
             {a.mime.startsWith("image/") ? (
               <img
@@ -409,7 +409,7 @@ export function AttachmentEditor({
             <button
               type="button"
               aria-label={`Remove ${a.name}`}
-              className="easel-hover-reveal flex h-6 w-6 shrink-0 items-center justify-center rounded-[8px] text-[var(--text-tertiary)] hover:bg-[var(--bg-active)] hover:text-[var(--text-secondary)]"
+              className="easel-hover-reveal flex h-6 w-6 shrink-0 items-center justify-center rounded-[6px] text-[var(--text-tertiary)] hover:bg-[var(--bg-active)] hover:text-[var(--text-secondary)]"
               onClick={() => onChange(value.filter((x) => x.id !== a.id))}
             >
               <X size={14} />
@@ -422,7 +422,7 @@ export function AttachmentEditor({
         onClick={() => input.current?.click()}
         aria-busy={busy > 0 || undefined}
         className={cn(
-          "easel-hover flex h-16 w-full flex-col items-center justify-center gap-1 rounded-[8px] border border-dashed border-[var(--border-strong)] text-[13px] text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] active:bg-[var(--bg-active)]",
+          "easel-hover flex h-16 w-full flex-col items-center justify-center gap-1 rounded-[6px] border border-dashed border-[var(--border-strong)] text-[13px] text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] active:bg-[var(--bg-active)]",
           value.length > 0 && "mt-1",
         )}
       >
@@ -492,7 +492,7 @@ export function LinkPicker({
           {value.map((l) => (
             <span
               key={l.id}
-              className="inline-flex h-[20px] max-w-full items-center gap-1 rounded-[3px] bg-[var(--accent-bg)] px-1.5 text-[12px] text-[var(--accent)]"
+              className="inline-flex h-[20px] max-w-full items-center gap-1 rounded-[4px] bg-[var(--accent-bg)] px-1.5 text-[12px] text-[var(--accent-text)]"
             >
               <span className="max-w-[160px] truncate">{l.label || `Record ${l.id}`}</span>
               <button

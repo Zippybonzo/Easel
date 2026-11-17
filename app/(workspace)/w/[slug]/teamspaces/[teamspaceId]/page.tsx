@@ -9,10 +9,31 @@ import { BrowseTeamspacesButton, NotFoundChrome } from "@/ui/app/not-found-chrom
 import { PageChrome } from "@/ui/app/shell";
 import { TeamspaceHome } from "@/ui/app/teamspace-home";
 import { Button } from "@/ui/button";
+import type { PageIconValue } from "@/ui/page-icon";
 import { StatusScreen } from "@/ui/status-screen";
 import Link from "next/link";
 
 export const metadata = { title: "Teamspace" };
+
+/**
+ * A teamspace's icon string ("🎨", "lucide:name:color" or "file:id") as a page icon, so its
+ * breadcrumb carries the icon the way a page's does.
+ */
+function crumbIcon(icon: string | null | undefined): PageIconValue {
+  if (!icon) return null;
+  if (icon.startsWith("lucide:")) {
+    const rest = icon.slice(7);
+    const sep = rest.lastIndexOf(":");
+    const color = sep > 0 ? rest.slice(sep + 1) : "default";
+    return {
+      type: "lucide",
+      name: sep > 0 ? rest.slice(0, sep) : rest,
+      color: color === "default" ? undefined : color,
+    };
+  }
+  if (icon.startsWith("file:")) return { type: "file", fileId: icon.slice(5) };
+  return { type: "emoji", emoji: icon };
+}
 
 export default async function TeamspaceHomePage({
   params,
@@ -60,7 +81,12 @@ export default async function TeamspaceHomePage({
   const href = workspacePath(ctx.workspace.slug, `teamspaces/${teamspaceId}`);
   return (
     <>
-      <PageChrome breadcrumbs={[{ id: teamspaceId, title: teamspace.name, href }]} meta={null} />
+      <PageChrome
+        breadcrumbs={[
+          { id: teamspaceId, title: teamspace.name, icon: crumbIcon(teamspace.icon), href },
+        ]}
+        meta={null}
+      />
       <TeamspaceHome
         teamspace={{
           id: teamspace.id,

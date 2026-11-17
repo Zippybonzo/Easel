@@ -28,10 +28,10 @@ const EmbeddedBaseView = dynamic(() => import("@/bases/ui/embed").then((m) => m.
 });
 
 const row =
-  "easel-hover flex min-h-[30px] w-full items-center gap-2 rounded-[8px] px-2 text-left text-[14px] hover:bg-[var(--bg-hover)] active:bg-[var(--bg-active)]";
+  "easel-hover flex min-h-[28px] w-full items-center gap-2 rounded-[6px] px-2 text-left text-[14px] hover:bg-[var(--bg-hover)] active:bg-[var(--bg-active)]";
 const rowIcon = "shrink-0 text-[var(--text-secondary)]";
 const stepLabel =
-  "flex h-[26px] items-center px-2 text-[12px] font-medium text-[var(--text-tertiary)]";
+  "flex h-[26px] items-center px-2 text-[12px] font-medium text-[var(--text-secondary)]";
 const hint = "px-2 py-1.5 text-[13px] text-[var(--text-tertiary)]";
 
 /** Pick a base, then a table, then a view. */
@@ -56,7 +56,7 @@ function BasePicker({ block, editor }: { block: any; editor: any }) {
           type="button"
           contentEditable={false}
           disabled={!editor.isEditable}
-          className="easel-hover flex w-full items-center gap-2 rounded-[8px] bg-[var(--bg-hover)] px-3 py-3 text-left text-[14px] text-[var(--text-secondary)] enabled:hover:bg-[var(--bg-active)] disabled:cursor-default data-[state=open]:bg-[var(--bg-active)]"
+          className="easel-hover flex w-full items-center gap-2 rounded-[6px] bg-[var(--bg-hover)] px-3 py-3 text-left text-[14px] text-[var(--text-secondary)] enabled:hover:bg-[var(--bg-active)] disabled:cursor-default data-[state=open]:bg-[var(--bg-active)]"
         >
           <Table2 size={16} aria-hidden className="shrink-0 text-[var(--text-tertiary)]" />
           {editor.isEditable ? "Choose a base view to show" : "No base view chosen"}

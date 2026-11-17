@@ -7,6 +7,7 @@ import { useState } from "react";
 import { Button } from "../button";
 import { useConfirm } from "../confirm";
 import { useToast } from "../toast";
+import { markLanded } from "./landed";
 
 /** Shown above a page that is in Trash: it opens read-only, with a way out. */
 export function TrashedBanner({ pageId, canManage }: { pageId: string; canManage: boolean }) {
@@ -20,10 +21,11 @@ export function TrashedBanner({ pageId, canManage }: { pageId: string; canManage
     try {
       await apiPost(`/api/pages/${pageId}/restore`);
     } catch {
-      toast("Couldn't restore the page", { tone: "error" });
+      toast("Couldn’t restore the page", { tone: "error" });
       setBusy(false);
       return;
     }
+    markLanded(pageId, "restored");
     window.dispatchEvent(new Event("easel:sidebar-refresh"));
     toast("Page restored");
     router.refresh();
@@ -42,7 +44,7 @@ export function TrashedBanner({ pageId, canManage }: { pageId: string; canManage
     try {
       await apiDelete(`/api/trash/${pageId}`);
     } catch {
-      toast("Couldn't delete the page", { tone: "error" });
+      toast("Couldn’t delete the page", { tone: "error" });
       setBusy(false);
       return;
     }

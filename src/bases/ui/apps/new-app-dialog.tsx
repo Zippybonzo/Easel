@@ -75,7 +75,7 @@ export function NewAppDialog({
                   onClick={() => setKind(s.kind)}
                   onDoubleClick={() => void create()}
                   className={cn(
-                    "easel-hover flex items-start gap-3 rounded-[10px] p-3 text-left disabled:opacity-40",
+                    "easel-hover flex items-start gap-3 rounded-[8px] p-3 text-left disabled:opacity-40",
                     chosen
                       ? "bg-[var(--accent-bg)] shadow-[inset_0_0_0_2px_var(--accent)]"
                       : "shadow-[inset_0_0_0_1px_var(--border-strong)] hover:bg-[var(--bg-hover)]",
@@ -83,7 +83,7 @@ export function NewAppDialog({
                 >
                   <span
                     className={cn(
-                      "mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-[8px]",
+                      "mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-[6px]",
                       chosen
                         ? "bg-[var(--accent-fill)] text-white"
                         : "bg-[var(--bg-hover)] text-[var(--text-secondary)]",

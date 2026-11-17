@@ -172,7 +172,7 @@ function SeriesTooltip({
     .sort((a, b) => Number(b.value) - Number(a.value));
   const shown = rows.slice(0, 10);
   return (
-    <div className="max-w-[min(420px,80vw)] rounded-[8px] bg-[var(--bg-tooltip)] px-2 py-1.5 text-[12px] leading-4 text-white/90 shadow-[var(--shadow-popover)]">
+    <div className="max-w-[min(420px,80vw)] rounded-[6px] bg-[var(--bg-tooltip)] px-2 py-1.5 text-[12px] leading-4 text-white/90 shadow-[var(--shadow-popover)]">
       <div className="mb-1 text-white/60">{fullTime.format(new Date(Number(label)))}</div>
       {shown.map((p) => (
         <div key={String(p.dataKey)} className="flex min-w-0 items-center gap-1.5">
@@ -398,7 +398,7 @@ function StatPanel({
         return (
           <div
             key={item.key}
-            className="relative flex min-h-[64px] flex-col overflow-hidden rounded-[8px] bg-[var(--bg-secondary)] px-3 py-2"
+            className="relative flex min-h-[64px] flex-col overflow-hidden rounded-[6px] bg-[var(--bg-secondary)] px-3 py-2"
             style={{ containerType: "size" }}
           >
             <div className="pointer-events-none absolute inset-x-0 bottom-0 h-[55%]">

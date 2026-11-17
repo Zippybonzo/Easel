@@ -324,7 +324,7 @@ function PlacementRows({ widget, narrow }: { widget: DashboardWidget; narrow?: b
                     api.update((d) => nudgeWidget(d, widget.id, direction));
                     refocusNudge(widget.id, direction);
                   }}
-                  className="easel-hover easel-press flex h-6 w-6 items-center justify-center rounded-[8px] text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] active:bg-[var(--bg-active)] disabled:pointer-events-none disabled:opacity-40"
+                  className="easel-hover easel-press flex h-6 w-6 items-center justify-center rounded-[6px] text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] active:bg-[var(--bg-active)] disabled:pointer-events-none disabled:opacity-40"
                 >
                   {icon}
                 </button>

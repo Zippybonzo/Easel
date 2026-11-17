@@ -51,7 +51,7 @@ export function CalendarFeedsList() {
         </div>
       ) : feeds.length === 0 ? (
         <p className="text-[13px] leading-[18px] text-[var(--text-secondary)] [text-wrap:pretty]">
-          You have no calendar links. Use “Subscribe” in a calendar view's menu to create one.
+          You have no calendar links. Use “Subscribe” in a calendar view’s menu to create one.
         </p>
       ) : (
         <ul className="flex flex-col divide-y divide-[var(--border)]">

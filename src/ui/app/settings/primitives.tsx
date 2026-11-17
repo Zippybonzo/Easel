@@ -193,7 +193,7 @@ export function SettingsSearch({
   return (
     <label
       className={cn(
-        "flex h-7 w-[200px] items-center gap-1.5 rounded-[8px] bg-[var(--bg-input)] px-2 text-[14px] shadow-[inset_0_0_0_1px_var(--border)] transition-shadow focus-within:shadow-[var(--shadow-focus)]",
+        "flex h-7 w-[200px] items-center gap-1.5 rounded-[6px] bg-[var(--bg-input)] px-2 text-[14px] shadow-[inset_0_0_0_1px_var(--border)] transition-shadow focus-within:shadow-[var(--shadow-focus)]",
         className,
       )}
     >
@@ -250,7 +250,7 @@ export function SettingsTabs<T extends string>({
           aria-selected={value === tab.value}
           onClick={() => onChange(tab.value)}
           className={cn(
-            "easel-hover flex h-7 items-center gap-1.5 rounded-[8px] px-2 text-[14px] outline-none focus-visible:shadow-[var(--shadow-focus)]",
+            "easel-hover flex h-7 items-center gap-1.5 rounded-[6px] px-2 text-[14px] outline-none focus-visible:shadow-[var(--shadow-focus)]",
             value === tab.value
               ? "bg-[var(--bg-active)] font-medium text-[var(--text-primary)]"
               : "text-[var(--text-secondary)] hover:bg-[var(--bg-hover)]",
@@ -318,7 +318,7 @@ export function SettingsSecret({
   return (
     <div
       role="status"
-      className="easel-fade my-2 rounded-[8px] bg-[var(--color-bg-green)] px-3 py-2.5"
+      className="easel-fade my-2 rounded-[6px] bg-[var(--color-bg-green)] px-3 py-2.5"
     >
       <div className="text-[14px] font-medium">{title}</div>
       <div className="mb-2 text-[12px] text-[var(--text-secondary)]">{hint}</div>

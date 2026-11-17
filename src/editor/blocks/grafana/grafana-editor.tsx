@@ -36,7 +36,7 @@ import { TimePicker } from "./time-picker";
 import { type Datasource, useDatasources, useGrafanaQuery } from "./use-grafana";
 
 const toolButton =
-  "easel-hover flex h-8 items-center gap-1.5 rounded-[8px] px-2 text-[13px] font-medium shadow-[inset_0_0_0_1px_var(--border)] hover:bg-[var(--bg-hover)] data-[state=open]:bg-[var(--bg-hover)] disabled:opacity-40";
+  "easel-hover flex h-8 items-center gap-1.5 rounded-[6px] px-2 text-[13px] font-medium shadow-[inset_0_0_0_1px_var(--border)] hover:bg-[var(--bg-hover)] data-[state=open]:bg-[var(--bg-hover)] disabled:opacity-40";
 
 function DatasourcePicker({
   value,
@@ -58,7 +58,7 @@ function DatasourcePicker({
       value={value || "__default"}
       onValueChange={(v) => onChange(v === "__default" ? "" : v)}
       placeholder="Data source"
-      className="h-8 max-w-[260px] rounded-[8px] px-2 shadow-[inset_0_0_0_1px_var(--border)]"
+      className="h-8 max-w-[260px] rounded-[6px] px-2 shadow-[inset_0_0_0_1px_var(--border)]"
       options={[
         {
           value: "__default",
@@ -289,7 +289,7 @@ export function GrafanaEditor({
         ) : null}
         <div className="grid min-h-0 flex-1 grid-rows-[auto] overflow-y-auto bg-[var(--bg-secondary)] md:grid-cols-[minmax(0,1fr)_300px] xl:grid-cols-[minmax(0,1fr)_340px] md:overflow-hidden">
           <div className="easel-scroll flex min-w-0 flex-col gap-3 p-3 sm:p-4 md:overflow-y-auto">
-            <div className="flex h-[280px] shrink-0 flex-col rounded-[12px] bg-[var(--bg-primary)] px-3 pb-3 pt-2.5 shadow-[inset_0_0_0_1px_var(--border)] sm:h-[320px]">
+            <div className="flex h-[280px] shrink-0 flex-col rounded-[8px] bg-[var(--bg-primary)] px-3 pb-3 pt-2.5 shadow-[inset_0_0_0_1px_var(--border)] sm:h-[320px]">
               <div className="flex h-6 min-w-0 shrink-0 items-center gap-1.5">
                 <span
                   className={cn(
@@ -334,7 +334,7 @@ export function GrafanaEditor({
             ) : null}
             <div className="flex items-center gap-2 pt-1">
               <h3 className="text-[13px] font-semibold">Queries</h3>
-              <span className="rounded-[5px] bg-[var(--bg-active)] px-1.5 text-[11px] font-medium tabular-nums text-[var(--text-secondary)]">
+              <span className="rounded-[4px] bg-[var(--bg-active)] px-1.5 text-[11px] font-medium tabular-nums text-[var(--text-secondary)]">
                 {config.queries.length}
               </span>
             </div>

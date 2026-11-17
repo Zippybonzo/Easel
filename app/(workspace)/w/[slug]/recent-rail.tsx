@@ -13,7 +13,10 @@ export function RecentRail({ count, children }: { count: number; children: React
   return (
     <div
       ref={ref}
-      className="easel-scroll easel-touch-scroll easel-edge-fade easel-snap-x -mx-1 flex gap-4 overflow-x-auto px-1 pb-3 pt-1"
+      // Room above the cards (pt-2, given back by -mt-1) for a hovered card's lift and shadow.
+      // The snap padding matches px-1, so at rest the first card sits at scrollLeft 0 and its
+      // edge isn't faded as if there were more before it.
+      className="easel-scroll easel-touch-scroll easel-edge-fade easel-snap-x -mx-1 -mt-1 flex scroll-px-1 gap-4 overflow-x-auto px-1 pb-3 pt-2"
     >
       {children}
     </div>

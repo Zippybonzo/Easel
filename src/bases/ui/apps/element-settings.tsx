@@ -688,7 +688,7 @@ export function ElementSettings({
               const field = writable.find((f) => f.id === fieldId);
               if (!field) return null;
               return (
-                <div key={fieldId} className="rounded-[8px] border border-[var(--border)] p-2">
+                <div key={fieldId} className="rounded-[6px] border border-[var(--border)] p-2">
                   <div className="flex items-start gap-1">
                     <div className="min-w-0 flex-1">
                       <Question

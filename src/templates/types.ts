@@ -1,6 +1,6 @@
 import type { PropertyTypeId } from "@/database/properties/registry.types";
 import type { ViewOptions } from "@/database/types";
-import type { PageStyle } from "@/lib/page-style";
+import type { PageStyle } from "@/lib/page-style-core";
 
 export type TemplateCategory =
   | "personal"

@@ -40,6 +40,7 @@ import Link from "next/link";
 import { Fragment } from "react";
 import { HomeGreeting } from "./home-greeting";
 import { RecentRail } from "./recent-rail";
+import { RefreshOnTrash } from "./refresh-on-trash";
 import { TZ_COOKIE } from "./tz";
 
 const parse = (value: string | null) => {
@@ -227,9 +228,11 @@ export default async function HomePage() {
                   title: page.title ?? "",
                   icon: parse(page.icon_json),
                   kind: page.kind as never,
+                  cover: parse(page.cover_json),
                 }}
-                className="group relative flex h-[144px] w-[144px] shrink-0 flex-col overflow-hidden rounded-[12px] bg-[var(--bg-primary)] transition-shadow hover:shadow-[var(--shadow-card-hover)]"
-                style={{ boxShadow: "var(--shadow-card)" }}
+                // Lifts 2px under the pointer. The shadow is a class, not a style, so hover can
+                // change it.
+                className="group relative flex h-[144px] w-[144px] shrink-0 flex-col overflow-hidden rounded-[8px] bg-[var(--bg-primary)] shadow-[var(--shadow-card)] transition-[box-shadow,translate] duration-(--dur-fade) ease-(--ease-out) hover:-translate-y-0.5 hover:shadow-[var(--shadow-card-hover)] active:translate-y-0"
               >
                 <div
                   className="h-[44px] shrink-0 bg-[var(--bg-secondary)]"
@@ -283,7 +286,7 @@ export default async function HomePage() {
     upcoming: () => (
       <ScreenSection title="Upcoming" icon={<CalendarDays size={14} />}>
         <div
-          className="flex flex-col rounded-[12px] bg-[var(--bg-primary)] p-1"
+          className="flex flex-col rounded-[8px] bg-[var(--bg-primary)] p-1"
           style={{ boxShadow: "var(--shadow-card)" }}
         >
           {upcoming.map((page) => {
@@ -293,21 +296,14 @@ export default async function HomePage() {
               <PageLink
                 key={`${page.id}-${page.value_date}`}
                 intent={{ id: page.id, title: page.title ?? "", icon: parse(page.icon_json) }}
-                className="easel-hover flex min-h-9 items-center gap-3 rounded-[8px] px-2 py-1.5 hover:bg-[var(--bg-hover)]"
+                className="easel-hover flex min-h-9 items-center gap-3 rounded-[6px] px-2 py-1.5 hover:bg-[var(--bg-hover)]"
               >
-                <span className="flex w-10 shrink-0 flex-col items-center leading-none">
-                  <span className="text-[11px] font-medium uppercase text-[var(--text-secondary)]">
-                    {new Intl.DateTimeFormat("en-GB", {
-                      month: "short",
-                      timeZone: dateZone,
-                    }).format(date)}
-                  </span>
-                  <span className="mt-0.5 text-[16px] font-semibold tabular-nums">
-                    {new Intl.DateTimeFormat("en-GB", {
-                      day: "numeric",
-                      timeZone: dateZone,
-                    }).format(date)}
-                  </span>
+                <span className="w-12 shrink-0 text-[13px] tabular-nums text-[var(--text-secondary)]">
+                  {new Intl.DateTimeFormat("en-GB", {
+                    day: "numeric",
+                    month: "short",
+                    timeZone: dateZone,
+                  }).format(date)}
                 </span>
                 <PageIcon icon={parse(page.icon_json)} size={16} />
                 <PageTitle
@@ -334,7 +330,7 @@ export default async function HomePage() {
     edits: () => (
       <ScreenSection title="Edited by teammates" icon={<Pencil size={14} />}>
         <div
-          className="flex flex-col rounded-[12px] bg-[var(--bg-primary)] p-1"
+          className="flex flex-col rounded-[8px] bg-[var(--bg-primary)] p-1"
           style={{ boxShadow: "var(--shadow-card)" }}
         >
           {edits.map((page: any) => (
@@ -346,7 +342,7 @@ export default async function HomePage() {
                 icon: parse(page.icon_json),
                 kind: page.kind,
               }}
-              className="easel-hover flex min-h-9 items-center gap-3 rounded-[8px] px-2 py-1.5 hover:bg-[var(--bg-hover)]"
+              className="easel-hover flex min-h-9 items-center gap-3 rounded-[6px] px-2 py-1.5 hover:bg-[var(--bg-hover)]"
             >
               <PageIcon icon={parse(page.icon_json)} size={16} kind={page.kind} />
               <PageTitle
@@ -364,7 +360,7 @@ export default async function HomePage() {
       </ScreenSection>
     ),
     favorites: () => (
-      <ScreenSection title="Favorites" icon={<Star size={14} />} className="mb-0">
+      <ScreenSection title="Favourites" icon={<Star size={14} />} className="mb-0">
         <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 md:grid-cols-3">
           {favorites.map((page: any) => (
             <PageLink
@@ -375,7 +371,7 @@ export default async function HomePage() {
                 icon: parse(page.icon_json),
                 kind: page.kind,
               }}
-              className="easel-hover flex h-10 items-center gap-2 rounded-[12px] bg-[var(--bg-primary)] px-3 hover:bg-[var(--bg-hover)]"
+              className="easel-hover flex h-10 items-center gap-2 rounded-[8px] bg-[var(--bg-primary)] px-3 hover:bg-[var(--bg-hover)]"
               style={{ boxShadow: "var(--shadow-card)" }}
             >
               <PageIcon icon={parse(page.icon_json)} size={18} kind={page.kind} />
@@ -397,6 +393,7 @@ export default async function HomePage() {
         breadcrumbs={[{ id: "home", title: "Home", href: workspacePath(auth.workspace.slug) }]}
         meta={null}
       />
+      <RefreshOnTrash />
       <Screen width="wide" className="sm:pt-16">
         <ArriveOnce id="home">
           <HomeGreeting
@@ -411,13 +408,13 @@ export default async function HomePage() {
               <Link
                 key={item.label}
                 href={item.href}
-                className="easel-hover flex h-10 items-center gap-2 rounded-[12px] bg-[var(--bg-primary)] px-3 text-[14px] hover:bg-[var(--bg-hover)]"
+                className="easel-hover flex h-10 items-center gap-2 rounded-[8px] bg-[var(--bg-primary)] px-3 text-[14px] hover:bg-[var(--bg-hover)]"
                 style={{ boxShadow: "var(--shadow-card)" }}
               >
                 <span className="text-[var(--text-tertiary)]">{item.icon}</span>
                 <span className="flex-1 truncate">{item.label}</span>
                 {item.badge ? (
-                  <span className="rounded-full bg-[var(--danger-fill)] px-1.5 text-[11px] font-semibold leading-[18px] tabular-nums text-white">
+                  <span className="flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-[var(--danger-fill)] px-1 text-[11px] font-semibold leading-none tabular-nums text-white">
                     {item.badge > 99 ? "99+" : item.badge}
                   </span>
                 ) : null}

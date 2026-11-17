@@ -27,7 +27,7 @@ const tooltipStyle = {
   contentStyle: {
     background: "var(--bg-tooltip)",
     border: "none",
-    borderRadius: 8,
+    borderRadius: 6,
     boxShadow: "var(--shadow-popover)",
     padding: "5px 8px",
     color: "rgba(255,255,255,0.9)",

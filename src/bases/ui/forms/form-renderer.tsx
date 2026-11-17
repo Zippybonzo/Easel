@@ -86,7 +86,7 @@ export function Question({
               aria-pressed={value === o.id}
               onClick={() => onChange(value === o.id ? null : o.id)}
               className={cn(
-                "easel-hover flex h-9 items-center gap-2 rounded-[8px] px-2.5 text-left hover:bg-[var(--bg-hover)] active:bg-[var(--bg-active)]",
+                "easel-hover flex h-9 items-center gap-2 rounded-[6px] px-2.5 text-left hover:bg-[var(--bg-hover)] active:bg-[var(--bg-active)]",
                 value === o.id
                   ? "shadow-[inset_0_0_0_2px_var(--accent)]"
                   : "shadow-[inset_0_0_0_1px_var(--border-strong)]",
@@ -241,7 +241,7 @@ export function Question({
           "[overflow-wrap:anywhere]",
           compact
             ? "text-[13px] leading-[18px] text-[var(--text-secondary)]"
-            : "text-[15px] font-medium leading-[22px]",
+            : "text-[16px] font-medium leading-[22px]",
         )}
       >
         {q.label}
@@ -261,7 +261,11 @@ export function Question({
       ) : null}
       {control}
       {error ? (
-        <p id={errorId} role="alert" className="text-[13px] leading-[18px] text-[var(--danger)]">
+        <p
+          id={errorId}
+          role="alert"
+          className="text-[13px] leading-[18px] text-[var(--danger-text)]"
+        >
           {error}
         </p>
       ) : null}
@@ -314,12 +318,12 @@ export function FormRenderer({
     return (
       <div
         className={cn(
-          "mx-auto w-full max-w-[640px] px-6 text-center",
+          "easel-fade mx-auto w-full max-w-[640px] px-6 text-center",
           embedded ? "py-10" : "py-16",
         )}
       >
         <div className="mx-auto mb-4 flex h-10 w-10 items-center justify-center rounded-full bg-[var(--color-bg-green)] text-[var(--color-text-green)]">
-          <Check size={16} aria-hidden />
+          <Check size={16} aria-hidden className="easel-check" />
         </div>
         <p role="status" className="whitespace-pre-wrap text-[16px] leading-6 [text-wrap:balance]">
           {done}
@@ -356,13 +360,13 @@ export function FormRenderer({
       {cover && !embedded ? (
         <div
           aria-hidden
-          className="h-[120px] rounded-b-[12px] sm:rounded-[12px]"
+          className="h-[120px] rounded-b-[8px] sm:rounded-[8px]"
           style={{ background: `var(--color-bg-${cover})` }}
         />
       ) : null}
       <div className={embedded ? "px-5 pt-5" : "px-6 pt-8"}>
         {hideTitle ? null : embedded ? (
-          <h2 className="text-[20px] font-semibold leading-[1.25] [overflow-wrap:anywhere] [text-wrap:balance]">
+          <h2 className="text-[20px] font-semibold leading-[1.25] tracking-[-0.01em] [overflow-wrap:anywhere] [text-wrap:balance]">
             {form.title || "Untitled form"}
           </h2>
         ) : (
@@ -371,7 +375,7 @@ export function FormRenderer({
           </h1>
         )}
         {form.description && !hideTitle ? (
-          <p className="mt-2 whitespace-pre-wrap text-[15px] leading-[22px] text-[var(--text-secondary)]">
+          <p className="mt-2 whitespace-pre-wrap text-[14px] leading-[20px] text-[var(--text-secondary)] [text-wrap:pretty]">
             {form.description}
           </p>
         ) : null}
@@ -399,7 +403,7 @@ export function FormRenderer({
         </div>
         {footer}
         {errors._form ? (
-          <p role="alert" className="mt-6 text-[14px] text-[var(--danger)]">
+          <p role="alert" className="mt-6 text-[14px] text-[var(--danger-text)]">
             {errors._form}
           </p>
         ) : null}

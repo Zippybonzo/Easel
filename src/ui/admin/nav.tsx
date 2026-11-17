@@ -1,5 +1,6 @@
 "use client";
 
+import { useScrollEdges } from "@/database/ui/use-scroll-edges";
 import { cn } from "@/lib/cn";
 import { AiMark } from "@/ui/ai";
 import {
@@ -35,13 +36,17 @@ const ITEMS = [
 export function AdminNav({ pending }: { pending: number }) {
   const pathname = usePathname();
   const activeRef = useRef<HTMLAnchorElement | null>(null);
+  const navRef = useRef<HTMLElement | null>(null);
+  // On a phone the row scrolls: the current tab sits in the middle, clear of the faded edges.
   useEffect(() => {
-    activeRef.current?.scrollIntoView({ block: "nearest", inline: "nearest" });
+    activeRef.current?.scrollIntoView({ block: "nearest", inline: "center" });
   }, [pathname]);
+  useScrollEdges(navRef, [pathname, pending]);
   return (
     <nav
+      ref={navRef}
       aria-label="Admin console"
-      className="easel-scroll -mx-4 mb-8 flex gap-0.5 overflow-x-auto border-b border-[var(--border)] px-4 sm:mx-0 sm:px-0 [scrollbar-width:none]"
+      className="easel-scroll easel-edge-fade -mx-4 mb-8 flex gap-0.5 overflow-x-auto border-b border-[var(--border)] px-4 sm:mx-0 sm:px-0 [scrollbar-width:none]"
     >
       {ITEMS.map((item) => {
         const active = item.exact

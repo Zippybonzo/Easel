@@ -17,6 +17,7 @@
   font-size: 16px;
   font-weight: 600;
   line-height: 24px;
+  letter-spacing: -0.01em;
   color: var(--text-primary);
   text-wrap: balance;
 }
@@ -36,8 +37,19 @@
 .easel-settings-section {
   padding-top: 32px;
 }
-.easel-settings-page-body > .easel-settings-section:first-child {
+/* Rows that replaced a skeleton arrive in a fading wrapper (PaneFrame): it lays out as the body does. */
+.easel-settings-page-body > .easel-fade {
+  display: flex;
+  flex-direction: column;
+}
+.easel-settings-page-body > .easel-settings-section:first-child,
+.easel-settings-page-body > .easel-fade > .easel-settings-section:first-child,
+.easel-settings-subtabs + * > .easel-settings-section:first-child {
   padding-top: 18px;
+}
+/* A row of tabs under the page head (Settings → AI): clear of the divider above it. */
+.easel-settings-subtabs {
+  margin-top: 12px;
 }
 .easel-settings-section-head {
   display: flex;
@@ -51,6 +63,7 @@
   font-size: 14px;
   font-weight: 600;
   line-height: 20px;
+  letter-spacing: -0.01em;
   color: var(--text-primary);
 }
 .easel-settings-section-desc {
@@ -100,9 +113,10 @@
 }
 /* This file is unlayered, so a Tailwind colour utility on the label would lose to the rule above. */
 .easel-settings-row-label[data-danger] {
-  color: var(--danger);
+  color: var(--danger-text);
 }
 .easel-settings-row-desc {
+  max-width: 600px;
   font-size: 12px;
   line-height: 16px;
   color: var(--text-secondary);
@@ -237,7 +251,11 @@
   border-radius: var(--radius-sm);
   color: var(--sidebar-text);
   outline: none;
-  transition: background-color var(--dur-hover) var(--ease-out);
+  transition: background-color var(--dur-hover) var(--ease-out), color var(--dur-hover)
+    var(--ease-out);
+}
+.easel-settings-nav-row:active {
+  background: var(--sidebar-active);
 }
 .easel-settings-nav-row:hover {
   background: var(--sidebar-hover);
@@ -270,6 +288,31 @@
 }
 .easel-settings-pane {
   animation: easel-fade-in var(--dur-fade) var(--ease-out);
+}
+/* The pane scrolls inside the dialog; keep the gutter so a short tab and a long one line up. */
+.easel-settings-dialog:not(.easel-drawer) > .easel-scroll {
+  scrollbar-gutter: stable;
+}
+/* On a phone the nav and a tab are two screens: going in slides from the right, back from the left. */
+@media (prefers-reduced-motion: no-preference) {
+  .easel-drawer .easel-settings-pane {
+    animation: easel-settings-in var(--dur-panel) var(--ease-out);
+  }
+  .easel-drawer .easel-settings-nav {
+    animation: easel-settings-back var(--dur-panel) var(--ease-out);
+  }
+}
+@keyframes easel-settings-in {
+  from {
+    opacity: 0;
+    translate: 12px 0;
+  }
+}
+@keyframes easel-settings-back {
+  from {
+    opacity: 0;
+    translate: -12px 0;
+  }
 }
 .easel-drawer .easel-settings-pane .easel-settings-page-head {
   padding-right: 0;

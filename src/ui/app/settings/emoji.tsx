@@ -122,7 +122,7 @@ export function EmojiSettings() {
             <button
               type="button"
               onClick={() => fileRef.current?.click()}
-              className="easel-hover flex h-12 w-12 shrink-0 items-center justify-center rounded-[12px] bg-[var(--bg-hover)] text-[var(--text-tertiary)] outline-none hover:bg-[var(--bg-active)] focus-visible:shadow-[var(--shadow-focus)]"
+              className="easel-hover flex h-12 w-12 shrink-0 items-center justify-center rounded-[8px] bg-[var(--bg-hover)] text-[var(--text-tertiary)] outline-none hover:bg-[var(--bg-active)] focus-visible:shadow-[var(--shadow-focus)]"
               aria-label={pending ? "Choose a different image" : "Choose an image"}
             >
               {pending ? (
@@ -149,7 +149,7 @@ export function EmojiSettings() {
                   void save();
                 }}
               >
-                <div className="flex h-8 min-w-[180px] flex-1 items-center rounded-[8px] bg-[var(--bg-input)] px-2 font-mono text-[13px] shadow-[inset_0_0_0_1px_var(--border)] transition-shadow focus-within:shadow-[var(--shadow-focus)]">
+                <div className="flex h-8 min-w-[180px] flex-1 items-center rounded-[6px] bg-[var(--bg-input)] px-2 font-mono text-[13px] shadow-[inset_0_0_0_1px_var(--border)] transition-shadow focus-within:shadow-[var(--shadow-focus)]">
                   <span className="text-[var(--text-tertiary)]" aria-hidden>
                     :
                   </span>

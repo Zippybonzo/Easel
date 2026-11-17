@@ -8,12 +8,15 @@ const TEAMS = [
 ];
 
 const PEOPLE = [
-  { y: 228, fill: "var(--chip-purple)", line: 70, role: "Full access" },
+  { y: 228, fill: "var(--chip-blue)", line: 70, role: "Full access" },
   { y: 262, fill: "var(--chip-pink)", line: 92, role: "Can edit" },
   { y: 296, fill: "var(--chip-yellow)", line: 58, role: "Can view" },
 ];
 
-/** Teamspaces in a sidebar, a verified wiki page and the share menu with roles and publishing. */
+/**
+ * Teamspaces in a sidebar, a verified wiki page and the share menu with roles and publishing,
+ * whose switch flips on once the drawing has arrived (marketing.css, "Sharing").
+ */
 export function SharingIllustration({ className }: { className?: string }) {
   return (
     <Art
@@ -76,9 +79,17 @@ export function SharingIllustration({ className }: { className?: string }) {
             </Fragment>
           ))}
           <path d="M196 334h330" strokeWidth="1.5" opacity="0.3" />
-          <rect x="476" y="344" width="34" height="20" rx="10" fill="var(--accent)" />
-          <circle cx="500" cy="354" r="6.5" fill="#fff" stroke="none" />
+          <rect
+            className="mk-switch-track"
+            x="476"
+            y="344"
+            width="34"
+            height="20"
+            rx="10"
+            fill="var(--accent)"
+          />
         </g>
+        <circle className="mk-switch-knob" cx="500" cy="354" r="6.5" fill="#fff" />
         <Label x={214} y={202} size={13} weight={600} fill="var(--text-primary)">
           Share
         </Label>

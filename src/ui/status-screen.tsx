@@ -25,27 +25,30 @@ export function StatusScreen({
   return (
     <Root
       className={cn(
-        "easel-fade mx-auto flex w-full max-w-[420px] flex-col items-center justify-center px-6 text-center",
+        // A rare moment, so its parts stage in (mark, title, words, actions) like sign-in does.
+        "easel-arrive mx-auto flex w-full max-w-[420px] flex-col items-center justify-center px-6 text-center",
         inShell ? "min-h-[60vh] pb-12" : "min-h-dvh py-12",
       )}
     >
       {brand ? (
         <span
           aria-hidden
-          className="mb-5 flex h-10 w-10 items-center justify-center rounded-[10px] bg-[var(--accent-fill)] text-[18px] font-bold text-white"
+          className="mb-5 flex h-10 w-10 items-center justify-center rounded-[8px] bg-[var(--accent-fill)] text-[18px] font-semibold text-white"
         >
           E
         </span>
       ) : null}
-      <h1 className="text-[22px] font-semibold leading-[28px] [text-wrap:balance]">{title}</h1>
+      <h1 className="text-[20px] font-semibold leading-[28px] tracking-[-0.01em] [text-wrap:balance]">
+        {title}
+      </h1>
       <p className="mt-2 text-[14px] leading-[20px] text-[var(--text-secondary)] [text-wrap:pretty]">
         {description}
       </p>
       {actions ? (
-        <div className="mt-5 flex flex-wrap items-center justify-center gap-2">{actions}</div>
+        <div className="mt-6 flex flex-wrap items-center justify-center gap-2">{actions}</div>
       ) : null}
       {detail ? (
-        <p className="mt-5 text-[12px] leading-[16px] text-[var(--text-secondary)] [overflow-wrap:anywhere]">
+        <p className="mt-6 text-[12px] leading-[16px] text-[var(--text-tertiary)] [overflow-wrap:anywhere]">
           {detail}
         </p>
       ) : null}

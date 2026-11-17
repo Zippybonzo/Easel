@@ -13,11 +13,18 @@ import {
   type LucideIcon,
   MessageSquare,
   Moon,
+  PenLine,
+  Search,
+  ShieldCheck,
   SquareTerminal,
+  Table2,
   Users,
   Workflow,
 } from "@/ui/icons";
-import type { CSSProperties, ReactNode } from "react";
+import type { CSSProperties, ComponentType, ReactNode } from "react";
+import { EaselAgentFace } from "../ai/agent-avatar";
+import { AiMark } from "../ai/mark";
+import { AgentIllustration } from "./illustrations/agent";
 import { BlankEaselIllustration } from "./illustrations/blank-easel";
 import { BoardIllustration } from "./illustrations/board";
 import { CollabIllustration } from "./illustrations/collab";
@@ -34,13 +41,12 @@ const ROOT_ID = "mk";
 type Feature = {
   id: string;
   eyebrow: string;
-  icon: LucideIcon;
+  icon: LucideIcon | ComponentType<{ size?: number; "aria-hidden"?: boolean }>;
   tint: string;
   title: string;
   body: string;
   points: string[];
   art: (props: { className?: string }) => ReactNode;
-  live?: boolean;
 };
 
 const FEATURES: Feature[] = [
@@ -59,6 +65,20 @@ const FEATURES: Feature[] = [
     art: PagesIllustration,
   },
   {
+    id: "ai",
+    eyebrow: "Easel Agent",
+    icon: AgentMark,
+    tint: "ai",
+    title: "An agent that already knows your work.",
+    body: "Ask a question and Easel Agent answers from your own pages, with sources. Then hand it the work: it drafts pages, tidies databases and builds whole trackers in front of you, with exactly your permissions.",
+    points: [
+      "Answers with citations from your workspace",
+      "Writes and edits in the page while you watch",
+      "Custom agents that run on a schedule or watch for changes",
+    ],
+    art: AgentIllustration,
+  },
+  {
     id: "databases",
     eyebrow: "Databases",
     icon: Database,
@@ -71,13 +91,12 @@ const FEATURES: Feature[] = [
       "Several data sources in one database",
     ],
     art: BoardIllustration,
-    live: true,
   },
   {
     id: "collaboration",
     eyebrow: "Collaboration",
     icon: Users,
-    tint: "purple",
+    tint: "pink",
     title: "Edit together, in real time.",
     body: "See who is on the page, follow their cursors and talk it through in comments, right where the work is.",
     points: [
@@ -86,7 +105,6 @@ const FEATURES: Feature[] = [
       "Page history with restore",
     ],
     art: CollabIllustration,
-    live: true,
   },
   {
     id: "sharing",
@@ -115,19 +133,18 @@ const FEATURES: Feature[] = [
       "Response summaries per question",
     ],
     art: FormsIllustration,
-    live: true,
   },
   {
     id: "self-hosting",
     eyebrow: "Self-hosting",
     icon: Code2,
-    tint: "pink",
+    tint: "brown",
     title: "Yours to run, on your own Cloudflare.",
     body: "Easel is open source and deploys to your own Cloudflare account as one Worker with D1, R2 and Durable Objects. Your pages live in your database.",
     points: [
       "Open source under the AGPL",
       "Discord sign-in with role sync, or invite links",
-      "AI is optional, and off until you turn it on",
+      "AI through your own OpenRouter key, off until you turn it on",
     ],
     art: SelfHostIllustration,
   },
@@ -142,7 +159,7 @@ const EXTRAS: { icon: LucideIcon; tint: string; title: string; body: string }[] 
   },
   {
     icon: MessageSquare,
-    tint: "purple",
+    tint: "pink",
     title: "Comments and mentions",
     body: "Discuss on the page, mention people and pages, and catch up in your inbox.",
   },
@@ -184,18 +201,50 @@ const EXTRAS: { icon: LucideIcon; tint: string; title: string; body: string }[] 
   },
 ];
 
+const AI_TOOLS: { icon: LucideIcon; title: string; body: string }[] = [
+  {
+    icon: PenLine,
+    title: "Writing tools",
+    body: "Select any text to rewrite, shorten, translate or continue it, right where it sits.",
+  },
+  {
+    icon: Table2,
+    title: "Databases from a sentence",
+    body: "Describe a database and get it built; fill columns, filters and formulas the same way.",
+  },
+  {
+    icon: Search,
+    title: "Ask from search",
+    body: "Type a question into ⌘K and get an answer from your pages, sources included.",
+  },
+  {
+    icon: ShieldCheck,
+    title: "Your models, your rules",
+    body: "Pick models per workspace, set a monthly budget, and see every action AI took.",
+  },
+];
+
 const NAV = [
   { href: "#pages", label: "Features" },
+  { href: "#ai", label: "AI" },
   { href: "#databases", label: "Databases" },
   { href: "#collaboration", label: "Collaboration" },
   { href: "#self-hosting", label: "Self-hosting" },
 ];
 
+/** A colour's tint and ink for an icon's square. Purple is AI's alone, so it is spelled "ai". */
 const tint = (name: string) =>
-  ({
-    "--mk-tint": `var(--color-bg-${name})`,
-    "--mk-tint-ink": `var(--callout-icon-${name})`,
-  }) as CSSProperties;
+  (name === "ai"
+    ? { "--mk-tint": "var(--ai-bg-strong)", "--mk-tint-ink": "var(--ai-text)" }
+    : {
+        "--mk-tint": `var(--color-bg-${name})`,
+        "--mk-tint-ink": `var(--callout-icon-${name})`,
+      }) as CSSProperties;
+
+/** The eyebrow's icon for Easel Agent: its own face, the little easel, in AI's purple. */
+function AgentMark({ size = 16 }: { size?: number }) {
+  return <EaselAgentFace size={size + 4} />;
+}
 
 function Mark() {
   return (
@@ -236,8 +285,8 @@ function FeatureRow({ feature, index }: { feature: Feature; index: number }) {
           ))}
         </ul>
       </div>
-      <div className="mk-panel" data-reveal style={{ "--d": 1 } as CSSProperties}>
-        <div className="mk-panel-art" data-live={feature.live || undefined}>
+      <div className="mk-panel" data-reveal>
+        <div className="mk-panel-art" data-live>
           <Art className="mk-art" />
         </div>
       </div>
@@ -250,6 +299,7 @@ export function Landing({ signInHref }: { signInHref: string }) {
     <div id={ROOT_ID} className="mk">
       <SketchDefs />
       <LandingMotion rootId={ROOT_ID} />
+      <span className="mk-top" data-mk-top aria-hidden />
       <a href="#main" className="mk-skip">
         Skip to content
       </a>
@@ -281,7 +331,8 @@ export function Landing({ signInHref }: { signInHref: string }) {
               Where your team’s work takes shape.
             </h1>
             <p className="mk-lede mk-rise" style={{ "--d": 2 } as CSSProperties}>
-              Pages, databases and forms in one calm workspace that you run yourself.
+              Pages, databases and forms in one calm workspace you run yourself, with an AI agent
+              that knows your work and does only what you let it.
             </p>
             <div className="mk-ctas mk-rise" style={{ "--d": 3 } as CSSProperties}>
               <a href={signInHref} className="mk-btn mk-btn-lg">
@@ -304,20 +355,42 @@ export function Landing({ signInHref }: { signInHref: string }) {
           ))}
         </div>
 
+        <section className="mk-extras mk-ai-tools" aria-labelledby="mk-ai-title">
+          <span className="mk-ai-badge" data-reveal aria-hidden>
+            <AiMark size={22} />
+          </span>
+          <h2 id="mk-ai-title" className="mk-h2 mk-center" data-reveal>
+            AI in the places you already work.
+          </h2>
+          <p className="mk-body mk-center mk-sub" data-reveal>
+            No separate app and no copy and paste. The same purple squiggle turns up wherever AI can
+            help, and stays out of the way everywhere else.
+          </p>
+          <ul className="mk-grid">
+            {AI_TOOLS.map((x) => {
+              const Icon = x.icon;
+              return (
+                <li key={x.title} className="mk-tile" data-reveal>
+                  <span className="mk-tile-icon">
+                    <Icon size={18} aria-hidden />
+                  </span>
+                  <h3 className="mk-h3">{x.title}</h3>
+                  <p>{x.body}</p>
+                </li>
+              );
+            })}
+          </ul>
+        </section>
+
         <section className="mk-extras" aria-labelledby="mk-extras-title">
           <h2 id="mk-extras-title" className="mk-h2 mk-center" data-reveal>
             And the details you’d expect.
           </h2>
           <ul className="mk-grid">
-            {EXTRAS.map((x, i) => {
+            {EXTRAS.map((x) => {
               const Icon = x.icon;
               return (
-                <li
-                  key={x.title}
-                  className="mk-tile"
-                  data-reveal
-                  style={{ ...tint(x.tint), "--d": i % 4 } as CSSProperties}
-                >
+                <li key={x.title} className="mk-tile" data-reveal style={tint(x.tint)}>
                   <span className="mk-tile-icon">
                     <Icon size={18} aria-hidden />
                   </span>
@@ -337,7 +410,8 @@ export function Landing({ signInHref }: { signInHref: string }) {
                 A blank page, ready when you are.
               </h2>
               <p className="mk-body">
-                Sign in with Discord, or with the username your workspace gave you.
+                Sign in with Discord, or with the username your workspace gave you. Easel Agent will
+                be there when you want it.
               </p>
               <div className="mk-ctas">
                 <a href={signInHref} className="mk-btn mk-btn-lg">

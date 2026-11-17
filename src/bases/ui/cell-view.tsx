@@ -202,7 +202,7 @@ export function CellView({
               <span
                 key={a.id}
                 title={a.name}
-                className="inline-flex h-[20px] max-w-[140px] shrink-0 items-center gap-1 rounded-[3px] bg-[var(--bg-hover)] px-1.5 text-[12px]"
+                className="inline-flex h-[20px] max-w-[140px] shrink-0 items-center gap-1 rounded-[4px] bg-[var(--bg-hover)] px-1.5 text-[12px]"
               >
                 <FileText size={14} aria-hidden className="shrink-0 text-[var(--text-tertiary)]" />
                 <span className="truncate">{a.name}</span>
@@ -217,7 +217,7 @@ export function CellView({
           {(value as LinkRef[]).map((l) => (
             <span
               key={l.id}
-              className="inline-flex h-[20px] max-w-[200px] shrink-0 items-center rounded-[3px] bg-[var(--accent-bg)] px-1.5 text-[12px] text-[var(--accent)]"
+              className="inline-flex h-[20px] max-w-[200px] shrink-0 items-center rounded-[4px] bg-[var(--accent-bg)] px-1.5 text-[12px] text-[var(--accent-text)]"
             >
               <span className="truncate">{l.label || `Record ${l.id}`}</span>
             </span>
@@ -285,7 +285,7 @@ export function CellView({
       if (value && typeof value === "object" && "error" in (value as object))
         return (
           <span
-            className="text-[12px] font-medium text-[var(--danger)]"
+            className="text-[12px] font-medium text-[var(--danger-text)]"
             title="This formula could not be computed"
           >
             #ERROR

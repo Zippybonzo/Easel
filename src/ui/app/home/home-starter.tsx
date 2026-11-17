@@ -7,12 +7,12 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 
 const tileClass =
-  "easel-hover flex min-h-[52px] items-center gap-3 rounded-[12px] bg-[var(--bg-primary)] px-3 py-2 text-left hover:bg-[var(--bg-hover)] focus-visible:outline-offset-2";
+  "easel-hover flex min-h-[52px] items-center gap-3 rounded-[8px] bg-[var(--bg-primary)] px-3 py-2 text-left hover:bg-[var(--bg-hover)] focus-visible:outline-offset-2";
 
 function Tile({ icon, title, hint }: { icon: ReactNode; title: string; hint: string }) {
   return (
     <>
-      <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-[8px] bg-[var(--bg-secondary)] text-[var(--text-secondary)]">
+      <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-[6px] bg-[var(--bg-secondary)] text-[var(--text-secondary)]">
         {icon}
       </span>
       <span className="flex min-w-0 flex-col">

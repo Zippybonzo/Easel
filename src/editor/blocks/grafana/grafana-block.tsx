@@ -58,7 +58,7 @@ function Notice({
         <button
           type="button"
           onClick={onAction}
-          className="easel-hover shrink-0 rounded-[6px] px-1.5 py-0.5 text-[13px] font-medium text-[var(--accent)] hover:bg-[var(--bg-active)]"
+          className="easel-hover shrink-0 rounded-[4px] px-1.5 py-0.5 text-[13px] font-medium text-[var(--accent)] hover:bg-[var(--bg-active)]"
         >
           {action}
         </button>
@@ -253,7 +253,7 @@ function GrafanaBlockView({ block, editor }: { block: any; editor: any }) {
   const notice = statusNotice(status, role === "owner" || role === "admin");
   let body: React.ReactNode;
   if (status.state === "loading")
-    body = <div className="easel-skeleton h-[46px] w-full rounded-[8px]" />;
+    body = <div className="easel-skeleton h-[46px] w-full rounded-[6px]" />;
   else if (notice) body = notice;
   else if (empty)
     body = (

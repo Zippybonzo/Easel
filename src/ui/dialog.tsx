@@ -37,8 +37,8 @@ export function DialogContent({
           mobile
             ? fullScreenOnMobile
               ? "easel-drawer fixed inset-0"
-              : "easel-sheet easel-sheet-grip fixed inset-x-0 bottom-0 rounded-t-[16px] pt-3"
-            : "easel-modal fixed left-1/2 top-1/2 max-h-[85vh] w-[calc(100vw-32px)] rounded-[14px]",
+              : "easel-sheet easel-sheet-grip fixed inset-x-0 bottom-0 rounded-t-[12px] pt-3"
+            : "easel-modal fixed left-1/2 top-1/2 max-h-[85vh] w-[calc(100vw-32px)] rounded-[12px]",
           className,
         )}
         style={
@@ -81,7 +81,7 @@ export function DialogContent({
         {!hideClose ? (
           <DialogPrimitive.Close
             className={cn(
-              "easel-hover easel-tap-target absolute right-3 flex h-7 w-7 items-center justify-center rounded-[8px] text-[var(--text-secondary)] hover:bg-[var(--bg-hover)]",
+              "easel-hover easel-press easel-tap-target absolute right-3 flex h-7 w-7 items-center justify-center rounded-[6px] text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] active:bg-[var(--bg-active)]",
               mobile && !fullScreenOnMobile ? "top-5" : "top-3",
             )}
             aria-label="Close"

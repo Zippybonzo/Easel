@@ -12,10 +12,10 @@ export const MenuSub = DropdownMenu.Sub;
 export const MenuPortal = DropdownMenu.Portal;
 
 export const menuContentClass =
-  "easel-popper easel-menu easel-scroll z-50 flex min-w-[180px] max-w-[calc(100vw-24px)] flex-col overflow-y-auto overflow-x-hidden rounded-[12px] bg-[var(--bg-primary)] p-1 text-[14px]";
+  "easel-popper easel-menu easel-scroll z-50 flex min-w-[180px] max-w-[calc(100vw-24px)] flex-col overflow-y-auto overflow-x-hidden rounded-[8px] bg-[var(--bg-primary)] p-1 text-[14px]";
 
 export const menuItemClass =
-  "easel-hover group/item flex min-h-[30px] cursor-pointer select-none items-center gap-2 rounded-[8px] px-2 outline-none data-[highlighted]:bg-[var(--bg-hover)] data-[disabled]:pointer-events-none data-[disabled]:opacity-40";
+  "easel-hover group/item flex min-h-[28px] cursor-pointer select-none items-center gap-2 rounded-[6px] px-2 outline-none data-[highlighted]:bg-[var(--bg-hover)] data-[disabled]:pointer-events-none data-[disabled]:opacity-40";
 
 export function MenuContent({
   children,
@@ -267,6 +267,8 @@ export function MenuSubContent({
     <DropdownMenu.Portal>
       <DropdownMenu.SubContent
         sideOffset={4}
+        // Lifts the submenu by its own padding so its first row lines up with the row that opened it.
+        alignOffset={-4}
         collisionPadding={12}
         className={cn(menuContentClass, className)}
         style={{

@@ -37,7 +37,7 @@ export async function StarterCard({
       <SketchDefsOnce />
       <PageLink
         intent={{ id: page.id, title, icon, kind: "page" }}
-        className="group flex w-[232px] max-w-full flex-col overflow-hidden rounded-[12px] bg-[var(--bg-primary)] shadow-[var(--shadow-card)] transition-shadow hover:shadow-[var(--shadow-card-hover)] focus-visible:outline-offset-2"
+        className="group flex w-[232px] max-w-full flex-col overflow-hidden rounded-[8px] bg-[var(--bg-primary)] shadow-[var(--shadow-card)] transition-shadow hover:shadow-[var(--shadow-card-hover)] focus-visible:outline-offset-2"
       >
         <span className="flex h-[96px] items-center justify-center bg-[var(--bg-secondary)]">
           <ChecklistEaselArt className="h-[84px] w-auto" />

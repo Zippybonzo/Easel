@@ -1,6 +1,7 @@
 "use client";
 
 import { wantsContents } from "@/lib/contents-rail";
+import { scrollBehavior } from "@/lib/motion";
 import { ListTree } from "@/ui/icons";
 import { type RefObject, useEffect, useState } from "react";
 
@@ -52,7 +53,7 @@ export function useDocumentHeadings(rootRef: RefObject<HTMLElement | null>, enab
 function scrollToHeading(id: string) {
   document
     .querySelector(`[data-id="${CSS.escape(id)}"]`)
-    ?.scrollIntoView({ behavior: "smooth", block: "start" });
+    ?.scrollIntoView({ behavior: scrollBehavior(), block: "start" });
 }
 
 function useActiveHeading(headings: DocHeading[]) {
@@ -222,7 +223,7 @@ export function TocInline({ headings, editable }: { headings: DocHeading[]; edit
         <a
           key={h.id}
           href={`#${h.id}`}
-          className="easel-hover block truncate rounded-[8px] px-1.5 py-[3px] text-[14px] leading-[21px] text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] active:bg-[var(--bg-active)]"
+          className="easel-hover block truncate rounded-[6px] px-1.5 py-[3px] text-[14px] leading-[21px] text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] active:bg-[var(--bg-active)]"
           style={{ marginLeft: indent(h.level, min) }}
           onClick={(e) => {
             e.preventDefault();

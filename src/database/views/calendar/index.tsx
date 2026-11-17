@@ -428,7 +428,7 @@ export function CalendarView({ store }: { store: DatabaseStore }) {
                                 </button>
                               </PopoverTrigger>
                               <PopoverContent className="w-[240px] p-1">
-                                <div className="flex h-[26px] items-center px-2 text-[12px] font-medium text-[var(--text-tertiary)]">
+                                <div className="flex h-[26px] items-center px-2 text-[12px] font-medium text-[var(--text-secondary)]">
                                   {dayLabel}
                                 </div>
                                 {dayEvents.map((row) => (
@@ -436,7 +436,7 @@ export function CalendarView({ store }: { store: DatabaseStore }) {
                                     <button
                                       type="button"
                                       onClick={() => openRow(row.id)}
-                                      className="easel-hover flex min-h-[30px] w-full items-center gap-2 rounded-[8px] px-2 text-left text-[14px] hover:bg-[var(--bg-hover)] data-[state=open]:bg-[var(--bg-hover)]"
+                                      className="easel-hover flex min-h-[30px] w-full items-center gap-2 rounded-[6px] px-2 text-left text-[14px] hover:bg-[var(--bg-hover)] data-[state=open]:bg-[var(--bg-hover)]"
                                     >
                                       <PageIcon icon={row.icon} size={14} fallback={false} />
                                       <span className="truncate">{row.title || "Untitled"}</span>

@@ -300,7 +300,7 @@ export function SearchResults({
               kind: hit.kind,
             })
           }
-          className="easel-hover flex gap-2.5 rounded-[8px] px-2 py-2 hover:bg-[var(--bg-hover)] focus-visible:outline-offset-[-2px] data-[state=open]:bg-[var(--bg-hover)]"
+          className="easel-hover flex gap-2.5 rounded-[6px] px-2 py-2 hover:bg-[var(--bg-hover)] focus-visible:outline-offset-[-2px] data-[state=open]:bg-[var(--bg-hover)]"
         >
           <span className="flex h-[22px] shrink-0 items-center">
             <PageIcon icon={hit.icon} size={18} kind={hit.kind} />
@@ -369,7 +369,7 @@ export function SearchResults({
         {loading ? (
           <Loader2
             size={15}
-            className="easel-spin absolute right-3 top-1/2 -translate-y-1/2 text-[var(--text-tertiary)]"
+            className="easel-spin easel-fade absolute right-3 top-1/2 -translate-y-1/2 text-[var(--text-tertiary)]"
           />
         ) : null}
       </div>
@@ -459,32 +459,36 @@ export function SearchResults({
           onRetry={() => start(filters)}
         />
       ) : searching && !loading ? (
-        <EmptyState
-          icon={<Search size={16} />}
-          title={query ? `No pages match “${query}”` : "No pages match these filters"}
-          description={
-            filterCount
-              ? `Nothing matches with ${filterCount === 1 ? "this filter" : "these filters"}.`
-              : "Try fewer words, or the start of a word."
-          }
-          action={
-            filterCount ? (
-              <Button variant="outline" size="sm" onClick={clearFilters}>
-                Clear filters
-              </Button>
-            ) : undefined
-          }
-        />
+        <div className="easel-fade">
+          <EmptyState
+            icon={<Search size={16} />}
+            title={query ? `No pages match “${query}”` : "No pages match these filters"}
+            description={
+              filterCount
+                ? `Nothing matches with ${filterCount === 1 ? "this filter" : "these filters"}.`
+                : "Try fewer words, or the start of a word."
+            }
+            action={
+              filterCount ? (
+                <Button variant="outline" size="sm" onClick={clearFilters}>
+                  Clear filters
+                </Button>
+              ) : undefined
+            }
+          />
+        </div>
       ) : !searching ? (
-        <EmptyState
-          icon={<Search size={16} />}
-          title={
-            filters.teamspaceId && teamspaceNames.get(filters.teamspaceId)
-              ? `Search ${teamspaceNames.get(filters.teamspaceId)}`
-              : "Search your workspace"
-          }
-          description="Results appear as you type. Filter by type, place, person or date, or type in:, by:, type:, edited: or is: in the search box."
-        />
+        <div className="easel-fade">
+          <EmptyState
+            icon={<Search size={16} />}
+            title={
+              filters.teamspaceId && teamspaceNames.get(filters.teamspaceId)
+                ? `Search ${teamspaceNames.get(filters.teamspaceId)}`
+                : "Search your workspace"
+            }
+            description="Results appear as you type. Narrow them with the filters above, or by typing in: or by: in the box."
+          />
+        </div>
       ) : null}
     </div>
   );

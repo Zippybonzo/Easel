@@ -4,7 +4,7 @@ import { ApiError, apiGet } from "@/lib/fetcher";
 import type { UsageSummary } from "@/server/ai/usage";
 import { Button } from "@/ui/button";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { SettingsSection, SettingsSkeleton } from "../primitives";
+import { SettingsEmpty, SettingsSection, SettingsSkeleton } from "../primitives";
 import { type UsageRangeKey, UsageReport } from "./usage-report";
 import type { AiSettingsData } from "./use-ai-settings";
 
@@ -55,12 +55,15 @@ export function UsageSettings({ data }: { data: AiSettingsData }) {
       description="What AI has cost this workspace. 1,000 credits are $1. Models that are free cost nothing."
     >
       {error && !summary ? (
-        <div className="py-6 text-[14px]">
-          <p className="text-[var(--text-secondary)]">{error}</p>
-          <Button className="mt-3" variant="outline" onClick={() => load(range)}>
-            Try again
-          </Button>
-        </div>
+        <SettingsEmpty
+          action={
+            <Button size="sm" variant="outline" onClick={() => load(range)}>
+              Try again
+            </Button>
+          }
+        >
+          {error}
+        </SettingsEmpty>
       ) : !summary ? (
         <SettingsSkeleton rows={4} />
       ) : (
@@ -72,7 +75,11 @@ export function UsageSettings({ data }: { data: AiSettingsData }) {
           {error ? (
             <p role="alert" className="mb-3 text-[13px] text-[var(--danger-text)]">
               {error}{" "}
-              <button type="button" className="underline" onClick={() => load(range)}>
+              <button
+                type="button"
+                className="rounded-[4px] underline underline-offset-2 outline-none focus-visible:shadow-[var(--shadow-focus)]"
+                onClick={() => load(range)}
+              >
                 Try again
               </button>
             </p>

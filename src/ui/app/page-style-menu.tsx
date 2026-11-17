@@ -23,7 +23,7 @@ import {
   pageStyleAttributes,
   resetKeys,
   setTitleAlign,
-} from "@/lib/page-style";
+} from "@/lib/page-style-core";
 import { Check, Palette, RotateCcw } from "@/ui/icons";
 import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
 import { useRouter } from "next/navigation";
@@ -145,7 +145,7 @@ export function Segmented<T extends string>({
       <div
         role="radiogroup"
         aria-label={label}
-        className="flex rounded-[6px] bg-[var(--bg-hover)] p-0.5"
+        className="flex rounded-[4px] bg-[var(--bg-hover)] p-0.5"
       >
         {options.map((option) => (
           <button
@@ -172,7 +172,7 @@ export function Segmented<T extends string>({
 
 function SectionLabel({ children }: { children: ReactNode }) {
   return (
-    <div className="flex h-[26px] items-center px-2 text-[12px] font-medium text-[var(--text-tertiary)]">
+    <div className="flex h-[26px] items-center px-2 text-[12px] font-medium text-[var(--text-secondary)]">
       {children}
     </div>
   );

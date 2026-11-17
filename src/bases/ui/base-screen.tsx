@@ -211,7 +211,7 @@ function BaseHeader({
           <button
             type="button"
             aria-label={canManage ? "Change icon" : "Base icon"}
-            className="easel-hover flex h-7 w-7 shrink-0 items-center justify-center rounded-[8px] disabled:cursor-default enabled:hover:bg-[var(--bg-hover)] enabled:active:bg-[var(--bg-active)] data-[state=open]:bg-[var(--bg-hover)]"
+            className="easel-hover flex h-7 w-7 shrink-0 items-center justify-center rounded-[6px] disabled:cursor-default enabled:hover:bg-[var(--bg-hover)] enabled:active:bg-[var(--bg-active)] data-[state=open]:bg-[var(--bg-hover)]"
           >
             <PageIcon icon={bundle.base.pageIcon as never} kind="base" size={20} />
           </button>
@@ -254,7 +254,7 @@ function BaseHeader({
             setEditing(true);
           }}
           title={canManage ? "Rename" : undefined}
-          className="easel-hover h-7 min-w-0 max-w-[120px] shrink truncate rounded-[8px] px-1.5 text-[14px] font-semibold disabled:cursor-default enabled:hover:bg-[var(--bg-hover)] enabled:active:bg-[var(--bg-active)] sm:max-w-[260px]"
+          className="easel-hover h-7 min-w-0 max-w-[120px] shrink truncate rounded-[6px] px-1.5 text-[14px] font-semibold disabled:cursor-default enabled:hover:bg-[var(--bg-hover)] enabled:active:bg-[var(--bg-active)] sm:max-w-[260px]"
         >
           {bundle.base.name || "Untitled base"}
         </button>
@@ -370,7 +370,7 @@ function BaseHeader({
                   }
                 }}
               >
-                Move to trash
+                Move to Trash
               </MenuItem>
             ) : null}
           </MenuContent>

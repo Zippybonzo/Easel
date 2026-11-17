@@ -37,10 +37,11 @@ import { FormHeaderEditor, FormSettingsPanel } from "./settings-panel";
 import { QUESTION_PROPERTY_TYPES, buildFormSlashItems } from "./slash-menu";
 
 const TAB_CLASS =
-  "easel-hover h-7 rounded-[8px] px-2 text-[14px] font-medium capitalize hover:bg-[var(--bg-hover)] active:bg-[var(--bg-active)]";
+  "easel-hover h-7 rounded-[6px] px-2 text-[14px] font-medium capitalize hover:bg-[var(--bg-hover)] active:bg-[var(--bg-active)]";
 const MENU_ROW_CLASS =
-  "easel-hover flex min-h-[30px] w-full items-center gap-2 rounded-[8px] px-2 text-left text-[14px] hover:bg-[var(--bg-hover)] active:bg-[var(--bg-active)]";
-const MENU_LABEL_CLASS = "px-2 pb-1 pt-1.5 text-[12px] font-medium text-[var(--text-tertiary)]";
+  "easel-hover flex min-h-[30px] w-full items-center gap-2 rounded-[6px] px-2 text-left text-[14px] hover:bg-[var(--bg-hover)] active:bg-[var(--bg-active)]";
+const MENU_LABEL_CLASS =
+  "flex h-[26px] items-center px-2 text-[12px] font-medium text-[var(--text-secondary)]";
 
 const RETYPE_LABEL: Record<string, string> = {
   email: "an email",
@@ -220,8 +221,8 @@ export function FormBuilder({ viewId, store }: { viewId: string; store: Database
           <Skeleton className="h-7 w-20" />
         </div>
         <Skeleton className="mt-2 h-8 w-56" />
-        <Skeleton className="h-24 w-full max-w-[280px]" radius={12} />
-        <Skeleton className="h-24 w-full max-w-[280px]" radius={12} />
+        <Skeleton className="h-24 w-full max-w-[280px]" radius={8} />
+        <Skeleton className="h-24 w-full max-w-[280px]" radius={8} />
       </div>
     );
 
@@ -269,7 +270,7 @@ export function FormBuilder({ viewId, store }: { viewId: string; store: Database
       {tab === "build" ? (
         <BuilderCanvas form={form} doc={doc} store={store} onDocumentChange={onDocumentChange} />
       ) : tab === "preview" ? (
-        <div className="rounded-[12px] border border-[var(--border)] p-4 sm:p-6">
+        <div className="p-1 sm:p-2">
           <FormRuntime form={{ ...form, document: doc }} preview />
         </div>
       ) : (
@@ -531,7 +532,7 @@ function BuilderCanvas({
 
   return (
     <FormSchemaProvider value={{ properties, questions, sections: sectionRefs }}>
-      <div className="easel-editor rounded-[12px] border border-[var(--border)] p-4">
+      <div className="easel-editor p-1 sm:p-2">
         <BlockNoteView
           editor={editor}
           onChange={() => onDocumentChange(editor.document as any[])}

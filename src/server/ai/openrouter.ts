@@ -472,6 +472,28 @@ export async function fetchImageModelList(): Promise<unknown[]> {
   }
 }
 
+/**
+ * Which models have at least one Zero Data Retention endpoint (`/endpoints/zdr`), by model id.
+ * Public like the model lists. Null when it can't be read, which the catalog takes as "unknown"
+ * rather than "none": a workspace with zero retention on then sees every model, as before.
+ */
+export async function fetchZdrModelIds(): Promise<Set<string> | null> {
+  try {
+    const res = await fetch(`${baseUrl()}/endpoints/zdr`, {
+      headers: { accept: "application/json" },
+    });
+    if (!res.ok) return null;
+    const data = (await res.json()) as { data?: { model_id?: unknown }[] };
+    if (!Array.isArray(data.data)) return null;
+    const ids = new Set<string>();
+    for (const endpoint of data.data)
+      if (typeof endpoint?.model_id === "string") ids.add(endpoint.model_id);
+    return ids.size ? ids : null;
+  } catch {
+    return null;
+  }
+}
+
 export type KeyStatus = {
   configured: boolean;
   ok: boolean;

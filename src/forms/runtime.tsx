@@ -46,7 +46,7 @@ type Question = {
 /** The public page sets these so cards sit above the page in every theme; elsewhere they fall back. */
 const CARD_SURFACE = "bg-[var(--form-card,var(--bg-primary))]";
 const PAGE_SURFACE = "bg-[var(--form-page,var(--bg-primary))]";
-const CARD_CLASS = `rounded-[12px] ${CARD_SURFACE} shadow-[var(--shadow-card)]`;
+const CARD_CLASS = `rounded-[8px] ${CARD_SURFACE} shadow-[var(--shadow-card)]`;
 const PROGRESS_FILL_CLASS =
   "block h-full rounded-full bg-[var(--accent)] transition-[width] duration-(--dur-panel) ease-(--ease-out)";
 
@@ -210,7 +210,7 @@ export function FormRuntime({
         className={`easel-fade flex flex-col items-center px-6 py-14 text-center outline-none ${CARD_CLASS}`}
       >
         <span className="flex h-10 w-10 items-center justify-center rounded-full bg-[var(--accent-bg)] text-[var(--accent)]">
-          <Check size={16} aria-hidden />
+          <Check size={16} aria-hidden className="easel-check" />
         </span>
         <p className="mt-4 max-w-[440px] whitespace-pre-wrap text-[16px] font-medium leading-[24px] [overflow-wrap:anywhere] [text-wrap:balance]">
           {settings.confirmationMessage || "Thanks — your response has been recorded."}
@@ -234,7 +234,7 @@ export function FormRuntime({
 
   if (settings.accepting === false && !preview)
     return (
-      <p className="py-16 text-center text-[15px] leading-[22px] text-[var(--text-secondary)] [text-wrap:balance]">
+      <p className="py-16 text-center text-[14px] leading-[20px] text-[var(--text-secondary)] [text-wrap:balance]">
         This form is no longer accepting responses.
       </p>
     );
@@ -403,7 +403,7 @@ export function FormRuntime({
     return text ? (
       <p
         key={block.id}
-        className="text-[15px] leading-[22px] text-[var(--text-secondary)] [overflow-wrap:anywhere]"
+        className="text-[14px] leading-[20px] text-[var(--text-secondary)] [overflow-wrap:anywhere] [text-wrap:pretty]"
       >
         {text}
       </p>
@@ -436,7 +436,13 @@ export function FormRuntime({
       ) : null}
       {paged ? <SectionHeader section={section} index={current} total={sections.length} /> : null}
 
-      {(paged ? section.blocks : form.document).map(renderBlock)}
+      {paged ? (
+        <div key={current} className="easel-fade-up flex flex-col gap-3 sm:gap-4">
+          {section.blocks.map(renderBlock)}
+        </div>
+      ) : (
+        form.document.map(renderBlock)
+      )}
 
       <input
         type="text"
@@ -456,7 +462,7 @@ export function FormRuntime({
       {failure ? (
         <p
           role="alert"
-          className="rounded-[8px] bg-[var(--color-bg-red)] px-3 py-2 text-[14px] leading-[20px] [text-wrap:pretty]"
+          className="rounded-[6px] bg-[var(--color-bg-red)] px-3 py-2 text-[14px] leading-[20px] [text-wrap:pretty]"
         >
           {failure}
         </p>
@@ -518,12 +524,12 @@ function SectionHeader({
         </span>
       </div>
       {section.title ? (
-        <h2 className="text-[24px] font-semibold leading-[30px] [overflow-wrap:anywhere] [text-wrap:balance]">
+        <h2 className="text-[24px] font-semibold leading-[30px] tracking-[-0.01em] [overflow-wrap:anywhere] [text-wrap:balance]">
           {section.title}
         </h2>
       ) : null}
       {section.description ? (
-        <p className="whitespace-pre-wrap text-[15px] leading-[22px] text-[var(--text-secondary)] [overflow-wrap:anywhere]">
+        <p className="whitespace-pre-wrap text-[14px] leading-[20px] text-[var(--text-secondary)] [overflow-wrap:anywhere] [text-wrap:pretty]">
           {section.description}
         </p>
       ) : null}

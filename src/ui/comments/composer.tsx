@@ -155,7 +155,7 @@ export function Composer({
     <div className={cn("relative", className)}>
       {open ? (
         <div
-          className="easel-popper absolute bottom-full left-0 right-0 z-20 mb-1 overflow-hidden rounded-[12px] bg-[var(--bg-primary)] p-1"
+          className="easel-popper absolute bottom-full left-0 right-0 z-20 mb-1 overflow-hidden rounded-[8px] bg-[var(--bg-primary)] p-1"
           style={{ boxShadow: "var(--shadow-popover)" }}
           role="listbox"
           aria-label="Mention someone"
@@ -172,7 +172,7 @@ export function Composer({
               }}
               onMouseEnter={() => setIndex(i)}
               className={cn(
-                "flex min-h-[30px] w-full items-center gap-2 rounded-[8px] px-2 text-left text-[14px]",
+                "flex min-h-[28px] w-full items-center gap-2 rounded-[6px] px-2 text-left text-[14px]",
                 i === index ? "bg-[var(--bg-hover)]" : "",
               )}
             >
@@ -198,7 +198,7 @@ export function Composer({
       </div>
       <div
         aria-busy={busy || undefined}
-        className="flex items-end gap-1 rounded-[8px] bg-[var(--bg-input)] py-1 pl-2 pr-1 shadow-[inset_0_0_0_1px_var(--border)] transition-shadow focus-within:shadow-[var(--shadow-focus)]"
+        className="flex items-end gap-1 rounded-[6px] bg-[var(--bg-input)] py-1 pl-2 pr-1 shadow-[inset_0_0_0_1px_var(--border)] transition-shadow focus-within:shadow-[var(--shadow-focus)]"
       >
         <textarea
           ref={ref}

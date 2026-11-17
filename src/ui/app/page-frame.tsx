@@ -6,7 +6,7 @@ import {
   pageStyleAttributes,
   resolvePageWidth,
   resolvedIconPosition,
-} from "@/lib/page-style";
+} from "@/lib/page-style-core";
 import { type CSSProperties, type ReactNode, type Ref, forwardRef } from "react";
 import { ICON_PIXELS, PAGE_COLUMN_CLASS, pageColumnStyle } from "./page-layout";
 

@@ -64,7 +64,7 @@ export function PageDiscussion({ pageId, canComment }: { pageId: string; canComm
               openPanel("comments");
               requestComment({ kind: "focus", pageId, threadId: root.threadId });
             }}
-            className="easel-hover -mx-1.5 flex w-[calc(100%+12px)] items-start gap-2 rounded-[8px] px-1.5 py-1.5 text-left hover:bg-[var(--bg-hover)] active:bg-[var(--bg-active)]"
+            className="easel-hover -mx-1.5 flex w-[calc(100%+12px)] items-start gap-2 rounded-[6px] px-1.5 py-1.5 text-left hover:bg-[var(--bg-hover)] active:bg-[var(--bg-active)]"
           >
             <Avatar
               name={root.author?.name ?? "Someone"}
@@ -91,7 +91,7 @@ export function PageDiscussion({ pageId, canComment }: { pageId: string; canComm
         <button
           type="button"
           onClick={() => openPanel("comments")}
-          className="easel-hover -mx-1.5 flex h-7 items-center rounded-[8px] px-1.5 text-[13px] tabular-nums text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] active:bg-[var(--bg-active)]"
+          className="easel-hover -mx-1.5 flex h-7 items-center rounded-[6px] px-1.5 text-[13px] tabular-nums text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] active:bg-[var(--bg-active)]"
         >
           Show {threads.length - SHOWN} more
         </button>
@@ -100,7 +100,7 @@ export function PageDiscussion({ pageId, canComment }: { pageId: string; canComm
         <button
           type="button"
           onClick={compose}
-          className="easel-hover -mx-1.5 flex h-[30px] w-[calc(100%+12px)] items-center gap-2 rounded-[8px] px-1.5 text-[14px] text-[var(--text-tertiary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-secondary)] active:bg-[var(--bg-active)]"
+          className="easel-hover -mx-1.5 flex h-[30px] w-[calc(100%+12px)] items-center gap-2 rounded-[6px] px-1.5 text-[14px] text-[var(--text-tertiary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-secondary)] active:bg-[var(--bg-active)]"
         >
           {/* As wide as the avatars above, so the label lines up with the comment text. */}
           <span className="flex w-[22px] shrink-0 justify-center">

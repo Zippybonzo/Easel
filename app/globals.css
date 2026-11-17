@@ -145,6 +145,8 @@
   [tabindex]:not([tabindex="-1"]):focus-visible {
     outline: 2px solid var(--accent);
     outline-offset: 1px;
+    /* The ring settles in from a little further out instead of blinking on. */
+    animation: easel-focus-ring var(--dur-hover) var(--ease-out);
   }
 
   [role="menuitem"]:focus-visible,
@@ -180,7 +182,7 @@
 .easel-scroll::-webkit-scrollbar-thumb {
   min-height: 44px;
   background: var(--text-quaternary);
-  border-radius: 10px;
+  border-radius: 8px;
   border: 3px solid transparent;
   background-clip: content-box;
 }
@@ -461,13 +463,31 @@
   }
 }
 
-/* Lets height animate to and from auto (toggle blocks); other browsers just fade. */
+@keyframes easel-focus-ring {
+  from {
+    outline-color: transparent;
+    outline-offset: 3px;
+  }
+}
+
+/*
+ * Lets height animate to and from auto where a transition asks for it, in browsers that allow
+ * it. Toggles no longer rely on it: they collapse with grid rows, which works everywhere.
+ */
 :root {
   /* biome-ignore lint/correctness/noUnknownProperty: too new for Biome's property list */
   interpolate-size: allow-keywords;
 }
 
 /* Menus, dropdowns, popovers, selects and context menus. */
+/*
+ * Inside a popover or menu, focus is a crisp 1px accent edge rather than the page's two-ring
+ * glow: a small floating panel has no room for a halo, and the inner edge alone clears 3:1.
+ */
+[data-radix-popper-content-wrapper] {
+  --shadow-focus: var(--accent) 0 0 0 1px inset;
+}
+
 .easel-popper {
   transform-origin: var(--radix-popper-transform-origin, center);
   animation: easel-pop-in var(--dur-pop-in) var(--ease-out) both;
@@ -503,6 +523,15 @@
 }
 
 /*
+ * Menu, select and context-menu rows light up the moment they are pointed at (or reached with
+ * the arrow keys) and let go over --dur-hover. A pointer running down a list leaves one clean
+ * highlight with a soft trail, never two half-lit rows, and crossing a divider doesn't blink.
+ */
+[role][data-highlighted] {
+  transition-duration: 0s;
+}
+
+/*
  * BlockNote's shadcn menus ship tailwindcss-animate classes that Tailwind 4
  * does not generate, so bridge them onto the same motion as our own menus.
  */
@@ -527,6 +556,67 @@
 .easel-overlay[data-state="closed"] {
   animation: easel-fade-out var(--dur-modal-out) var(--ease-exit) both;
   pointer-events: none;
+}
+
+/*
+ * Quick find (⌘K): settles down from just above its resting place and leaves with a quick
+ * fade; on a phone it rises as a sheet instead.
+ */
+@keyframes quick-find-in {
+  from {
+    opacity: 0;
+    transform: translateY(-6px) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes quick-find-out {
+  from {
+    opacity: 1;
+    transform: none;
+  }
+  to {
+    opacity: 0;
+    transform: scale(0.99);
+  }
+}
+@keyframes quick-find-sheet-in {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes quick-find-sheet-out {
+  from {
+    opacity: 1;
+    transform: none;
+  }
+  to {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+.quick-find-pop {
+  transform-origin: 50% 0;
+  animation: quick-find-in var(--dur-modal) var(--ease-out) both;
+}
+.quick-find-pop[data-state="closed"] {
+  animation: quick-find-out var(--dur-modal-out) var(--ease-exit) both;
+  pointer-events: none;
+}
+@media (max-width: 639px) {
+  .quick-find-pop {
+    animation-name: quick-find-sheet-in;
+  }
+  .quick-find-pop[data-state="closed"] {
+    animation-name: quick-find-sheet-out;
+  }
 }
 
 .easel-modal {
@@ -614,24 +704,31 @@ body:has(.easel-tooltip[data-state="instant-open"]) .easel-tooltip[data-state="c
 }
 
 /*
- * Comments / history panel slot. The slot is the thing that resizes, so the
- * page beside it eases over instead of jumping; the panel inside keeps its
- * width and is simply revealed.
+ * Comments / history / agent panel slot. The slot is the thing that resizes, so the page beside
+ * it eases over instead of jumping; the panel inside keeps its width, rides in on the slot's
+ * leading edge from the right, and its contents fade up as it lands. Closing folds it back to
+ * the edge. Shell and agent panel unmount 100ms after closing, so the exit fits inside that.
  */
 .easel-panel-slot {
   flex-shrink: 0;
   overflow: hidden;
   width: var(--panel-width);
   contain: layout paint;
-  will-change: width;
   animation: easel-panel-in var(--dur-panel) var(--ease-spatial) both;
 }
+.easel-panel-slot > * {
+  animation: easel-fade-in var(--dur-fade) var(--ease-out) backwards;
+}
 .easel-panel-slot[data-state="closed"] {
-  animation: easel-panel-out var(--dur-pop-out) var(--ease-exit) both;
+  animation: easel-panel-out var(--dur-modal-out) var(--ease-exit) both;
   pointer-events: none;
 }
 
-/* Toasts rise from the bottom; the slot makes the rest of the stack glide. */
+/*
+ * Toasts rise from the bottom; the slot makes the rest of the stack glide. A leaving toast
+ * fades first and its neighbours close the gap 40ms later, so nothing slides over a toast that
+ * is still legible. Slot delay plus duration matches EXIT_MS in src/ui/toast.tsx.
+ */
 .easel-toast-slot {
   display: grid;
   grid-template-rows: 1fr;
@@ -639,7 +736,7 @@ body:has(.easel-tooltip[data-state="instant-open"]) .easel-tooltip[data-state="c
 }
 .easel-toast-slot[data-leaving="true"] {
   grid-template-rows: 0fr;
-  animation: easel-toast-slot-out 160ms var(--ease-exit) both;
+  animation: easel-toast-slot-out 160ms var(--ease-in-out) 40ms both;
   pointer-events: none;
 }
 .easel-toast-slot > * {
@@ -662,7 +759,7 @@ body:has(.easel-tooltip[data-state="instant-open"]) .easel-tooltip[data-state="c
   background-image: linear-gradient(
     90deg,
     transparent 0%,
-    color-mix(in srgb, var(--bg-primary) 55%, transparent) 50%,
+    color-mix(in srgb, var(--bg-primary) 40%, transparent) 50%,
     transparent 100%
   );
   background-size: 200% 100%;
@@ -680,8 +777,14 @@ body:has(.easel-tooltip[data-state="instant-open"]) .easel-tooltip[data-state="c
 .easel-page-enter {
   display: contents;
 }
+/* A route arriving eases up from half opacity: soft, without ever dipping towards a blank page. */
+@keyframes easel-page-in {
+  from {
+    opacity: 0.5;
+  }
+}
 .easel-page-enter > * {
-  animation: easel-fade-in var(--dur-fade) var(--ease-out) backwards;
+  animation: easel-page-in var(--dur-fade) var(--ease-out) backwards;
 }
 
 /*
@@ -807,14 +910,35 @@ body:has(.easel-tooltip[data-state="instant-open"]) .easel-tooltip[data-state="c
   transform: rotate(90deg);
 }
 
-/* Checkbox fill eases, and the tick is revealed left to right. */
+/* Checkbox and radio fills and borders ease. */
 .easel-checkbox {
   transition: background-color var(--dur-hover) var(--ease-out), border-color var(--dur-hover)
     var(--ease-out);
 }
-/* Checkbox tick is revealed left to right. */
+/* A tick that mounts with its row (forms, checklists) is revealed left to right. */
 .easel-check {
   animation: easel-check-in 140ms var(--ease-out) both;
+}
+/*
+ * The Checkbox and RadioGroup primitives keep their marks mounted and transition them, so a box
+ * that is already ticked when it first paints stays still and only a change moves: the tick
+ * wipes in left to right, the dot grows from the centre. Unticking is instant.
+ */
+.easel-tick {
+  clip-path: inset(0 100% 0 0);
+}
+[data-state="checked"] > .easel-tick {
+  clip-path: inset(0);
+  transition: clip-path 140ms var(--ease-out);
+}
+.easel-radio-dot {
+  opacity: 0;
+  scale: 0.4;
+}
+.easel-radio-dot[data-state="checked"] {
+  opacity: 1;
+  scale: 1;
+  transition: opacity var(--dur-pop-in) var(--ease-out), scale var(--dur-pop-in) var(--ease-out);
 }
 
 /* Rows and cards added after a view has settled fade in. */
@@ -1154,7 +1278,7 @@ body:has(.easel-tooltip[data-state="instant-open"]) .easel-tooltip[data-state="c
 
 .easel-comment-flash {
   background: var(--accent-bg);
-  border-radius: 8px;
+  border-radius: 6px;
   transition: background 600ms var(--ease-out);
 }
 
@@ -1174,30 +1298,6 @@ body:has(.easel-tooltip[data-state="instant-open"]) .easel-tooltip[data-state="c
 .easel-skeleton-frame {
   opacity: 0;
   animation: easel-skeleton-in var(--dur-fade) var(--ease-out) var(--skeleton-delay, 120ms) forwards;
-}
-
-/* Route-change progress bar (src/ui/app/nav-progress.tsx): crawls while loading, completes, fades. */
-.easel-progress {
-  position: fixed;
-  inset: 0 0 auto 0;
-  z-index: 90;
-  height: 2px;
-  background: var(--accent);
-  box-shadow: 0 0 8px var(--accent-ring);
-  transform-origin: left center;
-  transform: scaleX(0);
-  opacity: 0;
-  pointer-events: none;
-}
-.easel-progress[data-state="loading"] {
-  transform: scaleX(0.82);
-  opacity: 1;
-  transition: transform 9s cubic-bezier(0.08, 0.75, 0.2, 1), opacity 100ms linear;
-}
-.easel-progress[data-state="done"] {
-  transform: scaleX(1);
-  opacity: 0;
-  transition: transform 140ms var(--ease-out), opacity 260ms var(--ease-out) 140ms;
 }
 
 .easel-reveal {
@@ -1322,18 +1422,26 @@ body:has(.easel-tooltip[data-state="instant-open"]) .easel-tooltip[data-state="c
     opacity: 0;
   }
 }
+/* Only opacity changes, nothing moves, so it keeps its fade: an instant one would never be seen. */
 @media (prefers-reduced-motion: reduce) {
   .easel-collab-flash {
-    animation-duration: 0.01s;
+    animation-duration: 1.4s !important;
   }
 }
 
 /*
- * Reduced motion: nothing moves, but things still fade. Movement (position, size, rotation,
- * blur) changes at once, while opacity and colour keep their transitions, and every entrance
- * and exit that slides, scales or lifts becomes a plain cross-fade of the same length. Removing
- * all motion outright, as this once did, made the app feel broken for anyone whose system asks
- * for less of it (macOS Reduce motion, Windows with animations off), in every browser.
+ * Reduced motion (macOS Reduce motion, Windows with animations off): nothing moves, but the
+ * things that come and go still fade, so the app never feels like it snaps or is broken.
+ *
+ *  - Transitions keep only opacity and colour; anything that would move or resize changes at
+ *    once.
+ *  - Animations stop at once, showing their end state, except the menus, dialogs, panels,
+ *    toasts and AI arrivals listed below: their entrances and exits are redefined here as plain
+ *    cross-fades of the same length. A new surface that should fade joins the list and gets an
+ *    opacity-only twin of its keyframes; anything else needs nothing.
+ *
+ * It sits at the end of the file, after the keyframes it replaces, so its versions are the ones
+ * that apply.
  */
 @media (prefers-reduced-motion: reduce) {
   *,
@@ -1343,12 +1451,36 @@ body:has(.easel-tooltip[data-state="instant-open"]) .easel-tooltip[data-state="c
       box-shadow, text-decoration-color !important;
     scroll-behavior: auto !important;
   }
-  /* Decorative loops hold still; a spinner keeps turning, since it says work is going on. */
-  .easel-skeleton {
-    animation: easel-skeleton-in var(--dur-fade) var(--ease-out) 120ms forwards;
+  :not(
+      .easel-popper,
+      .easel-modal,
+      .easel-overlay,
+      .easel-tooltip,
+      .easel-fade-up,
+      .easel-slide-in,
+      .easel-inbox,
+      .easel-peek,
+      .easel-toast,
+      .easel-sheet,
+      .easel-drawer,
+      .ai-rise,
+      .ai-chip,
+      .ai-jump,
+      .ai-cursor-label,
+      .ai-review-bar,
+      .agent-launcher,
+      [class~="data-[state=open]:animate-in"],
+      [class~="data-[state=closed]:animate-out"]
+    ),
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-delay: 0ms !important;
+    animation-iteration-count: 1 !important;
   }
-  .auth-float {
-    animation: none;
+  /* A stopped shimmer would leave half a highlight frozen on every bar; show plain bars. */
+  .easel-skeleton {
+    background-image: none;
   }
   @keyframes easel-pop-in {
     from {
@@ -1491,24 +1623,6 @@ body:has(.easel-tooltip[data-state="instant-open"]) .easel-tooltip[data-state="c
       opacity: 1;
     }
     to {
-      opacity: 0;
-    }
-  }
-  @keyframes easel-lift {
-    from {
-      opacity: 1;
-    }
-    to {
-      opacity: 1;
-    }
-  }
-  @keyframes easel-reveal-lift {
-    from {
-      opacity: 0;
-    }
-  }
-  @keyframes easel-reveal-rise {
-    from {
       opacity: 0;
     }
   }

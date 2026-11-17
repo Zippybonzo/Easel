@@ -132,14 +132,14 @@ export function PlatformInboxRow({
 
   const external = item.kind !== "workspace_request";
   const rowClass =
-    "easel-hover flex gap-2.5 rounded-[8px] px-2 py-2.5 hover:bg-[var(--bg-hover)] active:bg-[var(--bg-active)]";
+    "easel-hover flex gap-2.5 rounded-[6px] px-2 py-2.5 hover:bg-[var(--bg-hover)] active:bg-[var(--bg-active)]";
   const body = (
     <>
       {icon}
       <span className="min-w-0 flex-1">
         <span
           className={cn(
-            "block break-words text-[14px] leading-[20px]",
+            "block break-words text-[14px] leading-[20px] transition-colors duration-[var(--dur-fade)] ease-[var(--ease-out)]",
             unread ? "text-[var(--text-primary)]" : "text-[var(--text-secondary)]",
           )}
         >
@@ -154,7 +154,10 @@ export function PlatformInboxRow({
       <span className="flex h-5 shrink-0 items-center gap-1.5">
         <Timestamp iso={item.created_at} className="text-[12px] text-[var(--text-secondary)]" />
         <span
-          className={cn("h-2 w-2 rounded-full", unread && "bg-[var(--accent)]")}
+          className={cn(
+            "h-2 w-2 rounded-full transition-colors duration-[var(--dur-fade)] ease-[var(--ease-out)]",
+            unread && "bg-[var(--accent)]",
+          )}
           role={unread ? "img" : undefined}
           aria-label={unread ? "Unread" : undefined}
         />

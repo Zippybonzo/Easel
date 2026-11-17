@@ -56,7 +56,7 @@ export function TypePicker({
         <button
           type="button"
           aria-label={`Field type: ${FIELD_META[value].label}`}
-          className="easel-hover flex h-8 w-full items-center gap-2 rounded-[8px] px-2 text-[14px] shadow-[inset_0_0_0_1px_var(--border)] hover:bg-[var(--bg-hover)] data-[state=open]:bg-[var(--bg-hover)]"
+          className="easel-hover flex h-8 w-full items-center gap-2 rounded-[6px] px-2 text-[14px] shadow-[inset_0_0_0_1px_var(--border)] hover:bg-[var(--bg-hover)] data-[state=open]:bg-[var(--bg-hover)]"
         >
           <Icon
             name={FIELD_META[value].icon}
@@ -123,7 +123,7 @@ function OptionsEditor({
         {options.map((o, i) => (
           <div
             key={o.id}
-            className="easel-hover group flex h-7 shrink-0 items-center gap-1 rounded-[8px] px-1 hover:bg-[var(--bg-hover)] focus-within:bg-[var(--bg-hover)]"
+            className="easel-hover group flex h-7 shrink-0 items-center gap-1 rounded-[6px] px-1 hover:bg-[var(--bg-hover)] focus-within:bg-[var(--bg-hover)]"
           >
             {/* A swatch, not a chip: the name is already in the input beside it. */}
             <Menu modal={false}>
@@ -650,7 +650,7 @@ export function FieldEditor({
       {typeChanged ? (
         <p
           className={cn(
-            "rounded-[8px] px-2 py-1.5 text-[12px] leading-4 [text-wrap:pretty]",
+            "rounded-[6px] px-2 py-1.5 text-[12px] leading-4 [text-wrap:pretty]",
             lossy
               ? "bg-[var(--color-bg-red)] text-[var(--color-text-red)]"
               : "bg-[var(--bg-hover)] text-[var(--text-secondary)]",

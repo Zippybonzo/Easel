@@ -238,7 +238,7 @@ export function ConnectionDetail({ id }: { id: string }) {
               {agents.map((a) => (
                 <li key={a.id}>
                   <Link
-                    className="easel-hover inline-flex h-8 items-center rounded-[8px] bg-[var(--bg-hover)] px-2.5 text-[13px] outline-none hover:bg-[var(--bg-active)] focus-visible:shadow-[var(--shadow-focus)]"
+                    className="easel-hover inline-flex h-8 items-center rounded-[6px] bg-[var(--bg-hover)] px-2.5 text-[13px] outline-none hover:bg-[var(--bg-active)] focus-visible:shadow-[var(--shadow-focus)]"
                     href={`${workspacePath(workspace.slug, "ai/agents")}/${a.id}`}
                   >
                     {a.name}

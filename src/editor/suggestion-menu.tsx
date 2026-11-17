@@ -71,11 +71,16 @@ function useMenuNavigation<T>(items: T[], onItemClick: ((item: T) => void) | und
 
   const latest = useRef({ items, active, onItemClick });
   latest.current = { items, active, onItemClick };
+  // Whether the keyboard moved the highlight last. Only then is the row scrolled into view: a
+  // row the pointer lit is already where the person is looking, and scrolling it would slide
+  // the list out from under the pointer.
+  const keyed = useRef(true);
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       const root = editor?.domElement;
       if (!root || !(event.target instanceof Node) || !root.contains(event.target)) return;
+      keyed.current = true;
       if (event.isComposing || event.altKey || event.ctrlKey || event.metaKey) return;
       const { items: list, active: index, onItemClick: pick } = latest.current;
       if (event.key !== "ArrowUp" && event.key !== "ArrowDown" && event.key !== "Enter") return;
@@ -103,20 +108,34 @@ function useMenuNavigation<T>(items: T[], onItemClick: ((item: T) => void) | und
       const last = pointer.current;
       pointer.current = { x: event.clientX, y: event.clientY };
       if (last && last.x === event.clientX && last.y === event.clientY) return;
+      keyed.current = false;
       if (index !== latest.current.active) setActive(index);
     },
   });
 
-  return { active: items.length ? Math.min(active, items.length - 1) : undefined, hover };
+  return { active: items.length ? Math.min(active, items.length - 1) : undefined, hover, keyed };
 }
 
-function useScrollIntoView(selectedIndex: number | undefined) {
+/**
+ * A suggestion row. The highlight lands on the new row at once and eases off the old one, so
+ * holding an arrow key reads as one light moving rather than rows blinking. Scrolled into view,
+ * a row keeps the list's 4px inset clear around it, and the first row of a group brings its
+ * group's label along.
+ */
+const rowClass = (selected: boolean, firstInGroup = false) =>
+  cn(
+    "flex min-h-[28px] w-full cursor-pointer items-center gap-2 rounded-[6px] px-2 text-left text-[14px] transition-colors aria-selected:duration-0",
+    firstInGroup ? "scroll-mt-[30px] scroll-mb-1" : "scroll-my-1",
+    selected && "bg-[var(--bg-hover)]",
+  );
+
+function useScrollIntoView(selectedIndex: number | undefined, keyed: React.RefObject<boolean>) {
   const listRef = useRef<HTMLDivElement | null>(null);
   useLayoutEffect(() => {
-    if (selectedIndex === undefined) return;
+    if (selectedIndex === undefined || !keyed.current) return;
     const node = listRef.current?.querySelector<HTMLElement>(`[data-index="${selectedIndex}"]`);
     node?.scrollIntoView({ block: "nearest" });
-  }, [selectedIndex]);
+  }, [selectedIndex, keyed]);
   return listRef;
 }
 
@@ -147,7 +166,10 @@ function SlashPreview({
     const view = list.getBoundingClientRect();
     const rowRect = row.getBoundingClientRect();
     if (rowRect.bottom <= view.top || rowRect.top >= view.bottom) return setPlace(null);
-    const side = menu.right + 236 > window.innerWidth ? "left" : "right";
+    // Beside the menu, on whichever side has room; on a phone neither does, and it stays away
+    // rather than hang half off the screen.
+    const side = menu.right + 236 <= window.innerWidth ? "right" : menu.left >= 236 ? "left" : null;
+    if (!side) return setPlace(null);
     setPlace({ top: Math.max(0, Math.min(rowRect.top - menu.top - 6, menu.height - 72)), side });
   }, [listRef, selectedIndex, item, scrolled]);
   if (!item?.subtext || !place) return null;
@@ -155,7 +177,7 @@ function SlashPreview({
     <div
       className="easel-slash-preview"
       data-side={place.side}
-      style={{ top: place.top }}
+      style={{ transform: `translateY(${place.top}px)` }}
       aria-hidden
     >
       <div className="font-medium text-[var(--text-primary)]">{item.title}</div>
@@ -172,8 +194,8 @@ function SlashPreview({
 
 export function SlashMenu({ items, loadingState, onItemClick }: SuggestionMenuProps<SlashItem>) {
   useEffect(() => markOnboardingStep("slash"), []);
-  const { active: selectedIndex, hover } = useMenuNavigation(items, onItemClick);
-  const listRef = useScrollIntoView(selectedIndex);
+  const { active: selectedIndex, hover, keyed } = useMenuNavigation(items, onItemClick);
+  const listRef = useScrollIntoView(selectedIndex, keyed);
   const groups: { group: string; items: { item: SlashItem; index: number }[] }[] = [];
   items.forEach((item, index) => {
     const group = item.group ?? "Blocks";
@@ -189,7 +211,7 @@ export function SlashMenu({ items, loadingState, onItemClick }: SuggestionMenuPr
         listRef={listRef}
         selectedIndex={selectedIndex}
       />
-      <div className="easel-suggestion-menu w-[324px] overflow-hidden rounded-[12px] bg-[var(--bg-primary)] easel-popper">
+      <div className="easel-suggestion-menu w-[324px] overflow-hidden rounded-[8px] bg-[var(--bg-primary)] easel-popper">
         <div
           ref={listRef}
           className="easel-scroll max-h-[min(380px,var(--radix-popper-available-height,380px))] overflow-y-auto p-1"
@@ -197,14 +219,14 @@ export function SlashMenu({ items, loadingState, onItemClick }: SuggestionMenuPr
           aria-label="Blocks"
         >
           {!items.length ? (
-            <div className="flex min-h-[30px] items-center px-2 text-[14px] text-[var(--text-tertiary)]">
+            <div className="flex min-h-[28px] items-center px-2 text-[14px] text-[var(--text-tertiary)]">
               {loadingState === "loading-initial" ? "Loading…" : "No results"}
             </div>
           ) : null}
           {groups.map((group) => (
             <div key={group.group} role="group" aria-label={group.group}>
               <div
-                className="flex h-[26px] items-center px-2 text-[12px] font-medium text-[var(--text-tertiary)]"
+                className="flex h-[26px] items-center px-2 text-[12px] font-medium text-[var(--text-secondary)]"
                 aria-hidden
               >
                 {group.group}
@@ -219,8 +241,8 @@ export function SlashMenu({ items, loadingState, onItemClick }: SuggestionMenuPr
                   aria-selected={index === selectedIndex}
                   title={item.subtext}
                   className={cn(
-                    "flex min-h-[30px] w-full cursor-pointer items-center gap-2 rounded-[8px] px-2 text-left text-[14px] text-[var(--text-primary)]",
-                    index === selectedIndex && "bg-[var(--bg-hover)]",
+                    rowClass(index === selectedIndex, index === group.items[0]?.index),
+                    "text-[var(--text-primary)]",
                   )}
                   onMouseDown={(e) => e.preventDefault()}
                   {...hover(index)}
@@ -241,7 +263,7 @@ export function SlashMenu({ items, loadingState, onItemClick }: SuggestionMenuPr
           ))}
         </div>
         <div
-          className="flex h-8 items-center justify-between border-t border-[var(--border)] px-3 text-[12px] text-[var(--text-tertiary)]"
+          className="flex h-8 items-center justify-between border-t border-[var(--border)] px-3 text-[12px] text-[var(--text-tertiary)] [@media(pointer:coarse)]:hidden"
           aria-hidden
         >
           <span>Close menu</span>
@@ -253,13 +275,13 @@ export function SlashMenu({ items, loadingState, onItemClick }: SuggestionMenuPr
 }
 
 export function EmojiMenu({ items, loadingState, onItemClick }: SuggestionMenuProps<EmojiItem>) {
-  const { active: selectedIndex, hover } = useMenuNavigation(items, onItemClick);
-  const listRef = useScrollIntoView(selectedIndex);
+  const { active: selectedIndex, hover, keyed } = useMenuNavigation(items, onItemClick);
+  const listRef = useScrollIntoView(selectedIndex, keyed);
   if (!items.length && loadingState !== "loading-initial") return null;
   return (
-    <div className="easel-suggestion-menu w-[260px] overflow-hidden rounded-[12px] bg-[var(--bg-primary)] easel-popper">
+    <div className="easel-suggestion-menu w-[260px] overflow-hidden rounded-[8px] bg-[var(--bg-primary)] easel-popper">
       <div
-        className="flex h-[26px] items-center px-2 text-[12px] font-medium text-[var(--text-tertiary)] mx-1 mt-1"
+        className="flex h-[26px] items-center px-2 text-[12px] font-medium text-[var(--text-secondary)] mx-1 mt-1"
         aria-hidden
       >
         Emoji
@@ -271,7 +293,7 @@ export function EmojiMenu({ items, loadingState, onItemClick }: SuggestionMenuPr
         aria-label="Emoji"
       >
         {!items.length ? (
-          <div className="flex min-h-[30px] items-center px-2 text-[14px] text-[var(--text-tertiary)]">
+          <div className="flex min-h-[28px] items-center px-2 text-[14px] text-[var(--text-tertiary)]">
             Loading…
           </div>
         ) : null}
@@ -282,10 +304,7 @@ export function EmojiMenu({ items, loadingState, onItemClick }: SuggestionMenuPr
             role="option"
             data-index={index}
             aria-selected={index === selectedIndex}
-            className={cn(
-              "flex min-h-[30px] w-full cursor-pointer items-center gap-2 rounded-[8px] px-2 text-left text-[14px]",
-              index === selectedIndex && "bg-[var(--bg-hover)]",
-            )}
+            className={rowClass(index === selectedIndex)}
             onMouseDown={(e) => e.preventDefault()}
             {...hover(index)}
             onClick={() => onItemClick?.(item)}
@@ -308,13 +327,13 @@ export function MentionMenu({
   loadingState,
   onItemClick,
 }: SuggestionMenuProps<MentionItem>) {
-  const { active: selectedIndex, hover } = useMenuNavigation(items, onItemClick);
-  const listRef = useScrollIntoView(selectedIndex);
+  const { active: selectedIndex, hover, keyed } = useMenuNavigation(items, onItemClick);
+  const listRef = useScrollIntoView(selectedIndex, keyed);
   return (
-    <div className="easel-suggestion-menu w-[320px] overflow-hidden rounded-[12px] bg-[var(--bg-primary)] easel-popper">
+    <div className="easel-suggestion-menu w-[320px] overflow-hidden rounded-[8px] bg-[var(--bg-primary)] easel-popper">
       <div ref={listRef} className="easel-scroll max-h-[300px] overflow-y-auto p-1" role="listbox">
         {!items.length ? (
-          <div className="flex min-h-[30px] items-center px-2 text-[14px] text-[var(--text-tertiary)]">
+          <div className="flex min-h-[28px] items-center px-2 text-[14px] text-[var(--text-tertiary)]">
             {loadingState === "loading-initial" ? "Loading…" : "No results"}
           </div>
         ) : null}
@@ -323,7 +342,7 @@ export function MentionMenu({
             <div
               key={`hint:${item.title}`}
               data-index={index}
-              className="flex min-h-[30px] items-center px-2 text-[13px] text-[var(--text-secondary)]"
+              className="flex min-h-[28px] items-center px-2 text-[13px] text-[var(--text-secondary)]"
             >
               {item.title}
             </div>
@@ -331,7 +350,7 @@ export function MentionMenu({
             <div key={`${item.kind}:${item.title}:${index}`}>
               {item.group && item.group !== items[index - 1]?.group ? (
                 <div
-                  className="flex h-[26px] items-center px-2 text-[12px] font-medium text-[var(--text-tertiary)]"
+                  className="flex h-[26px] items-center px-2 text-[12px] font-medium text-[var(--text-secondary)]"
                   aria-hidden
                 >
                   {item.group}
@@ -343,8 +362,11 @@ export function MentionMenu({
                 data-index={index}
                 aria-selected={index === selectedIndex}
                 className={cn(
-                  "flex min-h-[30px] w-full cursor-pointer items-center gap-2 rounded-[8px] px-2 text-left text-[14px] text-[var(--text-primary)]",
-                  index === selectedIndex && "bg-[var(--bg-hover)]",
+                  rowClass(
+                    index === selectedIndex,
+                    !!item.group && item.group !== items[index - 1]?.group,
+                  ),
+                  "text-[var(--text-primary)]",
                 )}
                 onMouseDown={(e) => e.preventDefault()}
                 {...hover(index)}

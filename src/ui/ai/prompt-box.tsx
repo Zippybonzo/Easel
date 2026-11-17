@@ -12,6 +12,7 @@ import {
   useLayoutEffect,
   useRef,
 } from "react";
+import { PromptOrbit } from "./prompt-orbit";
 
 /**
  * The prompt every AI surface uses: the agent, the editor's inline ask, AI blocks, embedded
@@ -158,6 +159,8 @@ export const AiPromptBox = forwardRef<AiPromptBoxHandle, AiPromptBoxProps>(funct
   // same line, as an inline command field does, rather than giving it a row of its own.
   const inline = !!leading && !footer;
 
+  // Stop and Send are the same element, so its fill eases from one to the other while the
+  // icon inside swaps in (.ai-swap).
   const button =
     working && onStop && !sending ? (
       <button
@@ -167,7 +170,7 @@ export const AiPromptBox = forwardRef<AiPromptBoxHandle, AiPromptBoxProps>(funct
         title="Stop (Esc)"
         className="easel-press flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[var(--text-primary)] text-[var(--bg-primary)] outline-none hover:opacity-85 focus-visible:shadow-[var(--shadow-focus)]"
       >
-        <span className="h-[9px] w-[9px] rounded-[2px] bg-current" aria-hidden />
+        <span className="ai-swap h-[9px] w-[9px] rounded-[2px] bg-current" aria-hidden />
       </button>
     ) : (
       <button
@@ -183,7 +186,7 @@ export const AiPromptBox = forwardRef<AiPromptBoxHandle, AiPromptBoxProps>(funct
             : "bg-[var(--bg-hover)] text-[var(--text-tertiary)]",
         )}
       >
-        <ArrowUp size={15} strokeWidth={2.4} />
+        <ArrowUp size={15} strokeWidth={2.4} className="ai-swap" />
       </button>
     );
 
@@ -248,14 +251,15 @@ export const AiPromptBox = forwardRef<AiPromptBoxHandle, AiPromptBoxProps>(funct
       {inline ? null : (
         <div className="flex items-center gap-1 px-2 pb-2">
           {/* One line whatever the width: on a phone the controls scroll sideways rather than
-              wrapping into each other and the send button. */}
-          <div className="easel-scroll -my-1 flex min-w-0 flex-1 items-center gap-0.5 overflow-x-auto whitespace-nowrap py-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden [&>*]:shrink-0">
+              wrapping into each other and the send button. The padding gives their focus rings
+              room inside the scroller, which would otherwise clip them. */}
+          <div className="easel-scroll -m-1 flex min-w-0 flex-1 items-center gap-0.5 overflow-x-auto whitespace-nowrap p-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden [&>*]:shrink-0">
             {footer}
           </div>
           {button}
         </div>
       )}
-      {working ? <div className="ai-progress absolute inset-x-3 bottom-0" aria-hidden /> : null}
+      <PromptOrbit working={working} />
     </div>
   );
 });

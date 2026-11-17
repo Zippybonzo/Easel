@@ -96,16 +96,16 @@ export function AuthIllustration({ className }: { className?: string }) {
         </g>
       </g>
 
-      {/* Someone else's cursor */}
+      {/* Someone else's cursor: pink, as purple is kept for AI. */}
       <g className="auth-float">
         <path
           d="M338 226l7 26 6-10 11-3-24-13Z"
-          fill="var(--color-text-purple)"
+          fill="var(--color-text-pink)"
           stroke={paper}
           strokeWidth="2"
           strokeLinejoin="round"
         />
-        <rect x="356" y="250" width="44" height="20" rx="10" fill="var(--color-text-purple)" />
+        <rect x="356" y="250" width="44" height="20" rx="4" fill="var(--color-text-pink)" />
         <text
           x="378"
           y="264"

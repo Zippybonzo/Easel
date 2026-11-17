@@ -6,20 +6,30 @@ import { apiGet, apiPost } from "@/lib/fetcher";
 import { alt, isMac, mod } from "@/lib/keyboard";
 import { workspacePath } from "@/lib/paths";
 import { readStorage, writeStorage } from "@/lib/storage";
-import { useIsMobile } from "@/lib/use-media-query";
+import { useIsMobile, useMediaQuery } from "@/lib/use-media-query";
 import type { HomeItem } from "@/server/search/home";
 import { ASK_VALUE, AskAnswer, continueInChat, looksLikeQuestion } from "@/ui/ai/agent/ask";
 import { AiMark } from "@/ui/ai/mark";
-import { Filter, Loader2, Search, SquareTerminal } from "@/ui/icons";
+import { useVisibleViewport } from "@/ui/ai/visible-viewport";
+import {
+  ArrowLeft,
+  ArrowRight,
+  Filter,
+  Loader2,
+  PanelRight,
+  Search,
+  SquareTerminal,
+} from "@/ui/icons";
 import * as DialogPrimitive from "@radix-ui/react-dialog";
 import { Command } from "cmdk";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { threadDay } from "../../ai/agent/thread-list";
 import { openRequestWorkspace, useTenancyStatus } from "../../onboarding/tenancy-status";
 import { markOnboardingStep } from "../../onboarding/use-onboarding";
 import type { PageIconValue } from "../../page-icon";
 import { crumbFor } from "../../search/crumbs";
-import { FilterBar, TYPE_ORDER } from "../../search/filter-bar";
+import { TYPE_ORDER } from "../../search/filter-bar";
 import { blockHash, flashBlock } from "../../search/jump";
 import { type PreviewCache, PreviewPane, type PreviewSeed } from "../../search/preview-pane";
 import {
@@ -32,6 +42,7 @@ import {
   openOperator,
   openWord,
 } from "../../search/query-syntax";
+import { QuickFilterBar, type QuickScope } from "../../search/quick-filter-bar";
 import {
   EMPTY_SEARCH,
   FILTER_KEYS,
@@ -65,8 +76,13 @@ import { requestKey, useQuickSearch } from "./use-quick-search";
 
 type Teamspace = { id: string; name: string };
 
-/** What persists between opens: the sort order (a preference), and recent searches. Filters don't. */
+/**
+ * What persists between opens: the sort order, whether the filter row and the preview are shown
+ * (preferences), and recent searches. Filters and the Pages/Chats scope don't.
+ */
 const SORT_KEY = "easel-quick-find-sort";
+const FILTERS_KEY = "easel-quick-find-filters";
+const PREVIEW_KEY = "easel-quick-find-preview";
 const searchesKey = (workspaceId: string) => `easel-quick-find-searches:${workspaceId}`;
 const PAGE_ID = /^[0-9A-HJKMNP-TV-Z]{26}$/;
 
@@ -97,6 +113,64 @@ function useDelayedFlag(on: boolean, ms: number) {
   return shown;
 }
 
+type ChatHit = { id: string; title: string; lastMessageAt: string };
+
+/** Conversations with agents whose title or messages match, asked for only while Chats is on. */
+function useChatSearch(enabled: boolean, query: string) {
+  const [state, setState] = useState<{ key: string; chats: ChatHit[] } | null>(null);
+  const [failed, setFailed] = useState(false);
+  const key = query.trim();
+  useEffect(() => {
+    if (!enabled) return;
+    let live = true;
+    const timer = setTimeout(
+      () => {
+        const params = new URLSearchParams({ limit: "30" });
+        if (key) params.set("q", key);
+        apiGet<{ threads: ChatHit[] }>(`/api/ai/threads?${params}`)
+          .then((res) => {
+            if (!live) return;
+            setState({ key, chats: res.threads });
+            setFailed(false);
+          })
+          .catch(() => {
+            if (live) setFailed(true);
+          });
+      },
+      key ? 150 : 0,
+    );
+    return () => {
+      live = false;
+      clearTimeout(timer);
+    };
+  }, [enabled, key]);
+  return {
+    chats: enabled ? (state?.chats ?? null) : null,
+    loading: enabled && state?.key !== key && !failed,
+    failed: enabled && failed,
+  };
+}
+
+const readFlag = (key: string, fallback: boolean) => {
+  const stored = readStorage(key);
+  return stored === "0" ? false : stored === "1" ? true : fallback;
+};
+
+/** The round icon of the filter toggle: three lines, shortening, in a circle. */
+function FilterRowIcon({ size = 18 }: { size?: number }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 20 20" fill="none" aria-hidden>
+      <circle cx="10" cy="10" r="8.25" stroke="currentColor" strokeWidth="1.5" />
+      <path
+        d="M6 7.5h8M7.25 10.25h5.5M8.6 13h2.8"
+        stroke="currentColor"
+        strokeWidth="1.5"
+        strokeLinecap="round"
+      />
+    </svg>
+  );
+}
+
 export function QuickFind({
   open,
   onOpenChange,
@@ -110,10 +184,19 @@ export function QuickFind({
   const { workspace, user } = useWorkspace();
   const { toast } = useToast();
   const isMobile = useIsMobile();
+  // Full screen below `sm`, where it keeps to what the keyboard leaves visible so results
+  // aren't hidden under the keys.
+  const fullScreen = useMediaQuery("(max-width: 639px)");
+  const visible = useVisibleViewport(open && fullScreen);
 
   const ai = useAi();
   const [asking, setAsking] = useState<string | null>(null);
   const [input, setInput] = useState("");
+  const [scope, setScope] = useState<QuickScope>("pages");
+  const [showFilters, setShowFilters] = useState(true);
+  const [showPreview, setShowPreview] = useState(true);
+  /** Where ←/→ are in the recent searches: -1 is whatever is being typed now. */
+  const [historyAt, setHistoryAt] = useState(-1);
   const [filters, setFilters] = useState<SearchFilters>(EMPTY_SEARCH);
   /** The filters in the order they were set, so Backspace takes off the latest. */
   const [stack, setStack] = useState<FilterKey[]>([]);
@@ -154,6 +237,10 @@ export function QuickFind({
     userMoved.current = false;
     markOnboardingStep("search");
     setInput("");
+    setScope("pages");
+    setHistoryAt(-1);
+    setShowFilters(readFlag(FILTERS_KEY, true));
+    setShowPreview(readFlag(PREVIEW_KEY, true));
     setFilters({ ...EMPTY_SEARCH, sort: readSort() });
     setStack([]);
     setValue("");
@@ -210,7 +297,9 @@ export function QuickFind({
   const word = useMemo(() => (op ? null : openWord(input)), [op, input]);
   const searchText = commandMode ? "" : (op ? input.slice(0, op.start) : input).trim();
   const filterCount = activeFilterCount(filters);
-  const needsServer = !commandMode && (!!searchText || filterCount > 0);
+  const chatScope = scope === "chats" && !commandMode;
+  const needsServer = !commandMode && !chatScope && (!!searchText || filterCount > 0);
+  const chatSearch = useChatSearch(open && chatScope, searchText);
   const key = requestKey(searchText, filters);
   const current = result?.key === key ? result : null;
   const loading = needsServer && pendingKey === key;
@@ -218,7 +307,6 @@ export function QuickFind({
   // While a new search is on its way the last answer stays, dimmed, so the list doesn't jump.
   const stale = !current && loading && result ? result : null;
   const shown = current ?? stale;
-  const counts = needsServer ? (shown?.counts ?? null) : null;
 
   useEffect(() => {
     if (!open) return;
@@ -479,7 +567,27 @@ export function QuickFind({
     return map;
   }, [homeItems, shown]);
 
-  const sections: Section[] = useMemo(
+  const chatSections = useMemo((): Section[] | null => {
+    if (!chatScope) return null;
+    const groups = new Map<string, Entry[]>();
+    for (const chat of chatSearch.chats ?? []) {
+      const day = threadDay(chat.lastMessageAt, now);
+      const list = groups.get(day) ?? [];
+      list.push({
+        type: "chat",
+        id: chat.id,
+        title: chat.title?.trim() || "Untitled chat",
+        query: searchText,
+        time: shortTime(chat.lastMessageAt, now),
+        timeTitle: new Date(chat.lastMessageAt).toLocaleString(),
+        run: () => go(workspacePath(workspace.slug, `ai/chat/${chat.id}`)),
+      });
+      groups.set(day, list);
+    }
+    return [...groups].map(([heading, entries]) => ({ id: `chats-${heading}`, heading, entries }));
+  }, [chatScope, chatSearch.chats, now, go, workspace.slug, searchText]);
+
+  const pageSections: Section[] = useMemo(
     () =>
       buildSections({
         commandMode,
@@ -536,12 +644,15 @@ export function QuickFind({
       teamspaceNames,
     ],
   );
+  const sections = chatSections ?? pageSections;
 
   const values = useMemo(() => sections.flatMap((s) => s.entries.map(entryValue)), [sections]);
   // Ask in search: a question gets "Ask Easel Agent" as the first, highlighted row.
   const askable = ai.can("qa") && !commandMode && !op && looksLikeQuestion(searchText);
   const answering = askable && asking === searchText;
-  const firstValue = askable && !answering ? ASK_VALUE : (values[0] ?? "");
+  // While answering the highlight waits on the answer's “Continue in chat” (the same value), so
+  // a second Enter carries the question on rather than creating a page named after it.
+  const firstValue = askable ? ASK_VALUE : (values[0] ?? "");
   const pageCount = sections.reduce(
     (n, s) => n + s.entries.filter((e) => e.type === "page").length,
     0,
@@ -612,6 +723,7 @@ export function QuickFind({
         focusInput();
         return;
       case "action":
+      case "chat":
         entry.run();
         return;
     }
@@ -665,7 +777,11 @@ export function QuickFind({
       }
       if (e.code === "KeyF") {
         e.preventDefault();
-        e.currentTarget.querySelector<HTMLElement>("[data-filter-row='filters'] button")?.focus();
+        const root = e.currentTarget;
+        if (!showFilters) toggleFilters(true);
+        requestAnimationFrame(() =>
+          root.querySelector<HTMLElement>("[data-filter-row='filters'] button")?.focus(),
+        );
         return;
       }
       if (e.code === "KeyS") {
@@ -753,6 +869,44 @@ export function QuickFind({
     }
   };
 
+  const toggleFilters = (on = !showFilters) => {
+    setShowFilters(on);
+    writeStorage(FILTERS_KEY, on ? "1" : "0");
+  };
+  const togglePreview = () => {
+    setShowPreview(!showPreview);
+    writeStorage(PREVIEW_KEY, showPreview ? "0" : "1");
+  };
+  const changeScope = (next: QuickScope) => {
+    userMoved.current = false;
+    setScope(next);
+    announce(next === "chats" ? "Searching chats" : "Searching pages");
+  };
+  // ←/→ step back and forward through recent searches, like a browser's history.
+  const historyBack = historyAt + 1 < savedSearches.length;
+  const historyForward = historyAt > -1;
+  const stepHistory = (by: 1 | -1) => {
+    const next = historyAt + by;
+    if (next < -1 || next >= savedSearches.length) return;
+    setHistoryAt(next);
+    onInputChange(next === -1 ? "" : savedSearches[next]!);
+    focusInput();
+  };
+  const placeholder =
+    filterCount && !chatScope
+      ? "Search with these filters…"
+      : chatScope
+        ? "Search your chats…"
+        : isMobile
+          ? ai.can("qa")
+            ? "Search or ask…"
+            : "Search pages"
+          : ai.can("qa")
+            ? `Search or ask a question in ${workspace.name}…`
+            : `Search ${workspace.name}…`;
+  const toolButton =
+    "easel-hover flex h-8 w-8 shrink-0 items-center justify-center rounded-[6px] text-[var(--text-tertiary)] outline-none hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] focus-visible:ring-2 focus-visible:ring-[var(--accent)] disabled:pointer-events-none disabled:opacity-35";
+
   const tokenHelp = OPERATOR_HELP.slice(0, 5);
   const filterContext = useMemo(
     () => ({
@@ -772,7 +926,7 @@ export function QuickFind({
     <DialogPrimitive.Root open={open} onOpenChange={onOpenChange}>
       <DialogPrimitive.Portal>
         <DialogPrimitive.Overlay className="easel-overlay fixed inset-0 z-[70] bg-[var(--bg-overlay)]" />
-        <div className="pointer-events-none fixed inset-0 z-[70] flex items-start justify-center sm:pt-[8vh]">
+        <div className="pointer-events-none fixed inset-0 z-[70] flex items-start justify-center sm:pt-[10vh]">
           <DialogPrimitive.Content
             asChild
             aria-describedby={undefined}
@@ -787,13 +941,19 @@ export function QuickFind({
               label="Quick find"
               shouldFilter={false}
               value={value}
-              onValueChange={setValue}
+              onValueChange={(next) => {
+                // While an answer comes in, the rows under it settling don't take the highlight:
+                // it waits on the answer's “Continue in chat”.
+                if (answering && !userMoved.current) return;
+                setValue(next);
+              }}
               loop
-              className="easel-modal pointer-events-auto flex h-dvh w-full flex-col overflow-hidden bg-[var(--bg-primary)] sm:h-[min(640px,84vh)] sm:w-[min(980px,calc(100vw-32px))] sm:rounded-[14px]"
+              className="quick-find quick-find-pop pointer-events-auto flex h-dvh w-full flex-col overflow-hidden bg-[var(--bg-primary)] sm:h-[min(660px,84vh)] sm:w-[min(980px,calc(100vw-32px))] sm:rounded-[12px]"
               style={{
                 boxShadow: "var(--shadow-popover)",
                 paddingTop: "var(--safe-top)",
-                paddingBottom: "var(--safe-bottom)",
+                paddingBottom: visible ? undefined : "var(--safe-bottom)",
+                ...(visible ? { height: visible.height, marginTop: visible.top } : null),
               }}
               onKeyDown={onKeyDown}
             >
@@ -805,56 +965,118 @@ export function QuickFind({
                 {announcement}
               </p>
 
-              <div className="flex items-center gap-2.5 px-4 pb-2 pt-3">
+              <div className="flex items-center gap-3 pl-5 pr-3 pb-1.5 pt-3.5 sm:pt-4">
                 {commandMode ? (
                   <SquareTerminal
-                    size={17}
+                    size={20}
                     className="shrink-0 text-[var(--accent-text)]"
                     aria-hidden
                   />
                 ) : (
-                  <Search size={17} className="shrink-0 text-[var(--text-tertiary)]" aria-hidden />
+                  <Search size={20} className="shrink-0 text-[var(--text-secondary)]" aria-hidden />
                 )}
                 <Command.Input
                   ref={inputRef}
                   autoFocus
                   data-bare
                   value={input}
-                  onValueChange={onInputChange}
+                  onValueChange={(raw) => {
+                    setHistoryAt(-1);
+                    onInputChange(raw);
+                  }}
                   onKeyDown={onFieldKeyDown}
-                  placeholder={
-                    filterCount
-                      ? "Search with these filters…"
-                      : isMobile
-                        ? "Search pages"
-                        : "Search pages, or type a command…"
-                  }
+                  placeholder={placeholder}
                   aria-keyshortcuts="Tab Shift+Tab Alt+1 Alt+2 Alt+3 Alt+4 Alt+5 Alt+F Alt+S"
                   enterKeyHint="go"
-                  className="h-8 min-w-0 flex-1 bg-transparent text-[16px] text-[var(--text-primary)] outline-none placeholder:text-[var(--text-tertiary)] sm:text-[15.5px]"
+                  className="h-10 min-w-0 flex-1 bg-transparent text-[17px] text-[var(--text-primary)] outline-none placeholder:text-[var(--text-tertiary)] sm:text-[18px]"
                 />
                 <span className="flex h-4 w-4 shrink-0 items-center justify-center" aria-hidden>
-                  {loading ? (
+                  {loading || chatSearch.loading ? (
                     <Loader2 size={14} className="easel-spin text-[var(--text-tertiary)]" />
                   ) : null}
                 </span>
-                <DialogPrimitive.Close className="easel-hover -mr-1 h-8 shrink-0 rounded-[8px] px-2 text-[14px] text-[var(--accent-text)] sm:hidden">
+                <div className="hidden shrink-0 items-center gap-0.5 sm:flex">
+                  <button
+                    type="button"
+                    className={toolButton}
+                    disabled={!historyBack}
+                    onMouseDown={(e) => e.preventDefault()}
+                    onClick={() => stepHistory(1)}
+                    aria-label="Previous search"
+                    title="Previous search"
+                  >
+                    <ArrowLeft size={17} />
+                  </button>
+                  <button
+                    type="button"
+                    className={toolButton}
+                    disabled={!historyForward}
+                    onMouseDown={(e) => e.preventDefault()}
+                    onClick={() => stepHistory(-1)}
+                    aria-label="Next search"
+                    title="Next search"
+                  >
+                    <ArrowRight size={17} />
+                  </button>
+                  <span className="mx-1.5 h-5 w-px bg-[var(--border)]" aria-hidden />
+                  <button
+                    type="button"
+                    className={cn(
+                      toolButton,
+                      "hidden md:flex",
+                      showPreview && !chatScope && "text-[var(--accent-text)]",
+                    )}
+                    disabled={chatScope}
+                    aria-pressed={showPreview}
+                    onMouseDown={(e) => e.preventDefault()}
+                    onClick={togglePreview}
+                    aria-label={showPreview ? "Hide preview" : "Show preview"}
+                    title={showPreview ? "Hide preview" : "Show preview"}
+                  >
+                    <PanelRight size={18} />
+                  </button>
+                  <button
+                    type="button"
+                    className={cn(
+                      toolButton,
+                      (showFilters || filterCount > 0) && "text-[var(--accent-text)]",
+                    )}
+                    aria-pressed={showFilters}
+                    onMouseDown={(e) => e.preventDefault()}
+                    onClick={() => toggleFilters()}
+                    aria-label={showFilters ? "Hide filters" : "Show filters"}
+                    title={`${showFilters ? "Hide" : "Show"} filters (${alt()}F)`}
+                  >
+                    <FilterRowIcon />
+                  </button>
+                </div>
+                <DialogPrimitive.Close className="easel-hover -mr-1 h-8 shrink-0 rounded-[4px] px-2 text-[14px] text-[var(--accent-text)] sm:hidden">
                   Cancel
                 </DialogPrimitive.Close>
               </div>
 
-              <FilterBar
-                filters={filters}
-                onChange={(next, changed) => {
-                  commit(next, [changed]);
-                }}
-                context={filterContext}
-                counts={counts}
-                onEscape={focusInput}
-                focusAfter={focusInput}
-                className="gap-1.5 border-b border-[var(--border)] pb-2.5"
-                rowClassName="px-3"
-              />
+              <div
+                className="easel-collapse-rows"
+                data-open={showFilters || isMobile}
+                inert={!(showFilters || isMobile)}
+              >
+                <div className="min-h-0 overflow-hidden">
+                  <QuickFilterBar
+                    filters={filters}
+                    onChange={(next, changed) => {
+                      commit(next, [changed]);
+                    }}
+                    context={filterContext}
+                    scope={scope}
+                    onScope={changeScope}
+                    chats={ai.can("agent")}
+                    onEscape={focusInput}
+                    focusAfter={focusInput}
+                    className="px-4 pb-3 pt-1"
+                  />
+                </div>
+              </div>
+              <div className="mx-0 h-px shrink-0 bg-[var(--border)]" aria-hidden />
 
               <div className="flex min-h-0 flex-1">
                 <Command.List
@@ -868,6 +1090,7 @@ export function QuickFind({
                   {askable ? (
                     answering ? (
                       <AskAnswer
+                        itemValue={ASK_VALUE}
                         question={searchText}
                         onNavigate={(url) => {
                           onOpenChange(false);
@@ -882,8 +1105,11 @@ export function QuickFind({
                       <Command.Group className={groupClass}>
                         <Command.Item
                           value={ASK_VALUE}
-                          onSelect={() => setAsking(searchText)}
-                          className="flex h-9 cursor-default items-center gap-2 rounded-[8px] px-2 text-[14px] text-[var(--text-primary)] data-[selected=true]:bg-[var(--bg-hover)]"
+                          onSelect={() => {
+                            userMoved.current = false;
+                            setAsking(searchText);
+                          }}
+                          className="flex h-9 cursor-default items-center gap-2 rounded-[6px] px-2 text-[14px] text-[var(--text-primary)] transition-colors data-[selected=true]:bg-[var(--bg-hover)] data-[selected=true]:duration-0"
                         >
                           <AiMark size={16} />
                           <span className="min-w-0 truncate">
@@ -894,22 +1120,36 @@ export function QuickFind({
                       </Command.Group>
                     )
                   ) : null}
-                  <ListStates
-                    commandMode={commandMode}
-                    operator={op ? { value: op.value, key: op.key } : null}
-                    emptyList={values.length === 0}
-                    homeLoading={!needsServer && !commandMode && !op && home === null}
-                    showSkeleton={showSkeleton}
-                    failed={failed || (!needsServer && !commandMode && !op && homeFailed)}
-                    failedTitle={needsServer ? "Search failed" : "Couldn’t load your recent pages"}
-                    onRetry={() =>
-                      needsServer ? search(searchText, filters, { immediate: true }) : loadHome()
-                    }
-                    noPages={needsServer && !loading && !failed && pageCount === 0}
-                    searchText={searchText}
-                    filterCount={filterCount}
-                    onClearFilters={() => commit({ ...EMPTY_SEARCH, sort: filters.sort }, [null])}
-                  />
+                  {chatScope ? (
+                    chatSearch.failed ? (
+                      <p className="easel-fade px-3 py-6 text-center text-[14px] text-[var(--text-secondary)]">
+                        Couldn’t load your chats.
+                      </p>
+                    ) : chatSearch.chats && !chatSearch.chats.length ? (
+                      <p className="easel-fade px-3 py-6 text-center text-[14px] text-[var(--text-secondary)]">
+                        {searchText ? `No chats match “${searchText}”` : "No chats yet"}
+                      </p>
+                    ) : null
+                  ) : (
+                    <ListStates
+                      commandMode={commandMode}
+                      operator={op ? { value: op.value, key: op.key } : null}
+                      emptyList={values.length === 0}
+                      homeLoading={!needsServer && !commandMode && !op && home === null}
+                      showSkeleton={showSkeleton}
+                      failed={failed || (!needsServer && !commandMode && !op && homeFailed)}
+                      failedTitle={
+                        needsServer ? "Search failed" : "Couldn’t load your recent pages"
+                      }
+                      onRetry={() =>
+                        needsServer ? search(searchText, filters, { immediate: true }) : loadHome()
+                      }
+                      noPages={needsServer && !loading && !failed && pageCount === 0}
+                      searchText={searchText}
+                      filterCount={filterCount}
+                      onClearFilters={() => commit({ ...EMPTY_SEARCH, sort: filters.sort }, [null])}
+                    />
+                  )}
 
                   {sections.map((section) => (
                     <Command.Group
@@ -936,7 +1176,7 @@ export function QuickFind({
                     </Command.Group>
                   ))}
 
-                  {!needsServer && !commandMode && !op ? (
+                  {!needsServer && !commandMode && !op && !chatScope ? (
                     <div className="mt-2 flex flex-wrap items-center gap-x-1.5 gap-y-1 border-t border-[var(--border)] px-2 pb-1 pt-2.5 text-[12px] text-[var(--text-tertiary)] [@media(pointer:coarse)]:hidden">
                       <Filter size={12} aria-hidden className="mr-0.5" />
                       <span>Filter as you type:</span>
@@ -954,7 +1194,7 @@ export function QuickFind({
                             );
                             focusInput();
                           }}
-                          className="easel-hover rounded-[4px] bg-[var(--bg-hover)] px-1 py-px font-mono text-[11.5px] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+                          className="easel-hover rounded-[4px] bg-[var(--bg-hover)] px-1 py-px font-mono text-[12px] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
                         >
                           {op.key}
                         </button>
@@ -963,7 +1203,7 @@ export function QuickFind({
                   ) : null}
                 </Command.List>
 
-                {isMobile ? null : !seed ? (
+                {isMobile || !showPreview || chatScope ? null : !seed ? (
                   <SyntaxHelp altKey={alt()} className="hidden md:flex" />
                 ) : (
                   <PreviewPane
@@ -984,7 +1224,7 @@ export function QuickFind({
                 )}
               </div>
 
-              <div className="flex h-9 shrink-0 items-center justify-between gap-4 overflow-hidden border-t border-[var(--border)] px-3 text-[11.5px] text-[var(--text-secondary)] [@media(pointer:coarse)]:hidden">
+              <div className="flex h-9 shrink-0 items-center justify-between gap-4 overflow-hidden border-t border-[var(--border)] px-3 text-[12px] text-[var(--text-secondary)] [@media(pointer:coarse)]:hidden">
                 <span className="flex min-w-0 items-center gap-3.5">
                   {op ? (
                     <>

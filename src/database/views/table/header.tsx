@@ -93,11 +93,15 @@ export const TableHeader = forwardRef<
         }}
       >
         <div
-          className="flex h-[34px] min-w-max items-stretch border-b border-[var(--border)] text-[14px] text-[var(--text-secondary)] [--row-tint:transparent]"
+          className="flex h-[34px] min-w-max items-stretch border-y border-[var(--border)] text-[14px] text-[var(--text-secondary)] [--row-tint:transparent]"
           role="row"
         >
           <div
-            className={cn(gutterClass, "group/all flex items-center justify-end pr-1")}
+            className={cn(
+              gutterClass,
+              // In the margin, the gutter covers the header's top rule as it does every bottom one.
+              "group/all flex items-center justify-end pr-1 lg:group-data-[hang]/table:mt-[-1px]",
+            )}
             style={gutterStyle}
             data-gutter
           >
@@ -128,7 +132,7 @@ export const TableHeader = forwardRef<
                   <NewPropertyMenu store={store}>
                     <button
                       type="button"
-                      className="easel-hover easel-press flex h-6 w-6 items-center justify-center rounded-[8px] text-[var(--text-tertiary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-secondary)] active:bg-[var(--bg-active)] data-[state=open]:bg-[var(--bg-hover)] data-[state=open]:text-[var(--text-secondary)]"
+                      className="easel-hover easel-press flex h-6 w-6 items-center justify-center rounded-[6px] text-[var(--text-tertiary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-secondary)] active:bg-[var(--bg-active)] data-[state=open]:bg-[var(--bg-hover)] data-[state=open]:text-[var(--text-secondary)]"
                       aria-label="Add a property"
                     >
                       <Plus size={14} />
@@ -247,7 +251,7 @@ function ColumnHeader({
           >
             <button
               type="button"
-              className="easel-hover flex h-[26px] min-w-0 flex-1 items-center gap-1.5 rounded-[8px] px-1.5 text-left hover:bg-[var(--bg-hover)] active:bg-[var(--bg-active)] data-[state=open]:bg-[var(--bg-hover)] group-data-[state=open]/col:bg-[var(--bg-hover)]"
+              className="easel-hover flex h-[26px] min-w-0 flex-1 items-center gap-1.5 rounded-[6px] px-1.5 text-left hover:bg-[var(--bg-hover)] active:bg-[var(--bg-active)] data-[state=open]:bg-[var(--bg-hover)] group-data-[state=open]/col:bg-[var(--bg-hover)]"
             >
               <Icon
                 name={propertyIcons[property.type] ?? "Square"}

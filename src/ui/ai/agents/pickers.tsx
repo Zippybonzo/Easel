@@ -44,14 +44,14 @@ export function Pill({
   label,
 }: { children: ReactNode; onRemove?: () => void; label?: string }) {
   return (
-    <span className="inline-flex h-7 max-w-full items-center gap-1.5 rounded-[8px] bg-[var(--bg-hover)] pl-2 pr-1 text-[13px]">
+    <span className="inline-flex h-7 max-w-full items-center gap-1.5 rounded-[6px] bg-[var(--bg-hover)] pl-2 pr-1 text-[13px]">
       <span className="flex min-w-0 items-center gap-1.5 truncate">{children}</span>
       {onRemove ? (
         <button
           type="button"
           aria-label={label ?? "Remove"}
           onClick={onRemove}
-          className="easel-hover flex h-6 w-6 items-center justify-center rounded-[6px] text-[var(--text-tertiary)] outline-none hover:bg-[var(--bg-active)] hover:text-[var(--text-primary)] focus-visible:shadow-[var(--shadow-focus)]"
+          className="easel-hover flex h-6 w-6 items-center justify-center rounded-[4px] text-[var(--text-tertiary)] outline-none hover:bg-[var(--bg-active)] hover:text-[var(--text-primary)] focus-visible:shadow-[var(--shadow-focus)]"
         >
           ×
         </button>
@@ -159,7 +159,7 @@ export function PagePicker({
               <li key={h.id}>
                 <button
                   type="button"
-                  className="easel-hover flex h-8 w-full items-center gap-2 rounded-[8px] px-2 text-left text-[14px] hover:bg-[var(--bg-hover)] focus-visible:bg-[var(--bg-hover)] focus-visible:outline-none"
+                  className="easel-hover flex h-8 w-full items-center gap-2 rounded-[6px] px-2 text-left text-[14px] hover:bg-[var(--bg-hover)] focus-visible:bg-[var(--bg-hover)] focus-visible:outline-none"
                   onClick={() => {
                     onPick(h);
                     setOpen(false);
@@ -212,7 +212,7 @@ export function CheckRows<T extends { id: string }>({
               role="checkbox"
               aria-checked={on}
               onClick={() => onToggle(item.id, !on)}
-              className="easel-hover flex min-h-9 w-full items-center gap-3 rounded-[8px] px-2 py-1.5 text-left outline-none hover:bg-[var(--bg-hover)] focus-visible:shadow-[var(--shadow-focus)]"
+              className="easel-hover flex min-h-9 w-full items-center gap-3 rounded-[6px] px-2 py-1.5 text-left outline-none hover:bg-[var(--bg-hover)] focus-visible:shadow-[var(--shadow-focus)]"
             >
               <span
                 aria-hidden

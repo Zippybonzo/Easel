@@ -10,7 +10,7 @@ export const rowActionMessage = (action: RowAction, count: number) =>
     ? `Duplicated ${rowCountLabel(count)}`
     : action === "move"
       ? `Moved ${rowCountLabel(count)}`
-      : `Moved ${rowCountLabel(count)} to trash`;
+      : `Moved ${rowCountLabel(count)} to Trash`;
 
 export const duplicateRows = (databaseId: string, pageIds: string[]) =>
   apiPost<{ rows?: RowDTO[] }>(`/api/databases/${databaseId}/duplicate-rows`, { pageIds });

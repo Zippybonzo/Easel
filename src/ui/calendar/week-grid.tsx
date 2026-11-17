@@ -86,7 +86,7 @@ export function WeekGrid({
   return (
     <div className="easel-scroll easel-touch-scroll -mx-1 overflow-x-auto px-1">
       <div
-        className="overflow-hidden rounded-[12px] border border-[var(--border)]"
+        className="overflow-hidden rounded-[8px] border border-[var(--border)]"
         style={{ minWidth: GUTTER + 7 * 72 }}
       >
         <div className="flex border-b border-[var(--border)] bg-[var(--bg-sidebar)]">
@@ -241,7 +241,7 @@ export function WeekGrid({
                               if (!block.event.canEdit) onOpen(block.event);
                             }}
                             className={cn(
-                              "easel-hover absolute overflow-hidden rounded-[4px] px-1.5 py-0.5 text-[12px] leading-[15px] text-[var(--text-primary)] hover:brightness-95",
+                              "absolute overflow-hidden transition-[filter] duration-[var(--dur-hover)] ease-[var(--ease-out)] rounded-[4px] px-1.5 py-0.5 text-[12px] leading-[15px] text-[var(--text-primary)] hover:brightness-95",
                               block.event.canEdit
                                 ? "cursor-grab touch-none active:cursor-grabbing"
                                 : "cursor-pointer",

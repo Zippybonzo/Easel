@@ -641,7 +641,7 @@ export function buildSlashItems(
     "grafana",
     "Grafana chart",
     GROUPS.advanced,
-    "Chart Prometheus metrics through the workspace's Grafana.",
+    "Chart Prometheus metrics through the workspace’s Grafana.",
     [
       "grafana",
       "prometheus",
@@ -816,7 +816,7 @@ export function buildSlashItems(
     "page-embed",
     "Embed a page",
     GROUPS.embeds,
-    "Show a preview of another page's content.",
+    "Show a preview of another page’s content.",
     ["embed", "page", "preview", "transclude"],
     icon(AppWindow),
     () => insertBlock(editor, { type: "pageEmbed", props: { pageId: "" } }),

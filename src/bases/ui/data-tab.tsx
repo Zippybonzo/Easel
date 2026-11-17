@@ -165,7 +165,7 @@ function TableTabs({
                 setRenaming(t.id);
               }}
               className={cn(
-                "easel-hover relative flex h-9 items-center rounded-t-[8px] px-3 text-[14px]",
+                "easel-hover relative flex h-9 items-center rounded-t-[6px] px-3 text-[14px]",
                 t.id === active
                   ? "font-medium text-[var(--text-primary)]"
                   : "text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]",
@@ -187,7 +187,7 @@ function TableTabs({
                   <button
                     type="button"
                     aria-label={`${t.name} options`}
-                    className="easel-hover absolute right-1 top-1/2 flex h-6 w-6 -translate-y-1/2 items-center justify-center rounded-[8px] text-[var(--text-tertiary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-secondary)] data-[state=open]:bg-[var(--bg-hover)] data-[state=open]:text-[var(--text-secondary)]"
+                    className="easel-hover absolute right-1 top-1/2 flex h-6 w-6 -translate-y-1/2 items-center justify-center rounded-[6px] text-[var(--text-tertiary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-secondary)] data-[state=open]:bg-[var(--bg-hover)] data-[state=open]:text-[var(--text-secondary)]"
                   >
                     <ChevronDown size={14} />
                   </button>
@@ -225,7 +225,7 @@ function TableTabs({
           <MenuTrigger asChild>
             <button
               type="button"
-              className="easel-hover mb-1 ml-1 flex h-7 shrink-0 items-center gap-1.5 rounded-[8px] px-2 text-[13px] text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] active:bg-[var(--bg-active)] data-[state=open]:bg-[var(--bg-hover)]"
+              className="easel-hover mb-1 ml-1 flex h-7 shrink-0 items-center gap-1.5 rounded-[6px] px-2 text-[13px] text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] active:bg-[var(--bg-active)] data-[state=open]:bg-[var(--bg-hover)]"
             >
               <Plus size={14} aria-hidden /> Add or import
             </button>
@@ -391,7 +391,7 @@ function ViewSidebar({
               disabled={creating !== null}
               aria-busy={creating === t || undefined}
               onClick={() => void create(t)}
-              className="easel-hover flex h-[30px] w-full items-center gap-2 rounded-[8px] px-2 text-left text-[14px] text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] active:bg-[var(--bg-active)] disabled:pointer-events-none disabled:opacity-60"
+              className="easel-hover flex h-[30px] w-full items-center gap-2 rounded-[6px] px-2 text-left text-[14px] text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] active:bg-[var(--bg-active)] disabled:pointer-events-none disabled:opacity-60"
             >
               <Icon name={VIEW_META[t].icon} size={15} className="shrink-0" />
               <span className="min-w-0 flex-1 truncate">{VIEW_META[t].label}</span>
@@ -446,7 +446,7 @@ function ViewRow(props: {
   return (
     <div
       className={cn(
-        "easel-hover group/view flex h-[30px] shrink-0 items-center rounded-[8px]",
+        "easel-hover group/view flex h-[30px] shrink-0 items-center rounded-[6px]",
         props.active
           ? "bg-[var(--bg-active)]"
           : "hover:bg-[var(--bg-hover)] has-[[data-state=open]]:bg-[var(--bg-hover)]",
@@ -458,7 +458,7 @@ function ViewRow(props: {
         onClick={props.onSelect}
         onDoubleClick={() => props.canEdit && props.onRename()}
         className={cn(
-          "flex h-full min-w-0 flex-1 items-center gap-2 rounded-[8px] px-2 text-left text-[14px]",
+          "flex h-full min-w-0 flex-1 items-center gap-2 rounded-[6px] px-2 text-left text-[14px]",
           props.active && "font-medium",
         )}
       >
@@ -481,7 +481,7 @@ function ViewRow(props: {
             <button
               type="button"
               aria-label={`${view.name} options`}
-              className="easel-hover mr-[3px] flex h-6 w-6 shrink-0 items-center justify-center rounded-[8px] text-[var(--text-tertiary)] opacity-0 hover:bg-[var(--bg-active)] hover:text-[var(--text-secondary)] group-hover/view:opacity-100 group-focus-within/view:opacity-100 focus-visible:opacity-100 data-[state=open]:bg-[var(--bg-active)] data-[state=open]:opacity-100 [@media(pointer:coarse)]:opacity-100"
+              className="easel-hover mr-[3px] flex h-6 w-6 shrink-0 items-center justify-center rounded-[6px] text-[var(--text-tertiary)] opacity-0 hover:bg-[var(--bg-active)] hover:text-[var(--text-secondary)] group-hover/view:opacity-100 group-focus-within/view:opacity-100 focus-visible:opacity-100 data-[state=open]:bg-[var(--bg-active)] data-[state=open]:opacity-100 [@media(pointer:coarse)]:opacity-100"
             >
               <MoreHorizontal size={14} />
             </button>
@@ -781,7 +781,7 @@ export function DataTab({
                       // The sidebar already names the open view; the switcher is for when it is
                       // hidden, which it always is on a phone.
                       className={cn(
-                        "easel-hover mr-1 flex h-7 shrink-0 items-center gap-1.5 rounded-[8px] px-2 text-[13px] font-medium hover:bg-[var(--bg-hover)] active:bg-[var(--bg-active)] data-[state=open]:bg-[var(--bg-hover)]",
+                        "easel-hover mr-1 flex h-7 shrink-0 items-center gap-1.5 rounded-[6px] px-2 text-[13px] font-medium hover:bg-[var(--bg-hover)] active:bg-[var(--bg-active)] data-[state=open]:bg-[var(--bg-hover)]",
                         sidebar && "md:hidden",
                       )}
                     >

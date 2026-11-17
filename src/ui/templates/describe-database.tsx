@@ -160,7 +160,7 @@ export default function DescribeDatabase({
       >
         <div
           className={cn(
-            "easel-scroll h-full overflow-y-auto overflow-x-hidden rounded-tl-[12px] bg-[var(--bg-primary)] shadow-[inset_0_0_0_1px_var(--border),var(--shadow-card)] transition-opacity",
+            "easel-scroll h-full overflow-y-auto overflow-x-hidden rounded-tl-[8px] bg-[var(--bg-primary)] shadow-[inset_0_0_0_1px_var(--border),var(--shadow-card)] transition-opacity",
             working && draft && "opacity-60",
           )}
         >

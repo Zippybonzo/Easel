@@ -390,7 +390,7 @@ export async function resolveAi(workspaceId: string, role: WorkspaceRole): Promi
 
   const agent = agentModels(grant, settings.models.agent);
   const custom = agentModels(grant, settings.models.customAgents);
-  const image = imageModels(grant);
+  const image = imageModels(grant, !!settings.privacy?.zeroRetention);
   const models: AiClientState["models"] = {
     agent,
     customAgents: custom,

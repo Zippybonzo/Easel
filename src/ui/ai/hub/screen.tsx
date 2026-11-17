@@ -54,7 +54,7 @@ export function AiHubNav({ className }: { className?: string }) {
 
   return (
     <nav aria-label="Easel Agent" className={cn("pt-4 sm:pt-6", className)} data-ai-hub-nav>
-      <div className="easel-scroll -mx-1 flex gap-0.5 overflow-x-auto overscroll-x-contain px-1 pb-1 max-sm:[mask-image:linear-gradient(to_right,black_calc(100%-28px),transparent)] max-sm:pr-7">
+      <div className="easel-scroll -mx-1 -mt-1 flex gap-0.5 overflow-x-auto overscroll-x-contain p-1 max-sm:[mask-image:linear-gradient(to_right,black_calc(100%-28px),transparent)] max-sm:pr-7">
         {tabs.map((tab) => {
           const current = active === tab.id;
           const Icon = tab.icon;
@@ -64,7 +64,7 @@ export function AiHubNav({ className }: { className?: string }) {
               href={tab.href}
               aria-current={current ? "page" : undefined}
               className={cn(
-                "easel-hover flex h-8 shrink-0 select-none items-center gap-1.5 whitespace-nowrap rounded-[8px] px-2.5 text-[14px] font-medium outline-none transition-[background-color,color] focus-visible:shadow-[var(--shadow-focus)]",
+                "easel-hover flex h-8 shrink-0 select-none items-center gap-1.5 whitespace-nowrap rounded-[6px] px-2.5 text-[14px] font-medium outline-none transition-[background-color,color] focus-visible:shadow-[var(--shadow-focus)]",
                 current
                   ? "bg-[var(--bg-hover)] text-[var(--text-primary)]"
                   : "text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]",
@@ -81,9 +81,12 @@ export function AiHubNav({ className }: { className?: string }) {
 }
 
 /**
- * A hub screen: the page column at the chosen width with the hub's tabs at its top, so the
- * tabs always line up with what is under them. A conversation open full page leaves the tabs
- * out (`nav={false}`): it is a place to read and write, not to browse.
+ * A hub screen: the page column with the hub's tabs at its top. A conversation open full page
+ * leaves the tabs out (`nav={false}`): it is a place to read and write, not to browse.
+ *
+ * Every screen with the tabs sits in the same column, so going from one tab to the next the
+ * tabs stay exactly where they are and line up with what is under them, the way a database's
+ * views do. `width` applies to the screens without them (a new agent, an agent's settings).
  */
 export function AiHubScreen({
   width,
@@ -96,9 +99,15 @@ export function AiHubScreen({
   className?: string;
   children: ReactNode;
 }) {
+  if (!nav)
+    return (
+      <HubPage width={width} className={className}>
+        {children}
+      </HubPage>
+    );
   return (
-    <HubPage width={width} className={className}>
-      {nav ? <AiHubNav /> : null}
+    <HubPage width="default" className={className}>
+      <AiHubNav />
       {children}
     </HubPage>
   );

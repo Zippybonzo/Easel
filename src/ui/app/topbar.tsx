@@ -2,7 +2,7 @@
 
 import { cn } from "@/lib/cn";
 import { apiPatch, apiPost } from "@/lib/fetcher";
-import { PAGE_STYLE_EVENT, type PageStyle, type PageStyleEventDetail } from "@/lib/page-style";
+import { PAGE_STYLE_EVENT, type PageStyle, type PageStyleEventDetail } from "@/lib/page-style-core";
 import { workspacePath } from "@/lib/paths";
 import { relativeTime } from "@/lib/time";
 import {
@@ -58,6 +58,7 @@ import { Tooltip } from "../tooltip";
 import { useLatch } from "../use-latch";
 import { PageBacklinksMenu, PageKnowledgeMenu } from "../wiki/page-menu";
 import { ExportMenuItems } from "./export-menu";
+import { announceFavorite } from "./favorites";
 import { onFirstLine } from "./first-line";
 import { announceNavigation } from "./nav-intent";
 import { LinkContextMenu, PageContextMenu, usePageActions } from "./page-actions";
@@ -82,10 +83,12 @@ const MoveToDialog = dynamic(() => import("./move-to").then((m) => m.MoveToDialo
   ssr: false,
 });
 
+const EDITOR_ROOT = ".easel-editor .bn-editor";
+
 function countWords(): number | null {
-  const root = document.querySelector(".easel-editor .bn-editor");
+  const root = document.querySelector<HTMLElement>(EDITOR_ROOT);
   if (!root) return null;
-  const text = (root as HTMLElement).innerText.trim();
+  const text = root.innerText.trim();
   return text ? text.split(/\s+/).length : 0;
 }
 
@@ -153,7 +156,7 @@ function CrumbMenu({
 }
 
 const topbarIconClass =
-  "easel-hover easel-press relative flex h-7 w-7 shrink-0 items-center justify-center rounded-[8px] text-[var(--tb-text)] hover:bg-[var(--tb-hover)] data-[state=open]:bg-[var(--tb-hover)]";
+  "easel-hover easel-press easel-tap-target relative flex h-7 w-7 shrink-0 items-center justify-center rounded-[6px] text-[var(--tb-text)] hover:bg-[var(--tb-hover)] data-[state=open]:bg-[var(--tb-hover)]";
 
 function TopbarImpl({
   breadcrumbs,
@@ -187,7 +190,8 @@ function TopbarImpl({
   const [moveOpen, setMoveOpen] = useState(false);
   const shareMounted = useLatch(shareOpen);
   const moveMounted = useLatch(moveOpen);
-  const [wordCount, setWordCount] = useState<number | null>(null);
+  // "counting" holds the line's place while the count waits for the menu's first paint.
+  const [wordCount, setWordCount] = useState<number | "counting" | null>(null);
   const [liveTitle, setLiveTitle] = useState<{ id: string; title: string; at: string } | null>(
     null,
   );
@@ -307,15 +311,20 @@ function TopbarImpl({
   const toggleFavorite = async () => {
     if (!page) return;
     // The star answers the click at once; the server's answer then settles it.
+    // The sidebar's Favourites follow along (src/ui/app/favorites.ts).
     const previous = favorite;
+    const ref = { id: page.id, title: page.title, icon: page.icon, kind: page.kind };
     setFavorite(!previous);
+    announceFavorite(ref, !previous);
     try {
       const next = await apiPost<{ favorite: boolean }>(`/api/pages/${page.id}/favorite`);
       setFavorite(next.favorite);
+      if (next.favorite === previous) announceFavorite(ref, next.favorite);
       window.dispatchEvent(new Event("easel:sidebar-refresh"));
     } catch (error) {
       setFavorite(previous);
-      fail(error, "Could not update Favorites");
+      announceFavorite(ref, previous);
+      fail(error, "Could not update Favourites");
     }
   };
 
@@ -338,15 +347,17 @@ function TopbarImpl({
           : "bg-[var(--bg-primary)] [--tb-hover:var(--bg-hover)] [--tb-text:var(--text-secondary)]",
       )}
     >
-      {overCover ? (
-        <div
-          className="pointer-events-none absolute inset-x-0 top-0 h-[72px]"
-          style={{
-            background: "linear-gradient(to bottom, rgba(0,0,0,0.5), rgba(0,0,0,0))",
-          }}
-          aria-hidden
-        />
-      ) : null}
+      {/* Always there, so it fades with the bar's background as you scroll off the cover. */}
+      <div
+        className={cn(
+          "pointer-events-none absolute inset-x-0 top-0 h-[72px] transition-opacity duration-(--dur-fade)",
+          overCover ? "opacity-100" : "opacity-0",
+        )}
+        style={{
+          background: "linear-gradient(to bottom, rgba(0,0,0,0.5), rgba(0,0,0,0))",
+        }}
+        aria-hidden
+      />
       <div className="relative flex w-full items-center gap-1">
         {mobile ? (
           <button
@@ -383,7 +394,7 @@ function TopbarImpl({
                     <button
                       type="button"
                       aria-label="Show hidden pages in path"
-                      className="easel-hover rounded-[8px] px-1.5 py-1 text-[var(--tb-text)] hover:bg-[var(--tb-hover)]"
+                      className="easel-hover rounded-[6px] px-1.5 py-1 text-[var(--tb-text)] hover:bg-[var(--tb-hover)]"
                     >
                       …
                     </button>
@@ -429,7 +440,7 @@ function TopbarImpl({
                     onPointerEnter={() => router.prefetch(entry.href ?? `/${entry.id}`)}
                     onFocus={() => router.prefetch(entry.href ?? `/${entry.id}`)}
                     onNavigate={() => openCrumb(entry)}
-                    className="easel-hover flex min-w-0 items-center gap-1 rounded-[8px] px-1.5 py-1 text-[var(--tb-text)] hover:bg-[var(--tb-hover)]"
+                    className="easel-hover flex min-w-0 items-center gap-1 rounded-[6px] px-1.5 py-1 text-[var(--tb-text)] hover:bg-[var(--tb-hover)]"
                   >
                     {entry.href && !entry.icon && SCREEN_GLYPHS[entry.id] ? (
                       <span className="shrink-0 text-[var(--tb-text)] opacity-70">
@@ -468,14 +479,17 @@ function TopbarImpl({
           ) : null}
 
           {onPage.length ? (
-            <AvatarStack
-              users={onPage.map((p) => ({ id: p.userId, name: p.name, avatarUrl: p.avatarUrl }))}
-              size={22}
-            />
+            // Someone arriving on the page fades in beside the actions rather than popping in.
+            <span className="easel-fade flex">
+              <AvatarStack
+                users={onPage.map((p) => ({ id: p.userId, name: p.name, avatarUrl: p.avatarUrl }))}
+                size={22}
+              />
+            </span>
           ) : null}
 
           {page?.published ? (
-            <span className="hidden rounded-[4px] bg-[var(--accent-bg)] px-1.5 py-0.5 text-[11px] font-medium text-[var(--accent)] sm:inline">
+            <span className="hidden rounded-[4px] bg-[var(--accent-bg)] px-1.5 py-0.5 text-[12px] font-medium text-[var(--accent)] sm:inline">
               Published
             </span>
           ) : null}
@@ -483,7 +497,9 @@ function TopbarImpl({
           <AgentTopbarButton className={topbarIconClass} />
 
           {page ? (
-            <>
+            // Between two pages the cluster goes with the page that left; it fades back in with
+            // the next one rather than popping.
+            <div className="easel-fade flex items-center gap-0.5">
               {mobile ? null : (
                 <AnchoredShareDialog
                   pageId={page.id}
@@ -541,23 +557,35 @@ function TopbarImpl({
                       <Clock size={16} />
                     </button>
                   </Tooltip>
-                  <Tooltip label={favorite ? "Remove from Favorites" : "Add to Favorites"}>
+                  <Tooltip label={favorite ? "Remove from Favourites" : "Add to Favourites"}>
                     <button
                       type="button"
                       className={topbarIconClass}
-                      aria-label={favorite ? "Remove from Favorites" : "Add to Favorites"}
+                      aria-label={favorite ? "Remove from Favourites" : "Add to Favourites"}
                       aria-pressed={favorite}
                       onClick={toggleFavorite}
                     >
                       <Star
                         size={16}
-                        className={favorite ? "fill-[#f5c518] text-[#f5c518]" : undefined}
+                        className={cn(
+                          "transition-colors",
+                          favorite && "fill-[#f5c518] text-[#f5c518]",
+                        )}
                       />
                     </button>
                   </Tooltip>
                 </>
               )}
-              <Menu onOpenChange={(open) => open && setWordCount(countWords())}>
+              <Menu
+                onOpenChange={(open) => {
+                  if (!open) return;
+                  // Reading the editor's text forces a layout of the whole document, which
+                  // would hold up the menu's opening; count once the menu is on screen.
+                  if (!document.querySelector(EDITOR_ROOT)) return setWordCount(null);
+                  setWordCount("counting");
+                  requestAnimationFrame(() => setTimeout(() => setWordCount(countWords()), 0));
+                }}
+              >
                 <MenuTrigger asChild>
                   <button
                     type="button"
@@ -587,7 +615,7 @@ function TopbarImpl({
                           onClick={() => void setLookKey("font", option)}
                           aria-pressed={font === option}
                           className={cn(
-                            "easel-hover flex flex-col items-center gap-0.5 rounded-[8px] py-1.5 hover:bg-[var(--bg-hover)]",
+                            "easel-hover flex flex-col items-center gap-0.5 rounded-[6px] py-1.5 hover:bg-[var(--bg-hover)]",
                             font === option && "text-[var(--accent)]",
                           )}
                         >
@@ -634,7 +662,7 @@ function TopbarImpl({
                         }
                         onSelect={toggleFavorite}
                       >
-                        {favorite ? "Remove from Favorites" : "Add to Favorites"}
+                        {favorite ? "Remove from Favourites" : "Add to Favourites"}
                       </MenuItem>
                     </>
                   ) : null}
@@ -768,7 +796,11 @@ function TopbarImpl({
                     <>
                       <MenuSeparator />
                       <div className="px-2 pb-1 pt-0.5 text-[12px] leading-[18px] text-[var(--text-tertiary)]">
-                        {wordCount !== null ? (
+                        {wordCount === "counting" ? (
+                          <div aria-hidden className="invisible">
+                            0 words
+                          </div>
+                        ) : wordCount !== null ? (
                           <div>
                             {wordCount.toLocaleString()} {wordCount === 1 ? "word" : "words"}
                           </div>
@@ -783,7 +815,7 @@ function TopbarImpl({
                   ) : null}
                 </MenuContent>
               </Menu>
-            </>
+            </div>
           ) : null}
         </div>
       </div>

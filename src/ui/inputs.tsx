@@ -14,7 +14,7 @@ export const Input = forwardRef<HTMLInputElement, React.InputHTMLAttributes<HTML
     <input
       ref={ref}
       className={cn(
-        "h-8 w-full rounded-[8px] bg-[var(--bg-input)] px-2 text-[14px] text-[var(--text-primary)] [@media(pointer:coarse)]:text-[16px] shadow-[inset_0_0_0_1px_var(--border)] outline-none transition-shadow placeholder:text-[var(--text-tertiary)] focus:shadow-[var(--shadow-focus)] disabled:cursor-not-allowed disabled:opacity-50",
+        "h-8 w-full rounded-[6px] bg-[var(--bg-input)] px-2 text-[14px] text-[var(--text-primary)] [@media(pointer:coarse)]:text-[16px] shadow-[inset_0_0_0_1px_var(--border)] outline-none transition-shadow placeholder:text-[var(--text-tertiary)] focus:shadow-[var(--shadow-focus)] disabled:cursor-not-allowed disabled:opacity-50",
         className,
       )}
       {...props}
@@ -30,7 +30,7 @@ export const Textarea = forwardRef<
   <textarea
     ref={ref}
     className={cn(
-      "w-full resize-y rounded-[8px] bg-[var(--bg-input)] px-2 py-1.5 text-[14px] [@media(pointer:coarse)]:text-[16px] shadow-[inset_0_0_0_1px_var(--border)] outline-none transition-shadow placeholder:text-[var(--text-tertiary)] focus:shadow-[var(--shadow-focus)] disabled:cursor-not-allowed disabled:opacity-50",
+      "w-full resize-y rounded-[6px] bg-[var(--bg-input)] px-2 py-1.5 text-[14px] [@media(pointer:coarse)]:text-[16px] shadow-[inset_0_0_0_1px_var(--border)] outline-none transition-shadow placeholder:text-[var(--text-tertiary)] focus:shadow-[var(--shadow-focus)] disabled:cursor-not-allowed disabled:opacity-50",
       className,
     )}
     {...props}
@@ -70,8 +70,9 @@ export function Checkbox({
         className,
       )}
     >
-      <CheckboxPrimitive.Indicator>
-        <Check size={12} strokeWidth={3} className="easel-check text-white" />
+      {/* Always mounted so the tick transitions on a change but not on first paint. */}
+      <CheckboxPrimitive.Indicator forceMount>
+        <Check size={12} strokeWidth={3} className="easel-tick text-white" />
       </CheckboxPrimitive.Indicator>
     </CheckboxPrimitive.Root>
   );
@@ -100,9 +101,9 @@ export function Switch({
       checked={checked}
       disabled={disabled}
       onCheckedChange={onCheckedChange}
-      className="relative h-[14px] w-[26px] shrink-0 rounded-full bg-[var(--text-quaternary)] transition-colors data-[state=checked]:bg-[var(--accent)] disabled:opacity-40"
+      className="relative h-[14px] w-[26px] shrink-0 rounded-full bg-[var(--text-quaternary)] transition-colors duration-(--dur-fade) ease-(--ease-out) data-[state=checked]:bg-[var(--accent)] disabled:opacity-40"
     >
-      <SwitchPrimitive.Thumb className="block h-3 w-3 translate-x-[1px] rounded-full bg-white shadow-[0_1px_2px_rgba(0,0,0,0.25)] transition-transform duration-150 ease-(--ease-out) data-[state=checked]:translate-x-[12px]" />
+      <SwitchPrimitive.Thumb className="block h-3 w-3 translate-x-[1px] rounded-full bg-white shadow-[0_1px_2px_rgba(0,0,0,0.25)] transition-transform duration-(--dur-fade) ease-(--ease-out) data-[state=checked]:translate-x-[12px]" />
     </SwitchPrimitive.Root>
   );
 }
@@ -135,7 +136,7 @@ export function Select({
         aria-label={ariaLabel}
         aria-labelledby={ariaLabelledBy}
         className={cn(
-          "easel-hover flex h-7 min-w-0 items-center gap-1 rounded-[8px] px-2 text-[14px] hover:bg-[var(--bg-hover)] data-[state=open]:bg-[var(--bg-hover)] data-[placeholder]:text-[var(--text-tertiary)] disabled:pointer-events-none disabled:opacity-40",
+          "easel-hover flex h-7 min-w-0 items-center gap-1 rounded-[6px] px-2 text-[14px] hover:bg-[var(--bg-hover)] data-[state=open]:bg-[var(--bg-hover)] data-[placeholder]:text-[var(--text-tertiary)] disabled:pointer-events-none disabled:opacity-40",
           className,
         )}
       >
@@ -149,7 +150,7 @@ export function Select({
           position="popper"
           sideOffset={4}
           collisionPadding={12}
-          className="easel-popper easel-scroll z-50 max-h-[min(320px,var(--radix-select-content-available-height))] min-w-[var(--radix-select-trigger-width)] overflow-y-auto rounded-[12px] bg-[var(--bg-primary)] p-1"
+          className="easel-popper easel-scroll z-50 max-h-[min(320px,var(--radix-select-content-available-height))] min-w-[var(--radix-select-trigger-width)] overflow-y-auto rounded-[8px] bg-[var(--bg-primary)] p-1"
           style={{ boxShadow: "var(--shadow-popover)" }}
         >
           <SelectPrimitive.Viewport>
@@ -157,7 +158,7 @@ export function Select({
               <SelectPrimitive.Item
                 key={o.value}
                 value={o.value}
-                className="easel-hover flex min-h-[30px] cursor-pointer select-none items-center gap-2 rounded-[8px] px-2 text-[14px] outline-none data-[highlighted]:bg-[var(--bg-hover)] data-[disabled]:pointer-events-none data-[disabled]:opacity-40"
+                className="easel-hover flex min-h-[30px] cursor-pointer select-none items-center gap-2 rounded-[6px] px-2 text-[14px] outline-none data-[highlighted]:bg-[var(--bg-hover)] data-[disabled]:pointer-events-none data-[disabled]:opacity-40"
               >
                 {o.icon}
                 <SelectPrimitive.ItemText>{o.label}</SelectPrimitive.ItemText>
@@ -230,9 +231,12 @@ export function RadioGroup({
         <label key={o.value} className="flex cursor-pointer items-start gap-2">
           <RadioGroupPrimitive.Item
             value={o.value}
-            className="mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded-full border border-[var(--border-strong)] data-[state=checked]:border-[var(--accent)]"
+            className="easel-checkbox mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded-full border border-[var(--border-strong)] hover:border-[var(--text-tertiary)] data-[state=checked]:border-[var(--accent)]"
           >
-            <RadioGroupPrimitive.Indicator className="h-2 w-2 rounded-full bg-[var(--accent)]" />
+            <RadioGroupPrimitive.Indicator
+              forceMount
+              className="easel-radio-dot h-2 w-2 rounded-full bg-[var(--accent)]"
+            />
           </RadioGroupPrimitive.Item>
           <span>
             <span className="text-[14px]">{o.label}</span>

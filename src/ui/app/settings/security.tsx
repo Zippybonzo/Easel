@@ -25,12 +25,18 @@ type AuditEntry = {
 };
 
 const ACTION_LABELS: Record<string, string> = {
-  "inspect.start": "Started a read-only inspection of a member's view",
+  "inspect.start": "Started a read-only inspection of a member’s view",
   "inspect.end": "Ended a read-only inspection",
   "inspect.page_view": "Viewed a page while inspecting",
   "workspace.suspend": "Paused the workspace",
   "workspace.unsuspend": "Resumed the workspace",
   "workspace.quota_change": "Changed the workspace limits",
+  "workspace.quotas": "Changed the workspace limits",
+  "workspace.rename": "Renamed the workspace",
+  "workspace.restore": "Restored the workspace",
+  "workspace.ai.enable": "Turned AI on for the workspace",
+  "workspace.ai.disable": "Turned AI off for the workspace",
+  "workspace.ai.update": "Changed what AI the workspace may use",
 };
 
 const labelFor = (action: string): string =>

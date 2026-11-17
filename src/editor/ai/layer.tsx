@@ -2,6 +2,7 @@
 
 import { useAi } from "@/ai/context";
 import { registerPageInserter } from "@/ai/page-insert";
+import { scrollBehavior } from "@/lib/motion";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { markFreshBlock, useEaselEditorContext } from "../blocks/editor-context";
@@ -125,7 +126,7 @@ export function AiLayer({
             ),
           )
           .filter((el): el is HTMLElement => !!el);
-        els[0]?.scrollIntoView({ block: "nearest", behavior: "smooth" });
+        els[0]?.scrollIntoView({ block: "nearest", behavior: scrollBehavior() });
         for (const el of els) el.classList.add("ai-inserted-flash");
         setTimeout(() => {
           for (const el of els) el.classList.remove("ai-inserted-flash");

@@ -7,7 +7,7 @@ import { useId } from "react";
 /**
  * Faces for agents. Original artwork, all of it.
  *
- *   EaselAgentFace   Easel Agent itself: a little canvas on an easel, with a face and a spark.
+ *   EaselAgentFace   Easel Agent itself: a little canvas on an easel, with a face.
  *   AgentAvatar      a custom agent: an ink doodle on a coloured circle, chosen by its builder.
  *   AgentAvatarPicker  choose the doodle and the colour.
  *
@@ -418,7 +418,7 @@ export function AgentAvatarPicker({
               name={`${group}-art`}
               onClick={() => onChange(agentArtIcon(id, color))}
               className={cn(
-                "easel-press flex aspect-square items-center justify-center rounded-[12px] outline-none transition-shadow focus-visible:shadow-[var(--shadow-focus)]",
+                "easel-press flex aspect-square items-center justify-center rounded-[8px] outline-none transition-shadow focus-visible:shadow-[var(--shadow-focus)]",
                 selected
                   ? "bg-[var(--bg-active)] shadow-[inset_0_0_0_1.5px_var(--text-primary)]"
                   : "hover:bg-[var(--bg-hover)]",
@@ -442,7 +442,9 @@ export function AgentAvatarPicker({
               title={id.charAt(0).toUpperCase() + id.slice(1)}
               name={`${group}-color`}
               onClick={() => onChange(agentArtIcon(art, id))}
-              className="easel-press flex h-[23px] w-[23px] items-center justify-center rounded-full outline-none transition-transform hover:scale-110 focus-visible:shadow-[var(--shadow-focus)]"
+              // The ring round the chosen colour is an inline shadow, which would hide a focus
+              // shadow; the focus ring is an outline outside it instead.
+              className="easel-press flex h-[23px] w-[23px] items-center justify-center rounded-full transition-transform hover:scale-110 focus-visible:outline-offset-[5px]"
               style={{
                 background: AGENT_COLORS[id],
                 boxShadow: selected ? `0 0 0 2px var(--bg-primary), 0 0 0 3.5px ${INK}` : undefined,
@@ -458,9 +460,9 @@ export function AgentAvatarPicker({
 }
 
 /**
- * Easel Agent's own face: a small canvas standing on an easel, looking back at you, with the AI
- * spark off its shoulder. `working` makes the eyes glance from side to side and the spark turn;
- * otherwise it blinks now and then. Ink follows the text colour, so it works on any surface.
+ * Easel Agent's own face: a small canvas standing on an easel, looking back at you. `working`
+ * makes the eyes glance from side to side; otherwise it blinks now and then. Ink follows the text
+ * colour, so it works on any surface.
  */
 export function EaselAgentFace({
   size = 28,
@@ -473,7 +475,6 @@ export function EaselAgentFace({
   className?: string;
   title?: string;
 }) {
-  const id = useId();
   return (
     <svg
       width={size}
@@ -485,14 +486,6 @@ export function EaselAgentFace({
       aria-hidden={title ? undefined : true}
       className={cn("agent-face shrink-0", working && "agent-face--working", className)}
     >
-      <defs>
-        <linearGradient id={id} x1="30" y1="18" x2="44" y2="2" gradientUnits="userSpaceOnUse">
-          <stop offset="0" stopColor="#7c5cf0" />
-          <stop offset="0.5" stopColor="#b05ce6" />
-          <stop offset="0.82" stopColor="#e0688f" />
-          <stop offset="1" stopColor="#f0995a" />
-        </linearGradient>
-      </defs>
       <g
         stroke="currentColor"
         strokeWidth={size <= 24 ? 3 : 2.5}
@@ -513,11 +506,6 @@ export function EaselAgentFace({
         <ellipse cx="19.300" cy="20.700" rx="1.900" ry="2.300" />
         <ellipse cx="28.700" cy="20.700" rx="1.900" ry="2.300" />
       </g>
-      <path
-        className="agent-face__spark"
-        fill={`url(#${id})`}
-        d="M38.500 2.500c.4 0 .8.300.9.700l.7 2.400c.4 1.300 1.400 2.300 2.700 2.700l2.400.7a.95.95 0 0 1 0 1.800l-2.400.7c-1.300.4-2.300 1.400-2.700 2.700l-.7 2.400a.95.95 0 0 1-1.800 0l-.7-2.400a4.050 4.050 0 0 0-2.700-2.700l-2.400-.7a.95.95 0 0 1 0-1.800l2.400-.7c1.300-.4 2.300-1.400 2.700-2.700l.7-2.400c.1-.4.500-.7.900-.7Z"
-      />
     </svg>
   );
 }

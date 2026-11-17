@@ -38,7 +38,7 @@ function BacklinkList({ links }: { links: BacklinkItem[] }) {
           <Link
             href={`/${link.id}`}
             prefetch={false}
-            className="easel-hover flex min-h-[30px] min-w-0 items-center gap-2 rounded-[8px] px-2 text-[14px] text-[var(--text-primary)] hover:bg-[var(--bg-hover)] active:bg-[var(--bg-active)] data-[state=open]:bg-[var(--bg-hover)]"
+            className="easel-hover flex min-h-[28px] min-w-0 items-center gap-2 rounded-[6px] px-2 text-[14px] text-[var(--text-primary)] hover:bg-[var(--bg-hover)] active:bg-[var(--bg-active)] data-[state=open]:bg-[var(--bg-hover)]"
           >
             <PageIcon icon={parseIcon(link.icon_json)} size={16} />
             <PageTitle
@@ -79,7 +79,7 @@ export function PageBacklinks({
         <PopoverTrigger asChild>
           <button
             type="button"
-            className="easel-hover inline-flex h-[26px] items-center gap-1.5 rounded-[8px] px-2 text-[12px] font-medium tabular-nums text-[var(--text-tertiary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-secondary)] data-[state=open]:bg-[var(--bg-hover)] data-[state=open]:text-[var(--text-secondary)]"
+            className="easel-hover inline-flex h-[26px] items-center gap-1.5 rounded-[6px] px-2 text-[12px] font-medium tabular-nums text-[var(--text-tertiary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-secondary)] data-[state=open]:bg-[var(--bg-hover)] data-[state=open]:text-[var(--text-secondary)]"
           >
             <Link2 size={14} aria-hidden className="shrink-0" />
             {label(links.length)}

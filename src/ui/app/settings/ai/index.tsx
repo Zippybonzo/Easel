@@ -8,6 +8,7 @@ import {
   type AiFeature,
   type AiUnavailableReason,
 } from "@/ai/types";
+import { useScrollEdges } from "@/database/ui/use-scroll-edges";
 import { cn } from "@/lib/cn";
 import { SpendMeter } from "@/ui/admin/ai/spend-meter";
 import { AiMark } from "@/ui/ai";
@@ -15,8 +16,9 @@ import { Button } from "@/ui/button";
 import { TeamspaceIconDisplay } from "@/ui/emoji-picker";
 import { TriangleAlert } from "@/ui/icons";
 import { Select, Switch, Textarea } from "@/ui/inputs";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
+  SettingsEmpty,
   SettingsNote,
   SettingsRow,
   SettingsSection,
@@ -109,22 +111,31 @@ export function blockedReason(feature: AiFeature, data: AiSettingsData): string 
 export function AiSettings({ canManage }: { canManage: boolean }) {
   const { data, error, reload, save } = useAiSettings();
   const [tab, setTab] = useState<Tab>("overview");
+  // On a phone the tabs scroll sideways; the edge with more past it fades.
+  const subtabs = useRef<HTMLDivElement | null>(null);
+  useScrollEdges(subtabs, [!!data]);
 
   if (!canManage) return <SettingsNote>Only workspace admins can manage AI.</SettingsNote>;
   if (error && !data)
     return (
-      <div className="py-6 text-[14px]">
-        <p className="text-[var(--text-secondary)]">{error}</p>
-        <Button className="mt-3" variant="outline" onClick={reload}>
-          Try again
-        </Button>
-      </div>
+      <SettingsEmpty
+        action={
+          <Button size="sm" variant="outline" onClick={reload}>
+            Try again
+          </Button>
+        }
+      >
+        {error}
+      </SettingsEmpty>
     );
   if (!data) return <SettingsSkeleton rows={5} />;
 
   return (
     <>
-      <div className="easel-scroll -mx-1 mb-1 overflow-x-auto px-1 pb-1 [scrollbar-width:none]">
+      <div
+        ref={subtabs}
+        className="easel-settings-subtabs easel-scroll easel-edge-fade -mx-1 mb-1 overflow-x-auto px-1 pb-1 [scrollbar-width:none]"
+      >
         <div className="w-max">
           <SettingsTabs label="AI settings" value={tab} onChange={setTab} tabs={TABS} />
         </div>
@@ -147,7 +158,7 @@ export function AiSettings({ canManage }: { canManage: boolean }) {
 function PendingNote({ data }: { data: AiSettingsData }) {
   if (!data.reason || data.reason === "over_budget") return null;
   return (
-    <p className="mb-1 mt-3 rounded-[8px] bg-[var(--bg-hover)] px-3 py-2 text-[13px] leading-[18px] text-[var(--text-secondary)]">
+    <p className="mb-1 mt-3 rounded-[6px] bg-[var(--bg-hover)] px-3 py-2 text-[13px] leading-[18px] text-[var(--text-secondary)]">
       AI isn’t available in this workspace yet, so these choices apply once it is.
     </p>
   );
@@ -186,7 +197,7 @@ function Overview({ data, go }: { data: AiSettingsData; go: (tab: Tab) => void }
       <div
         role="status"
         className={cn(
-          "mt-3 flex items-start gap-3 rounded-[12px] px-4 py-3.5",
+          "mt-3 flex items-start gap-3 rounded-[8px] px-4 py-3.5",
           on
             ? "bg-[var(--ai-bg)]"
             : reason === "over_budget"

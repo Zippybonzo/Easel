@@ -17,12 +17,12 @@ const describeError = (error: unknown): LoadError => {
   if (error instanceof ApiError) {
     if (error.code === "unsplash_not_configured")
       return {
-        message: "Unsplash isn't set up yet. Add an UNSPLASH_ACCESS_KEY secret to enable it.",
+        message: "Unsplash isn’t set up yet. Add an UNSPLASH_ACCESS_KEY secret to enable it.",
         retryable: false,
       };
     return { message: error.message, retryable: true };
   }
-  return { message: "Couldn't load photos. Check your connection and try again.", retryable: true };
+  return { message: "Couldn’t load photos. Check your connection and try again.", retryable: true };
 };
 
 export function UnsplashPicker({ onChange }: { onChange: (cover: CoverValue) => void }) {
@@ -155,7 +155,7 @@ export function UnsplashPicker({ onChange }: { onChange: (cover: CoverValue) => 
               {photos.map((photo) => (
                 <div
                   key={photo.id}
-                  className="group relative aspect-[16/10] overflow-hidden rounded-[8px]"
+                  className="group relative aspect-[16/10] overflow-hidden rounded-[6px]"
                   style={{ background: photo.color }}
                 >
                   <button

@@ -24,7 +24,7 @@ export function CapabilityBadges({ model, className }: { model: AiModelRef; clas
         <span
           key={b.key}
           title={b.title}
-          className="inline-flex h-[18px] items-center rounded-[5px] bg-[var(--bg-hover)] px-1.5 text-[11px] font-medium text-[var(--text-secondary)]"
+          className="inline-flex h-[18px] items-center rounded-[4px] bg-[var(--bg-hover)] px-1.5 text-[11px] font-medium text-[var(--text-secondary)]"
         >
           {b.label}
         </span>

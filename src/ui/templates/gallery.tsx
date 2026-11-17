@@ -21,7 +21,7 @@ import { ArrowLeft, ExternalLink, Eye, FilePlus, Link2, Search, X } from "@/ui/i
 import * as DialogPrimitive from "@radix-ui/react-dialog";
 import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useLinkActions } from "../app/page-actions";
 import { useWorkspace } from "../app/providers";
 import { Button, iconButtonClass } from "../button";
@@ -68,7 +68,7 @@ const SUGGESTED_KEYS = [
 ];
 
 const CATEGORY_ICONS: Record<string, string> = {
-  [SUGGESTED]: "Sparkles",
+  [SUGGESTED]: "ThumbsUp",
   projects: "SquareKanban",
   docs: "BookOpen",
   meetings: "CalendarDays",
@@ -116,8 +116,8 @@ function BuiltInPreview({ template }: { template: BuiltInTemplate }) {
     [template],
   );
   return (
-    <div className="px-2 pt-8">
-      <div className="mb-4 px-[54px] text-[36px] leading-[1.2] font-bold tracking-[-0.01em]">
+    <div className="px-6 pt-8 sm:px-[54px]">
+      <div className="mb-4 text-[30px] leading-[1.2] font-bold tracking-[-0.01em] [text-wrap:balance] sm:text-[36px]">
         <span className="mr-2 text-[var(--emoji-ink)]">{template.emoji}</span>
         {template.title}
       </div>
@@ -139,17 +139,15 @@ function WorkspacePreview({ template }: { template: WorkspaceTemplate }) {
     };
   }, [template.id]);
   return (
-    <div className="px-2 pt-8">
-      <div className="mb-4 flex items-center gap-2 px-[54px] text-[36px] leading-[1.2] font-bold tracking-[-0.01em]">
+    <div className="px-6 pt-8 sm:px-[54px]">
+      <div className="mb-4 flex items-center gap-2 text-[30px] leading-[1.2] font-bold tracking-[-0.01em] sm:text-[36px]">
         <PageIcon icon={template.icon} size={34} />
         {template.title || "Untitled"}
       </div>
       {blocks ? (
         <ReadOnlyEditor key={template.id} content={blocks} />
       ) : (
-        <div className="px-[54px]">
-          <Skeleton className="h-32 w-full" />
-        </div>
+        <Skeleton className="h-32 w-full" />
       )}
     </div>
   );
@@ -158,7 +156,7 @@ function WorkspacePreview({ template }: { template: WorkspaceTemplate }) {
 function WorkspaceThumbnail({ template }: { template: WorkspaceTemplate }) {
   return (
     <div className="flex flex-col gap-2">
-      <div className="flex min-w-0 items-center gap-1.5 text-[14px] font-bold">
+      <div className="flex min-w-0 items-center gap-1.5 text-[14px] font-semibold">
         <PageIcon icon={template.icon} size={14} />
         <span className="truncate">{template.title || "Untitled"}</span>
       </div>
@@ -367,6 +365,11 @@ export function TemplateGallery({
     : (categories.find((c) => c.id === category)?.label ?? "");
 
   const open = openKey ? items.find((i) => i.key === openKey) : undefined;
+  // Coming back from a preview, customizer or draft fades the grid in; the first open does not.
+  const wasDetail = useRef(false);
+  const returning = wasDetail.current && !open && !describing;
+  if (open || describing) wasDetail.current = true;
+  else if (returning) wasDetail.current = false;
 
   const finish = async (pageId: string) => {
     window.dispatchEvent(new Event("easel:sidebar-refresh"));
@@ -431,7 +434,7 @@ export function TemplateGallery({
 
   if (describing)
     return (
-      <div className={cn("flex min-h-0 flex-col", className)}>
+      <div className={cn("easel-page-enter flex min-h-0 flex-col", className)}>
         <DialogPrimitive.Title className="sr-only">Describe your database</DialogPrimitive.Title>
         <DescribeDatabase
           busy={busy}
@@ -443,7 +446,7 @@ export function TemplateGallery({
 
   if (open?.kind === "database")
     return (
-      <div className={cn("flex min-h-0 flex-col", className)}>
+      <div className={cn("easel-page-enter flex min-h-0 flex-col", className)}>
         <DialogPrimitive.Title className="sr-only">
           Customize {open.template.name}
         </DialogPrimitive.Title>
@@ -458,7 +461,7 @@ export function TemplateGallery({
 
   if (open)
     return (
-      <div className={cn("flex min-h-0 flex-col", className)}>
+      <div className={cn("easel-page-enter flex min-h-0 flex-col", className)}>
         <PageDetail
           item={open}
           busy={busy}
@@ -496,21 +499,23 @@ export function TemplateGallery({
             onChange={(e) => setQuery(e.target.value)}
             placeholder="Search templates"
             aria-label="Search templates"
-            className="h-8 w-full rounded-[8px] bg-[var(--bg-input)] pl-8 pr-8 text-[14px] text-[var(--text-primary)] shadow-[inset_0_0_0_1px_var(--border)] outline-none transition-shadow placeholder:text-[var(--text-tertiary)] focus:shadow-[var(--shadow-focus)]"
+            className="h-8 w-full rounded-[6px] bg-[var(--bg-input)] pl-8 pr-8 text-[14px] text-[var(--text-primary)] shadow-[inset_0_0_0_1px_var(--border)] outline-none transition-shadow placeholder:text-[var(--text-tertiary)] focus:shadow-[var(--shadow-focus)]"
           />
           {query ? (
             <button
               type="button"
               aria-label="Clear search"
               onClick={() => setQuery("")}
-              className="easel-hover absolute right-1.5 top-1/2 flex h-5 w-5 -translate-y-1/2 items-center justify-center rounded-full text-[var(--text-tertiary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-secondary)]"
+              className="easel-hover absolute right-0.5 top-1/2 flex h-7 w-7 -translate-y-1/2 items-center justify-center rounded-full text-[var(--text-tertiary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-secondary)]"
             >
               <X size={14} />
             </button>
           ) : null}
         </div>
       </div>
-      <div className="flex min-h-0 flex-1 flex-col md:flex-row">
+      <div
+        className={cn("flex min-h-0 flex-1 flex-col md:flex-row", returning && "easel-page-enter")}
+      >
         <nav
           aria-label="Template categories"
           className="easel-scroll flex shrink-0 gap-0.5 overflow-x-auto border-b border-[var(--border)] p-2 md:w-[212px] md:flex-col md:overflow-y-auto md:border-b-0 md:border-r"
@@ -527,7 +532,7 @@ export function TemplateGallery({
                 }}
                 aria-current={active ? "true" : undefined}
                 className={cn(
-                  "easel-hover flex h-[30px] shrink-0 items-center gap-2 rounded-[8px] px-2 text-left text-[14px] whitespace-nowrap active:bg-[var(--bg-active)]",
+                  "easel-hover flex h-9 shrink-0 items-center gap-2 rounded-[6px] px-2.5 text-left md:h-[30px] md:px-2 text-[14px] whitespace-nowrap active:bg-[var(--bg-active)]",
                   active
                     ? "bg-[var(--bg-active)] font-medium text-[var(--text-primary)]"
                     : "text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]",
@@ -548,56 +553,59 @@ export function TemplateGallery({
           })}
         </nav>
         <div className="easel-scroll min-h-0 flex-1 overflow-y-auto">
-          <div className="px-4 pb-10 pt-4 sm:px-6 sm:pt-5">
+          <div className="@container px-4 pb-10 pt-4 sm:px-6 sm:pt-5">
             {!needle && category === SUGGESTED ? (
               <DescribeBanner className="mb-4" onPick={() => setDescribing(true)} />
             ) : null}
-            <h2
-              className="mb-3 text-[14px] font-semibold tabular-nums text-[var(--text-secondary)]"
-              aria-live="polite"
-            >
-              {heading}
-            </h2>
-            {category === WORKSPACE && !needle && workspaceTemplates === null ? (
-              <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
-                <Skeleton className="h-[222px]" radius={12} />
-                <Skeleton className="h-[222px]" radius={12} />
-              </div>
-            ) : shown.length ? (
-              <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
-                {shown.map((item) => (
-                  <ItemCard
-                    key={item.key}
-                    item={item}
-                    onOpen={() => setOpenKey(item.key)}
-                    onUse={() =>
-                      void (item.kind === "database"
-                        ? createDatabase(item.template, defaultFeatures(item.template))
-                        : applyPage(item))
-                    }
-                  />
-                ))}
-              </div>
-            ) : (
-              <EmptyState
-                compact
-                icon={<Search size={16} />}
-                title={
-                  needle
-                    ? `No templates match “${query.trim()}”`
-                    : category === WORKSPACE
-                      ? "No workspace templates yet"
-                      : "No templates in this category yet"
-                }
-                description={
-                  needle
-                    ? "Try a different word, or pick a category."
-                    : category === WORKSPACE
-                      ? "Open a page’s menu and choose Use as template."
-                      : undefined
-                }
-              />
-            )}
+            {/* Switching category remounts this block so the new list fades in (search keeps one). */}
+            <div key={needle ? "search" : category} className="easel-page-enter">
+              <h2
+                className="mb-3 text-[14px] font-semibold tabular-nums text-[var(--text-secondary)]"
+                aria-live="polite"
+              >
+                {heading}
+              </h2>
+              {category === WORKSPACE && !needle && workspaceTemplates === null ? (
+                <div className="grid gap-4 @lg:grid-cols-2 @3xl:grid-cols-3">
+                  <Skeleton className="h-[222px]" radius={8} />
+                  <Skeleton className="h-[222px]" radius={8} />
+                </div>
+              ) : shown.length ? (
+                <div className="grid gap-4 @lg:grid-cols-2 @3xl:grid-cols-3">
+                  {shown.map((item) => (
+                    <ItemCard
+                      key={item.key}
+                      item={item}
+                      onOpen={() => setOpenKey(item.key)}
+                      onUse={() =>
+                        void (item.kind === "database"
+                          ? createDatabase(item.template, defaultFeatures(item.template))
+                          : applyPage(item))
+                      }
+                    />
+                  ))}
+                </div>
+              ) : (
+                <EmptyState
+                  compact
+                  icon={<Search size={16} />}
+                  title={
+                    needle
+                      ? `No templates match “${query.trim()}”`
+                      : category === WORKSPACE
+                        ? "No workspace templates yet"
+                        : "No templates in this category yet"
+                  }
+                  description={
+                    needle
+                      ? "Try a different word, or pick a category."
+                      : category === WORKSPACE
+                        ? "Open a page’s menu and choose Use as template."
+                        : undefined
+                  }
+                />
+              )}
+            </div>
           </div>
         </div>
       </div>

@@ -28,7 +28,7 @@ export function PresetGlyph({
     <span
       aria-hidden
       className={cn(
-        "flex shrink-0 items-center justify-center rounded-[9px] font-semibold",
+        "flex shrink-0 items-center justify-center rounded-[6px] font-semibold",
         hue === undefined && "bg-[var(--bg-hover)] text-[var(--text-secondary)]",
         className,
       )}

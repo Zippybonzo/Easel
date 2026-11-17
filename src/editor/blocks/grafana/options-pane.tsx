@@ -17,7 +17,6 @@ import {
   ArrowLeft,
   BarChart3,
   BarChartHorizontal,
-  ChevronDown,
   ChevronRight,
   Gauge,
   Hash,
@@ -78,16 +77,22 @@ function Section({
         type="button"
         aria-expanded={shown}
         onClick={() => setOpen((o) => !o)}
-        className="flex w-full items-center justify-between gap-2 px-4 py-3 text-left text-[13px] font-semibold hover:bg-[var(--bg-hover)]"
+        className="easel-hover flex w-full items-center justify-between gap-2 px-4 py-3 text-left text-[13px] font-semibold hover:bg-[var(--bg-hover)]"
       >
         {title}
-        {shown ? (
-          <ChevronDown size={14} className="text-[var(--text-tertiary)]" />
-        ) : (
-          <ChevronRight size={14} className="text-[var(--text-tertiary)]" />
-        )}
+        <ChevronRight
+          size={14}
+          className="easel-chevron text-[var(--text-tertiary)]"
+          data-open={shown}
+          aria-hidden
+        />
       </button>
-      {shown ? <div className="flex flex-col gap-4 px-4 pb-4">{children}</div> : null}
+      {/* Eases open and shut; a shut section's fields are out of the tab order. */}
+      <div className="easel-collapse-rows" data-open={shown} inert={!shown}>
+        <div className="min-h-0 overflow-hidden">
+          <div className="flex flex-col gap-4 px-4 pb-4">{children}</div>
+        </div>
+      </div>
     </section>
   );
 }
@@ -136,7 +141,7 @@ function Segmented<T extends string>({
     <div
       role="radiogroup"
       aria-label={label}
-      className="easel-segmented flex h-8 w-full rounded-[8px] bg-[var(--bg-secondary)] p-0.5 shadow-[inset_0_0_0_1px_var(--border)]"
+      className="easel-segmented flex h-8 w-full rounded-[6px] bg-[var(--bg-secondary)] p-0.5 shadow-[inset_0_0_0_1px_var(--border)]"
     >
       {options.map((o) => (
         <button
@@ -146,7 +151,7 @@ function Segmented<T extends string>({
           aria-checked={value === o.value}
           data-active={value === o.value || undefined}
           onClick={() => onChange(o.value)}
-          className="flex-1 rounded-[6px] px-2 text-[12px] font-medium text-[var(--text-secondary)]"
+          className="flex-1 rounded-[4px] px-2 text-[12px] font-medium text-[var(--text-secondary)]"
         >
           {o.label}
         </button>
@@ -189,7 +194,7 @@ function OptionalNumber({
 }
 
 const fieldSelect =
-  "h-8 w-full justify-between rounded-[8px] bg-[var(--bg-input)] shadow-[inset_0_0_0_1px_var(--border)]";
+  "h-8 w-full justify-between rounded-[6px] bg-[var(--bg-input)] shadow-[inset_0_0_0_1px_var(--border)]";
 
 function ColorDot({
   value,
@@ -201,7 +206,7 @@ function ColorDot({
         <button
           type="button"
           aria-label={`Colour: ${value}`}
-          className="flex h-8 w-8 shrink-0 items-center justify-center rounded-[8px] shadow-[inset_0_0_0_1px_var(--border)] hover:bg-[var(--bg-hover)]"
+          className="flex h-8 w-8 shrink-0 items-center justify-center rounded-[6px] shadow-[inset_0_0_0_1px_var(--border)] hover:bg-[var(--bg-hover)]"
         >
           <span className="h-4 w-4 rounded-full" style={{ background: thresholdHex[value] }} />
         </button>
@@ -215,7 +220,7 @@ function ColorDot({
             aria-pressed={c === value}
             onClick={() => onChange(c)}
             className={cn(
-              "flex h-7 w-7 items-center justify-center rounded-[8px] hover:bg-[var(--bg-hover)]",
+              "flex h-7 w-7 items-center justify-center rounded-[6px] hover:bg-[var(--bg-hover)]",
               c === value && "bg-[var(--bg-active)]",
             )}
           >
@@ -251,7 +256,7 @@ function VizPicker({
         >
           <ArrowLeft size={14} />
         </button>
-        <div className="flex h-8 flex-1 items-center gap-2 rounded-[8px] bg-[var(--bg-input)] px-2 shadow-[inset_0_0_0_1px_var(--border)] focus-within:shadow-[var(--shadow-focus)]">
+        <div className="flex h-8 flex-1 items-center gap-2 rounded-[6px] bg-[var(--bg-input)] px-2 shadow-[inset_0_0_0_1px_var(--border)] focus-within:shadow-[var(--shadow-focus)]">
           <Search size={14} className="shrink-0 text-[var(--text-tertiary)]" />
           <input
             data-bare
@@ -278,13 +283,13 @@ function VizPicker({
             aria-checked={value === viz}
             onClick={() => onPick(viz)}
             className={cn(
-              "easel-hover flex items-center gap-3 rounded-[10px] p-2.5 text-left shadow-[inset_0_0_0_1px_var(--border)] hover:bg-[var(--bg-hover)]",
+              "easel-hover flex items-center gap-3 rounded-[8px] p-2.5 text-left shadow-[inset_0_0_0_1px_var(--border)] hover:bg-[var(--bg-hover)]",
               value === viz && "bg-[var(--accent-bg)] shadow-[inset_0_0_0_1px_var(--accent)]",
             )}
           >
             <span
               className={cn(
-                "flex h-10 w-10 shrink-0 items-center justify-center rounded-[8px] bg-[var(--bg-secondary)] text-[var(--text-secondary)]",
+                "flex h-10 w-10 shrink-0 items-center justify-center rounded-[6px] bg-[var(--bg-secondary)] text-[var(--text-secondary)]",
                 value === viz && "text-[var(--accent)]",
               )}
             >
@@ -340,7 +345,7 @@ export function OptionsPane({
     <div className="flex min-h-full flex-col">
       <div className="sticky top-0 z-[1] flex items-center gap-2 border-b border-[var(--border)] bg-[var(--bg-primary)] px-3 py-2.5">
         {searching ? (
-          <div className="flex h-8 flex-1 items-center gap-2 rounded-[8px] bg-[var(--bg-input)] px-2 shadow-[inset_0_0_0_1px_var(--border)] focus-within:shadow-[var(--shadow-focus)]">
+          <div className="flex h-8 flex-1 items-center gap-2 rounded-[6px] bg-[var(--bg-input)] px-2 shadow-[inset_0_0_0_1px_var(--border)] focus-within:shadow-[var(--shadow-focus)]">
             <Search size={14} className="shrink-0 text-[var(--text-tertiary)]" />
             <input
               data-bare
@@ -372,7 +377,7 @@ export function OptionsPane({
           </div>
         ) : (
           <>
-            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-[8px] bg-[var(--accent-bg)] text-[var(--accent)]">
+            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-[6px] bg-[var(--accent-bg)] text-[var(--accent)]">
               {VIZ_ICONS[config.viz](16)}
             </span>
             <span className="min-w-0 truncate text-[14px] font-semibold">
@@ -381,7 +386,7 @@ export function OptionsPane({
             <button
               type="button"
               onClick={() => setPicking(true)}
-              className="rounded-[6px] px-1.5 py-0.5 text-[13px] font-medium text-[var(--accent)] hover:bg-[var(--accent-bg)]"
+              className="rounded-[4px] px-1.5 py-0.5 text-[13px] font-medium text-[var(--accent)] hover:bg-[var(--accent-bg)]"
             >
               Change
             </button>
@@ -390,7 +395,7 @@ export function OptionsPane({
               type="button"
               aria-label="Search options"
               onClick={() => setSearching(true)}
-              className="flex h-8 w-8 items-center justify-center rounded-[8px] text-[var(--text-secondary)] shadow-[inset_0_0_0_1px_var(--border)] hover:bg-[var(--bg-hover)]"
+              className="flex h-8 w-8 items-center justify-center rounded-[6px] text-[var(--text-secondary)] shadow-[inset_0_0_0_1px_var(--border)] hover:bg-[var(--bg-hover)]"
             >
               <Search size={15} />
             </button>
@@ -579,7 +584,7 @@ export function OptionsPane({
                   ))}
                 <div className="flex items-center gap-1.5">
                   <ColorDot value={config.baseColor} onChange={(baseColor) => set({ baseColor })} />
-                  <span className="flex h-8 flex-1 items-center rounded-[8px] px-2 text-[13px] text-[var(--text-secondary)] shadow-[inset_0_0_0_1px_var(--border)]">
+                  <span className="flex h-8 flex-1 items-center rounded-[6px] px-2 text-[13px] text-[var(--text-secondary)] shadow-[inset_0_0_0_1px_var(--border)]">
                     Base
                   </span>
                   <span className="w-6" />
@@ -596,7 +601,7 @@ export function OptionsPane({
                       ) ?? "red";
                     set({ thresholds: [...config.thresholds, { value: top + 10, color }] });
                   }}
-                  className="easel-hover flex h-8 items-center justify-center gap-1.5 rounded-[8px] text-[13px] font-medium text-[var(--text-secondary)] shadow-[inset_0_0_0_1px_var(--border)] hover:bg-[var(--bg-hover)] disabled:opacity-40"
+                  className="easel-hover flex h-8 items-center justify-center gap-1.5 rounded-[6px] text-[13px] font-medium text-[var(--text-secondary)] shadow-[inset_0_0_0_1px_var(--border)] hover:bg-[var(--bg-hover)] disabled:opacity-40"
                 >
                   <Plus size={14} />
                   Add threshold

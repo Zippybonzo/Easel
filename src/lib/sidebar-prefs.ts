@@ -11,7 +11,7 @@ export const SIDEBAR_ITEMS = {
   calendar: { label: "Calendar", kind: "nav", place: "tab" },
   inbox: { label: "Inbox", kind: "nav", place: "tab" },
   recents: { label: "Recents", kind: "section", place: "section" },
-  favorites: { label: "Favorites", kind: "section", place: "section" },
+  favorites: { label: "Favourites", kind: "section", place: "section" },
   teamspaces: { label: "Teamspaces", kind: "section", place: "section" },
   shared: { label: "Shared", kind: "section", place: "section" },
   private: { label: "Private", kind: "section", place: "section" },

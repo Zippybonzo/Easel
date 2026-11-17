@@ -80,9 +80,11 @@ export function MonthGrid({
 
   return (
     <div className="easel-scroll easel-touch-scroll -mx-1 overflow-x-auto px-1">
+      {/* Narrow enough that a phone shows the whole week, weekend included, without scrolling
+          sideways; bars there shorten to their title. */}
       <div
-        className="overflow-hidden rounded-[12px] border-l border-t border-[var(--border)]"
-        style={{ minWidth: 7 * 96 }}
+        className="overflow-hidden rounded-[8px] border-l border-t border-[var(--border)]"
+        style={{ minWidth: 7 * 48 }}
       >
         <div className="grid grid-cols-7">
           {labels.map((label) => (
@@ -127,7 +129,7 @@ export function MonthGrid({
                       <div className="flex items-center px-1">
                         <span
                           className={cn(
-                            "flex h-5 min-w-5 items-center justify-center rounded-full px-1 text-[12px] tabular-nums",
+                            "flex h-5 min-w-5 items-center justify-center whitespace-nowrap rounded-full px-1 text-[12px] tabular-nums",
                             isToday
                               ? "bg-[var(--accent-fill)] font-semibold text-white"
                               : day.slice(0, 7) === month
@@ -136,9 +138,18 @@ export function MonthGrid({
                           )}
                           aria-current={isToday ? "date" : undefined}
                         >
-                          {dayNumber === 1
-                            ? `${MONTH_LABELS[Number(day.slice(5, 7)) - 1]} 1`
-                            : dayNumber}
+                          {dayNumber === 1 ? (
+                            // A phone's day is too narrow for "Nov 1"; the shading marks the
+                            // month change there.
+                            <>
+                              <span className="max-sm:hidden">
+                                {MONTH_LABELS[Number(day.slice(5, 7)) - 1]}&nbsp;
+                              </span>
+                              1
+                            </>
+                          ) : (
+                            dayNumber
+                          )}
                         </span>
                       </div>
                       {hidden > 0 ? (
@@ -152,7 +163,8 @@ export function MonthGrid({
                             left: `calc(${(column / 7) * 100}% + 4px)`,
                           }}
                         >
-                          +{hidden} more
+                          +{hidden}
+                          <span className="max-sm:sr-only">&nbsp;more</span>
                         </button>
                       ) : null}
                     </div>

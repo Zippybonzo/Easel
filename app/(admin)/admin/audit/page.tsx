@@ -53,7 +53,7 @@ export default async function AuditPage({ searchParams }: { searchParams: Promis
           name="action"
           defaultValue={params.action ?? ""}
           aria-label="Action"
-          className="h-8 w-full rounded-[8px] bg-[var(--bg-input)] px-2 text-[14px] text-[var(--text-primary)] shadow-[inset_0_0_0_1px_var(--border)] outline-none focus:shadow-[var(--shadow-focus)] sm:w-[220px]"
+          className="h-8 w-full rounded-[6px] bg-[var(--bg-input)] px-2 text-[14px] text-[var(--text-primary)] shadow-[inset_0_0_0_1px_var(--border)] outline-none focus:shadow-[var(--shadow-focus)] sm:w-[220px]"
         >
           <option value="">Any action</option>
           {actions.map((a) => (

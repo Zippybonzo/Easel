@@ -22,7 +22,7 @@ export function Disclosure({
         aria-expanded={open}
         aria-controls={id}
         onClick={() => setOpen((v) => !v)}
-        className="easel-hover -ml-1.5 flex h-7 select-none items-center gap-1 rounded-[8px] px-1.5 hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] active:bg-[var(--bg-active)]"
+        className="easel-hover -ml-1.5 flex h-7 select-none items-center gap-1 rounded-[6px] px-1.5 hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] active:bg-[var(--bg-active)]"
       >
         <ChevronRight size={14} className="easel-chevron shrink-0" data-open={open} aria-hidden />
         {label}

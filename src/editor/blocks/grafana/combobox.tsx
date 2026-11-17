@@ -151,7 +151,7 @@ export function Combobox({
             type="button"
             aria-label={triggerLabel}
             className={cn(
-              "easel-hover flex h-8 min-w-0 items-center gap-1.5 rounded-[8px] bg-[var(--bg-input)] px-2 text-left text-[13px] shadow-[inset_0_0_0_1px_var(--border)] outline-none hover:shadow-[inset_0_0_0_1px_var(--border-strong)] focus-visible:shadow-[var(--shadow-focus)] disabled:opacity-50 data-[state=open]:shadow-[var(--shadow-focus)]",
+              "easel-hover flex h-8 min-w-0 items-center gap-1.5 rounded-[6px] bg-[var(--bg-input)] px-2 text-left text-[13px] shadow-[inset_0_0_0_1px_var(--border)] outline-none hover:shadow-[inset_0_0_0_1px_var(--border-strong)] focus-visible:shadow-[var(--shadow-focus)] disabled:opacity-50 data-[state=open]:shadow-[var(--shadow-focus)]",
               className,
             )}
           >
@@ -230,7 +230,7 @@ export function Combobox({
             {Array.from({ length: 6 }, (_, i) => (
               <span
                 key={i}
-                className="easel-skeleton h-5 rounded-[6px]"
+                className="easel-skeleton h-5 rounded-[4px]"
                 style={{ width: `${85 - i * 7}%` }}
               />
             ))}
@@ -266,7 +266,7 @@ export function Combobox({
                     onMouseMove={() => index !== active && setActive(index)}
                     onClick={() => pick(item.value)}
                     className={cn(
-                      "absolute inset-x-0 flex min-w-0 flex-col justify-center rounded-[6px] px-2 text-left",
+                      "absolute inset-x-0 flex min-w-0 flex-col justify-center rounded-[4px] px-2 text-left",
                       index === active && "bg-[var(--bg-hover)]",
                     )}
                     style={{ top: v.start, height: v.size }}

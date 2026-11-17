@@ -44,7 +44,7 @@ export function TrashPopover({
               type="button"
               aria-label="Trash"
               className={cn(
-                "easel-hover flex h-7 w-7 shrink-0 items-center justify-center rounded-[8px]",
+                "easel-hover flex h-7 w-7 shrink-0 items-center justify-center rounded-[6px]",
                 open
                   ? "bg-[var(--sidebar-active)] text-[var(--text-primary)]"
                   : "text-[var(--text-tertiary)] hover:bg-[var(--sidebar-hover)] hover:text-[var(--text-secondary)]",
@@ -59,10 +59,10 @@ export function TrashPopover({
           <button
             type="button"
             className={cn(
-              "easel-hover flex h-[30px] w-full cursor-pointer select-none items-center gap-2 rounded-[8px] px-2 text-[14px]",
+              "easel-hover flex h-[30px] w-full cursor-pointer select-none items-center gap-2 rounded-[6px] px-2 text-[14px]",
               open
                 ? "bg-[var(--sidebar-active)] font-medium text-[var(--text-primary)]"
-                : "text-[var(--sidebar-text)] hover:bg-[var(--sidebar-hover)]",
+                : "text-[var(--sidebar-text)] hover:bg-[var(--sidebar-hover)] active:bg-[var(--sidebar-active)]",
             )}
           >
             <span className="flex h-4 w-4 shrink-0 items-center justify-center">
@@ -85,7 +85,7 @@ export function TrashPopover({
             <TrashList pages={pages} autoFocus onOpenPage={() => setOpen(false)} />
           ) : (
             <div className="flex flex-col" aria-hidden>
-              <Skeleton className="mb-3 h-8 w-full" radius={8} />
+              <Skeleton className="mb-3 h-8 w-full" radius={6} />
               {[0, 1, 2].map((row) => (
                 <div key={row} className="flex h-9 items-center gap-2.5 px-2">
                   <Skeleton className="h-[18px] w-[18px] shrink-0" />

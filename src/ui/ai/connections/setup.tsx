@@ -40,7 +40,7 @@ const SCHEMA_EXAMPLE =
   '{\n  "type": "object",\n  "properties": {\n    "order_id": { "type": "string", "description": "The order to look up" }\n  },\n  "required": ["order_id"]\n}';
 
 const backClass =
-  "easel-hover -ml-2 inline-flex h-8 items-center gap-1 rounded-[8px] px-2 text-[14px] text-[var(--text-secondary)] outline-none hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] focus-visible:shadow-[var(--shadow-focus)]";
+  "easel-hover -ml-2 inline-flex h-8 items-center gap-1 rounded-[6px] px-2 text-[14px] text-[var(--text-secondary)] outline-none hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] focus-visible:shadow-[var(--shadow-focus)]";
 
 /** Preset gallery, then the guided steps, a token field, a test, the tool list, and Save. */
 export function ConnectionSetup() {

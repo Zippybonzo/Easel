@@ -58,7 +58,7 @@ export function RecordCard({
         "easel-row-in relative flex shrink-0 cursor-pointer flex-col overflow-hidden bg-[var(--bg-primary)] text-left shadow-[var(--shadow-card)] transition-[box-shadow,opacity] hover:shadow-[var(--shadow-card-hover)]",
         dragging && "opacity-40",
         // Board cards sit in a padded column, so their corners are a step tighter.
-        compact ? "rounded-[8px]" : "rounded-[12px]",
+        compact ? "rounded-[6px]" : "rounded-[8px]",
       )}
     >
       {color ? (

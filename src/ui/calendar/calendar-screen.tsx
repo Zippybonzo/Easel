@@ -144,7 +144,7 @@ export function CalendarScreen() {
     return (
       <div className="flex flex-col gap-3 px-4 py-4 md:px-6 md:py-6">
         <Skeleton className="h-7 w-48" />
-        <Skeleton className="h-[480px] w-full" radius={12} />
+        <Skeleton className="h-[480px] w-full" radius={8} />
       </div>
     );
 
@@ -226,7 +226,7 @@ export function CalendarScreen() {
             <div
               role="group"
               aria-label="Calendar view"
-              className="ml-2 flex rounded-[8px] bg-[var(--bg-hover)] p-0.5"
+              className="ml-2 flex rounded-[6px] bg-[var(--bg-hover)] p-0.5"
             >
               {(["month", "week"] as const).map((m) => (
                 <button
@@ -235,7 +235,7 @@ export function CalendarScreen() {
                   aria-pressed={mode === m}
                   onClick={() => update({ ...prefs, mode: m })}
                   className={cn(
-                    "easel-hover h-6 rounded-[6px] px-2.5 text-[13px] font-medium",
+                    "easel-hover h-6 rounded-[4px] px-2.5 text-[13px] font-medium",
                     mode === m
                       ? "bg-[var(--bg-primary)] text-[var(--text-primary)] shadow-[var(--shadow-card)]"
                       : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]",
@@ -254,25 +254,31 @@ export function CalendarScreen() {
         ) : null}
         <div
           aria-busy={loading || undefined}
-          className={cn("transition-opacity", loading && "opacity-70")}
-        >
-          {mode === "month" ? (
-            <MonthGrid
-              grid={grid}
-              cursor={cursor}
-              today={today}
-              startWeekOn={startWeekOn}
-              placed={placed}
-              onOpen={open}
-              onMoveDays={(id, delta) => delta && move(id, delta)}
-              onShowDay={(day) => {
-                setCursor(day);
-                update({ ...prefs, mode: "week" });
-              }}
-            />
-          ) : (
-            <WeekGrid grid={grid} today={today} placed={placed} onOpen={open} onMove={move} />
+          className={cn(
+            "transition-opacity duration-[var(--dur-fade)] ease-[var(--ease-out)]",
+            loading && "opacity-70",
           )}
+        >
+          {/* Switching between month and week fades the new grid in; stepping stays still. */}
+          <div key={mode} className="easel-fade">
+            {mode === "month" ? (
+              <MonthGrid
+                grid={grid}
+                cursor={cursor}
+                today={today}
+                startWeekOn={startWeekOn}
+                placed={placed}
+                onOpen={open}
+                onMoveDays={(id, delta) => delta && move(id, delta)}
+                onShowDay={(day) => {
+                  setCursor(day);
+                  update({ ...prefs, mode: "week" });
+                }}
+              />
+            ) : (
+              <WeekGrid grid={grid} today={today} placed={placed} onOpen={open} onMove={move} />
+            )}
+          </div>
         </div>
       </section>
     </div>

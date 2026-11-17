@@ -29,6 +29,19 @@ const COMPACT_BYTES = 256 * 1024;
 const MAX_ROW_BYTES = 1024 * 1024;
 
 /**
+ * SQLite storage bills every row written, and each logged update is written twice (inserted,
+ * then deleted by the next compaction or snapshot). A typist sends one update per keystroke,
+ * so the log takes them a burst at a time: the first update after a quiet spell is written at
+ * once, and later ones are held and written as one merged row this long after the first of
+ * them. Every update is still applied and relayed the moment it arrives. The pending timer
+ * keeps the object from hibernating while anything is held (hibernation would drop it with
+ * sockets still open); anything else that drops the object closes its sockets, and the
+ * writers' sync on reconnect hands the held updates back.
+ */
+const PERSIST_COALESCE_MS = 1000;
+const PERSIST_COALESCE_BYTES = 64 * 1024;
+
+/**
  * D1 gets a snapshot this long after the last edit, and at least this often while edits
  * keep arriving. Every snapshot rebuilds the block tree, rewrites the page's document
  * row and requeues search indexing, so a steady typist should not pay that every 2s.
@@ -132,6 +145,13 @@ export class PageDocument extends DurableObject<EaselEnv> {
   private indexedTextHash: string | null = null;
   private blockIndexHash: string | null = null;
   private remindersHash: string | null = null;
+  /** Updates applied and relayed but not yet in the log (see PERSIST_COALESCE_MS). */
+  private held: Uint8Array[] = [];
+  private heldBytes = 0;
+  private heldUser: string | null = null;
+  private heldTimer: ReturnType<typeof setTimeout> | null = null;
+  /** When the log was last written, so the first update after a quiet spell goes in at once. */
+  private loggedAt = 0;
 
   private trace(event: string, data?: Record<string, unknown>): void {
     if (this.env.EASEL_PERF_LOG === "1")
@@ -308,7 +328,8 @@ export class PageDocument extends DurableObject<EaselEnv> {
    * evicts it, which is pure GB-s for state we can rebuild from one compacted blob.
    */
   private releaseDoc(): void {
-    if (this.dirty || this.loading || this.ctx.getWebSockets().length > 0) return;
+    if (this.dirty || this.held.length || this.loading || this.ctx.getWebSockets().length > 0)
+      return;
     if (this.awareness) {
       this.awareness.off("update", this.onAwarenessUpdate);
       this.awareness.destroy();
@@ -399,6 +420,8 @@ export class PageDocument extends DurableObject<EaselEnv> {
     });
     this.updatesSinceCompact = 0;
     this.bytesSinceCompact = 0;
+    // The base is the whole document, held updates included.
+    this.dropHeld();
   }
 
   private persistUpdate(update: Uint8Array, userId: string | null): void {
@@ -406,11 +429,49 @@ export class PageDocument extends DurableObject<EaselEnv> {
     this.lastEditAt = Date.now();
     this.dirtySince ||= this.lastEditAt;
     this.scheduleSnapshot();
+    // A row names one editor (it feeds last_edited_by after an eviction).
+    if (this.held.length && userId !== this.heldUser) this.flushHeld();
+    this.held.push(update);
+    this.heldBytes += update.byteLength;
+    this.heldUser = userId;
+    if (
+      this.heldBytes >= PERSIST_COALESCE_BYTES ||
+      (!this.heldTimer && this.lastEditAt - this.loggedAt >= PERSIST_COALESCE_MS)
+    ) {
+      this.flushHeld();
+      return;
+    }
+    this.heldTimer ??= setTimeout(() => this.flushHeld(), PERSIST_COALESCE_MS);
+  }
+
+  private dropHeld(): void {
+    if (this.heldTimer) clearTimeout(this.heldTimer);
+    this.heldTimer = null;
+    this.held = [];
+    this.heldBytes = 0;
+    this.heldUser = null;
+  }
+
+  /** Writes the held updates to the log as one row, compacting once the log has grown. */
+  private flushHeld(): void {
+    if (!this.held.length) {
+      this.dropHeld();
+      return;
+    }
+    const update = this.held.length === 1 ? this.held[0]! : Y.mergeUpdates(this.held);
+    const userId = this.heldUser;
+    this.dropHeld();
+    this.loggedAt = Date.now();
     try {
       if (update.byteLength <= MAX_ROW_BYTES) {
+        // The seq is given rather than left to AUTOINCREMENT. Compaction empties the log, so
+        // max + 1 starts low again and stays under the table's high-water mark, and SQLite then
+        // skips its sqlite_sequence update: a second billed row on every insert.
         this.ctx.storage.sql.exec(
-          "INSERT INTO updates (bytes, ts, user_id) VALUES (?, ?, ?)",
-          update.buffer as ArrayBuffer,
+          "INSERT INTO updates (seq, bytes, ts, user_id) VALUES ((SELECT COALESCE(MAX(seq), 0) + 1 FROM updates), ?, ?, ?)",
+          update.byteOffset === 0 && update.byteLength === update.buffer.byteLength
+            ? (update.buffer as ArrayBuffer)
+            : (update.slice().buffer as ArrayBuffer),
           new Date().toISOString(),
           userId,
         );
@@ -513,9 +574,14 @@ export class PageDocument extends DurableObject<EaselEnv> {
       }
     }
     if (url.pathname.endsWith("/agent-presence")) {
-      // Takes an agent's cursor off the page. Never loads the document.
+      // Takes an agent's cursor off the page, and saves what it wrote while watched (the
+      // edit's caller reads the page from D1 next). Never loads the document.
       const body = (await request.json()) as { id: string };
       this.clearAgentPresence(body.id);
+      if (this.agentEdited.delete(body.id) && this.dirty) {
+        await this.writeSnapshot(false);
+        this.releaseDoc();
+      }
       return Response.json({ ok: true });
     }
     if (url.pathname.endsWith("/broadcast")) {
@@ -933,6 +999,8 @@ export class PageDocument extends DurableObject<EaselEnv> {
       if (this.hadEditors) {
         this.hadEditors = false;
         await this.writeSnapshot(false);
+        // A snapshot that was skipped (or refused) leaves the held updates to the log.
+        this.flushHeld();
         // The snapshot alarm armed by the last edits now has nothing to do; left in place
         // it would wake the object again just to find it clean.
         if (!this.dirty && this.alarmAt) {
@@ -973,6 +1041,7 @@ export class PageDocument extends DurableObject<EaselEnv> {
       throw e;
     }
     await this.writeSnapshot(false);
+    this.flushHeld();
     this.releaseDoc();
   }
 
@@ -1025,13 +1094,21 @@ export class PageDocument extends DurableObject<EaselEnv> {
     // The agent shows up like a teammate: a cursor where it is writing, only while someone
     // is here to see it.
     if (watching && presence && result.cursor) this.setAgentPresence(presence, result.cursor);
-    if (result.applied) await this.writeSnapshot(true);
+    if (result.applied) {
+      // Watched, the agent writes in paced steps and then takes its cursor off the page
+      // (`writeLive`); the snapshot is written once then, not after every step. The snapshot
+      // alarm covers a cursor that is never taken off.
+      if (watching && presence) this.agentEdited.add(presence.id);
+      else await this.writeSnapshot(true);
+    }
     this.releaseDoc();
     return { ...result, watching };
   }
 
   /** Synthetic awareness clients, one per agent run writing here. Memory only. */
   private agentPresence = new Map<string, awarenessProtocol.Awareness>();
+  /** Agent cursors whose paced edits are not in a snapshot yet (see `applyOps`). */
+  private agentEdited = new Set<string>();
 
   private setAgentPresence(presence: AgentPresence, cursor: { anchor: unknown; head: unknown }) {
     let local = this.agentPresence.get(presence.id);
@@ -1119,6 +1196,7 @@ export class PageDocument extends DurableObject<EaselEnv> {
     }
     if (blank && (await this.wouldBlankStoredContent(doc, pageId))) {
       console.error("refusing to replace stored content with a blank document", pageId);
+      this.flushHeld();
       return;
     }
     if (!blank) await this.markHadContent();
@@ -1133,11 +1211,12 @@ export class PageDocument extends DurableObject<EaselEnv> {
     // The full state is already encoded, so fold the update log into it now, before
     // anything can await and append to the log, instead of encoding again at the next
     // 50-update compaction.
-    if (this.updatesSinceCompact > 0)
+    if (this.updatesSinceCompact > 0 || this.held.length)
       try {
         this.writeBase(doc, state);
       } catch (e) {
         console.error("page document base could not be persisted", e);
+        this.flushHeld();
       }
 
     // The stored document is about to be overwritten: keep it as a version first, so every

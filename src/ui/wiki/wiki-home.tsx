@@ -123,7 +123,7 @@ function WikiPagesColumn({ wikiId, canEdit }: { wikiId: string; canEdit: boolean
               aria-label="Add a page"
               onClick={() => void create()}
               disabled={creating}
-              className="easel-hover easel-press flex h-7 w-7 items-center justify-center rounded-[8px] text-[var(--text-tertiary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-secondary)] disabled:opacity-50"
+              className="easel-hover easel-press flex h-7 w-7 items-center justify-center rounded-[6px] text-[var(--text-tertiary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-secondary)] disabled:opacity-50"
             >
               <Plus size={16} />
             </button>
@@ -132,7 +132,7 @@ function WikiPagesColumn({ wikiId, canEdit }: { wikiId: string; canEdit: boolean
       </div>
 
       {pages.length >= FILTER_FROM ? (
-        <label className="mx-1 mb-1 flex h-8 items-center gap-1.5 rounded-[8px] bg-[var(--bg-input)] px-2 text-[var(--text-tertiary)] shadow-[inset_0_0_0_1px_var(--border)] focus-within:shadow-[var(--shadow-focus)]">
+        <label className="mx-1 mb-1 flex h-8 items-center gap-1.5 rounded-[6px] bg-[var(--bg-input)] px-2 text-[var(--text-tertiary)] shadow-[inset_0_0_0_1px_var(--border)] focus-within:shadow-[var(--shadow-focus)]">
           <Search size={14} className="shrink-0" />
           <input
             value={filter}
@@ -196,7 +196,7 @@ function WikiPagesColumn({ wikiId, canEdit }: { wikiId: string; canEdit: boolean
                   <Link
                     href={`/${item.id}`}
                     prefetch={false}
-                    className="easel-hover flex h-[30px] min-w-0 items-center gap-2 rounded-[8px] px-2 text-[14px] text-[var(--text-primary)] hover:bg-[var(--bg-hover)] active:bg-[var(--bg-active)] data-[state=open]:bg-[var(--bg-hover)]"
+                    className="easel-hover flex h-[30px] min-w-0 items-center gap-2 rounded-[6px] px-2 text-[14px] text-[var(--text-primary)] hover:bg-[var(--bg-hover)] active:bg-[var(--bg-active)] data-[state=open]:bg-[var(--bg-hover)]"
                   >
                     <PageIcon icon={item.icon} size={16} kind={item.kind as never} />
                     <PageTitle
@@ -223,7 +223,7 @@ function WikiPagesColumn({ wikiId, canEdit }: { wikiId: string; canEdit: boolean
         <Link
           href={`/${wikiId}/v/${data.tableViewId}`}
           prefetch={false}
-          className="easel-hover mx-1 mt-1 flex h-8 items-center gap-1.5 rounded-[8px] px-1.5 text-[13px] text-[var(--text-tertiary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-secondary)]"
+          className="easel-hover mx-1 mt-1 flex h-8 items-center gap-1.5 rounded-[6px] px-1.5 text-[13px] text-[var(--text-tertiary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-secondary)]"
         >
           <Table2 size={15} className="shrink-0" />
           {data.more ? "See them all as a table" : "Open as a table"}
@@ -239,7 +239,7 @@ export function WikiHomeLink({ wikiId }: { wikiId: string }) {
     <Link
       href={`/${wikiId}`}
       prefetch={false}
-      className="easel-hover mb-2 inline-flex h-7 items-center gap-1.5 rounded-[8px] px-1.5 text-[13px] text-[var(--text-tertiary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-secondary)]"
+      className="easel-hover mb-2 inline-flex h-7 items-center gap-1.5 rounded-[6px] px-1.5 text-[13px] text-[var(--text-tertiary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-secondary)]"
     >
       <ArrowLeft size={14} />
       Back to the wiki’s home

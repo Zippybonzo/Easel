@@ -474,7 +474,7 @@ function PeekTitle({
           requestAnimationFrame(() => ref.current?.blur());
         }
       }}
-      className="min-w-0 flex-1 resize-none overflow-hidden bg-transparent text-[24px] font-bold leading-tight outline-none placeholder:text-[var(--text-quaternary)] sm:text-[32px]"
+      className="min-w-0 flex-1 resize-none overflow-hidden bg-transparent text-[24px] font-bold leading-tight tracking-[-0.01em] outline-none placeholder:text-[var(--text-quaternary)] sm:text-[32px]"
     />
   );
 }

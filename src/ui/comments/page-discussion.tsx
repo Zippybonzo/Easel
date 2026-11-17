@@ -97,7 +97,7 @@ export function PageDiscussion({ pageId, readOnly }: { pageId: string; readOnly?
       {threads.map((thread) => {
         const root = thread[0]!;
         return (
-          <div key={root.threadId} className="mb-2 p-1">
+          <div key={root.threadId} className="mb-2 px-1.5 py-1">
             <ThreadSummary pageId={pageId} thread={thread} />
             {thread.map((c) => (
               <CommentRow

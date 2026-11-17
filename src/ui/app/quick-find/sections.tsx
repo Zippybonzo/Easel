@@ -40,6 +40,30 @@ export type Listed = Pick<
  *   matching commands, matches in page content, similar titles, then Create and See all.
  * Each page is listed once, in the first group that has it.
  */
+/** Recent pages under the day they were last opened: Today, Yesterday, Past week, Earlier. */
+function byDay(items: HomeItem[], now: Date): [string, HomeItem[]][] {
+  const start = new Date(now);
+  start.setHours(0, 0, 0, 0);
+  const day = 86_400_000;
+  const groups = new Map<string, HomeItem[]>();
+  for (const item of items) {
+    const iso = item.visitedAt ?? item.lastEditedAt;
+    const at = iso ? new Date(iso).getTime() : 0;
+    const heading =
+      at >= start.getTime()
+        ? "Today"
+        : at >= start.getTime() - day
+          ? "Yesterday"
+          : at >= start.getTime() - 6 * day
+            ? "Past week"
+            : "Earlier";
+    const list = groups.get(heading) ?? [];
+    list.push(item);
+    groups.set(heading, list);
+  }
+  return [...groups];
+}
+
 export function buildSections({
   commandMode,
   cmdText,
@@ -116,9 +140,12 @@ export function buildSections({
     filterCount === 0 && searchText ? matchCommands(commands, searchText, 3) : [];
 
   if (!searchText && !filterCount) {
-    // Where you were: the page you just left first, so ⌘K ↵ goes back to it.
-    const recent = take((home?.recent ?? []).filter((r) => r.pageId !== hereId).slice(0, 8), "");
-    if (recent.length) out.push({ id: "recent", heading: "Recent", entries: recent });
+    // Where you were, by day: the page you just left first, so ⌘K ↵ goes back to it.
+    const recentItems = (home?.recent ?? []).filter((r) => r.pageId !== hereId).slice(0, 8);
+    for (const [heading, items] of byDay(recentItems, now)) {
+      const entries = take(items, "");
+      if (entries.length) out.push({ id: `recent-${heading}`, heading, entries });
+    }
     const favorites = take(
       (home?.favorites ?? []).filter((r) => r.pageId !== hereId),
       "",

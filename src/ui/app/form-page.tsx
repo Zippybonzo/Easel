@@ -61,15 +61,15 @@ export function FormPage({
             }
           >
             {settings.iconJson ? (
-              <div className="relative mb-4 flex h-16 w-16 items-center justify-center rounded-[12px] bg-[var(--form-card)] shadow-[var(--shadow-card)]">
+              <div className="relative mb-4 flex h-16 w-16 items-center justify-center rounded-[8px] bg-[var(--form-card)] shadow-[var(--shadow-card)]">
                 <PageIcon icon={settings.iconJson} size={40} fallback={false} />
               </div>
             ) : null}
-            <h1 className="text-[28px] font-bold leading-[1.2] [overflow-wrap:anywhere] [text-wrap:balance] sm:text-[36px]">
+            <h1 className="text-[28px] font-bold leading-[1.2] tracking-[-0.01em] [overflow-wrap:anywhere] [text-wrap:balance] sm:text-[36px]">
               {settings.title || "Untitled form"}
             </h1>
             {description ? (
-              <p className="mt-2 whitespace-pre-wrap text-[15px] leading-[22px] text-[var(--text-secondary)] [overflow-wrap:anywhere]">
+              <p className="mt-2 whitespace-pre-wrap text-[16px] leading-[24px] text-[var(--text-secondary)] [overflow-wrap:anywhere] [text-wrap:pretty]">
                 {description}
               </p>
             ) : null}

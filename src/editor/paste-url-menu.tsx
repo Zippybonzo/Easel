@@ -308,7 +308,7 @@ export function PasteUrlMenu({
       ref={ref}
       role="menu"
       aria-label="Paste as"
-      className="easel-popper fixed z-50 w-[220px] rounded-[12px] bg-[var(--bg-primary)] p-1 text-[14px]"
+      className="easel-popper fixed z-50 w-[220px] rounded-[8px] bg-[var(--bg-primary)] p-1 text-[14px]"
       style={{
         left: Math.max(8, Math.min(pasted.left, window.innerWidth - 228)),
         top: Math.min(pasted.top + 6, window.innerHeight - 180),
@@ -333,8 +333,9 @@ export function PasteUrlMenu({
           onMouseDown={(e) => e.preventDefault()}
           onClick={() => choose(choice.id)}
           className={cn(
-            "flex min-h-[30px] w-full items-center gap-2 rounded-[8px] px-2 text-left text-[var(--text-primary)]",
-            index === active && "bg-[var(--bg-hover)]",
+            "flex min-h-[28px] w-full items-center gap-2 rounded-[6px] px-2 text-left text-[var(--text-primary)]",
+            // The highlight lands at once and eases off the row it leaves.
+            index === active ? "bg-[var(--bg-hover)]" : "transition-colors",
           )}
         >
           <span className="flex w-4 shrink-0 justify-center text-[var(--text-secondary)]">

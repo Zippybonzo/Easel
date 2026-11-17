@@ -125,7 +125,7 @@ export function PeerDrags({
             transform: `translate3d(${drag.x}px, ${drag.y}px, 0) rotate(2deg)`,
             transition: "transform 110ms linear",
             willChange: "transform",
-            borderRadius: 8,
+            borderRadius: 6,
             background: "var(--bg-primary)",
             boxShadow: `0 0 0 2px ${peer.user.color}, var(--shadow-popover)`,
             padding: "8px 10px",

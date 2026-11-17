@@ -1,7 +1,7 @@
 "use client";
 
 import { cn } from "@/lib/cn";
-import { type ReactNode, useEffect, useRef } from "react";
+import { type ReactNode, useLayoutEffect, useRef } from "react";
 
 /**
  * Where a picture is about to appear: a slow, warm Perlin field that drifts while the model
@@ -129,7 +129,7 @@ function shade(stops: Rgb[], t: number): Rgb {
 const isDark = () => {
   const root = document.documentElement;
   const set = root.dataset.theme;
-  if (set === "dark") return true;
+  if (set === "dark" || set === "amoled") return true;
   if (set === "light") return false;
   return window.matchMedia?.("(prefers-color-scheme: dark)").matches ?? false;
 };
@@ -152,7 +152,9 @@ export function NoisePlaceholder({
 }) {
   const canvas = useRef<HTMLCanvasElement>(null);
 
-  useEffect(() => {
+  // Set up before the first paint, so the field is there from its first frame (not its backing
+  // colour for one frame, which flashes when it lands over a picture).
+  useLayoutEffect(() => {
     const el = canvas.current;
     const context = el?.getContext("2d");
     if (!el || !context) return;
@@ -193,12 +195,22 @@ export function NoisePlaceholder({
       context.putImageData(image, 0, 0);
     };
 
+    // The field drifts slowly enough that thirty frames a second look the same as sixty, for
+    // half the work; off screen it isn't drawn at all.
+    let drawn = 0;
     const loop = (now: number) => {
-      if (visible) draw(now);
+      if (visible && now - drawn >= 32) {
+        drawn = now;
+        draw(now);
+      }
       frame = requestAnimationFrame(loop);
     };
     if (still) draw(started + 4000);
-    else frame = requestAnimationFrame(loop);
+    else {
+      draw(started);
+      drawn = started;
+      frame = requestAnimationFrame(loop);
+    }
 
     const seen = new IntersectionObserver(([entry]) => {
       visible = !!entry?.isIntersecting;

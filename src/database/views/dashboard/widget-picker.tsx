@@ -40,7 +40,7 @@ export function WidgetPicker({
               <button
                 type="button"
                 aria-label={`Data source: ${chosen ? sourceTitle(chosen) : "none"}`}
-                className="easel-hover flex h-6 min-w-0 max-w-[220px] items-center gap-1.5 rounded-[8px] px-1.5 text-[13px] text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] data-[state=open]:bg-[var(--bg-hover)] data-[state=open]:text-[var(--text-primary)]"
+                className="easel-hover flex h-6 min-w-0 max-w-[220px] items-center gap-1.5 rounded-[6px] px-1.5 text-[13px] text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] data-[state=open]:bg-[var(--bg-hover)] data-[state=open]:text-[var(--text-primary)]"
               >
                 <PageIcon icon={chosen?.icon} size={14} kind="database" />
                 <span className="truncate">{chosen ? sourceTitle(chosen) : "Data source"}</span>
@@ -72,7 +72,7 @@ export function WidgetPicker({
       </div>
       {presetGroups.map((group) => (
         <div key={group.label} className="flex flex-col">
-          <div className="flex h-[26px] items-center px-2 pt-1 text-[12px] font-medium text-[var(--text-tertiary)]">
+          <div className="flex h-[26px] items-center px-2 pt-1 text-[12px] font-medium text-[var(--text-secondary)]">
             {group.label}
           </div>
           <div role="listbox" aria-label={group.label} className="grid grid-cols-2 gap-0.5">
@@ -99,9 +99,9 @@ export function WidgetPicker({
                     else return;
                     e.preventDefault();
                   }}
-                  className="easel-hover group/preset flex min-w-0 items-start gap-2.5 rounded-[8px] px-2 py-1.5 text-left outline-none hover:bg-[var(--bg-hover)] focus-visible:bg-[var(--bg-hover)] active:bg-[var(--bg-active)]"
+                  className="easel-hover group/preset flex min-w-0 items-start gap-2.5 rounded-[6px] px-2 py-1.5 text-left outline-none hover:bg-[var(--bg-hover)] focus-visible:bg-[var(--bg-hover)] active:bg-[var(--bg-active)]"
                 >
-                  <span className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-[8px] bg-[var(--bg-primary)] text-[var(--text-secondary)] shadow-[inset_0_0_0_1px_var(--border-strong)]">
+                  <span className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-[6px] bg-[var(--bg-primary)] text-[var(--text-secondary)] shadow-[inset_0_0_0_1px_var(--border-strong)]">
                     {meta.icon(16)}
                   </span>
                   <span className="min-w-0 flex-1">

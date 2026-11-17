@@ -49,7 +49,7 @@ export function EmbeddedBaseView(props: {
     return (
       <div
         role="alert"
-        className="rounded-[8px] bg-[var(--bg-hover)] px-3 py-3 text-[14px] text-[var(--text-secondary)]"
+        className="rounded-[6px] bg-[var(--bg-hover)] px-3 py-3 text-[14px] text-[var(--text-secondary)]"
       >
         {error}
       </div>
@@ -122,7 +122,7 @@ function Inner({
   );
   if (!table || !view)
     return (
-      <div className="rounded-[8px] bg-[var(--bg-hover)] px-3 py-3 text-[14px] text-[var(--text-secondary)]">
+      <div className="rounded-[6px] bg-[var(--bg-hover)] px-3 py-3 text-[14px] text-[var(--text-secondary)]">
         The table or view this block showed was deleted.
       </div>
     );
@@ -134,7 +134,7 @@ function Inner({
     onOverrides?.(next);
   };
   return (
-    <div className="overflow-hidden rounded-[12px] shadow-[0_0_0_1px_var(--border)]">
+    <div className="overflow-hidden rounded-[8px] shadow-[0_0_0_1px_var(--border)]">
       <div className="flex h-10 items-center gap-2 border-b border-[var(--border)] px-3">
         <PageIcon icon={bundle.base.pageIcon as never} kind="base" size={16} />
         <Link

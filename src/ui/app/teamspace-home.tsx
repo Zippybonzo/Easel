@@ -14,6 +14,7 @@ import { gradientCss } from "../gradients";
 import { PageIcon } from "../page-icon";
 import { PageTitle } from "../page-title";
 import { useToast } from "../toast";
+import { announceNavigation, announceNewPage } from "./nav-intent";
 import { PageLink } from "./page-link";
 import { openTeamspaceSettings, refreshSidebar } from "./teamspace-dialogs";
 import { ACCESS_OPTIONS, type TeamspaceAccess } from "./teamspace-fields";
@@ -89,7 +90,7 @@ export function TeamspaceHome({
       refreshSidebar();
       router.refresh();
     } catch (e) {
-      toast((e as Error).message || "Couldn't join the teamspace", { tone: "error" });
+      toast((e as Error).message || "Couldn’t join the teamspace", { tone: "error" });
     } finally {
       setJoining(false);
     }
@@ -97,14 +98,26 @@ export function TeamspaceHome({
 
   const newPage = async () => {
     setCreating(true);
+    // The empty page is on screen, its title taking keys, while the server makes it.
+    const made = announceNewPage();
     try {
       const page = await apiPost<{ id: string }>("/api/pages", {
         parentType: "teamspace",
         parentId: teamspace.id,
       });
       refreshSidebar();
+      made(page.id);
+      announceNavigation({
+        id: page.id,
+        title: "",
+        icon: null,
+        kind: "page",
+        cover: null,
+        fresh: true,
+      });
       router.push(`/${page.id}`);
     } catch (e) {
+      made(null);
       toast((e as Error).message || "Could not create the page", { tone: "error" });
       setCreating(false);
     }
@@ -121,7 +134,7 @@ export function TeamspaceHome({
       )}
       <div className="mx-auto w-full max-w-[960px] px-4 sm:px-12">
         <div className={banner ? "-mt-9" : ""}>
-          <div className="inline-flex rounded-[14px] bg-[var(--bg-primary)] p-1">
+          <div className="inline-flex rounded-[12px] bg-[var(--bg-primary)] p-1">
             <TeamspaceTile
               name={teamspace.name}
               icon={teamspace.icon}
@@ -130,11 +143,11 @@ export function TeamspaceHome({
             />
           </div>
         </div>
-        <h1 className="mt-3 text-[32px] font-bold leading-tight tracking-[-0.01em] [text-wrap:balance]">
+        <h1 className="mt-3 text-[32px] font-semibold leading-tight tracking-[-0.01em] [text-wrap:balance]">
           {teamspace.name}
         </h1>
         {teamspace.description ? (
-          <p className="mt-2 max-w-[640px] whitespace-pre-line text-[15px] text-[var(--text-secondary)]">
+          <p className="mt-2 max-w-[640px] whitespace-pre-line text-[14px] leading-[20px] text-[var(--text-secondary)] [text-wrap:pretty]">
             {teamspace.description}
           </p>
         ) : null}
@@ -143,7 +156,7 @@ export function TeamspaceHome({
           <button
             type="button"
             onClick={() => openTeamspaceSettings(teamspace.id, "members")}
-            className="easel-hover -ml-1 flex items-center gap-2 rounded-[8px] px-1 py-0.5 text-[13px] text-[var(--text-secondary)] hover:bg-[var(--bg-hover)]"
+            className="easel-hover -ml-1 flex items-center gap-2 rounded-[6px] px-1 py-0.5 text-[13px] text-[var(--text-secondary)] hover:bg-[var(--bg-hover)]"
           >
             <AvatarStack users={members} max={5} size={22} />
             <span>
@@ -200,8 +213,8 @@ export function TeamspaceHome({
                 <PageLink
                   key={p.id}
                   intent={intent(p)}
-                  className="easel-hover flex h-[84px] flex-col justify-between rounded-[12px] bg-[var(--bg-primary)] p-3 transition-shadow hover:shadow-[var(--shadow-card-hover)]"
-                  style={{ boxShadow: "var(--shadow-card)" }}
+                  // Lifts like Home's Jump back in cards; the shadow is a class so hover can change it.
+                  className="flex h-[84px] flex-col justify-between rounded-[8px] bg-[var(--bg-primary)] p-3 shadow-[var(--shadow-card)] transition-[box-shadow,translate] duration-(--dur-fade) ease-(--ease-out) hover:-translate-y-0.5 hover:shadow-[var(--shadow-card-hover)] active:translate-y-0"
                 >
                   <PageIcon icon={p.icon} size={22} kind={p.kind} />
                   <PageTitle
@@ -224,7 +237,7 @@ export function TeamspaceHome({
                   <li key={p.id}>
                     <PageLink
                       intent={intent(p)}
-                      className="easel-hover flex h-[34px] items-center gap-2 rounded-[8px] px-2 text-[14px] hover:bg-[var(--bg-hover)]"
+                      className="easel-hover flex h-8 items-center gap-2 rounded-[6px] px-2 text-[14px] hover:bg-[var(--bg-hover)]"
                     >
                       <span className="flex h-5 w-5 items-center justify-center text-[var(--text-tertiary)]">
                         <PageIcon icon={p.icon} size={16} kind={p.kind} />
@@ -246,7 +259,7 @@ export function TeamspaceHome({
                 type="button"
                 disabled={creating}
                 onClick={newPage}
-                className="easel-hover -mx-2 mt-1 flex h-[34px] w-[calc(100%+16px)] items-center gap-2 rounded-[8px] px-2 text-[14px] text-[var(--text-tertiary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-secondary)] disabled:opacity-60"
+                className="easel-hover -mx-2 mt-1 flex h-8 w-[calc(100%+16px)] items-center gap-2 rounded-[6px] px-2 text-[14px] text-[var(--text-tertiary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-secondary)] disabled:opacity-60"
               >
                 <span className="flex h-5 w-5 items-center justify-center">
                   <Plus size={16} />
@@ -263,7 +276,7 @@ export function TeamspaceHome({
                   <li key={p.id}>
                     <PageLink
                       intent={intent(p)}
-                      className="easel-hover flex h-[34px] items-center gap-2 rounded-[8px] px-2 text-[14px] hover:bg-[var(--bg-hover)]"
+                      className="easel-hover flex h-8 items-center gap-2 rounded-[6px] px-2 text-[14px] hover:bg-[var(--bg-hover)]"
                     >
                       <span className="flex h-5 w-5 items-center justify-center text-[var(--text-tertiary)]">
                         <PageIcon icon={p.icon} size={16} kind={p.kind} />

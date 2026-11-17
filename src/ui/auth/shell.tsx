@@ -13,7 +13,7 @@ export function AuthShell({ children, arrive = true }: { children: ReactNode; ar
     <main className="relative grid min-h-dvh grid-cols-1 lg:grid-cols-2">
       <a
         href="/"
-        className="easel-hover absolute left-4 top-4 inline-flex h-8 items-center gap-1.5 rounded-[8px] px-2 text-[14px] text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] active:bg-[var(--bg-active)]"
+        className="easel-hover absolute left-4 top-4 inline-flex h-8 items-center gap-1.5 rounded-[6px] px-2 text-[14px] text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] active:bg-[var(--bg-active)]"
       >
         <ArrowLeft size={14} aria-hidden />
         Easel home
@@ -24,12 +24,12 @@ export function AuthShell({ children, arrive = true }: { children: ReactNode; ar
       <aside
         aria-hidden
         className={cn(
-          "hidden flex-col items-center justify-center gap-8 border-l border-[var(--border)] bg-[var(--bg-secondary)] px-12 py-16 lg:flex",
+          "hidden flex-col items-center justify-center gap-6 border-l border-[var(--border)] bg-[var(--bg-secondary)] px-12 py-16 lg:flex",
           arrive && "easel-arrive",
         )}
       >
         <AuthIllustration className="w-full max-w-[460px]" />
-        <p className="max-w-[340px] text-balance text-center text-[22px] font-semibold leading-snug">
+        <p className="max-w-[340px] text-center text-[20px] font-semibold leading-[28px] tracking-[-0.01em] [text-wrap:balance]">
           Pages, databases and forms.{" "}
           <span className="text-[var(--text-secondary)]">One place for your team’s work.</span>
         </p>
@@ -40,7 +40,7 @@ export function AuthShell({ children, arrive = true }: { children: ReactNode; ar
 
 export function AuthHeading({ title, subtitle }: { title: string; subtitle: string }) {
   return (
-    <h1 className="mb-7 text-balance text-[26px] font-bold leading-[1.2]">
+    <h1 className="mb-6 text-[24px] font-semibold leading-[30px] tracking-[-0.01em] [text-wrap:balance]">
       {title}
       <span className="block text-[var(--text-secondary)]">{subtitle}</span>
     </h1>

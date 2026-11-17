@@ -1,5 +1,6 @@
 "use client";
 
+import { useScrollEdges } from "@/database/ui/use-scroll-edges";
 import { cn } from "@/lib/cn";
 import { alt } from "@/lib/keyboard";
 import type { SearchCounts } from "@/server/search";
@@ -64,13 +65,13 @@ export type FilterBarContext = {
 export const TYPE_ORDER: SearchType[] = ["", "page", "row", "database", "base"];
 
 /** Menus opened from inside quick find sit above its dialog. */
-const LAYER = "z-[80]";
+export const LAYER = "z-[80]";
 
-const pillBase =
-  "easel-hover flex h-7 shrink-0 items-center gap-1.5 rounded-full border px-2.5 text-[12.5px] leading-none outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] focus-visible:ring-offset-0";
-const pillIdle =
+export const pillBase =
+  "easel-hover flex h-7 shrink-0 items-center gap-1.5 rounded-full border px-2.5 text-[13px] leading-none outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] focus-visible:ring-offset-0";
+export const pillIdle =
   "border-[var(--border)] text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] data-[state=open]:bg-[var(--bg-hover)]";
-const pillOn =
+export const pillOn =
   "border-transparent bg-[var(--accent-bg)] text-[var(--accent-text)] hover:brightness-[0.97]";
 
 function formatCount(n: number, capped: boolean) {
@@ -109,6 +110,11 @@ export function FilterBar({
   wrap?: boolean;
 }) {
   const [customOpen, setCustomOpen] = useState(false);
+  // On a phone both rows scroll sideways; the edge with more past it fades, as on a wide board.
+  const typesRow = useRef<HTMLDivElement | null>(null);
+  const filtersRow = useRef<HTMLDivElement | null>(null);
+  useScrollEdges(typesRow, [counts]);
+  useScrollEdges(filtersRow, [filters]);
   const set = (key: FilterKey | "sort", patch: Partial<SearchFilters>) =>
     onChange({ ...filters, ...patch }, key);
   const clear = (key: FilterKey) => onChange(clearFilter(filters, key), key);
@@ -201,9 +207,10 @@ export function FilterBar({
         data-filter-row="types"
       >
         <div
+          ref={typesRow}
           role="tablist"
           aria-label="Type"
-          className="flex min-w-0 flex-1 items-center gap-0.5 overflow-x-auto [scrollbar-width:none]"
+          className="easel-edge-fade flex min-w-0 flex-1 items-center gap-0.5 overflow-x-auto [scrollbar-width:none]"
         >
           {TYPE_ORDER.map((type, i) => {
             const selected = filters.type === type;
@@ -220,7 +227,7 @@ export function FilterBar({
                 onMouseDown={keepFocus}
                 onClick={() => set("type", { type })}
                 className={cn(
-                  "easel-hover relative flex h-7 shrink-0 items-center gap-1.5 rounded-[8px] px-2.5 text-[13px] outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]",
+                  "easel-hover relative flex h-7 shrink-0 items-center gap-1.5 rounded-[6px] px-2.5 text-[13px] outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]",
                   selected
                     ? "bg-[var(--bg-active)] font-medium text-[var(--text-primary)]"
                     : "text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]",
@@ -230,7 +237,7 @@ export function FilterBar({
                 {count !== null ? (
                   <span
                     className={cn(
-                      "min-w-[1ch] text-[11.5px] tabular-nums",
+                      "min-w-[1ch] text-[12px] tabular-nums",
                       selected ? "text-[var(--text-secondary)]" : "text-[var(--text-tertiary)]",
                       count === 0 && "opacity-60",
                     )}
@@ -247,7 +254,7 @@ export function FilterBar({
             <button
               type="button"
               aria-label={`Sort: ${SORT_LABELS[filters.sort]}`}
-              className="easel-hover flex h-7 shrink-0 items-center gap-1 rounded-[8px] px-2 text-[12.5px] text-[var(--text-secondary)] outline-none hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] focus-visible:ring-2 focus-visible:ring-[var(--accent)] data-[state=open]:bg-[var(--bg-hover)]"
+              className="easel-hover flex h-7 shrink-0 items-center gap-1 rounded-[6px] px-2 text-[13px] text-[var(--text-secondary)] outline-none hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] focus-visible:ring-2 focus-visible:ring-[var(--accent)] data-[state=open]:bg-[var(--bg-hover)]"
             >
               <ArrowDownUp size={13} aria-hidden />
               <span className="hidden sm:inline">{SORT_LABELS[filters.sort]}</span>
@@ -270,8 +277,9 @@ export function FilterBar({
       </div>
 
       <div
+        ref={filtersRow}
         className={cn(
-          "flex items-center gap-1.5 overflow-x-auto [scrollbar-width:none]",
+          "easel-edge-fade flex items-center gap-1.5 overflow-x-auto [scrollbar-width:none]",
           wrap && "sm:flex-wrap sm:overflow-visible",
           rowClassName,
         )}
@@ -484,7 +492,7 @@ export function FilterBar({
             type="button"
             onMouseDown={keepFocus}
             onClick={() => onChange(withoutFilters(filters), null)}
-            className="easel-hover ml-auto h-7 shrink-0 rounded-[8px] px-2 text-[12.5px] text-[var(--text-secondary)] outline-none hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] focus-visible:ring-2 focus-visible:ring-[var(--accent)]"
+            className="easel-hover ml-auto h-7 shrink-0 rounded-[6px] px-2 text-[13px] text-[var(--text-secondary)] outline-none hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] focus-visible:ring-2 focus-visible:ring-[var(--accent)]"
           >
             Clear
           </button>
@@ -495,7 +503,7 @@ export function FilterBar({
 }
 
 /** A set filter: its label reopens its menu to change it; the × takes it off. */
-function ActiveChip({
+export function ActiveChip({
   icon,
   label,
   title,
@@ -507,7 +515,7 @@ function ActiveChip({
   onClear: () => void;
 }) {
   return (
-    <span className={cn(pillBase, pillOn, "max-w-[260px] gap-0 pl-0 pr-0")}>
+    <span className={cn(pillBase, pillOn, "easel-fade max-w-[260px] gap-0 pl-0 pr-0")}>
       <MenuTrigger asChild>
         <button
           type="button"
@@ -532,7 +540,7 @@ function ActiveChip({
   );
 }
 
-function TogglePill({
+export function TogglePill({
   on,
   onToggle,
   onMouseDown,

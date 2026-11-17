@@ -105,18 +105,18 @@ function BrowserSkeleton({ className }: { className?: string }) {
   return (
     <div className={cn("flex flex-col", className)} aria-busy="true" aria-label="Loading models">
       <div className="flex items-center gap-2 px-4 pt-4">
-        <Skeleton className="h-9 flex-1 rounded-[10px]" />
-        <Skeleton className="h-9 w-[92px] rounded-[10px]" />
+        <Skeleton className="h-9 flex-1 rounded-[8px]" />
+        <Skeleton className="h-9 w-[92px] rounded-[8px]" />
       </div>
       <div className="flex gap-2 px-4 py-3">
         {[56, 64, 64, 88, 88, 104].map((w, i) => (
-          <Skeleton key={i} className="h-7 rounded-[8px]" style={{ width: w }} />
+          <Skeleton key={i} className="h-7 rounded-[6px]" style={{ width: w }} />
         ))}
       </div>
       <div className="flex-1 overflow-hidden">
         {Array.from({ length: 9 }, (_, i) => (
           <div key={i} className="flex h-14 items-center gap-3 px-4">
-            <Skeleton className="h-7 w-7 rounded-[8px]" />
+            <Skeleton className="h-7 w-7 rounded-[6px]" />
             <div className="flex-1 space-y-2">
               <Skeleton className="h-3" style={{ width: `${30 + ((i * 13) % 30)}%` }} />
               <Skeleton className="h-2.5" style={{ width: `${40 + ((i * 7) % 25)}%` }} />
@@ -283,7 +283,7 @@ function Loaded({
         {/* The list side. Its own width, not the dialog's, decides which columns show. */}
         <div className="@container flex min-w-0 flex-1 flex-col">
           <div className="flex items-center gap-2 px-4 pt-3">
-            <label className="flex h-9 min-w-0 flex-1 items-center gap-2 rounded-[10px] bg-[var(--bg-input)] px-3 shadow-[inset_0_0_0_1px_var(--border-strong)] transition-shadow focus-within:shadow-[var(--shadow-focus)]">
+            <label className="flex h-9 min-w-0 flex-1 items-center gap-2 rounded-[8px] bg-[var(--bg-input)] px-3 shadow-[inset_0_0_0_1px_var(--border-strong)] transition-shadow focus-within:shadow-[var(--shadow-focus)]">
               <Search size={15} className="shrink-0 text-[var(--text-tertiary)]" />
               <input
                 ref={searchRef}
@@ -437,7 +437,7 @@ function Loaded({
                 <button
                   type="button"
                   onClick={() => patch({ ...NO_FILTERS })}
-                  className="easel-hover rounded-[6px] px-1.5 py-0.5 text-[12px] font-medium text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] focus-visible:shadow-[var(--shadow-focus)]"
+                  className="easel-hover rounded-[4px] px-1.5 py-0.5 text-[12px] font-medium text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] focus-visible:shadow-[var(--shadow-focus)]"
                 >
                   Clear filters
                 </button>
@@ -525,7 +525,7 @@ function Loaded({
                   description={
                     count > 1 || (count === 1 && !filters.query.trim())
                       ? "Try removing a filter."
-                      : "Try a shorter word, or the maker's name."
+                      : "Try a shorter word, or the maker’s name."
                   }
                   action={
                     count ? (
@@ -583,7 +583,7 @@ function Loaded({
 
 const selectChip = (on: boolean) =>
   cn(
-    "h-7 shrink-0 whitespace-nowrap rounded-[8px] text-[13px] shadow-[inset_0_0_0_1px_var(--border)]",
+    "h-7 shrink-0 whitespace-nowrap rounded-[6px] text-[13px] shadow-[inset_0_0_0_1px_var(--border)]",
     on && "bg-[var(--accent-bg)] text-[var(--accent)] shadow-[inset_0_0_0_1px_var(--accent)]",
   );
 
@@ -603,7 +603,7 @@ const FilterChip = forwardRef<
     onClick={onClick}
     {...rest}
     className={cn(
-      "easel-hover easel-press flex h-7 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-[8px] px-2 text-[13px] outline-none focus-visible:shadow-[var(--shadow-focus)]",
+      "easel-hover easel-press flex h-7 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-[6px] px-2 text-[13px] outline-none focus-visible:shadow-[var(--shadow-focus)]",
       on
         ? "bg-[var(--accent-bg)] font-medium text-[var(--accent)] shadow-[inset_0_0_0_1px_var(--accent)]"
         : "text-[var(--text-secondary)] shadow-[inset_0_0_0_1px_var(--border)] hover:bg-[var(--bg-hover)]",
@@ -651,7 +651,7 @@ function MakerFilter({
         <button
           type="button"
           className={cn(
-            "easel-hover flex h-7 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-[8px] px-2 text-[13px] outline-none focus-visible:shadow-[var(--shadow-focus)]",
+            "easel-hover flex h-7 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-[6px] px-2 text-[13px] outline-none focus-visible:shadow-[var(--shadow-focus)]",
             on
               ? "bg-[var(--accent-bg)] font-medium text-[var(--accent)] shadow-[inset_0_0_0_1px_var(--accent)]"
               : "text-[var(--text-secondary)] shadow-[inset_0_0_0_1px_var(--border)] hover:bg-[var(--bg-hover)]",
@@ -689,7 +689,7 @@ function MakerFilter({
                 onClick={() =>
                   onChange(checked ? value.filter((x) => x !== m.provider) : [...value, m.provider])
                 }
-                className="easel-hover flex min-h-[32px] w-full items-center gap-2 rounded-[8px] px-2 text-left text-[14px] outline-none hover:bg-[var(--bg-hover)] focus-visible:bg-[var(--bg-hover)]"
+                className="easel-hover flex min-h-[32px] w-full items-center gap-2 rounded-[6px] px-2 text-left text-[14px] outline-none hover:bg-[var(--bg-hover)] focus-visible:bg-[var(--bg-hover)]"
               >
                 <ProviderGlyph provider={m.provider} name={m.name} size={20} />
                 <span className="min-w-0 flex-1 truncate">{m.name}</span>
@@ -713,7 +713,7 @@ function MakerFilter({
             <button
               type="button"
               onClick={() => onChange([])}
-              className="easel-hover flex h-8 w-full items-center rounded-[8px] px-2 text-[13px] font-medium text-[var(--text-secondary)] hover:bg-[var(--bg-hover)]"
+              className="easel-hover flex h-8 w-full items-center rounded-[6px] px-2 text-[13px] font-medium text-[var(--text-secondary)] hover:bg-[var(--bg-hover)]"
             >
               Clear makers
             </button>
@@ -744,7 +744,7 @@ function ColumnHead({
         type="button"
         onClick={() => setSort(sort === asc && desc ? desc : asc)}
         className={cn(
-          "easel-hover flex h-6 items-center gap-0.5 rounded-[6px] px-1 text-[12px] font-medium outline-none hover:text-[var(--text-primary)] focus-visible:shadow-[var(--shadow-focus)]",
+          "easel-hover flex h-6 items-center gap-0.5 rounded-[4px] px-1 text-[12px] font-medium outline-none hover:text-[var(--text-primary)] focus-visible:shadow-[var(--shadow-focus)]",
           align === "right" && "ml-auto",
           on ? "text-[var(--text-primary)]" : "text-[var(--text-tertiary)]",
         )}
@@ -940,7 +940,7 @@ function SelectionTray({
         <ul className="easel-scroll flex max-h-[92px] flex-wrap gap-1.5 overflow-y-auto px-4 pt-3">
           {models.map((m) => (
             <li key={m.id}>
-              <span className="inline-flex h-6 max-w-[220px] items-center gap-1 rounded-[7px] bg-[var(--bg-hover)] pl-1 pr-0.5 text-[12px]">
+              <span className="inline-flex h-6 max-w-[220px] items-center gap-1 rounded-[4px] bg-[var(--bg-hover)] pl-1 pr-0.5 text-[12px]">
                 <ProviderGlyph provider={m.provider} name={m.providerName} size={16} />
                 <button
                   type="button"
@@ -953,7 +953,7 @@ function SelectionTray({
                   type="button"
                   aria-label={`Remove ${m.name}`}
                   onClick={() => selection.onChange(selection.ids.filter((x) => x !== m.id))}
-                  className="easel-hover flex h-5 w-5 shrink-0 items-center justify-center rounded-[5px] text-[var(--text-tertiary)] hover:bg-[var(--bg-active)] hover:text-[var(--text-primary)]"
+                  className="easel-hover flex h-5 w-5 shrink-0 items-center justify-center rounded-[4px] text-[var(--text-tertiary)] hover:bg-[var(--bg-active)] hover:text-[var(--text-primary)]"
                 >
                   <X size={12} />
                 </button>
@@ -962,13 +962,13 @@ function SelectionTray({
           ))}
           {retired.map((m) => (
             <li key={m.id}>
-              <span className="inline-flex h-6 max-w-[240px] items-center gap-1 rounded-[7px] bg-[var(--color-bg-orange)] pl-2 pr-0.5 text-[12px]">
+              <span className="inline-flex h-6 max-w-[240px] items-center gap-1 rounded-[4px] bg-[var(--color-bg-orange)] pl-2 pr-0.5 text-[12px]">
                 <span className="min-w-0 truncate">{m.name} (retired)</span>
                 <button
                   type="button"
                   aria-label={`Remove ${m.name}`}
                   onClick={() => selection.onChange(selection.ids.filter((x) => x !== m.id))}
-                  className="easel-hover flex h-5 w-5 shrink-0 items-center justify-center rounded-[5px] hover:bg-[var(--bg-active)]"
+                  className="easel-hover flex h-5 w-5 shrink-0 items-center justify-center rounded-[4px] hover:bg-[var(--bg-active)]"
                 >
                   <X size={12} />
                 </button>
@@ -983,7 +983,7 @@ function SelectionTray({
           aria-expanded={expanded}
           onClick={() => setExpanded((v) => !v)}
           disabled={!summary.count}
-          className="easel-hover -ml-1.5 min-w-0 rounded-[8px] px-1.5 py-0.5 text-left outline-none hover:bg-[var(--bg-hover)] focus-visible:shadow-[var(--shadow-focus)] disabled:pointer-events-none"
+          className="easel-hover -ml-1.5 min-w-0 rounded-[6px] px-1.5 py-0.5 text-left outline-none hover:bg-[var(--bg-hover)] focus-visible:shadow-[var(--shadow-focus)] disabled:pointer-events-none"
         >
           <span className="block text-[14px] font-medium tabular-nums">
             {summary.count} selected

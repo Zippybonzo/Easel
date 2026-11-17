@@ -19,7 +19,17 @@ export function HeroIllustration({ className }: { className?: string }) {
           style={delay(1)}
           d="M480 70l3 406M474 66L372 482M486 66l104 416"
         />
-        <rect x="464" y="54" width="32" height="24" rx="4" fill={PAPER} />
+        {/* The easel's clamp arrives with its legs, not before them. */}
+        <rect
+          className="mk-in"
+          style={delay(1)}
+          x="464"
+          y="54"
+          width="32"
+          height="24"
+          rx="4"
+          fill={PAPER}
+        />
       </g>
 
       <g className="mk-in" style={delay(2)}>
@@ -124,7 +134,7 @@ export function HeroIllustration({ className }: { className?: string }) {
               d="M676 252h120a12 12 0 0 1 12 12v34a12 12 0 0 1-12 12h-74l-22 16 6-16h-30a12 12 0 0 1-12-12v-34a12 12 0 0 1 12-12Z"
               fill={PAPER}
             />
-            <circle cx="684" cy="281" r="10" fill="var(--chip-purple)" />
+            <circle cx="684" cy="281" r="10" fill="var(--chip-blue)" />
             <path d="M704 274h86M704 288h52" strokeWidth="3" />
           </g>
         </g>
@@ -141,7 +151,7 @@ export function HeroIllustration({ className }: { className?: string }) {
 
       <g className="mk-in" style={delay(6)}>
         <g className="mk-wander-a">
-          <Cursor x={596} y={176} name="Ada" color="var(--color-text-purple)" />
+          <Cursor x={596} y={176} name="Ada" color="var(--color-text-blue)" />
         </g>
         <g className="mk-wander-b">
           <Cursor x={250} y={262} name="Kit" color="var(--color-text-green)" />

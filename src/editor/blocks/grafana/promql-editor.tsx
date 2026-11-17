@@ -31,7 +31,7 @@ const theme = EditorView.theme({
   "&": {
     fontSize: "13px",
     backgroundColor: "var(--bg-input)",
-    borderRadius: "8px",
+    borderRadius: "6px",
     boxShadow: "inset 0 0 0 1px var(--border)",
   },
   "&.cm-focused": { outline: "none", boxShadow: "var(--shadow-focus)" },
@@ -46,7 +46,7 @@ const theme = EditorView.theme({
   ".cm-placeholder": { color: "var(--text-tertiary)" },
   ".cm-tooltip": {
     border: "none",
-    borderRadius: "10px",
+    borderRadius: "8px",
     backgroundColor: "var(--bg-primary)",
     boxShadow: "var(--shadow-popover)",
     overflow: "hidden",

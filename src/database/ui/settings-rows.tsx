@@ -8,7 +8,7 @@ import type { ReactNode } from "react";
 
 // Rows sit flush in a clipping panel, so the focus ring is inset, as on sidebar rows.
 export const rowClass =
-  "easel-hover flex h-[30px] w-full min-w-0 items-center gap-2 rounded-[8px] px-2 text-left text-[14px] text-[var(--text-primary)] hover:bg-[var(--bg-hover)] focus-visible:outline-offset-[-2px] disabled:pointer-events-none disabled:opacity-40";
+  "easel-hover flex h-[30px] w-full min-w-0 items-center gap-2 rounded-[6px] px-2 text-left text-[14px] text-[var(--text-primary)] hover:bg-[var(--bg-hover)] focus-visible:outline-offset-[-2px] disabled:pointer-events-none disabled:opacity-40";
 
 export function PanelHeader({
   title,
@@ -26,7 +26,7 @@ export function PanelHeader({
           type="button"
           onClick={onBack}
           aria-label="Back"
-          className="easel-hover easel-press flex h-6 w-6 shrink-0 items-center justify-center rounded-[8px] text-[var(--text-tertiary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-secondary)] active:bg-[var(--bg-active)]"
+          className="easel-hover easel-press flex h-6 w-6 shrink-0 items-center justify-center rounded-[6px] text-[var(--text-tertiary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-secondary)] active:bg-[var(--bg-active)]"
         >
           <ChevronLeft size={16} />
         </button>

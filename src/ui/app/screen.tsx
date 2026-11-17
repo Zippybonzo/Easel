@@ -48,7 +48,7 @@ export function ScreenHeader({
       className={cn("mb-6 flex flex-wrap items-end justify-between gap-x-4 gap-y-3", className)}
     >
       <div className="min-w-0">
-        <h1 className="text-[28px] font-bold leading-[1.2] tracking-[-0.01em] [text-wrap:balance]">
+        <h1 className="text-[28px] font-semibold leading-[1.2] tracking-[-0.01em] [text-wrap:balance]">
           {title}
         </h1>
         {description ? (

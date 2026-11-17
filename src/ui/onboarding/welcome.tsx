@@ -35,7 +35,7 @@ import { WorkspaceIcon } from "./workspace-icon";
 
 const MAX_NOTICES = 3;
 
-const SECTION_LABEL = "mb-2 px-0.5 text-[12px] font-medium text-[var(--text-secondary)]";
+const SECTION_LABEL = "mb-2 text-[12px] font-medium text-[var(--text-secondary)]";
 
 /** Why a workspace in the list can't be opened, in a sentence that says what to do. */
 export function statusNote(w: SwitcherWorkspace): string {
@@ -169,18 +169,21 @@ export function Welcome({
 
   return (
     <div>
-      <span
-        aria-hidden
-        className="mb-6 flex h-10 w-10 items-center justify-center rounded-[10px] bg-[var(--accent-fill)] text-[18px] font-bold text-white"
-      >
-        E
-      </span>
-      <h1 className="text-[32px] font-bold leading-[1.2] [overflow-wrap:anywhere] [text-wrap:balance]">
-        Welcome, {name}
-      </h1>
-      <p className="mt-1 text-[15px] leading-[22px] text-[var(--text-secondary)] [text-wrap:pretty]">
-        {subtitle}
-      </p>
+      {/* Only the greeting is staged in; the lists below fill in as data arrives. */}
+      <div className="easel-arrive">
+        <span
+          aria-hidden
+          className="mb-6 flex h-10 w-10 items-center justify-center rounded-[8px] bg-[var(--accent-fill)] text-[18px] font-semibold text-white"
+        >
+          E
+        </span>
+        <h1 className="text-[28px] font-semibold leading-[34px] tracking-[-0.01em] [overflow-wrap:anywhere] [text-wrap:balance]">
+          Welcome, {name}
+        </h1>
+        <p className="mt-1.5 text-[16px] leading-[24px] text-[var(--text-secondary)] [text-wrap:pretty]">
+          {subtitle}
+        </p>
+      </div>
 
       {unavailableWs && statusNote(unavailableWs) ? (
         <Callout tone="warning" icon={<AlertCircle size={16} />} className="mt-6">
@@ -204,7 +207,7 @@ export function Welcome({
               <button
                 type="button"
                 onClick={() => markRead(notices.map((n) => n.id))}
-                className="easel-hover rounded-[6px] px-1.5 py-0.5 font-medium hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
+                className="easel-hover h-6 rounded-[6px] px-1.5 font-medium hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
               >
                 Dismiss all
               </button>
@@ -216,12 +219,12 @@ export function Welcome({
       {reviewCount !== null ? (
         <Link
           href="/admin"
-          className="easel-hover mt-6 flex items-center gap-3 rounded-[12px] border border-[var(--border)] px-3 py-2.5 hover:bg-[var(--bg-hover)]"
+          className="easel-hover mt-6 flex items-center gap-3 rounded-[8px] border border-[var(--border)] px-3 py-2.5 hover:bg-[var(--bg-hover)]"
         >
           <ShieldCheck size={16} aria-hidden className="shrink-0 text-[var(--text-secondary)]" />
           <span className="min-w-0 flex-1 text-[14px] font-medium">Admin console</span>
           {reviewCount > 0 ? (
-            <span className="text-[13px] text-[var(--accent)]">{reviewCount} to review</span>
+            <span className="text-[13px] text-[var(--accent-text)]">{reviewCount} to review</span>
           ) : null}
           <ArrowUpRight size={14} aria-hidden className="text-[var(--text-tertiary)]" />
         </Link>
@@ -236,7 +239,7 @@ export function Welcome({
             ))}
           </div>
         ) : (
-          <div className="rounded-[12px] bg-[var(--bg-hover)] px-4 py-3 text-[14px] leading-[20px] text-[var(--text-secondary)] [text-wrap:pretty]">
+          <div className="rounded-[8px] bg-[var(--bg-hover)] px-4 py-3 text-[14px] leading-[20px] text-[var(--text-secondary)] [text-wrap:pretty]">
             <span className="mb-1 flex items-center gap-1.5 font-medium text-[var(--text-primary)]">
               <Link2 size={14} aria-hidden /> Have an invite link?
             </span>
@@ -280,16 +283,16 @@ export function Welcome({
             <button
               type="button"
               onClick={openRequestWorkspace}
-              className="easel-hover flex w-full items-center gap-3 rounded-[12px] border border-dashed border-[var(--border-strong)] px-4 py-3 text-left hover:bg-[var(--bg-hover)]"
+              className="easel-hover flex w-full items-center gap-3 rounded-[8px] border border-dashed border-[var(--border-strong)] px-4 py-3 text-left hover:bg-[var(--bg-hover)]"
             >
               <span
                 aria-hidden
-                className="flex h-8 w-8 shrink-0 items-center justify-center rounded-[8px] bg-[var(--accent-bg)] text-[var(--accent)]"
+                className="flex h-8 w-8 shrink-0 items-center justify-center rounded-[6px] bg-[var(--accent-bg)] text-[var(--accent)]"
               >
                 <Plus size={16} />
               </span>
               <span className="min-w-0 flex-1">
-                <span className="block text-[15px] font-medium">Request a workspace</span>
+                <span className="block text-[14px] font-medium leading-5">Request a workspace</span>
                 <span className="block text-[13px] leading-[18px] text-[var(--text-secondary)] [text-wrap:pretty]">
                   Pick a name and an address. You become the owner once a platform admin approves
                   it. Works with or without a Discord server.
@@ -299,7 +302,7 @@ export function Welcome({
           )}
         </section>
       ) : (
-        <p className="mt-10 border-t border-[var(--border)] pt-6 text-[14px] leading-[20px] text-[var(--text-secondary)]">
+        <p className="mt-8 text-[13px] leading-[18px] text-[var(--text-secondary)] [text-wrap:pretty]">
           New workspaces aren’t open yet. Check back soon.
         </p>
       )}
@@ -332,7 +335,7 @@ function Callout({
   return (
     <div
       className={cn(
-        "flex flex-wrap items-start gap-x-3 gap-y-2 rounded-[12px] px-3.5 py-3 text-[14px] leading-[20px]",
+        "flex flex-wrap items-start gap-x-3 gap-y-2 rounded-[8px] px-3.5 py-3 text-[14px] leading-[20px]",
         tone === "success"
           ? "bg-[var(--color-bg-green)]"
           : tone === "warning"
@@ -434,15 +437,15 @@ function RequestRow({
   onWithdraw?: () => void;
 }) {
   return (
-    <div className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-[12px] border border-[var(--border)] px-3 py-2.5">
+    <div className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-[8px] border border-[var(--border)] px-3 py-2.5">
       <span
         aria-hidden
-        className="flex h-8 w-8 shrink-0 items-center justify-center rounded-[8px] border border-dashed border-[var(--border-strong)] text-[var(--text-tertiary)]"
+        className="flex h-8 w-8 shrink-0 items-center justify-center rounded-[6px] border border-dashed border-[var(--border-strong)] text-[var(--text-tertiary)]"
       >
         {r.status === "pending" ? <Clock size={15} /> : <X size={15} />}
       </span>
       <div className="min-w-0 flex-1">
-        <div className="truncate text-[15px] font-medium leading-[20px]">
+        <div className="truncate text-[14px] font-medium leading-[20px]">
           {r.name} <span className="font-normal text-[var(--text-secondary)]">/w/{r.slug}</span>
         </div>
         <div
@@ -472,7 +475,7 @@ function WorkspaceRow({ w }: { w: SwitcherWorkspace }) {
       <span className="min-w-0 flex-1">
         <span
           className={cn(
-            "block truncate text-[15px] font-medium leading-[20px]",
+            "block truncate text-[14px] font-medium leading-[20px]",
             !open && "text-[var(--text-secondary)]",
           )}
         >
@@ -495,11 +498,11 @@ function WorkspaceRow({ w }: { w: SwitcherWorkspace }) {
   return open ? (
     <a
       href={workspacePath(w.slug)}
-      className="easel-hover -mx-2 flex items-center gap-3 rounded-[8px] px-2 py-2 hover:bg-[var(--bg-hover)] active:bg-[var(--bg-active)]"
+      className="easel-hover -mx-2 flex items-center gap-3 rounded-[6px] px-2 py-2 hover:bg-[var(--bg-hover)] active:bg-[var(--bg-active)]"
     >
       {body}
     </a>
   ) : (
-    <div className="-mx-2 flex items-start gap-3 rounded-[8px] px-2 py-2 opacity-90">{body}</div>
+    <div className="-mx-2 flex items-start gap-3 rounded-[6px] px-2 py-2 opacity-90">{body}</div>
   );
 }

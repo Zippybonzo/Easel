@@ -138,6 +138,7 @@ export function RequestsList({
   const { toast } = useToast();
   const [busy, setBusy] = useState<string | null>(null);
   const [gone, setGone] = useState<Set<string>>(new Set());
+  const [leaving, setLeaving] = useState<Set<string>>(new Set());
   const [editing, setEditing] = useState<{ request: ReviewableRequest; slug: boolean } | null>(
     null,
   );
@@ -152,7 +153,9 @@ export function RequestsList({
   }, []);
 
   const done = (id: string) => {
-    setGone((prev) => new Set(prev).add(id));
+    // The card fades out where it stood, then leaves the list.
+    setLeaving((prev) => new Set(prev).add(id));
+    window.setTimeout(() => setGone((prev) => new Set(prev).add(id)), 180);
     router.refresh();
   };
 
@@ -206,6 +209,7 @@ export function RequestsList({
               key={r.id}
               r={r}
               busy={busy === r.id}
+              leaving={leaving.has(r.id)}
               highlighted={highlight === r.id}
               onApprove={() => void approve(r)}
               onEdit={() => setEditing({ request: reviewable(r), slug: false })}
@@ -274,6 +278,7 @@ function Requester({ r }: { r: RequestRow }) {
 function PendingCard({
   r,
   busy,
+  leaving,
   highlighted,
   onApprove,
   onEdit,
@@ -281,6 +286,7 @@ function PendingCard({
 }: {
   r: RequestRow;
   busy: boolean;
+  leaving: boolean;
   highlighted: boolean;
   onApprove: () => void;
   onEdit: () => void;
@@ -291,7 +297,8 @@ function PendingCard({
     <li
       id={`request-${r.id}`}
       className={cn(
-        "scroll-mt-24 rounded-[12px] border border-[var(--border)] bg-[var(--bg-primary)] p-4 transition-shadow",
+        "scroll-mt-24 rounded-[8px] border border-[var(--border)] bg-[var(--bg-primary)] p-4 transition-[box-shadow,opacity,translate] duration-(--dur-fade) ease-(--ease-out)",
+        leaving && "pointer-events-none -translate-y-1 opacity-0",
         highlighted && "shadow-[var(--shadow-focus)]",
       )}
     >
@@ -304,7 +311,7 @@ function PendingCard({
         />
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-baseline gap-x-2">
-            <h3 className="min-w-0 text-[15px] font-semibold [overflow-wrap:anywhere]">
+            <h3 className="min-w-0 text-[16px] font-semibold tracking-[-0.01em] [overflow-wrap:anywhere]">
               {r.requested_name}
             </h3>
             <span className="font-mono text-[13px] text-[var(--text-secondary)]">
@@ -329,7 +336,7 @@ function PendingCard({
             <When at={r.created_at} />
           </div>
           {r.message ? (
-            <p className="mt-2 rounded-[8px] bg-[var(--bg-hover)] px-3 py-2 text-[14px] leading-[20px] [overflow-wrap:anywhere]">
+            <p className="mt-2 rounded-[6px] bg-[var(--bg-hover)] px-3 py-2 text-[14px] leading-[20px] [overflow-wrap:anywhere]">
               {r.message}
             </p>
           ) : null}
@@ -374,7 +381,7 @@ function HandledRow({ r }: { r: RequestRow }) {
   return (
     <li
       id={`request-${r.id}`}
-      className="flex flex-wrap items-start gap-3 rounded-[12px] border border-[var(--border)] px-4 py-3"
+      className="flex flex-wrap items-start gap-3 rounded-[8px] border border-[var(--border)] px-4 py-3"
     >
       <WorkspaceIcon name={r.requested_name} iconFileId={null} guildIcon={r.guild_icon} size={28} />
       <div className="min-w-0 flex-1">

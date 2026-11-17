@@ -49,7 +49,7 @@ const IMPORTABLE: FieldType[] = [
 
 const tabClass = (on: boolean) =>
   cn(
-    "easel-hover flex h-7 shrink-0 items-center gap-1.5 rounded-[8px] px-2 text-[14px] disabled:pointer-events-none",
+    "easel-hover flex h-7 shrink-0 items-center gap-1.5 rounded-[6px] px-2 text-[14px] disabled:pointer-events-none",
     on
       ? "bg-[var(--bg-active)] font-medium text-[var(--text-primary)]"
       : "text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] disabled:opacity-40",
@@ -429,9 +429,9 @@ export function ImportDialog({
                       const f = e.dataTransfer.files[0];
                       if (f) void readFile(f);
                     }}
-                    className="easel-hover flex h-[220px] w-full flex-col items-center justify-center gap-2 rounded-[12px] border border-dashed border-[var(--border-strong)] px-4 text-center text-[14px] text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] active:bg-[var(--bg-active)] disabled:pointer-events-none"
+                    className="easel-hover flex h-[220px] w-full flex-col items-center justify-center gap-2 rounded-[8px] border border-dashed border-[var(--border-strong)] px-4 text-center text-[14px] text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] active:bg-[var(--bg-active)] disabled:pointer-events-none"
                   >
-                    <span className="flex h-10 w-10 items-center justify-center rounded-[12px] bg-[var(--bg-hover)] text-[var(--text-tertiary)]">
+                    <span className="flex h-10 w-10 items-center justify-center rounded-[8px] bg-[var(--bg-hover)] text-[var(--text-tertiary)]">
                       {busy ? (
                         <Loader2 size={16} aria-hidden className="easel-spin" />
                       ) : (
@@ -530,7 +530,7 @@ export function ImportDialog({
                       type="button"
                       disabled={busy}
                       onClick={() => void fetchDatabase(d.id, d.title)}
-                      className="easel-hover flex min-h-[30px] items-center gap-2 rounded-[8px] px-2 text-left text-[14px] hover:bg-[var(--bg-hover)] active:bg-[var(--bg-active)] disabled:pointer-events-none disabled:opacity-40"
+                      className="easel-hover flex min-h-[30px] items-center gap-2 rounded-[6px] px-2 text-left text-[14px] hover:bg-[var(--bg-hover)] active:bg-[var(--bg-active)] disabled:pointer-events-none disabled:opacity-40"
                     >
                       <Database
                         size={15}
@@ -589,7 +589,7 @@ export function ImportDialog({
                   Every sheet becomes a table; field types are detected per sheet.
                 </p>
               ) : (
-                <div className="easel-scroll overflow-x-auto rounded-[8px] border border-[var(--border)]">
+                <div className="easel-scroll overflow-x-auto rounded-[6px] border border-[var(--border)]">
                   <table className="border-separate border-spacing-0 text-[13px] [&_td:last-child]:border-r-0 [&_th:last-child]:border-r-0 [&_tr:last-child>td]:border-b-0">
                     <thead>
                       <tr>

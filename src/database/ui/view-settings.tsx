@@ -311,7 +311,7 @@ function MainPanel({
             <button
               type="button"
               aria-label="Change view icon"
-              className="easel-hover flex h-[30px] w-[30px] shrink-0 items-center justify-center rounded-[8px] text-[var(--text-secondary)] shadow-[inset_0_0_0_1px_var(--border)] hover:bg-[var(--bg-hover)] data-[state=open]:bg-[var(--bg-hover)] disabled:pointer-events-none"
+              className="easel-hover flex h-[30px] w-[30px] shrink-0 items-center justify-center rounded-[6px] text-[var(--text-secondary)] shadow-[inset_0_0_0_1px_var(--border)] hover:bg-[var(--bg-hover)] data-[state=open]:bg-[var(--bg-hover)] disabled:pointer-events-none"
             >
               <ViewIcon view={view} size={16} />
             </button>
@@ -856,7 +856,7 @@ function PropertiesPanel({
           disabled={readOnly}
           aria-label={on ? `Hide ${p.name}` : `Show ${p.name}`}
           onClick={() => toggle(p.id)}
-          className="easel-hover flex h-6 w-6 shrink-0 items-center justify-center rounded-[8px] text-[var(--text-tertiary)] hover:bg-[var(--bg-active)] hover:text-[var(--text-secondary)] disabled:pointer-events-none disabled:opacity-40"
+          className="easel-hover flex h-6 w-6 shrink-0 items-center justify-center rounded-[6px] text-[var(--text-tertiary)] hover:bg-[var(--bg-active)] hover:text-[var(--text-secondary)] disabled:pointer-events-none disabled:opacity-40"
         >
           {on ? <Eye size={15} /> : <EyeOff size={15} />}
         </button>
@@ -886,7 +886,7 @@ function PropertiesPanel({
         {shown.length > 1 && !readOnly ? (
           <button
             type="button"
-            className="easel-hover flex h-6 items-center rounded-[8px] px-1.5 text-[12px] font-medium text-[var(--accent-text)] hover:bg-[var(--bg-hover)]"
+            className="easel-hover flex h-6 items-center rounded-[6px] px-1.5 text-[12px] font-medium text-[var(--accent-text)] hover:bg-[var(--bg-hover)]"
             onClick={() =>
               updateView({
                 visibleProperties: database.properties
@@ -912,7 +912,7 @@ function PropertiesPanel({
             {readOnly ? null : (
               <button
                 type="button"
-                className="easel-hover flex h-6 items-center rounded-[8px] px-1.5 text-[12px] font-medium text-[var(--accent-text)] hover:bg-[var(--bg-hover)]"
+                className="easel-hover flex h-6 items-center rounded-[6px] px-1.5 text-[12px] font-medium text-[var(--accent-text)] hover:bg-[var(--bg-hover)]"
                 onClick={() =>
                   updateView({ visibleProperties: database.properties.map((p) => p.id) })
                 }
@@ -1105,7 +1105,7 @@ function SourcesPanel({
         ? {
             title: `Move “${name}” to the trash?`,
             description: "Its pages go with it, and its views here are removed.",
-            confirmLabel: "Move to trash",
+            confirmLabel: "Move to Trash",
           }
         : {
             title: `Remove “${name}” from this database?`,
@@ -1153,14 +1153,14 @@ function SourcesPanel({
           // The source and its "…" are siblings, not a button inside a button.
           <div
             key={source.id}
-            className="easel-hover group/source flex h-[30px] min-w-0 items-center gap-1 rounded-[8px] pr-1 hover:bg-[var(--bg-hover)]"
+            className="easel-hover group/source flex h-[30px] min-w-0 items-center gap-1 rounded-[6px] pr-1 hover:bg-[var(--bg-hover)]"
           >
             <button
               type="button"
               disabled={!canSwitch || !source.accessible}
               aria-current={source.id === view.databaseId ? "true" : undefined}
               onClick={() => void switchTo(source)}
-              className="flex h-full min-w-0 flex-1 items-center gap-2 rounded-[8px] pl-2 text-left text-[14px] text-[var(--text-primary)] focus-visible:outline-offset-[-2px] disabled:cursor-default"
+              className="flex h-full min-w-0 flex-1 items-center gap-2 rounded-[6px] pl-2 text-left text-[14px] text-[var(--text-primary)] focus-visible:outline-offset-[-2px] disabled:cursor-default"
             >
               <PageIcon icon={source.icon} size={16} kind="database" />
               <span className="min-w-0 flex-1 truncate">{sourceTitle(source)}</span>
@@ -1230,7 +1230,7 @@ function SourceMenu({
           type="button"
           aria-label={`Options for ${sourceTitle(source)}`}
           onClick={(e) => e.stopPropagation()}
-          className="easel-hover flex h-6 w-6 shrink-0 items-center justify-center rounded-[8px] text-[var(--text-tertiary)] opacity-0 hover:bg-[var(--bg-active)] hover:text-[var(--text-secondary)] focus-visible:opacity-100 group-hover/source:opacity-100 group-focus-within/source:opacity-100 data-[state=open]:bg-[var(--bg-active)] data-[state=open]:opacity-100 [@media(pointer:coarse)]:opacity-100"
+          className="easel-hover flex h-6 w-6 shrink-0 items-center justify-center rounded-[6px] text-[var(--text-tertiary)] opacity-0 hover:bg-[var(--bg-active)] hover:text-[var(--text-secondary)] focus-visible:opacity-100 group-hover/source:opacity-100 group-focus-within/source:opacity-100 data-[state=open]:bg-[var(--bg-active)] data-[state=open]:opacity-100 [@media(pointer:coarse)]:opacity-100"
         >
           <MoreHorizontal size={15} />
         </button>

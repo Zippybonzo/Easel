@@ -23,7 +23,7 @@ import { type AgentLite, useSidebarAgents } from "./panel-state";
 const SHOWN = 8;
 
 const rowClass =
-  "easel-sidebar-row easel-hover group relative flex min-w-0 items-center gap-2 rounded-[8px] pl-1 pr-1 text-[14px] text-[var(--sidebar-text)] hover:bg-[var(--sidebar-hover)]";
+  "easel-sidebar-row easel-hover group relative flex min-w-0 items-center gap-1.5 rounded-[6px] pl-1 pr-1 text-[14px] text-[var(--sidebar-text)] hover:bg-[var(--sidebar-hover)]";
 
 async function openAgentConversation(agent: AgentLite) {
   // An agent that keeps one conversation opens on it: where you talk to it and where
@@ -110,7 +110,7 @@ export function SidebarAgentRows() {
               <button
                 type="button"
                 aria-label={`More options for ${agent.name}`}
-                className="easel-hover flex h-6 w-6 shrink-0 items-center justify-center rounded-[6px] text-[var(--text-tertiary)] opacity-0 hover:bg-[var(--bg-active)] hover:text-[var(--text-secondary)] focus-visible:opacity-100 group-hover:opacity-100 data-[state=open]:opacity-100 [@media(pointer:coarse)]:opacity-100"
+                className="easel-hover flex h-6 w-6 shrink-0 items-center justify-center rounded-[4px] text-[var(--text-tertiary)] opacity-0 hover:bg-[var(--bg-active)] hover:text-[var(--text-secondary)] focus-visible:opacity-100 group-hover:opacity-100 data-[state=open]:opacity-100 [@media(pointer:coarse)]:opacity-100"
               >
                 <MoreHorizontal size={14} />
               </button>

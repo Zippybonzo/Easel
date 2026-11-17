@@ -25,6 +25,10 @@ const ACTIONS: Record<string, string> = {
   "inspect.end": "Stopped inspecting",
   "job.retry": "Retried a job",
   "platform.auto_approve": "Changed automatic approval",
+  "platform.ai": "Changed AI settings for this Easel",
+  "workspace.ai.enable": "Turned AI on for a workspace",
+  "workspace.ai.disable": "Turned AI off for a workspace",
+  "workspace.ai.update": "Changed a workspace’s AI",
 };
 
 /** A sentence for an audit action, falling back to its code. */

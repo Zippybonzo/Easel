@@ -1,7 +1,5 @@
 "use client";
 
-import { useAi } from "@/ai/context";
-import { cn } from "@/lib/cn";
 import { apiPatch } from "@/lib/fetcher";
 import { workspacePath } from "@/lib/paths";
 import { Button } from "@/ui/button";
@@ -11,7 +9,7 @@ import Link from "next/link";
 import { useState } from "react";
 import { useWorkspace } from "../../app/providers";
 import { AgentAvatar } from "../agent-avatar";
-import { announceThreadsChanged, rememberedModel } from "./conversation-store";
+import { announceThreadsChanged } from "./conversation-store";
 
 /**
  * The slim header of a full-page conversation: a way back to the hub, the title (click it to
@@ -32,7 +30,6 @@ export function ChatHeader({
   agent: { id: string; name: string; icon: string | null; oneConversation?: boolean } | null;
   onNewChat?: () => void;
 }) {
-  const ai = useAi();
   const { workspace } = useWorkspace();
   const { toast } = useToast();
   const hub = workspacePath(workspace.slug, "ai");
@@ -63,14 +60,8 @@ export function ChatHeader({
     }
   };
 
-  const model = agent
-    ? null
-    : (ai.models.agent.find(
-        (m) => m.id === (rememberedModel(workspace.id) ?? ai.models.defaultAgent),
-      )?.name ?? null);
-
   const quiet =
-    "easel-hover easel-press easel-tap-target flex h-8 shrink-0 items-center gap-1 rounded-[8px] px-2 text-[14px] text-[var(--text-secondary)] outline-none hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] focus-visible:shadow-[var(--shadow-focus)]";
+    "easel-hover easel-press easel-tap-target flex h-8 shrink-0 items-center gap-1 rounded-[6px] px-2 text-[14px] text-[var(--text-secondary)] outline-none hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] focus-visible:shadow-[var(--shadow-focus)]";
 
   return (
     <header className="shrink-0 px-2 sm:px-6">
@@ -106,7 +97,7 @@ export function ChatHeader({
                 }
               }}
               aria-label="Conversation title"
-              className="h-8 min-w-0 flex-1 rounded-[8px] bg-[var(--bg-primary)] px-2 text-[14px] font-medium outline-none shadow-[var(--shadow-focus)] [@media(pointer:coarse)]:text-[16px]"
+              className="h-8 min-w-0 flex-1 rounded-[6px] bg-[var(--bg-primary)] px-2 text-[14px] font-medium outline-none shadow-[var(--shadow-focus)] [@media(pointer:coarse)]:text-[16px]"
             />
           ) : single && agent ? (
             <span className="flex min-w-0 items-center gap-2 px-2 text-[14px] font-medium">
@@ -121,26 +112,19 @@ export function ChatHeader({
                 setEditing(true);
               }}
               title="Rename"
-              className="easel-hover min-w-0 truncate rounded-[8px] px-2 py-1 text-left text-[14px] font-medium outline-none hover:bg-[var(--bg-hover)] focus-visible:shadow-[var(--shadow-focus)]"
+              className="easel-hover min-w-0 truncate rounded-[6px] px-2 py-1 text-left text-[14px] font-medium outline-none hover:bg-[var(--bg-hover)] focus-visible:shadow-[var(--shadow-focus)]"
             >
               {shown}
             </button>
           ) : (
             <span className="min-w-0 truncate px-2 text-[14px] font-medium">{shown}</span>
           )}
+          {/* Who answers, when it isn't Easel Agent. (Easel Agent's model is the composer's
+              picker's to show, right under the conversation.) */}
           {agent && !single ? (
             <span className="hidden shrink-0 items-center gap-1.5 text-[13px] text-[var(--text-tertiary)] sm:flex">
               <AgentAvatar icon={agent.icon} seed={agent.id} size={16} />
               {agent.name}
-            </span>
-          ) : model ? (
-            <span
-              className={cn(
-                "hidden max-w-[40%] shrink-0 truncate text-[13px] sm:block",
-                "text-[var(--text-tertiary)]",
-              )}
-            >
-              {model}
             </span>
           ) : null}
         </div>

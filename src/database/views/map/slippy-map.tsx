@@ -212,7 +212,7 @@ export function SlippyMap({
       }}
       className={cn(
         // The native focus ring: a ring utility is a box-shadow, which the card shadow overrode.
-        "relative select-none overflow-hidden rounded-[12px] bg-[var(--bg-secondary)] focus-visible:outline-offset-2",
+        "relative select-none overflow-hidden rounded-[8px] bg-[var(--bg-secondary)] focus-visible:outline-offset-2",
         dragging ? "cursor-grabbing" : "cursor-grab",
         className,
       )}
@@ -248,7 +248,7 @@ export function SlippyMap({
       {children}
       <div
         data-map-control
-        className="absolute right-2 top-2 flex flex-col overflow-hidden rounded-[8px] bg-[var(--bg-primary)]"
+        className="absolute right-2 top-2 flex flex-col overflow-hidden rounded-[6px] bg-[var(--bg-primary)]"
         style={{ boxShadow: "var(--shadow-card)" }}
       >
         <button
@@ -273,7 +273,7 @@ export function SlippyMap({
         href="https://www.openstreetmap.org/copyright"
         target="_blank"
         rel="noreferrer"
-        className="absolute bottom-0 right-0 rounded-tl-[8px] bg-[var(--bg-primary)] px-1.5 py-0.5 text-[11px] text-[var(--text-secondary)] opacity-90 hover:text-[var(--text-primary)]"
+        className="absolute bottom-0 right-0 rounded-tl-[6px] bg-[var(--bg-primary)] px-1.5 py-0.5 text-[11px] text-[var(--text-secondary)] opacity-90 hover:text-[var(--text-primary)]"
       >
         © OpenStreetMap contributors
       </a>

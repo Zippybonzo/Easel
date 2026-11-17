@@ -48,7 +48,7 @@ const fieldSelectClass =
 const switchRowClass = "flex min-h-[30px] items-center justify-between gap-3 text-[14px]";
 
 const addRowClass =
-  "easel-hover flex h-7 w-full items-center gap-1.5 rounded-[8px] px-1.5 text-[14px] text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]";
+  "easel-hover flex h-7 w-full items-center gap-1.5 rounded-[6px] px-1.5 text-[14px] text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]";
 
 /** A label over its control; a real <label>, so the select or field inside is named by it. */
 function ConfigField({ label, children }: { label: string; children: ReactNode }) {
@@ -528,7 +528,7 @@ function OptionGroup({
   const { setNodeRef, isOver } = useDroppable({ id: `group:${group.id}` });
 
   return (
-    <div ref={setNodeRef} className={cn("mb-2 rounded-[8px]", isOver && "bg-[var(--bg-hover)]")}>
+    <div ref={setNodeRef} className={cn("mb-2 rounded-[6px]", isOver && "bg-[var(--bg-hover)]")}>
       {showHeader ? (
         <div className="group/header flex h-7 items-center gap-1.5 pl-1.5">
           <Dot color={group.color} />
@@ -660,7 +660,7 @@ function SortableOption({
       ref={setNodeRef}
       style={{ transform: CSS.Translate.toString(transform), transition }}
       className={cn(
-        "group flex min-h-7 items-center gap-1 rounded-[8px] px-1",
+        "group flex min-h-7 items-center gap-1 rounded-[6px] px-1",
         isDragging && "opacity-40",
       )}
     >

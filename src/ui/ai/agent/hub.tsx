@@ -15,6 +15,7 @@ import { AiHubScreen } from "../hub/screen";
 import { Composer, type ComposerHandle } from "./composer";
 import { Conversation, liveConversation, useConversation } from "./conversation-store";
 import { ConversationView } from "./conversation-view";
+import { greeting, useLocalHour } from "./greeting";
 import { WatchingSummary } from "./hub-watching";
 import { ThreadList } from "./thread-list";
 
@@ -35,24 +36,23 @@ type Starter = {
   send: boolean;
   icon: ReactNode;
   mode?: "research";
+  /** A page the prompt is about, sent as an @mention chip rather than spelled out. */
+  mention?: { id: string; title: string };
 };
-
-/** “Good morning”, from the reader’s own clock. */
-function greeting(hour: number): string {
-  if (hour < 5) return "Hello";
-  if (hour < 12) return "Good morning";
-  if (hour < 18) return "Good afternoon";
-  return "Good evening";
-}
 
 /**
  * The full-page conversation's frame, shared by the hub (once a chat has started there) and the
  * chat route, so handing over from one to the other changes nothing on screen: same height,
  * same header, same column.
  */
-function ChatShell({ children }: { children: ReactNode }) {
+function ChatShell({ className, children }: { className?: string; children: ReactNode }) {
   return (
-    <div className="flex h-[calc(100dvh-var(--topbar-height)-var(--easel-banner-height,0px))] flex-col">
+    <div
+      className={cn(
+        "flex h-[calc(100dvh-var(--topbar-height)-var(--easel-banner-height,0px))] flex-col",
+        className,
+      )}
+    >
       {children}
     </div>
   );
@@ -68,10 +68,7 @@ export function AgentHub({
   const composer = useRef<ComposerHandle>(null);
   const [conversation] = useState(() => new Conversation());
   const state = useConversation(conversation);
-  // The server can't know the reader's time of day. Until the browser says, the greeting is
-  // invisible rather than briefly wrong.
-  const [hour, setHour] = useState<number | null>(null);
-  useEffect(() => setHour(new Date().getHours()), []);
+  const hour = useLocalHour();
 
   useEffect(() => {
     conversation.onThreadCreated = (threadId) => {
@@ -94,7 +91,9 @@ export function AgentHub({
 
   if (state.messages.length)
     return (
-      <ChatShell>
+      // The greeting gives way to the conversation with the hub's short fade, not a cut. (The
+      // chat route it then hands over to draws the same frame, so that step shows nothing.)
+      <ChatShell className="ai-hub-enter">
         <ConversationView
           conversation={conversation}
           variant="page"
@@ -109,7 +108,8 @@ export function AgentHub({
       ? [
           {
             label: `Summarise “${recent[0].title}”`,
-            prompt: `Summarise the page “${recent[0].title}” (id ${recent[0].id}) in a few bullet points.`,
+            prompt: "Summarise this page in a few bullet points.",
+            mention: recent[0],
             send: true,
             icon: <FileText size={18} />,
           },
@@ -153,7 +153,7 @@ export function AgentHub({
   return (
     <AiHubScreen width="narrow">
       <div className="flex flex-col items-start gap-4 pt-[clamp(32px,10vh,104px)]">
-        <EaselAgentFace size={40} className="text-[var(--text-tertiary)]" />
+        <EaselAgentFace size={44} className="text-[var(--text-secondary)]" />
         <h1 className="text-[clamp(28px,5vw,36px)] font-semibold leading-[1.15] tracking-[-0.015em] [text-wrap:balance]">
           <span
             className={cn(
@@ -182,7 +182,13 @@ export function AgentHub({
               key={s.label}
               icon={s.icon}
               title={<span className="font-normal">{s.label}</span>}
-              onClick={() => composer.current?.fill(s.prompt, { send: s.send, mode: s.mode })}
+              onClick={() =>
+                composer.current?.fill(s.prompt, {
+                  send: s.send,
+                  mode: s.mode,
+                  mentions: s.mention ? [s.mention] : undefined,
+                })
+              }
             />
           ))}
         </HubList>

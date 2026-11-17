@@ -148,7 +148,7 @@ export function InboxPanel({
       tabIndex={-1}
       data-state={open ? "open" : "closed"}
       inert={!open}
-      className="easel-inbox fixed z-40 flex flex-col border-l border-[var(--border)] bg-[var(--bg-primary)] print:hidden"
+      className="easel-inbox fixed z-40 flex flex-col border-x border-[var(--border)] bg-[var(--bg-primary)] print:hidden"
       style={{
         left: "var(--sidebar-width)",
         top: "var(--easel-banner-height, 0px)",
@@ -272,13 +272,13 @@ function InboxEmpty({ filter, hasRead }: { filter: InboxFilter; hasRead: boolean
   return (
     <EmptyState
       compact
-      className="flex-1 pb-[var(--topbar-height)]"
+      className="easel-fade flex-1 pb-[var(--topbar-height)]"
       icon={<Inbox size={20} />}
-      title={filter === "unread" ? "You're all caught up" : "No notifications yet"}
+      title={filter === "unread" ? "You’re all caught up" : "No notifications yet"}
       description={
         filter === "unread" && hasRead
           ? "Use the filter to see notifications you have read."
-          : "Mentions, comment replies and access requests land here."
+          : "Mentions, comment replies, access requests and reminders land here."
       }
     />
   );

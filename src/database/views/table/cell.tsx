@@ -436,7 +436,7 @@ function GridCell({
           aria-label={`Open ${row.title || "Untitled"}`}
           className={cn(
             rowReveal,
-            "absolute right-1.5 z-[2] flex h-[22px] items-center gap-1 rounded-[8px] bg-[var(--bg-primary)] px-1.5 text-[12px] font-medium text-[var(--text-secondary)] shadow-[var(--shadow-card)] hover:bg-[var(--bg-sidebar)] hover:text-[var(--text-primary)] active:bg-[var(--bg-hover)]",
+            "absolute right-1.5 z-[2] flex h-[22px] items-center gap-1 rounded-[6px] bg-[var(--bg-primary)] px-1.5 text-[12px] font-medium text-[var(--text-secondary)] shadow-[var(--shadow-card)] hover:bg-[var(--bg-sidebar)] hover:text-[var(--text-primary)] active:bg-[var(--bg-hover)]",
             // Centred on the title in tall rows; with wrapping, level with its first line.
             wrap ? "top-[5px]" : "top-1/2 -translate-y-1/2",
           )}

@@ -16,6 +16,7 @@ import { PageIcon } from "../page-icon";
 import { PageTitle } from "../page-title";
 import { useToast } from "../toast";
 import { Tooltip } from "../tooltip";
+import { markLanded } from "./landed";
 import { announceNavigation } from "./nav-intent";
 import {
   NO_TRASH_FILTERS,
@@ -88,14 +89,23 @@ export function TrashList({
   const restore = async (page: any) => {
     if (busy.current.has(page.id)) return;
     busy.current.add(page.id);
+    // It leaves Trash on the click; if the server says no, it comes back where it was.
+    const at = items.findIndex((p) => p.id === page.id);
+    removeRow(page.id);
     try {
       await apiPost(`/api/pages/${page.id}/restore`);
     } catch {
       busy.current.delete(page.id);
-      toast("Couldn't restore the page", { tone: "error" });
+      setItems((prev) =>
+        prev.some((p) => p.id === page.id)
+          ? prev
+          : [...prev.slice(0, Math.max(at, 0)), page, ...prev.slice(Math.max(at, 0))],
+      );
+      toast("Couldn’t restore the page", { tone: "error" });
       return;
     }
-    removeRow(page.id);
+    // Back in the sidebar, it slides into its place with a moment's glow.
+    markLanded(page.id, "restored");
     window.dispatchEvent(new Event("easel:sidebar-refresh"));
     toast("Page restored", {
       action: { label: "Open", onClick: () => router.push(`/${page.id}`) },
@@ -114,7 +124,7 @@ export function TrashList({
       await apiDelete(`/api/trash/${page.id}`);
     } catch {
       busy.current.delete(page.id);
-      toast("Couldn't delete the page", { tone: "error" });
+      toast("Couldn’t delete the page", { tone: "error" });
       return;
     }
     removeRow(page.id);
@@ -186,7 +196,7 @@ export function TrashList({
               },
             ]}
           >
-            <div className="easel-hover group flex min-h-9 items-center gap-1 rounded-[8px] pr-2 [@media(pointer:coarse)]:min-h-[52px] hover:bg-[var(--bg-hover)] data-[state=open]:bg-[var(--bg-hover)]">
+            <div className="easel-hover group flex min-h-9 items-center gap-1 rounded-[6px] pr-2 [@media(pointer:coarse)]:min-h-[52px] hover:bg-[var(--bg-hover)] data-[state=open]:bg-[var(--bg-hover)]">
               <Link
                 href={`/${page.id}`}
                 prefetch={false}
@@ -199,7 +209,7 @@ export function TrashList({
                   });
                   onOpenPage?.();
                 }}
-                className="flex min-w-0 flex-1 items-center gap-2.5 self-stretch rounded-[8px] py-1.5 pl-2 focus-visible:outline-offset-[-2px]"
+                className="flex min-w-0 flex-1 items-center gap-2.5 self-stretch rounded-[6px] py-1.5 pl-2 focus-visible:outline-offset-[-2px]"
               >
                 <PageIcon icon={parseIcon(page.icon_json)} size={18} kind={page.kind} />
                 <span className="min-w-0 flex-1">
@@ -250,7 +260,10 @@ export function TrashList({
           </EntriesContextMenu>
         ))
       ) : (
+        // Compact: in the Trash popover, restoring the last page shouldn't balloon the popover
+        // to twice the height of the list it replaces.
         <EmptyState
+          compact
           icon={<Trash2 size={16} />}
           title={
             query.trim()

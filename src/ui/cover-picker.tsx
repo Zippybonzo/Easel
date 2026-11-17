@@ -57,7 +57,7 @@ export function CoverPicker({
             {tab === id ? (
               <span
                 aria-hidden
-                className="absolute inset-x-1.5 -bottom-px h-0.5 rounded-full bg-[var(--text-primary)]"
+                className="easel-tab-underline absolute inset-x-1.5 -bottom-px h-0.5 rounded-full bg-[var(--text-primary)]"
               />
             ) : null}
           </button>
@@ -65,7 +65,7 @@ export function CoverPicker({
         <button
           type="button"
           onClick={onRemove}
-          className="easel-hover ml-auto flex h-7 items-center rounded-[8px] px-2 text-[13px] font-medium text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] active:bg-[var(--bg-active)]"
+          className="easel-hover ml-auto flex h-7 items-center rounded-[6px] px-2 text-[13px] font-medium text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] active:bg-[var(--bg-active)]"
         >
           Remove
         </button>
@@ -84,7 +84,7 @@ export function CoverPicker({
                 title={g.name}
                 aria-label={`${g.name} gradient`}
                 onClick={() => onChange({ type: "gradient", id: g.id, position: 50 })}
-                className="h-16 rounded-[8px] transition-opacity hover:opacity-85 active:opacity-70"
+                className="h-16 rounded-[6px] transition-opacity hover:opacity-85 active:opacity-70"
                 style={{ background: g.css }}
               />
             ))}
@@ -97,7 +97,7 @@ export function CoverPicker({
           <label
             aria-busy={uploading || undefined}
             className={cn(
-              "easel-hover flex cursor-pointer flex-col items-center gap-2 rounded-[8px] border border-dashed border-[var(--border-strong)] px-6 py-8 text-[14px] font-medium text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] focus-within:border-[var(--accent)]",
+              "easel-hover flex cursor-pointer flex-col items-center gap-2 rounded-[6px] border border-dashed border-[var(--border-strong)] px-6 py-8 text-[14px] font-medium text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] focus-within:border-[var(--accent)]",
               uploading && "pointer-events-none",
             )}
           >
@@ -121,7 +121,7 @@ export function CoverPicker({
                   const fileId = await uploadFile(file);
                   onChange({ type: "file", fileId, position: 50 });
                 } catch {
-                  toast("Couldn't upload the image", { tone: "error" });
+                  toast("Couldn’t upload the image", { tone: "error" });
                 } finally {
                   input.value = "";
                   setUploading(false);

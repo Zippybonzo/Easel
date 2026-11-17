@@ -52,14 +52,32 @@ html:has(.mk) {
 
 /* Nav */
 
+/*
+ * Sits on the page with no line of its own; once the page scrolls under it (LandingMotion
+ * watches `.mk-top`, a marker at the very top), its hairline fades in.
+ */
 .mk-nav {
   position: sticky;
   top: 0;
   z-index: 30;
-  border-bottom: 1px solid var(--border);
+  border-bottom: 1px solid transparent;
   background: color-mix(in srgb, var(--bg-primary) 84%, transparent);
   -webkit-backdrop-filter: saturate(1.6) blur(14px);
   backdrop-filter: saturate(1.6) blur(14px);
+  transition: border-color var(--dur-sidebar) var(--ease-out);
+}
+
+.mk-nav[data-scrolled] {
+  border-bottom-color: var(--border);
+}
+
+.mk-top {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 1px;
+  height: 8px;
+  pointer-events: none;
 }
 
 .mk-nav-inner {
@@ -76,6 +94,7 @@ html:has(.mk) {
   display: inline-flex;
   align-items: center;
   gap: 9px;
+  min-height: 32px;
   border-radius: var(--radius-sm);
   font-size: 17px;
   font-weight: 650;
@@ -88,7 +107,7 @@ html:has(.mk) {
   justify-content: center;
   width: 26px;
   height: 26px;
-  border-radius: 7px;
+  border-radius: 5px;
   background: var(--accent);
   color: #fff;
   font-size: 14px;
@@ -102,7 +121,7 @@ html:has(.mk) {
 .mk-brand-sm .mk-mark {
   width: 22px;
   height: 22px;
-  border-radius: 6px;
+  border-radius: 4px;
   font-size: 12px;
 }
 
@@ -126,12 +145,15 @@ html:has(.mk) {
     var(--ease-out);
 }
 
-.mk-nav-links a:hover {
-  color: var(--text-primary);
-  background: var(--bg-hover);
+@media (hover: hover) {
+  .mk-nav-links a:hover {
+    color: var(--text-primary);
+    background: var(--bg-hover);
+  }
 }
 
 .mk-nav-links a:active {
+  color: var(--text-primary);
   background: var(--bg-active);
 }
 
@@ -162,20 +184,32 @@ html:has(.mk) {
   white-space: nowrap;
   user-select: none;
   transition: background-color var(--dur-hover) var(--ease-out), filter var(--dur-hover)
-    var(--ease-out), scale var(--dur-press) var(--ease-out);
+    var(--ease-out), scale var(--dur-panel) var(--ease-out);
 }
 
-.mk-btn:hover {
-  background: var(--accent-fill-hover);
-}
-
+/* Pressed in quickly, let go a touch slower, so a tap reads as a press and not a flinch. */
 .mk-btn:active {
   scale: 0.97;
   filter: brightness(0.95);
+  transition-duration: var(--dur-hover), var(--dur-hover), var(--dur-press);
 }
 
 .mk-btn:focus-visible {
   outline-offset: 2px;
+}
+
+@media (hover: hover) {
+  .mk-btn:hover {
+    background: var(--accent-fill-hover);
+  }
+
+  .mk-btn-quiet:hover {
+    background: var(--bg-hover);
+  }
+
+  .mk-btn:hover svg {
+    translate: 2px 0;
+  }
 }
 
 .mk-btn-lg {
@@ -192,10 +226,6 @@ html:has(.mk) {
   box-shadow: inset 0 0 0 1px var(--border-strong);
 }
 
-.mk-btn-quiet:hover {
-  background: var(--bg-hover);
-}
-
 .mk-btn-quiet:active {
   background: var(--bg-active);
   filter: none;
@@ -203,10 +233,6 @@ html:has(.mk) {
 
 .mk-btn svg {
   transition: translate var(--dur-panel) var(--ease-out);
-}
-
-.mk-btn:hover svg {
-  translate: 2px 0;
 }
 
 /* Type */
@@ -250,6 +276,35 @@ html:has(.mk) {
   font-size: 18px;
   line-height: 1.55;
   text-wrap: pretty;
+}
+
+/* A line under a centred heading. */
+.mk-sub {
+  max-width: 560px;
+  margin: 12px auto 0;
+  color: var(--text-secondary);
+}
+
+/* The AI tiles: the extras grid's look, under the squiggle, with AI's purple behind each icon. */
+.mk-ai-tools {
+  padding-bottom: 0;
+}
+
+.mk-ai-badge {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 48px;
+  height: 48px;
+  margin: 0 auto 20px;
+  border-radius: 14px;
+  background: var(--ai-bg);
+  box-shadow: inset 0 0 0 1px var(--ai-border);
+}
+
+.mk-ai-tools .mk-tile-icon {
+  background: var(--ai-bg-strong);
+  color: var(--ai-text);
 }
 
 .mk-center {
@@ -345,6 +400,13 @@ html:has(.mk) {
   max-width: 480px;
 }
 
+/* Stacked over its drawing, the copy can take a longer line before it wants to wrap. */
+@media (max-width: 899px) {
+  .mk-feature-copy {
+    max-width: 600px;
+  }
+}
+
 .mk-eyebrow {
   display: inline-flex;
   align-items: center;
@@ -363,6 +425,11 @@ html:has(.mk) {
   height: 30px;
   border-radius: var(--radius-sm);
   background: var(--mk-tint);
+}
+
+/* Easel Agent's face takes the eyebrow's ink, like the icons beside it. */
+.mk-eyebrow-icon .agent-face {
+  color: inherit;
 }
 
 .mk-points {
@@ -411,13 +478,27 @@ html:has(.mk) {
   padding: clamp(48px, 7vw, 96px) var(--mk-gutter) 0;
 }
 
+/* One, two or four across, so four tiles never leave one on a row by itself. */
 .mk-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 240px), 1fr));
-  gap: 16px;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
   margin: clamp(32px, 5vw, 56px) 0 0;
   padding: 0;
   list-style: none;
+}
+
+@media (min-width: 560px) {
+  .mk-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 16px;
+  }
+}
+
+@media (min-width: 1120px) {
+  .mk-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
 }
 
 .mk-tile {
@@ -427,6 +508,26 @@ html:has(.mk) {
   padding: 22px 22px 24px;
   border-radius: var(--radius-lg);
   box-shadow: inset 0 0 0 1px var(--border);
+}
+
+/* On a phone the tiles read as a list: the icon beside the words, not above them. */
+@media (max-width: 559px) {
+  .mk-tile {
+    display: grid;
+    grid-template-columns: 36px minmax(0, 1fr);
+    align-items: start;
+    gap: 2px 14px;
+    padding: 16px 18px 18px 16px;
+  }
+
+  .mk-tile .mk-tile-icon {
+    grid-row: span 2;
+    margin-bottom: 0;
+  }
+
+  .mk-tile .mk-h3 {
+    padding-top: 1px;
+  }
 }
 
 .mk-tile-icon {
@@ -513,10 +614,10 @@ html:has(.mk) {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 12px 24px;
+  gap: 8px 24px;
   max-width: calc(var(--mk-width) + 2 * var(--mk-gutter));
   margin: 0 auto;
-  padding: 28px var(--mk-gutter) calc(28px + var(--safe-bottom));
+  padding: 24px var(--mk-gutter) calc(24px + var(--safe-bottom));
   color: var(--text-secondary);
   font-size: 13px;
 }
@@ -525,20 +626,52 @@ html:has(.mk) {
   flex: 1;
   min-width: 220px;
   margin: 0;
+  text-wrap: pretty;
 }
 
 .mk-footer-inner a {
-  border-radius: 4px;
+  display: inline-flex;
+  align-items: center;
+  height: 32px;
+  margin: 0 -8px;
+  padding: 0 8px;
+  border-radius: var(--radius-sm);
   color: var(--text-secondary);
   font-weight: 500;
-  transition: color var(--dur-hover) var(--ease-out);
+  transition: color var(--dur-hover) var(--ease-out), background-color var(--dur-hover)
+    var(--ease-out);
 }
 
-.mk-footer-inner a:hover {
-  color: var(--text-primary);
+@media (hover: hover) {
+  .mk-footer-inner a:hover {
+    color: var(--text-primary);
+    background: var(--bg-hover);
+  }
 }
 
-/* Motion: hero entrance */
+.mk-footer-inner a:active {
+  background: var(--bg-active);
+}
+
+/* On a phone: the name and Sign in on one line, the small print under them. */
+@media (max-width: 639px) {
+  .mk-footer-inner p {
+    order: 3;
+    flex-basis: 100%;
+  }
+
+  .mk-footer-inner > a {
+    margin-left: auto;
+  }
+}
+
+/*
+ * Motion. Everything here is transform, opacity or a stroke's dash, and all of it stands still
+ * under reduced motion (the block at the end), where each drawing shows its finished moment:
+ * the base styles below are always that moment, and the keyframes start from empty.
+ */
+
+/* Motion: hero entrance. The words rise first; the drawing is sketched in as they settle. */
 
 @keyframes mk-rise {
   from {
@@ -557,34 +690,41 @@ html:has(.mk) {
 }
 
 .mk-rise {
-  animation: mk-rise 700ms var(--ease-out) both;
-  animation-delay: calc(var(--d, 0) * 80ms);
+  animation: mk-rise 720ms var(--ease-out) both;
+  animation-delay: calc(60ms + var(--d, 0) * 80ms);
 }
 
-.mk-art .mk-draw {
+/* A stroke drawn on: a dash as long as the path, slid off it (pathLength is 1). */
+.mk-art .mk-draw,
+.mk-art .mk-stream,
+.mk-art .mk-type-line {
   stroke-dasharray: 1;
 }
 
 .mk-hero-art .mk-draw {
-  animation: mk-draw 1400ms var(--ease-out) both;
-  animation-delay: calc(150ms + var(--d, 0) * 200ms);
+  animation: mk-draw 1500ms var(--ease-out) both;
+  animation-delay: calc(240ms + var(--d, 0) * 220ms);
 }
 
 .mk-hero-art .mk-in {
   animation: mk-rise 900ms var(--ease-out) both;
-  animation-delay: calc(250ms + var(--d, 0) * 110ms);
+  animation-delay: calc(320ms + var(--d, 0) * 110ms);
 }
 
 /* Motion: scroll reveals (armed by LandingMotion, so no JS means no hiding) */
 
+/*
+ * Each arrives once, fading up; what arrives together comes in reading order, `--i` steps
+ * apart (set by LandingMotion), and a drawing's strokes sketch themselves in after it.
+ */
 .mk[data-armed] [data-reveal]:not([data-shown]) {
   opacity: 0;
-  translate: 0 32px;
+  translate: 0 24px;
 }
 
 .mk[data-armed] [data-reveal][data-shown] {
-  transition: opacity 800ms var(--ease-out), translate 1100ms var(--ease-spatial);
-  transition-delay: calc(var(--d, 0) * 90ms);
+  transition: opacity 640ms var(--ease-out), translate 960ms var(--ease-spatial);
+  transition-delay: calc(var(--i, 0) * 90ms);
 }
 
 .mk[data-armed] [data-reveal]:not([data-shown]) .mk-draw {
@@ -592,12 +732,23 @@ html:has(.mk) {
 }
 
 .mk[data-armed] [data-reveal][data-shown] .mk-draw {
-  transition: stroke-dashoffset 1600ms var(--ease-out) 350ms;
+  transition: stroke-dashoffset 1500ms var(--ease-out);
+  transition-delay: calc(360ms + var(--i, 0) * 90ms);
 }
 
 .mk[data-armed] [data-reveal][data-shown] .mk-draw-slow {
   transition-duration: 2200ms;
-  transition-delay: 600ms;
+  transition-delay: calc(560ms + var(--i, 0) * 90ms);
+}
+
+/* A drawing's stories wait for it to arrive, so each begins at its beginning. */
+.mk[data-armed] [data-reveal]:not([data-shown]) .mk-art * {
+  animation-play-state: paused;
+}
+
+/* Off-screen drawings stop animating. */
+.mk [data-offscreen] * {
+  animation-play-state: paused;
 }
 
 /* Motion: loops */
@@ -659,6 +810,431 @@ html:has(.mk) {
 
 .mk-hero-tick {
   animation: mk-hero-tick 11s var(--ease-out) infinite;
+}
+
+/* Pages: the slash menu's highlight steps down its items and back, as ↓ and ↑ would. */
+
+@keyframes mk-slash-pick {
+  0%,
+  20% {
+    translate: 0 -60px;
+  }
+  23%,
+  42% {
+    translate: 0 -30px;
+  }
+  45%,
+  78% {
+    translate: 0 0;
+  }
+  81%,
+  88% {
+    translate: 0 -30px;
+  }
+  91%,
+  100% {
+    translate: 0 -60px;
+  }
+}
+
+.mk-slash-pick {
+  animation: mk-slash-pick 6s var(--ease-out) infinite;
+}
+
+/*
+ * Easel Agent at work, one ten-second story. A question is sent (3%); Send turns to Stop and
+ * purple starts round the prompt (5%); the answer streams in (10–37%), each source landing as
+ * its line ends; then the agent writes into the page (44–70%), its caret riding the end of the
+ * words; it finishes (72%), blinks (84%), and the fresh work clears for the next telling (90%).
+ * Words stream in chunks (`steps(n, start)`), about a word at a time, and the caret takes the
+ * same steps over the same span as the line it writes, so it always sits at the line's end.
+ */
+
+@keyframes mk-agent-fresh {
+  0%,
+  90% {
+    opacity: 1;
+  }
+  96%,
+  100% {
+    opacity: 0;
+  }
+}
+
+@keyframes mk-agent-ask {
+  0%,
+  3% {
+    opacity: 0;
+    translate: 0 8px;
+  }
+  6%,
+  100% {
+    opacity: 1;
+    translate: 0 0;
+  }
+}
+
+@keyframes mk-agent-send {
+  0%,
+  4.5% {
+    opacity: 1;
+  }
+  6%,
+  72% {
+    opacity: 0;
+  }
+  73.5%,
+  100% {
+    opacity: 1;
+  }
+}
+
+@keyframes mk-agent-stop {
+  0%,
+  4.5% {
+    opacity: 0;
+  }
+  6%,
+  72% {
+    opacity: 1;
+  }
+  73.5%,
+  100% {
+    opacity: 0;
+  }
+}
+
+@keyframes mk-agent-busy {
+  0%,
+  5% {
+    opacity: 0;
+  }
+  8%,
+  72% {
+    opacity: 1;
+  }
+  76%,
+  100% {
+    opacity: 0;
+  }
+}
+
+/* Each layer's dash runs from (head - length) to the head; the head goes once round a lap. */
+@keyframes mk-orbit {
+  from {
+    stroke-dashoffset: var(--len);
+  }
+  to {
+    stroke-dashoffset: calc(var(--len) - 1);
+  }
+}
+
+/* The agent's eyes glance from side to side while it works, as the app's face does. */
+@keyframes mk-agent-look {
+  0%,
+  6%,
+  74%,
+  100% {
+    translate: 0 0;
+  }
+  10%,
+  27%,
+  44%,
+  61% {
+    translate: -2px 0;
+  }
+  18.5%,
+  35.5%,
+  52.5%,
+  69.5% {
+    translate: 2px 0;
+  }
+}
+
+@keyframes mk-agent-blink {
+  0%,
+  83.5%,
+  86%,
+  100% {
+    scale: 1 1;
+  }
+  84.6% {
+    scale: 1 0.12;
+  }
+}
+
+@keyframes mk-agent-a1 {
+  0%,
+  10% {
+    stroke-dashoffset: 1;
+    animation-timing-function: steps(10, start);
+  }
+  15.5%,
+  100% {
+    stroke-dashoffset: 0;
+  }
+}
+
+@keyframes mk-agent-a2 {
+  0%,
+  15.5% {
+    stroke-dashoffset: 1;
+    animation-timing-function: steps(11, start);
+  }
+  21.5%,
+  100% {
+    stroke-dashoffset: 0;
+  }
+}
+
+@keyframes mk-agent-a3 {
+  0%,
+  21.5% {
+    stroke-dashoffset: 1;
+    animation-timing-function: steps(8, start);
+  }
+  26%,
+  100% {
+    stroke-dashoffset: 0;
+  }
+}
+
+@keyframes mk-agent-a4 {
+  0%,
+  28.5% {
+    stroke-dashoffset: 1;
+    animation-timing-function: steps(9, start);
+  }
+  33.5%,
+  100% {
+    stroke-dashoffset: 0;
+  }
+}
+
+@keyframes mk-agent-a5 {
+  0%,
+  33.5% {
+    stroke-dashoffset: 1;
+    animation-timing-function: steps(7, start);
+  }
+  37%,
+  100% {
+    stroke-dashoffset: 0;
+  }
+}
+
+@keyframes mk-agent-cite1 {
+  0%,
+  26% {
+    opacity: 0;
+    scale: 0.7;
+  }
+  28%,
+  100% {
+    opacity: 1;
+    scale: 1;
+  }
+}
+
+@keyframes mk-agent-cite2 {
+  0%,
+  37% {
+    opacity: 0;
+    scale: 0.7;
+  }
+  39%,
+  100% {
+    opacity: 1;
+    scale: 1;
+  }
+}
+
+@keyframes mk-agent-wash {
+  0%,
+  41% {
+    opacity: 0;
+  }
+  44%,
+  100% {
+    opacity: 1;
+  }
+}
+
+@keyframes mk-agent-w1 {
+  0%,
+  44% {
+    stroke-dashoffset: 1;
+    animation-timing-function: steps(12, start);
+  }
+  54%,
+  100% {
+    stroke-dashoffset: 0;
+  }
+}
+
+@keyframes mk-agent-w2 {
+  0%,
+  54% {
+    stroke-dashoffset: 1;
+    animation-timing-function: steps(11, start);
+  }
+  63.5%,
+  100% {
+    stroke-dashoffset: 0;
+  }
+}
+
+@keyframes mk-agent-w3 {
+  0%,
+  63.5% {
+    stroke-dashoffset: 1;
+    animation-timing-function: steps(7, start);
+  }
+  69.5%,
+  100% {
+    stroke-dashoffset: 0;
+  }
+}
+
+/* The caret's path: the ends of w1, w2 and w3 above (226, 212 and 128 long, 18 apart). */
+@keyframes mk-agent-caret {
+  0%,
+  42% {
+    translate: 0 0;
+    opacity: 0;
+    animation-timing-function: var(--ease-out);
+  }
+  43.5% {
+    translate: 0 0;
+    opacity: 1;
+  }
+  44% {
+    translate: 0 0;
+    opacity: 1;
+    animation-timing-function: steps(12, start);
+  }
+  54% {
+    translate: 226px 0;
+    opacity: 1;
+    animation-timing-function: step-start;
+  }
+  54.01% {
+    translate: 0 18px;
+    opacity: 1;
+    animation-timing-function: steps(11, start);
+  }
+  63.5% {
+    translate: 212px 18px;
+    opacity: 1;
+    animation-timing-function: step-start;
+  }
+  63.51% {
+    translate: 0 36px;
+    opacity: 1;
+    animation-timing-function: steps(7, start);
+  }
+  69.5%,
+  74% {
+    translate: 128px 36px;
+    opacity: 1;
+    animation-timing-function: var(--ease-out);
+  }
+  77%,
+  100% {
+    translate: 128px 36px;
+    opacity: 0;
+  }
+}
+
+.mk-agent-fresh {
+  animation: mk-agent-fresh 10s var(--ease-out) infinite;
+}
+
+.mk-agent-ask {
+  animation: mk-agent-ask 10s var(--ease-out) infinite;
+}
+
+.mk-agent-send {
+  opacity: 0;
+  animation: mk-agent-send 10s linear infinite;
+}
+
+.mk-agent-stop {
+  animation: mk-agent-stop 10s linear infinite;
+}
+
+.mk-agent-busy {
+  animation: mk-agent-busy 10s var(--ease-out) infinite;
+}
+
+/* Four laps to the story, so the purple sets off from the same place every time. */
+.mk-orbit {
+  animation: mk-orbit 2.5s linear infinite;
+}
+
+.mk-agent-look {
+  animation: mk-agent-look 10s var(--ease-in-out) infinite;
+}
+
+.mk-agent-blink {
+  transform-box: fill-box;
+  transform-origin: 50% 50%;
+  animation: mk-agent-blink 10s var(--ease-in-out) infinite;
+}
+
+.mk-agent-a1 {
+  animation: mk-agent-a1 10s infinite;
+}
+
+.mk-agent-a2 {
+  animation: mk-agent-a2 10s infinite;
+}
+
+.mk-agent-a3 {
+  animation: mk-agent-a3 10s infinite;
+}
+
+.mk-agent-a4 {
+  animation: mk-agent-a4 10s infinite;
+}
+
+.mk-agent-a5 {
+  animation: mk-agent-a5 10s infinite;
+}
+
+.mk-agent-cite {
+  transform-box: fill-box;
+  transform-origin: 50% 50%;
+}
+
+.mk-agent-cite1 {
+  animation: mk-agent-cite1 10s var(--ease-out) infinite;
+}
+
+.mk-agent-cite2 {
+  animation: mk-agent-cite2 10s var(--ease-out) infinite;
+}
+
+.mk-agent-wash {
+  animation: mk-agent-wash 10s var(--ease-out) infinite;
+}
+
+.mk-agent-w1 {
+  animation: mk-agent-w1 10s infinite;
+}
+
+.mk-agent-w2 {
+  animation: mk-agent-w2 10s infinite;
+}
+
+.mk-agent-w3 {
+  animation: mk-agent-w3 10s infinite;
+}
+
+/* At rest the caret sits at the end of what it wrote. */
+.mk-agent-caret {
+  translate: 128px 36px;
+  animation: mk-agent-caret 10s infinite;
 }
 
 /* Board: a card is lifted, carried to the next column, dropped, and finally ticked in Done. */
@@ -873,7 +1449,7 @@ html:has(.mk) {
   0% {
     stroke-dashoffset: 1;
     opacity: 1;
-    animation-timing-function: steps(16, end);
+    animation-timing-function: steps(16, start);
   }
   62% {
     stroke-dashoffset: 0;
@@ -894,7 +1470,7 @@ html:has(.mk) {
   0% {
     translate: 0 0;
     opacity: 1;
-    animation-timing-function: steps(16, end);
+    animation-timing-function: steps(16, start);
   }
   62% {
     translate: 206px 0;
@@ -934,28 +1510,108 @@ html:has(.mk) {
 }
 
 .mk-type-line {
-  stroke-dasharray: 1;
   animation: mk-type-line 6s infinite;
 }
 
+/* At rest Sam's caret sits at the end of the line Sam typed. */
 .mk-type-caret {
+  translate: 206px 0;
   animation: mk-type-caret 6s infinite;
 }
 
-/* Forms: a new response row slides into the table and glows briefly. */
+/*
+ * Sharing: once the drawing has arrived, "Publish to web" is switched on, its knob sliding over
+ * as the track fills with blue.
+ */
+.mk[data-armed] [data-reveal]:not([data-shown]) .mk-switch-knob {
+  translate: -14px 0;
+}
+
+.mk[data-armed] [data-reveal]:not([data-shown]) .mk-switch-track {
+  fill: var(--border-strong);
+}
+
+.mk[data-armed] [data-reveal][data-shown] .mk-switch-knob {
+  transition: translate var(--dur-sidebar) var(--ease-spatial);
+  transition-delay: calc(1300ms + var(--i, 0) * 90ms);
+}
+
+.mk[data-armed] [data-reveal][data-shown] .mk-switch-track {
+  transition: fill var(--dur-panel) var(--ease-out);
+  transition-delay: calc(1300ms + var(--i, 0) * 90ms);
+}
+
+/*
+ * Forms, one eight-second story: an answer is typed (6–20%), Submit is pressed (25%), the
+ * response runs along the arrow (28–40%) and lands as a new row in the table (40%), and the
+ * automation fires (44%). The form and the row clear for the next response (84%).
+ */
+
+@keyframes mk-form-type {
+  0%,
+  6% {
+    stroke-dashoffset: 1;
+    opacity: 1;
+    animation-timing-function: steps(7, start);
+  }
+  20%,
+  84% {
+    stroke-dashoffset: 0;
+    opacity: 1;
+    animation-timing-function: var(--ease-out);
+  }
+  90%,
+  100% {
+    stroke-dashoffset: 0;
+    opacity: 0;
+  }
+}
+
+@keyframes mk-form-submit {
+  0%,
+  25% {
+    scale: 1;
+  }
+  26.2% {
+    scale: 0.94;
+  }
+  29%,
+  100% {
+    scale: 1;
+  }
+}
+
+/* A dot rides the arrow: a dash of nothing, round-capped, slid from the start to the end. */
+@keyframes mk-form-packet {
+  0%,
+  28% {
+    stroke-dashoffset: 0;
+    opacity: 0;
+    animation-timing-function: var(--ease-in-out);
+  }
+  29.5%,
+  38.5% {
+    opacity: 1;
+  }
+  40%,
+  100% {
+    stroke-dashoffset: -1;
+    opacity: 0;
+  }
+}
 
 @keyframes mk-newrow {
   0%,
-  18% {
+  39% {
     opacity: 0;
     translate: -14px 0;
   }
-  28%,
+  44%,
   84% {
     opacity: 1;
     translate: 0 0;
   }
-  94%,
+  90%,
   100% {
     opacity: 0;
     translate: 0 0;
@@ -964,26 +1620,57 @@ html:has(.mk) {
 
 @keyframes mk-newrow-glow {
   0%,
-  28% {
+  42% {
     opacity: 1;
   }
-  64%,
+  72%,
   100% {
     opacity: 0;
   }
 }
 
+@keyframes mk-form-bolt {
+  0%,
+  44% {
+    scale: 1;
+  }
+  47% {
+    scale: 1.14;
+  }
+  53%,
+  100% {
+    scale: 1;
+  }
+}
+
+.mk-form-type {
+  animation: mk-form-type 8s infinite;
+}
+
+.mk-form-submit {
+  transform-box: fill-box;
+  transform-origin: 50% 50%;
+  animation: mk-form-submit 8s var(--ease-out) infinite;
+}
+
+.mk-form-packet {
+  stroke-dasharray: 0.001 2;
+  opacity: 0;
+  animation: mk-form-packet 8s infinite;
+}
+
 .mk-newrow {
-  animation: mk-newrow 7s var(--ease-out) infinite;
+  animation: mk-newrow 8s var(--ease-out) infinite;
 }
 
 .mk-newrow-glow {
-  animation: mk-newrow-glow 7s var(--ease-out) infinite;
+  animation: mk-newrow-glow 8s var(--ease-out) infinite;
 }
 
-/* Off-screen vignettes stop animating. */
-.mk [data-offscreen] * {
-  animation-play-state: paused;
+.mk-form-bolt {
+  transform-box: fill-box;
+  transform-origin: 50% 50%;
+  animation: mk-form-bolt 8s var(--ease-out) infinite;
 }
 
 /* Scroll-linked depth, where the browser supports it. */
@@ -1004,15 +1691,6 @@ html:has(.mk) {
       }
     }
 
-    @keyframes mk-nav-line {
-      from {
-        border-bottom-color: transparent;
-      }
-      to {
-        border-bottom-color: var(--border);
-      }
-    }
-
     .mk-panel-art {
       animation: mk-parallax linear both;
       animation-timeline: view();
@@ -1024,35 +1702,29 @@ html:has(.mk) {
       animation-timeline: scroll(root);
       animation-range: 0 720px;
     }
-
-    .mk-nav {
-      animation: mk-nav-line linear both;
-      animation-timeline: scroll(root);
-      animation-range: 0 48px;
-    }
   }
 }
 
+/*
+ * Without motion, every drawing holds its finished moment (each one's base styles) and Easel
+ * Agent's prompt keeps its whole border lit, as the app's working prompt does.
+ */
 @media (prefers-reduced-motion: reduce) {
   html:has(.mk) {
     scroll-behavior: auto;
   }
 
-  .mk .mk-float,
-  .mk .mk-wander-a,
-  .mk .mk-wander-b,
-  .mk .mk-drag,
-  .mk .mk-drag-shadow,
-  .mk .mk-drag-hand,
-  .mk .mk-select,
-  .mk .mk-ada,
-  .mk .mk-comment,
-  .mk .mk-kit,
-  .mk .mk-collab-tick,
-  .mk .mk-type-line,
-  .mk .mk-type-caret,
-  .mk .mk-newrow,
-  .mk .mk-newrow-glow {
+  .mk .mk-rise,
+  .mk .mk-art * {
     animation: none !important;
+  }
+
+  .mk .mk-orbit:not(.mk-orbit-head) {
+    display: none;
+  }
+
+  .mk .mk-orbit-head {
+    stroke-dasharray: 1 0 !important;
+    stroke-width: 2px;
   }
 }

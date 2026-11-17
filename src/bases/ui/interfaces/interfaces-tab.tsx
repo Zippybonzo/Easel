@@ -3,6 +3,7 @@
 import { cn } from "@/lib/cn";
 import { ApiError, apiGet } from "@/lib/fetcher";
 import { newId } from "@/lib/ids";
+import { scrollBehavior } from "@/lib/motion";
 import { Button } from "@/ui/button";
 import { useConfirm } from "@/ui/confirm";
 import {
@@ -421,7 +422,7 @@ export function InterfacesTab({
               <button
                 type="button"
                 aria-label="Switch app"
-                className="easel-hover flex h-8 min-w-0 flex-1 items-center gap-2 rounded-[8px] px-1.5 text-left hover:bg-[var(--bg-hover)] data-[state=open]:bg-[var(--bg-hover)]"
+                className="easel-hover flex h-8 min-w-0 flex-1 items-center gap-2 rounded-[6px] px-1.5 text-left hover:bg-[var(--bg-hover)] data-[state=open]:bg-[var(--bg-hover)]"
               >
                 {app ? <AppIcon icon={app.icon} size={20} /> : <Skeleton className="h-5 w-5" />}
                 <span className="min-w-0 flex-1 truncate text-[14px] font-semibold">
@@ -495,7 +496,7 @@ export function InterfacesTab({
                       onClick={() => onSelect(p.id)}
                       aria-current={current?.id === p.id ? "page" : undefined}
                       className={cn(
-                        "easel-hover flex h-[30px] w-full min-w-0 items-center gap-2 rounded-[8px] pl-2 pr-8 text-left text-[14px]",
+                        "easel-hover flex h-[30px] w-full min-w-0 items-center gap-2 rounded-[6px] pl-2 pr-8 text-left text-[14px]",
                         current?.id === p.id
                           ? "bg-[var(--bg-active)]"
                           : "hover:bg-[var(--bg-hover)]",
@@ -531,7 +532,7 @@ export function InterfacesTab({
                           <button
                             type="button"
                             aria-label={`Options for ${p.name}`}
-                            className="easel-hover absolute right-1 top-1 flex h-[22px] w-[22px] items-center justify-center rounded-[6px] text-[var(--text-tertiary)] opacity-0 hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] focus-visible:opacity-100 group-hover/page:opacity-100 data-[state=open]:opacity-100 [@media(pointer:coarse)]:opacity-100"
+                            className="easel-hover absolute right-1 top-1 flex h-[22px] w-[22px] items-center justify-center rounded-[4px] text-[var(--text-tertiary)] opacity-0 hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] focus-visible:opacity-100 group-hover/page:opacity-100 data-[state=open]:opacity-100 [@media(pointer:coarse)]:opacity-100"
                           >
                             <MoreHorizontal size={14} aria-hidden />
                           </button>
@@ -849,7 +850,7 @@ function AppOptions({
               <button
                 type="button"
                 aria-label="Change icon"
-                className="easel-hover flex h-8 w-8 shrink-0 items-center justify-center rounded-[8px] shadow-[inset_0_0_0_1px_var(--border)] hover:bg-[var(--bg-hover)]"
+                className="easel-hover flex h-8 w-8 shrink-0 items-center justify-center rounded-[6px] shadow-[inset_0_0_0_1px_var(--border)] hover:bg-[var(--bg-hover)]"
               >
                 <AppIcon icon={app.icon} size={20} />
               </button>
@@ -897,10 +898,10 @@ function CanvasSkeleton() {
       <Skeleton className="mb-4 h-7 w-[220px]" />
       <div className="grid grid-cols-4 gap-3">
         {[0, 1, 2, 3].map((i) => (
-          <Skeleton key={i} className="h-[120px] w-full" radius={12} />
+          <Skeleton key={i} className="h-[120px] w-full" radius={8} />
         ))}
       </div>
-      <Skeleton className="mt-3 h-[300px] w-full" radius={12} />
+      <Skeleton className="mt-3 h-[300px] w-full" radius={8} />
     </div>
   );
 }
@@ -1136,7 +1137,7 @@ function PageEditor({
     requestAnimationFrame(() =>
       document
         .querySelector(`[data-interface-panel="${el.id}"]`)
-        ?.scrollIntoView({ block: "nearest", behavior: "smooth" }),
+        ?.scrollIntoView({ block: "nearest", behavior: scrollBehavior() }),
     );
     // A form element (or a button that opens one) is never left without a form.
     const wantsForm = type === "form" || (type === "button" && config.action === "form");
@@ -1272,11 +1273,11 @@ function PageEditor({
                     setName(e.target.value);
                     persist(layout, e.target.value);
                   }}
-                  className="h-9 min-w-0 max-w-[360px] flex-1 text-[20px] font-semibold"
+                  className="h-9 min-w-0 max-w-[360px] flex-1 text-[20px] font-semibold tracking-[-0.01em]"
                   aria-label="Page name"
                 />
               ) : (
-                <h1 className="min-w-0 flex-1 truncate text-[22px] font-semibold">
+                <h1 className="min-w-0 flex-1 truncate text-[20px] font-semibold leading-9 tracking-[-0.01em]">
                   {name || "Untitled page"}
                 </h1>
               )}
@@ -1287,7 +1288,7 @@ function PageEditor({
                       <Button
                         size="sm"
                         variant="softPrimary"
-                        className="data-[state=open]:bg-[rgba(35,131,226,0.18)]"
+                        className="data-[state=open]:bg-[var(--accent-bg-hover)]"
                       >
                         <Plus size={14} aria-hidden /> Add element
                       </Button>
@@ -1393,7 +1394,7 @@ function PageEditor({
                   ? Array.from({ length: GRID_COLUMNS }).map((_, i) => (
                       <div
                         key={i}
-                        className="pointer-events-none absolute top-0 h-full rounded-[8px] bg-[var(--bg-hover)] opacity-40"
+                        className="pointer-events-none absolute top-0 h-full rounded-[6px] bg-[var(--bg-hover)] opacity-40"
                         style={{ left: i * (colW + GAP), width: colW }}
                       />
                     ))
@@ -1405,7 +1406,7 @@ function PageEditor({
                       key={el.id}
                       data-interface-panel={el.id}
                       className={cn(
-                        "group/panel absolute overflow-hidden rounded-[12px] bg-[var(--bg-primary)] transition-[left,top,width,height] duration-100",
+                        "group/panel absolute overflow-hidden rounded-[8px] bg-[var(--bg-primary)] transition-[left,top,width,height] duration-100",
                         CARD_TYPES.has(el.type) && "shadow-[0_0_0_1px_var(--border)]",
                         editing && "cursor-grab shadow-[0_0_0_1px_var(--border-strong)]",
                         editing && active === el.id && "shadow-[0_0_0_2px_var(--accent)]",
@@ -1445,7 +1446,7 @@ function PageEditor({
                                 type="button"
                                 aria-label="Element options"
                                 onPointerDown={(e) => e.stopPropagation()}
-                                className="easel-hover absolute right-1.5 top-1.5 z-[2] flex h-6 w-6 items-center justify-center rounded-[8px] bg-[var(--bg-primary)] text-[var(--text-tertiary)] opacity-0 shadow-[0_0_0_1px_var(--border)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] focus-visible:opacity-100 group-hover/panel:opacity-100 data-[state=open]:bg-[var(--bg-hover)] data-[state=open]:text-[var(--text-primary)] data-[state=open]:opacity-100"
+                                className="easel-hover absolute right-1.5 top-1.5 z-[2] flex h-6 w-6 items-center justify-center rounded-[6px] bg-[var(--bg-primary)] text-[var(--text-tertiary)] opacity-0 shadow-[0_0_0_1px_var(--border)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] focus-visible:opacity-100 group-hover/panel:opacity-100 data-[state=open]:bg-[var(--bg-hover)] data-[state=open]:text-[var(--text-primary)] data-[state=open]:opacity-100"
                               >
                                 <MenuIcon size={14} aria-hidden />
                               </button>

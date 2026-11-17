@@ -2,7 +2,7 @@ const LABELS: Record<string, string> = {
   "page.created": "created {page}",
   "page.renamed": "renamed {page}",
   "page.moved": "moved {page}",
-  "page.archived": "moved {page} to trash",
+  "page.archived": "moved {page} to Trash",
   "page.restored": "restored {page}",
   "page.published": "published {page}",
   "page.unpublished": "unpublished {page}",

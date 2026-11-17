@@ -87,7 +87,7 @@ export function GalleryView({
                 onOpenRecord(created.id);
               }
             }}
-            className="easel-hover flex min-h-[120px] items-center justify-center gap-1.5 rounded-[12px] border border-dashed border-[var(--border-strong)] text-[14px] text-[var(--text-tertiary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-secondary)] active:bg-[var(--bg-active)]"
+            className="easel-hover flex min-h-[120px] items-center justify-center gap-1.5 rounded-[8px] border border-dashed border-[var(--border-strong)] text-[14px] text-[var(--text-tertiary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-secondary)] active:bg-[var(--bg-active)]"
           >
             <Plus size={15} aria-hidden /> New record
           </button>

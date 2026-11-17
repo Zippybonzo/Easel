@@ -530,6 +530,21 @@ describe("POST /api/ai/image", () => {
     });
   });
 
+  it("with zero retention on, leaves out models that can't keep it and says why one failed", async () => {
+    await grant({ privacy: { zeroRetention: true } }, null, [
+      { ...SECOND_IMAGE_MODEL, imageZdr: false },
+    ]);
+    const sent = scriptedImages([404]);
+    const res = await call(image, {
+      body: { pageId: PAGE, prompt: "A fox", model: SECOND_IMAGE_MODEL.id },
+    });
+    // The sketcher has no Zero Data Retention endpoint, so it's never asked; the painter is.
+    expect(sent.map((b) => b.model)).toEqual([IMAGE_MODEL.id]);
+    expect(sent[0].provider).toEqual({ zdr: true });
+    expect(res.status).toBe(503);
+    expect(String(res.body.error?.message ?? res.body.message)).toContain("zero data retention");
+  });
+
   it("doesn't try another model with a prompt the provider refused", async () => {
     await grant({}, null, [SECOND_IMAGE_MODEL]);
     const sent = scriptedImages([403]);

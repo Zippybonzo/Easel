@@ -57,7 +57,7 @@ export default async function AdminOverviewPage() {
           {failures.length ? (
             <Link
               href="/admin/jobs"
-              className="easel-hover flex items-center gap-2 rounded-[10px] bg-[var(--color-bg-orange)] px-3 py-2.5 text-[14px] hover:brightness-[0.98]"
+              className="easel-hover flex items-center gap-2 rounded-[8px] bg-[var(--color-bg-orange)] px-3 py-2.5 text-[14px] hover:brightness-[0.98]"
             >
               <AlertTriangle size={15} aria-hidden className="shrink-0" />
               <span className="min-w-0 flex-1">
@@ -70,7 +70,7 @@ export default async function AdminOverviewPage() {
           {suspended ? (
             <Link
               href="/admin/workspaces?status=suspended"
-              className="easel-hover flex items-center gap-2 rounded-[10px] bg-[var(--bg-hover)] px-3 py-2.5 text-[14px] hover:bg-[var(--bg-active)]"
+              className="easel-hover flex items-center gap-2 rounded-[8px] bg-[var(--bg-hover)] px-3 py-2.5 text-[14px] hover:bg-[var(--bg-active)]"
             >
               <AlertTriangle size={15} aria-hidden className="shrink-0" />
               <span className="min-w-0 flex-1">

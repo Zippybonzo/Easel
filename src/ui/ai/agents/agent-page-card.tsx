@@ -129,7 +129,7 @@ function PageRow({
   return (
     <div
       className={cn(
-        "easel-hover relative flex items-start gap-3 rounded-[8px] px-2 py-2.5 has-[:focus-visible]:shadow-[var(--shadow-focus)]",
+        "easel-hover relative flex items-start gap-3 rounded-[6px] px-2 py-2.5 has-[:focus-visible]:shadow-[var(--shadow-focus)]",
         openable && "hover:bg-[var(--bg-hover)]",
         className,
       )}
@@ -158,7 +158,7 @@ function PageRow({
         <button
           type="button"
           onClick={() => router.push(`/${page.pageId}`)}
-          className="flex h-8 shrink-0 items-center gap-1 rounded-[8px] px-2 text-[13px] text-[var(--text-secondary)] outline-none after:absolute after:inset-0 after:content-['']"
+          className="flex h-8 shrink-0 items-center gap-1 rounded-[6px] px-2 text-[13px] text-[var(--text-secondary)] outline-none after:absolute after:inset-0 after:content-['']"
         >
           {page.canEdit ? "Open page" : "Read page"}
           <ArrowUpRight size={14} className="text-[var(--text-tertiary)]" />
@@ -238,7 +238,7 @@ export function AgentPageButton({ agentId }: { agentId: string | null }) {
         aria-label="Personality and memory"
         disabled={opening}
         onClick={() => void open()}
-        className="easel-hover easel-press easel-tap-target flex h-7 w-7 items-center justify-center rounded-[8px] text-[var(--text-tertiary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-secondary)] disabled:opacity-40"
+        className="easel-hover easel-press easel-tap-target flex h-7 w-7 items-center justify-center rounded-[6px] text-[var(--text-tertiary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-secondary)] disabled:opacity-40"
       >
         <ScrollText size={16} />
       </button>

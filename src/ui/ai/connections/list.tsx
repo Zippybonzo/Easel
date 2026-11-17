@@ -195,7 +195,7 @@ export function ConnectionsList() {
                         <button
                           type="button"
                           aria-label={`More options for ${c.name}`}
-                          className="easel-hover flex h-8 w-8 items-center justify-center rounded-[8px] text-[var(--text-tertiary)] outline-none hover:bg-[var(--bg-active)] focus-visible:shadow-[var(--shadow-focus)]"
+                          className="easel-hover flex h-8 w-8 items-center justify-center rounded-[6px] text-[var(--text-tertiary)] outline-none hover:bg-[var(--bg-active)] focus-visible:shadow-[var(--shadow-focus)]"
                         >
                           <MoreHorizontal size={16} />
                         </button>

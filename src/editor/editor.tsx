@@ -31,7 +31,9 @@ import {
 import { BlockNoteView } from "@blocknote/shadcn";
 import { Selection } from "@tiptap/pm/state";
 import { Component, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import "@blocknote/core/fonts/inter.css";
+// Not "@blocknote/core/fonts/inter.css": it declares a second "Inter" (static v12 files) over
+// next/font's, so the editor would fetch four more fonts and swap typeface mid-load. The theme
+// points --bn-font-family at the app's own Inter (theme/notion.css).
 import "@blocknote/shadcn/style.css";
 import { useAi } from "@/ai/context";
 import { type SchemaSource, describeSchema, normaliseBlocks } from "@/lib/block-schema";
@@ -81,6 +83,7 @@ import { atMenuItems, pageLinkItems } from "./mention-items";
 import { type Box, blockMenuAnchor, unionBox } from "./menu-anchor";
 import { REMINDER_HINT, needsReminderHint } from "./natural-date";
 import { canIndentBlock, inFirstTableCell, indentBlocks, indentSelection } from "./nesting";
+import { numberedIndexExtension } from "./numbered-index";
 import { pasteFiles, shouldPasteAsFiles } from "./paste-files";
 import { plainPasteText } from "./paste-lines";
 import { gridFromFile, gridFromText, isBlankEditorDocument, tableBlockOf } from "./paste-table";
@@ -94,6 +97,7 @@ import { EmojiMenu, type MentionItem, MentionMenu, SlashMenu } from "./suggestio
 import { parseSyncedClipboard } from "./synced";
 import { TableControls } from "./table-controls";
 import { addRowFromLastCell, tableEditingExtension } from "./table-editing";
+import { installTodoTick } from "./todo-tick";
 import {
   TEXT_TYPES,
   TURN_INTO,
@@ -143,8 +147,8 @@ const dictionary = {
   ...en,
   placeholders: {
     ...en.placeholders,
-    default: "Press '/' for commands",
-    emptyDocument: "Press '/' for commands",
+    default: "Press ‘/’ for commands",
+    emptyDocument: "Press ‘/’ for commands",
   },
   toggle_blocks: {
     ...en.toggle_blocks,
@@ -168,8 +172,8 @@ const aiDictionary = {
   ...dictionary,
   placeholders: {
     ...dictionary.placeholders,
-    default: "Press 'space' for AI, '/' for commands",
-    emptyDocument: "Press 'space' for AI, '/' for commands",
+    default: "Press ‘space’ for AI, ‘/’ for commands",
+    emptyDocument: "Press ‘space’ for AI, ‘/’ for commands",
   },
 };
 
@@ -270,6 +274,8 @@ function PageEditorSession(props: PageEditorProps) {
     };
   }, [provider]);
 
+  useEffect(installTodoTick, []);
+
   useEffect(() => {
     provider?.setUser({
       id: user.id,
@@ -289,7 +295,7 @@ function PageEditorSession(props: PageEditorProps) {
       return (
         <div className="easel-editor relative" data-font={font} data-small-text={smallText}>
           <div
-            className="mb-3 flex items-center gap-2 rounded-[8px] bg-[var(--bg-hover)] px-3 py-2 text-[13px] text-[var(--text-secondary)]"
+            className="mb-3 flex items-center gap-2 rounded-[6px] bg-[var(--bg-hover)] px-3 py-2 text-[13px] text-[var(--text-secondary)]"
             role="status"
           >
             {status === "disconnected" ? (
@@ -430,7 +436,15 @@ function CollaborativeEditor({
       collaboration: {
         provider: provider as any,
         fragment,
-        user: { name: user.name, color: user.color },
+        // The whole identity the provider announces (provider.setUser above), not just what
+        // BlockNote draws: BlockNote writes this over the awareness "user" field, and without
+        // the id peers can't tell who else has the page open (mention-items' presentPeople).
+        user: {
+          id: user.id,
+          name: user.name,
+          color: user.color,
+          avatarUrl: user.avatarUrl,
+        } as { name: string; color: string },
         showCursorLabels: "activity",
         renderCursor: renderCollabCursor as any,
       },
@@ -503,6 +517,7 @@ function CollaborativeEditor({
       animations: false,
       extensions: [
         codeHighlightExtension(),
+        numberedIndexExtension(),
         markdownShortcutsExtension(),
         agentMentionExtension(() => pageIdRef.current),
         blockMarqueeExtension(),
@@ -571,6 +586,38 @@ function CollaborativeEditor({
     window.addEventListener("drop", onDrop, true);
     return () => window.removeEventListener("drop", onDrop, true);
   }, [editor, pageId, teamspaceId, toast]);
+
+  // A block dragged by its handle lands selected as a block, as in Notion. ProseMirror selects
+  // its text instead, which brought the formatting toolbar up over the blocks around it.
+  useEffect(() => {
+    if (!editor) return;
+    let byHandle = false;
+    const onDragStart = (e: DragEvent) => {
+      byHandle = e.target instanceof Element && !!e.target.closest(".bn-side-menu");
+    };
+    const onDragEnd = () => {
+      byHandle = false;
+    };
+    const onDrop = (e: DragEvent) => {
+      if (!byHandle) return;
+      byHandle = false;
+      const view = liveView(editor);
+      if (!view || !(e.target instanceof Node) || !view.dom.contains(e.target)) return;
+      requestAnimationFrame(() => {
+        if (liveView(editor) === view && !view.state.selection.empty)
+          selectCaretBlocks(editor, view);
+      });
+    };
+    document.addEventListener("dragstart", onDragStart, true);
+    document.addEventListener("dragend", onDragEnd, true);
+    // Bubbling, so ProseMirror has placed the block (and its selection) by the time this runs.
+    document.addEventListener("drop", onDrop);
+    return () => {
+      document.removeEventListener("dragstart", onDragStart, true);
+      document.removeEventListener("dragend", onDragEnd, true);
+      document.removeEventListener("drop", onDrop);
+    };
+  }, [editor]);
 
   useEffect(() => {
     if (!editor) return;
@@ -898,7 +945,7 @@ function CollaborativeEditor({
           ) : null}
           {readOnlyReason && status === "readonly" ? (
             <div
-              className="mb-3 flex items-center gap-2 rounded-[8px] bg-[var(--bg-hover)] px-3 py-2 text-[13px] text-[var(--text-secondary)]"
+              className="mb-3 flex items-center gap-2 rounded-[6px] bg-[var(--bg-hover)] px-3 py-2 text-[13px] text-[var(--text-secondary)]"
               role="status"
             >
               <Lock size={14} className="shrink-0" />
@@ -933,6 +980,13 @@ function CollaborativeEditor({
                   tableHandles={false}
                   className="easel-blocknote"
                   onKeyDownCapture={onShortcut}
+                  onKeyDown={(e) => {
+                    // ⌘K over selected words is the link field, as in Notion. The toolbar takes it
+                    // but lets it carry on up, where it also opened Quick Find over the field.
+                    const mod = e.metaKey || e.ctrlKey;
+                    if (mod && e.key.toLowerCase() === "k" && e.defaultPrevented && inOwnDom(e))
+                      e.stopPropagation();
+                  }}
                 >
                   <SideMenuController sideMenu={BlockSideMenu} />
                   {!readOnly ? <TableControls /> : null}
@@ -1147,7 +1201,7 @@ class EditorBoundary extends Component<
     if (this.props.fallback !== undefined) return this.props.fallback;
     return (
       <div
-        className="rounded-[12px] border border-[var(--border)] bg-[var(--bg-secondary)] p-4 text-[13px] text-[var(--text-secondary)]"
+        className="rounded-[8px] border border-[var(--border)] bg-[var(--bg-secondary)] p-4 text-[13px] text-[var(--text-secondary)]"
         role="alert"
       >
         <div className="mb-1 text-[14px] font-medium text-[var(--text-primary)]">
@@ -1195,7 +1249,7 @@ function PlainDocument({ content, font = "default", smallText = false }: ReadOnl
   const lines = blockLines(content);
   return (
     <div className="easel-editor" data-font={font} data-small-text={smallText}>
-      <div className="flex flex-col gap-2 px-[54px] py-1 text-[var(--text-primary)]">
+      <div className="flex flex-col gap-2 py-1 text-[var(--text-primary)]">
         {lines.map((line, index) => (
           <p key={`${index}-${line.slice(0, 16)}`} className="whitespace-pre-wrap">
             {line}
@@ -1213,7 +1267,7 @@ function ReadOnlyView({ content, font = "default", smallText = false }: ReadOnly
   const editor: any = useCreateBlockNote({
     schema: easelSchemaWithColumns,
     initialContent: safeContent,
-    extensions: [codeHighlightExtension()],
+    extensions: [codeHighlightExtension(), numberedIndexExtension()],
   });
   guardDetachedView(editor);
   if (!editor) {

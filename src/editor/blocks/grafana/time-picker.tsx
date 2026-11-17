@@ -97,7 +97,7 @@ function TimeField({
           aria-pressed={calendarOpen}
           onClick={onCalendar}
           className={cn(
-            "easel-hover flex h-8 w-8 shrink-0 items-center justify-center rounded-[8px] text-[var(--text-secondary)] shadow-[inset_0_0_0_1px_var(--border)] hover:bg-[var(--bg-hover)]",
+            "easel-hover flex h-8 w-8 shrink-0 items-center justify-center rounded-[6px] text-[var(--text-secondary)] shadow-[inset_0_0_0_1px_var(--border)] hover:bg-[var(--bg-hover)]",
             calendarOpen && "bg-[var(--bg-active)] text-[var(--text-primary)]",
           )}
         >
@@ -202,7 +202,7 @@ export function TimePicker({
               onCalendar={() => setCalendar((c) => (c ? null : "to"))}
             />
             {calendar ? (
-              <div className="rounded-[10px] p-1.5 shadow-[inset_0_0_0_1px_var(--border)]">
+              <div className="rounded-[8px] p-1.5 shadow-[inset_0_0_0_1px_var(--border)]">
                 <Calendar
                   selected={calendarIso(fromMs)}
                   rangeEnd={calendarIso(toMs)}
@@ -252,7 +252,7 @@ export function TimePicker({
                     key={`${r.from}|${r.to}`}
                     type="button"
                     onClick={() => apply(r)}
-                    className="easel-hover truncate rounded-[6px] px-1.5 py-1 text-left text-[13px] tabular-nums hover:bg-[var(--bg-hover)]"
+                    className="easel-hover truncate rounded-[4px] px-1.5 py-1 text-left text-[13px] tabular-nums hover:bg-[var(--bg-hover)]"
                   >
                     {describeRange(r)}
                   </button>
@@ -262,7 +262,7 @@ export function TimePicker({
           </section>
           <section aria-label="Quick ranges" className="flex w-full min-w-0 flex-col sm:w-[230px]">
             <div className="p-2">
-              <div className="flex h-8 items-center gap-2 rounded-[8px] bg-[var(--bg-input)] px-2 shadow-[inset_0_0_0_1px_var(--border)] focus-within:shadow-[var(--shadow-focus)]">
+              <div className="flex h-8 items-center gap-2 rounded-[6px] bg-[var(--bg-input)] px-2 shadow-[inset_0_0_0_1px_var(--border)] focus-within:shadow-[var(--shadow-focus)]">
                 <Search size={14} className="shrink-0 text-[var(--text-tertiary)]" />
                 <input
                   data-bare
@@ -288,7 +288,7 @@ export function TimePicker({
                     type="button"
                     onClick={() => apply(r)}
                     className={cn(
-                      "easel-hover flex w-full items-center gap-2 rounded-[6px] px-2 py-1.5 text-left text-[13px] hover:bg-[var(--bg-hover)]",
+                      "easel-hover flex w-full items-center gap-2 rounded-[4px] px-2 py-1.5 text-left text-[13px] hover:bg-[var(--bg-hover)]",
                       active && "bg-[var(--accent-bg)] text-[var(--accent)]",
                     )}
                   >

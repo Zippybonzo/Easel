@@ -8,6 +8,7 @@ import { useConfirm } from "@/ui/confirm";
 import { Dialog, DialogContent } from "@/ui/dialog";
 import { Pencil, Play, Plus, Trash2, Users, Zap } from "@/ui/icons";
 import { Switch } from "@/ui/inputs";
+import { Skeleton } from "@/ui/skeleton";
 import { useToast } from "@/ui/toast";
 import * as DialogPrimitive from "@radix-ui/react-dialog";
 import { useSearchParams } from "next/navigation";
@@ -182,10 +183,7 @@ export function SkillsScreen() {
       ) : !data ? (
         <div className="flex flex-col gap-1" aria-hidden>
           {[0, 1, 2].map((i) => (
-            <div
-              key={i}
-              className="h-[52px] animate-pulse rounded-[8px] bg-[var(--bg-hover)] opacity-60 motion-reduce:animate-none"
-            />
+            <Skeleton key={i} className="h-[52px]" />
           ))}
         </div>
       ) : (
@@ -276,7 +274,7 @@ function IconAction({
       type="button"
       aria-label={label}
       onClick={onClick}
-      className="easel-hover flex h-8 w-8 items-center justify-center rounded-[8px] text-[var(--text-tertiary)] outline-none hover:bg-[var(--bg-active)] hover:text-[var(--text-primary)] focus-visible:shadow-[var(--shadow-focus)]"
+      className="easel-hover flex h-8 w-8 items-center justify-center rounded-[6px] text-[var(--text-tertiary)] outline-none hover:bg-[var(--bg-active)] hover:text-[var(--text-primary)] focus-visible:shadow-[var(--shadow-focus)]"
     >
       {children}
     </button>
@@ -359,14 +357,26 @@ function SkillEditor({
                 <span className="ai-shimmer">Drafting from your conversation…</span>
               </p>
             ) : null}
+            {/* Until an emoji is typed, the icon a skill shows everywhere else: the squiggle. */}
+            <span className="relative mb-2 block h-14 w-16">
+              {value.icon ? null : (
+                <span
+                  className="pointer-events-none absolute inset-0 flex items-center justify-center"
+                  aria-hidden
+                >
+                  <AiMark size={36} tone="violet" />
+                </span>
+              )}
+              <input
+                value={value.icon ?? ""}
+                onChange={(e) => setValue({ ...value, icon: e.target.value.slice(0, 8) })}
+                aria-label="Icon (an emoji)"
+                className="easel-hover relative block h-14 w-16 rounded-[8px] bg-transparent text-center text-[40px] leading-none outline-none hover:bg-[var(--bg-hover)] focus-visible:shadow-[var(--shadow-focus)]"
+              />
+            </span>
+            {/* The name, the line under it and the body read as a page: no field rings. */}
             <input
-              value={value.icon ?? ""}
-              onChange={(e) => setValue({ ...value, icon: e.target.value.slice(0, 8) })}
-              placeholder="✨"
-              aria-label="Icon (an emoji)"
-              className="easel-hover mb-2 block h-14 w-16 rounded-[10px] bg-transparent text-center text-[40px] leading-none outline-none placeholder:text-[var(--text-quaternary)] hover:bg-[var(--bg-hover)] focus-visible:shadow-[var(--shadow-focus)]"
-            />
-            <input
+              data-bare=""
               value={value.name}
               onChange={(e) => setValue({ ...value, name: e.target.value })}
               placeholder="Untitled skill"
@@ -378,13 +388,27 @@ function SkillEditor({
                 "text-[length:var(--title-size)] font-bold leading-[1.2] tracking-[-0.01em]",
               )}
             />
-            <input
+            <textarea
+              data-bare=""
               value={value.description}
-              onChange={(e) => setValue({ ...value, description: e.target.value })}
+              onChange={(e) =>
+                setValue({ ...value, description: e.target.value.replace(/\n/g, " ") })
+              }
+              onKeyDown={(e) => {
+                // One line of text that wraps: Enter moves on to the instructions.
+                if (e.key === "Enter" && !e.nativeEvent.isComposing) {
+                  e.preventDefault();
+                  body.current?.focus();
+                }
+              }}
               placeholder="When to use it, like “Draft my team’s weekly update”"
               aria-label="When to use it"
               maxLength={300}
-              className={cn(bare, "mt-2 text-[15px] leading-[1.5] text-[var(--text-secondary)]")}
+              rows={1}
+              className={cn(
+                bare,
+                "mt-2 block [field-sizing:content] text-[15px] leading-[1.5] text-[var(--text-secondary)]",
+              )}
             />
             {canShare ? (
               <PropertyList className="mt-5">
@@ -409,6 +433,7 @@ function SkillEditor({
             </div>
             <textarea
               ref={body}
+              data-bare=""
               value={value.instructions}
               onChange={(e) => setValue({ ...value, instructions: e.target.value })}
               placeholder="What to do, step by step: what to look at, how to structure the result, the tone."

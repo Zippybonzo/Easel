@@ -31,7 +31,7 @@ export type EmbeddedAgentProps = {
   onPick: (agentId: string) => void;
 };
 
-const frame = "my-1 rounded-[12px] border border-[var(--border)] bg-[var(--bg-primary)]";
+const frame = "my-1 rounded-[8px] border border-[var(--border)] bg-[var(--bg-primary)]";
 
 function Quiet({ children, action }: { children: React.ReactNode; action?: React.ReactNode }) {
   return (
@@ -85,7 +85,7 @@ function AgentChooser({ onPick, label }: { onPick: (id: string) => void; label: 
               <li key={a.id}>
                 <button
                   type="button"
-                  className="easel-hover flex min-h-[40px] w-full items-center gap-2.5 rounded-[8px] px-2 text-left hover:bg-[var(--bg-hover)] focus-visible:bg-[var(--bg-hover)] focus-visible:outline-none"
+                  className="easel-hover flex min-h-[40px] w-full items-center gap-2.5 rounded-[6px] px-2 text-left hover:bg-[var(--bg-hover)] focus-visible:bg-[var(--bg-hover)] focus-visible:outline-none"
                   onClick={() => {
                     onPick(a.id);
                     setOpen(false);
@@ -309,7 +309,7 @@ export function EmbeddedAgent({ agentId, pageId, editable, onPick }: EmbeddedAge
               key={s}
               type="button"
               onClick={() => void ask(s)}
-              className="easel-hover max-w-full truncate rounded-full border border-[var(--border)] px-3 py-1 text-[13px] hover:bg-[var(--bg-hover)] focus-visible:shadow-[var(--shadow-focus)]"
+              className="easel-hover max-w-full truncate rounded-full border border-[var(--border)] px-2.5 py-1 text-[13px] hover:bg-[var(--bg-hover)] focus-visible:shadow-[var(--shadow-focus)]"
             >
               {s}
             </button>

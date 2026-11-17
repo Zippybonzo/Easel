@@ -6,7 +6,7 @@ import type { Suggestion } from "../../search/query-syntax";
 import { OPERATOR_HELP } from "../../search/query-syntax";
 import { Skeleton } from "../../skeleton";
 import type { QuickCommand } from "./commands";
-import { ActionRow, PersonIcon, ResultRow, type RowPage } from "./rows";
+import { ActionRow, ChatRow, PersonIcon, ResultRow, type RowPage } from "./rows";
 
 export type Member = { id: string; name: string; username?: string; avatarUrl: string | null };
 
@@ -22,6 +22,17 @@ export type Entry =
       icon: React.ReactNode;
       title: string;
       detail?: string;
+      run: () => void;
+    }
+  | {
+      /** A conversation in the Chats scope. */
+      type: "chat";
+      id: string;
+      title: string;
+      query: string;
+      /** Compact, as page rows give theirs ("5m", "Nov 4"); the full date goes in `timeTitle`. */
+      time: string;
+      timeTitle?: string;
       run: () => void;
     };
 
@@ -39,6 +50,8 @@ export const entryValue = (entry: Entry): string => {
       return `saved:${entry.text}`;
     case "action":
       return `action:${entry.id}`;
+    case "chat":
+      return `chat:${entry.id}`;
   }
 };
 
@@ -119,6 +132,17 @@ export function EntryRow({
           onSelect={onSelect}
         />
       );
+    case "chat":
+      return (
+        <ChatRow
+          value={entryValue(entry)}
+          title={entry.title}
+          query={entry.query}
+          time={entry.time}
+          timeTitle={entry.timeTitle}
+          onSelect={onSelect}
+        />
+      );
   }
 }
 
@@ -165,7 +189,7 @@ export function ListStates({
       <div className="flex flex-col px-1 pt-7" aria-hidden>
         {[0, 1, 2, 3, 4].map((i) => (
           <div key={i} className="flex h-9 items-center gap-2.5 px-2">
-            <Skeleton className="h-[18px] w-[18px] rounded-[5px]" />
+            <Skeleton className="h-[18px] w-[18px] rounded-[4px]" />
             <Skeleton className="h-3.5 flex-1" style={{ maxWidth: `${62 - i * 9}%` }} />
           </div>
         ))}
@@ -181,7 +205,7 @@ export function ListStates({
     );
   if (noPages && !operator)
     return (
-      <div className="flex flex-col items-start gap-1 px-2 pb-1 pt-3 text-[13px] text-[var(--text-secondary)]">
+      <div className="easel-fade flex flex-col items-start gap-1 px-2 pb-1 pt-3 text-[13px] text-[var(--text-secondary)]">
         <span>
           {searchText ? `No pages match “${searchText}”` : "No pages match"}
           {filterCount ? (filterCount === 1 ? " with this filter" : " with these filters") : ""}.
@@ -202,7 +226,9 @@ export function ListStates({
 }
 
 function Message({ children }: { children: React.ReactNode }) {
-  return <p className="px-2 py-3 text-[13px] text-[var(--text-secondary)]">{children}</p>;
+  return (
+    <p className="easel-fade px-2 py-3 text-[13px] text-[var(--text-secondary)]">{children}</p>
+  );
 }
 
 /**
@@ -222,7 +248,7 @@ export function SyntaxHelp({ altKey, className }: { altKey: string; className?: 
   return (
     <aside
       aria-label="Search tips"
-      className={`w-[320px] shrink-0 flex-col gap-5 overflow-y-auto border-l border-[var(--border)] px-5 py-5 text-[12.5px] text-[var(--text-secondary)] lg:w-[420px] ${className ?? ""}`}
+      className={`w-[320px] shrink-0 flex-col gap-5 overflow-y-auto border-l border-[var(--border)] px-5 py-5 text-[13px] text-[var(--text-secondary)] lg:w-[420px] ${className ?? ""}`}
     >
       <section>
         <h3 className="mb-2 text-[12px] font-medium text-[var(--text-primary)]">
@@ -231,12 +257,12 @@ export function SyntaxHelp({ altKey, className }: { altKey: string; className?: 
         <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1.5">
           {OPERATOR_HELP.map((op) => (
             <div key={op.key} className="contents">
-              <dt className="font-mono text-[11.5px] text-[var(--text-primary)]">{op.example}</dt>
+              <dt className="font-mono text-[12px] text-[var(--text-primary)]">{op.example}</dt>
               <dd>{op.description}</dd>
             </div>
           ))}
           <div className="contents">
-            <dt className="font-mono text-[11.5px] text-[var(--text-primary)]">@ada</dt>
+            <dt className="font-mono text-[12px] text-[var(--text-primary)]">@ada</dt>
             <dd>Created by Ada</dd>
           </div>
         </dl>

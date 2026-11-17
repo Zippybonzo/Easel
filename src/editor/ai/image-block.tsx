@@ -10,8 +10,10 @@ import {
 } from "@/ai/image-client";
 import { cn } from "@/lib/cn";
 import { ApiError } from "@/lib/fetcher";
+import { useImageReady, usePresence } from "@/lib/motion";
 import { AiMark, AiPromptBox, type AiPromptBoxHandle, AiThinking, ModelPicker } from "@/ui/ai";
 import { NoisePlaceholder } from "@/ui/ai/noise-placeholder";
+import { FadeImage } from "@/ui/fade-image";
 import { Copy, Image as ImageIcon, MoreHorizontal, Pencil, RefreshCw, Trash2 } from "@/ui/icons";
 import { Menu, MenuContent, MenuItem, MenuSeparator, MenuTrigger } from "@/ui/menu";
 import { useToast } from "@/ui/toast";
@@ -80,6 +82,10 @@ function AiImageView({ block, editor }: { block: any; editor: any }) {
   const [startedAt, setStartedAt] = useState(0);
   const abort = useRef<AbortController | null>(null);
   const box = useRef<AiPromptBoxHandle>(null);
+  /** This attempt is drawn over a picture already there (Regenerate), not in an empty block. */
+  const [over, setOver] = useState(false);
+  const urlRef = useRef(url);
+  urlRef.current = url;
 
   useEffect(() => {
     if (fresh.current) clearFreshBlock(block.id);
@@ -90,6 +96,11 @@ function AiImageView({ block, editor }: { block: any; editor: any }) {
   }, [prompt, phase]);
 
   const working = phase === "running";
+  // A picture just made stays behind its noise until its pixels are in, then the noise fades off
+  // it: the block never collapses while it loads, and the picture doesn't paint in strips.
+  const ready = useImageReady(url || null);
+  const drawing = working || (!!asked && !!url && !ready);
+  const veil = usePresence(drawing, 160);
 
   const make = useCallback(
     async (text: string) => {
@@ -99,6 +110,7 @@ function AiImageView({ block, editor }: { block: any; editor: any }) {
       const controller = new AbortController();
       abort.current = controller;
       setAsked(value);
+      setOver(!!urlRef.current);
       setStartedAt(Date.now());
       setError(null);
       setProgress(null);
@@ -234,16 +246,23 @@ function AiImageView({ block, editor }: { block: any; editor: any }) {
           event.stopPropagation();
       }}
     >
-      {url ? (
-        <figure className={cn("ai-image-figure", working && "ai-image-figure--busy")}>
+      {url && (ready || over || !drawing) ? (
+        <figure className={cn("ai-image-figure", drawing && "ai-image-figure--busy")}>
           <div className="ai-image-frame">
-            <img src={url} alt={prompt || props.name || "AI image"} draggable={false} />
-            {working ? (
-              <NoisePlaceholder seed={`${asked}@${startedAt}`} ratio={1} fill>
-                <AiThinking label={progress ?? `Making it again with ${ai.modelName(model)}`} />
+            <FadeImage src={url} alt={prompt || props.name || "AI image"} draggable={false} />
+            {veil.mounted ? (
+              <NoisePlaceholder
+                seed={`${asked}@${startedAt}`}
+                ratio={1}
+                fill
+                className={veil.state === "closed" ? "ai-noise--leaving" : undefined}
+              >
+                {working ? (
+                  <AiThinking label={progress ?? `Making it again with ${ai.modelName(model)}`} />
+                ) : null}
               </NoisePlaceholder>
             ) : null}
-            {canMake && !working && phase !== "prompt" ? (
+            {canMake && !drawing && phase !== "prompt" ? (
               <div className="ai-image-tools">
                 <Tooltip label="Make it again from the same prompt">
                   <button type="button" className="ai-image-tool" onClick={() => void make(prompt)}>
@@ -293,7 +312,7 @@ function AiImageView({ block, editor }: { block: any; editor: any }) {
             </figcaption>
           ) : null}
         </figure>
-      ) : working ? (
+      ) : drawing ? (
         <NoisePlaceholder
           seed={`${asked}@${startedAt}`}
           ratio={current.w / current.h}
@@ -301,10 +320,12 @@ function AiImageView({ block, editor }: { block: any; editor: any }) {
         >
           <AiThinking label={progress ?? `Creating image with ${ai.modelName(model)}`} />
           <p className="ai-image-placeholder-prompt">{asked}</p>
-          <button type="button" className="ai-block-action" onClick={stop}>
-            <span className="h-[8px] w-[8px] rounded-[2px] bg-current" aria-hidden />
-            Stop
-          </button>
+          {working ? (
+            <button type="button" className="ai-block-action" onClick={stop}>
+              <span className="h-[8px] w-[8px] rounded-[2px] bg-current" aria-hidden />
+              Stop
+            </button>
+          ) : null}
         </NoisePlaceholder>
       ) : null}
 

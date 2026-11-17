@@ -109,7 +109,7 @@ export function FormHeaderEditor({
                   onClick={() =>
                     void onChange({ coverJson: { type: "gradient", id: g.id, position: 50 } })
                   }
-                  className="easel-press h-10 rounded-[8px] hover:opacity-85 aria-pressed:shadow-[0_0_0_2px_var(--bg-primary),0_0_0_4px_var(--accent)]"
+                  className="easel-press h-10 rounded-[6px] hover:opacity-85 aria-pressed:shadow-[0_0_0_2px_var(--bg-primary),0_0_0_4px_var(--accent)]"
                   style={{ background: g.css }}
                 />
               ))}
@@ -151,7 +151,7 @@ export function FormHeaderEditor({
       <input
         data-bare
         aria-label="Form title"
-        className="w-full bg-transparent text-[30px] font-bold leading-[1.2] outline-none placeholder:text-[var(--text-quaternary)]"
+        className="w-full bg-transparent text-[30px] font-semibold leading-[1.2] tracking-[-0.01em] outline-none placeholder:text-[var(--text-quaternary)]"
         placeholder="Form title"
         defaultValue={settings.title ?? ""}
         onBlur={(e) => void onChange({ title: e.target.value })}
@@ -331,7 +331,7 @@ export function FormSettingsPanel({
               onBlur={(e) => onChange({ redirectUrl: e.target.value })}
             />
             {redirectInvalid ? (
-              <p role="alert" className="text-[12px] leading-[16px] text-[var(--danger)]">
+              <p role="alert" className="text-[12px] leading-[16px] text-[var(--danger-text)]">
                 The link must start with https://
               </p>
             ) : null}

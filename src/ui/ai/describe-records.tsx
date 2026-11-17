@@ -295,7 +295,7 @@ export function RecordRow({
   return (
     <label
       className={cn(
-        "easel-hover flex items-start gap-2.5 rounded-[8px] px-2 py-1.5",
+        "easel-hover flex items-start gap-2.5 rounded-[6px] px-2 py-1.5",
         record.title ? "cursor-pointer hover:bg-[var(--bg-hover)]" : "cursor-default",
       )}
     >

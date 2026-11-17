@@ -21,7 +21,6 @@ import {
   ArrowLeft,
   ArrowRight,
   Check,
-  ChevronDown,
   ChevronRight,
   Code2,
   Copy,
@@ -51,7 +50,7 @@ import {
 // CodeMirror and the PromQL grammar only load once someone switches a query to code.
 const PromQLEditor = dynamic(() => import("./promql-editor").then((m) => m.PromQLEditor), {
   ssr: false,
-  loading: () => <div className="easel-skeleton h-[34px] w-full rounded-[8px]" />,
+  loading: () => <div className="easel-skeleton h-[34px] w-full rounded-[6px]" />,
 });
 
 const RANGE_SUGGESTIONS = ["$__rate_interval", "$__interval", "1m", "5m", "15m", "1h", "6h", "1d"];
@@ -176,7 +175,7 @@ function LabelRow({
           value: op,
           label: <span className="font-mono">{op}</span>,
         }))}
-        className="h-8 shrink-0 rounded-[8px] bg-[var(--bg-input)] px-1.5 shadow-[inset_0_0_0_1px_var(--border)]"
+        className="h-8 shrink-0 rounded-[6px] bg-[var(--bg-input)] px-1.5 shadow-[inset_0_0_0_1px_var(--border)]"
       />
       <Combobox
         value={filter.value}
@@ -245,7 +244,7 @@ function OperationCard({
   const selector = renderSelector(query.metric, query.labels);
 
   return (
-    <div className="group/op flex w-full min-w-0 flex-col overflow-hidden rounded-[10px] bg-[var(--bg-primary)] shadow-[inset_0_0_0_1px_var(--border)] @min-[520px]:w-[232px]">
+    <div className="group/op flex w-full min-w-0 flex-col overflow-hidden rounded-[8px] bg-[var(--bg-primary)] shadow-[inset_0_0_0_1px_var(--border)] @min-[520px]:w-[232px]">
       <div className="flex min-w-0 items-center gap-0.5 border-b border-[var(--border)] bg-[var(--bg-secondary)] py-1 pl-2.5 pr-1">
         <span className="min-w-0 flex-1 truncate font-mono text-[13px] font-medium">
           {def.label}
@@ -318,7 +317,7 @@ function OperationCard({
             <div
               role="radiogroup"
               aria-label="Grouping"
-              className="easel-segmented flex w-fit rounded-[7px] bg-[var(--bg-secondary)] p-0.5"
+              className="easel-segmented flex w-fit rounded-[5px] bg-[var(--bg-secondary)] p-0.5"
             >
               {(["by", "without"] as const).map((mode) => {
                 const on = (mode === "without") === !!op.without;
@@ -330,7 +329,7 @@ function OperationCard({
                     aria-checked={on}
                     data-active={on || undefined}
                     onClick={() => set({ without: mode === "without" || undefined })}
-                    className="h-5 rounded-[5px] px-2 text-[11px] font-medium text-[var(--text-secondary)]"
+                    className="h-5 rounded-[4px] px-2 text-[11px] font-medium text-[var(--text-secondary)]"
                   >
                     {mode === "by" ? "By" : "Without"}
                   </button>
@@ -341,7 +340,7 @@ function OperationCard({
               {(op.by ?? []).map((label) => (
                 <span
                   key={label}
-                  className="inline-flex h-6 items-center gap-0.5 rounded-[6px] bg-[var(--bg-secondary)] pl-1.5 font-mono text-[12px]"
+                  className="inline-flex h-6 items-center gap-0.5 rounded-[4px] bg-[var(--bg-secondary)] pl-1.5 font-mono text-[12px]"
                 >
                   {label}
                   <button
@@ -401,7 +400,7 @@ function AddOperation({ onAdd }: { onAdd: (id: string) => void }) {
       trigger={
         <button
           type="button"
-          className="easel-hover flex h-8 items-center gap-1.5 self-center rounded-[8px] px-2.5 text-[13px] font-medium text-[var(--text-secondary)] shadow-[inset_0_0_0_1px_var(--border)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] data-[state=open]:bg-[var(--bg-hover)]"
+          className="easel-hover flex h-8 items-center gap-1.5 self-center rounded-[6px] px-2.5 text-[13px] font-medium text-[var(--text-secondary)] shadow-[inset_0_0_0_1px_var(--border)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] data-[state=open]:bg-[var(--bg-hover)]"
         >
           <Plus size={14} />
           Operations
@@ -415,7 +414,7 @@ function PromQLPreview({ expr }: { expr: string }) {
   const { toast } = useToast();
   const [copied, setCopied] = useState(false);
   return (
-    <div className="flex min-w-0 items-start gap-1 rounded-[8px] bg-[var(--bg-secondary)] py-1.5 pl-2.5 pr-1">
+    <div className="flex min-w-0 items-start gap-1 rounded-[6px] bg-[var(--bg-secondary)] py-1.5 pl-2.5 pr-1">
       <code
         className={cn(
           "min-w-0 flex-1 break-all py-0.5 font-mono text-[12px] leading-5",
@@ -489,7 +488,7 @@ function Builder({
                 }),
               )
             }
-            className="easel-hover flex h-8 w-fit items-center gap-1.5 rounded-[8px] px-2 text-[13px] text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
+            className="easel-hover flex h-8 w-fit items-center gap-1.5 rounded-[6px] px-2 text-[13px] text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
           >
             <Plus size={14} />
             Filter
@@ -562,14 +561,14 @@ function QueryOptions({
   ].join(" · ");
 
   return (
-    <div className="rounded-[8px] bg-[var(--bg-secondary)]">
+    <div className="rounded-[6px] bg-[var(--bg-secondary)]">
       <button
         type="button"
         aria-expanded={open}
         onClick={() => setOpen((o) => !o)}
-        className="flex w-full min-w-0 items-center gap-1.5 rounded-[8px] px-2 py-1.5 text-left text-[13px] font-medium hover:bg-[var(--bg-hover)]"
+        className="easel-hover flex w-full min-w-0 items-center gap-1.5 rounded-[6px] px-2 py-1.5 text-left text-[13px] font-medium hover:bg-[var(--bg-hover)]"
       >
-        {open ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
+        <ChevronRight size={14} className="easel-chevron shrink-0" data-open={open} aria-hidden />
         Options
         {!open ? (
           <span className="min-w-0 truncate pl-1 font-normal text-[12px] text-[var(--text-tertiary)]">
@@ -578,7 +577,7 @@ function QueryOptions({
         ) : null}
       </button>
       {open ? (
-        <div className="flex flex-wrap items-end gap-x-4 gap-y-3 px-3 pb-3 pt-1">
+        <div className="easel-fade flex flex-wrap items-end gap-x-4 gap-y-3 px-3 pb-3 pt-1">
           <div className="flex flex-col gap-1">
             <FieldLabel hint="Auto names series by the labels that tell them apart. Verbose shows every label. Custom takes a template such as {{instance}}.">
               Legend
@@ -597,7 +596,7 @@ function QueryOptions({
                   { value: "verbose", label: "Verbose" },
                   { value: "custom", label: "Custom" },
                 ]}
-                className="h-8 w-[110px] rounded-[8px] bg-[var(--bg-input)] shadow-[inset_0_0_0_1px_var(--border)]"
+                className="h-8 w-[110px] rounded-[6px] bg-[var(--bg-input)] shadow-[inset_0_0_0_1px_var(--border)]"
               />
               {mode === "custom" ? (
                 <Input
@@ -638,7 +637,7 @@ function QueryOptions({
             <div
               role="radiogroup"
               aria-label="Query type"
-              className="easel-segmented flex h-8 rounded-[8px] bg-[var(--bg-primary)] p-0.5 shadow-[inset_0_0_0_1px_var(--border)]"
+              className="easel-segmented flex h-8 rounded-[6px] bg-[var(--bg-primary)] p-0.5 shadow-[inset_0_0_0_1px_var(--border)]"
             >
               {(["range", "instant"] as const).map((t) => (
                 <button
@@ -648,7 +647,7 @@ function QueryOptions({
                   aria-checked={query.type === t}
                   data-active={query.type === t || undefined}
                   onClick={() => onChange({ ...query, type: t })}
-                  className="rounded-[6px] px-3 text-[12px] font-medium text-[var(--text-secondary)]"
+                  className="rounded-[4px] px-3 text-[12px] font-medium text-[var(--text-secondary)]"
                 >
                   {t === "range" ? "Range" : "Instant"}
                 </button>
@@ -703,12 +702,12 @@ export function QueryRow({
   return (
     <section
       className={cn(
-        "flex flex-col rounded-[12px] bg-[var(--bg-primary)] shadow-[inset_0_0_0_1px_var(--border)]",
+        "flex flex-col rounded-[8px] bg-[var(--bg-primary)] shadow-[inset_0_0_0_1px_var(--border)]",
         error && "shadow-[inset_0_0_0_1px_var(--color-text-red)]",
       )}
       aria-label={`Query ${query.refId}`}
     >
-      <header className="flex min-w-0 flex-wrap items-center gap-2 rounded-t-[12px] border-b border-[var(--border)] px-2 py-1.5">
+      <header className="flex min-w-0 flex-wrap items-center gap-2 rounded-t-[8px] border-b border-[var(--border)] px-2 py-1.5">
         <button
           type="button"
           aria-label={collapsed ? `Expand query ${query.refId}` : `Collapse query ${query.refId}`}
@@ -716,11 +715,11 @@ export function QueryRow({
           onClick={() => setCollapsed((c) => !c)}
           className={iconButtonSmClass}
         >
-          {collapsed ? <ChevronRight size={14} /> : <ChevronDown size={14} />}
+          <ChevronRight size={14} className="easel-chevron" data-open={!collapsed} aria-hidden />
         </button>
         <span
           className={cn(
-            "flex h-6 min-w-6 items-center justify-center rounded-[6px] bg-[var(--accent-bg)] px-1.5 font-mono text-[12px] font-semibold text-[var(--accent)]",
+            "flex h-6 min-w-6 items-center justify-center rounded-[4px] bg-[var(--accent-bg)] px-1.5 font-mono text-[12px] font-semibold text-[var(--accent)]",
             query.hide && "bg-[var(--bg-active)] text-[var(--text-tertiary)]",
           )}
         >
@@ -736,7 +735,7 @@ export function QueryRow({
         <div
           role="radiogroup"
           aria-label="Query mode"
-          className="easel-segmented flex rounded-[8px] bg-[var(--bg-secondary)] p-0.5"
+          className="easel-segmented flex rounded-[6px] bg-[var(--bg-secondary)] p-0.5"
         >
           {(["builder", "code"] as const).map((mode) => (
             <button
@@ -746,7 +745,7 @@ export function QueryRow({
               aria-checked={query.mode === mode}
               data-active={query.mode === mode || undefined}
               onClick={() => void setMode(mode)}
-              className="flex h-6 items-center gap-1 rounded-[6px] px-2.5 text-[12px] font-medium text-[var(--text-secondary)]"
+              className="flex h-6 items-center gap-1 rounded-[4px] px-2.5 text-[12px] font-medium text-[var(--text-secondary)]"
             >
               {mode === "code" ? <Code2 size={12} /> : null}
               {mode === "builder" ? "Builder" : "Code"}
@@ -791,7 +790,13 @@ export function QueryRow({
         </div>
       </header>
       {!collapsed ? (
-        <div className={cn("@container flex flex-col gap-3 p-3", query.hide && "opacity-60")}>
+        <div
+          className={cn(
+            "@container flex flex-col gap-3 p-3",
+            // Opening fades the body in; a hidden query stays dimmed instead.
+            query.hide ? "opacity-60" : "easel-fade",
+          )}
+        >
           <QueryAsk
             query={query}
             datasourceUid={datasourceUid}
@@ -822,7 +827,7 @@ export function QueryRow({
           {error ? (
             <p
               role="alert"
-              className="break-words rounded-[8px] bg-[var(--color-bg-red)] px-2.5 py-1.5 font-mono text-[12px] text-[var(--color-text-red)]"
+              className="break-words rounded-[6px] bg-[var(--color-bg-red)] px-2.5 py-1.5 font-mono text-[12px] text-[var(--color-text-red)]"
             >
               {error}
             </p>

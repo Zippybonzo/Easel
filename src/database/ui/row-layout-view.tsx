@@ -101,7 +101,7 @@ export function RowLayoutView({
                   title={label}
                   onClick={() => setTab(section.id)}
                   className={cn(
-                    "easel-hover h-7 max-w-full truncate rounded-[8px] px-2 text-[14px] font-medium",
+                    "easel-hover h-7 max-w-full truncate rounded-[6px] px-2 text-[14px] font-medium",
                     selected
                       ? "bg-[var(--bg-hover)] text-[var(--text-primary)]"
                       : "text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]",

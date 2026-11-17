@@ -18,7 +18,7 @@ import {
   effectiveHeader,
   moduleOn,
   resetKeys,
-} from "@/lib/page-style";
+} from "@/lib/page-style-core";
 import { pageTitleText } from "@/lib/page-title";
 import { suggestIcon } from "@/lib/suggest-icon";
 import { isEmptyDocument } from "@/templates/empty";
@@ -61,7 +61,7 @@ import { WikiHome, WikiHomeLink } from "../wiki/wiki-home";
 import { useDiscardOnLeave } from "./discard-on-leave";
 import { announceFirstLine, editorHasContent, firstLineFromEditor } from "./first-line";
 import { latestSaver } from "./latest-saver";
-import { clearNavigation } from "./nav-intent";
+import { clearNavigation, stopEarlyKeys, takeFreshTitle } from "./nav-intent";
 import {
   PAGE_ACTIONS_CLASS,
   PAGE_DESCRIPTION_CLASS,
@@ -171,7 +171,7 @@ const PageAction = forwardRef<
     // On a phone these stay on screen (there is no hover), so they keep their words: a row of
     // bare icons under the title read as a puzzle. The tap target grows to a finger's size.
     className={cn(
-      "easel-hover easel-page-action easel-tap-target inline-flex h-[26px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-[8px] px-1.5 text-[14px] font-medium active:bg-[var(--bg-active)]",
+      "easel-hover easel-page-action easel-tap-target inline-flex h-7 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-[6px] px-1.5 text-[14px] active:bg-[var(--bg-active)]",
       className,
     )}
   >
@@ -528,15 +528,6 @@ export function PageView({
   const dressable = editable;
   const hasEditor = page.kind !== "database" || !!page.wiki;
 
-  useEffect(() => {
-    clearNavigation(page.id);
-    const el = titleRef.current;
-    if (!el || !editable || page.title || !isEmptyDocument(initialDocument)) return;
-    if (isBusyElement(document.activeElement)) return;
-    el.focus({ preventScroll: true });
-    el.setSelectionRange(el.value.length, el.value.length);
-  }, [page.id]);
-
   // Anything put into the page during this visit (even if cleared again) means it was used:
   // leaving it then never asks for it to be discarded. See ./discard-on-leave.ts.
   const touchedRef = useRef(false);
@@ -555,6 +546,29 @@ export function PageView({
     },
     [page.id],
   );
+
+  useEffect(() => {
+    // A page just made may have had its title typed already, into the stand-in shown while the
+    // server made it (PendingPage): carry on from there, caret and all. After the reset of
+    // `touchedRef` above, so that typing counts as use.
+    const typed = takeFreshTitle(page.id);
+    if (typed) stopEarlyKeys();
+    clearNavigation(page.id);
+    const el = titleRef.current;
+    if (!el || !editable || page.title || !isEmptyDocument(initialDocument)) return;
+    const active = document.activeElement;
+    if (!active?.closest("[data-fresh-title]") && isBusyElement(active)) return;
+    if (typed?.text) {
+      el.value = typed.text;
+      setTitle(typed.text);
+      saveTitle(typed.text);
+      showTitle(typed.text);
+      autosize(el);
+    }
+    el.focus({ preventScroll: true });
+    const caret = Math.min(typed?.caret ?? el.value.length, el.value.length);
+    el.setSelectionRange(caret, caret);
+  }, [page.id]);
 
   useEffect(() => {
     const onMeta = (event: Event) => {
@@ -645,7 +659,7 @@ export function PageView({
           emitPageMeta({ id: page.id, title: next });
         },
         500,
-        () => toastRef.current("Couldn't save the title", { tone: "error" }),
+        () => toastRef.current("Couldn’t save the title", { tone: "error" }),
       ),
     [page.id],
   );
@@ -659,7 +673,7 @@ export function PageView({
             keepalive,
           }),
         500,
-        () => toastRef.current("Couldn't save the description", { tone: "error" }),
+        () => toastRef.current("Couldn’t save the description", { tone: "error" }),
       ),
     [page.id],
   );
@@ -757,6 +771,9 @@ export function PageView({
     }
     if ("icon" in body) emitPageMeta({ id: page.id, icon: body.icon ?? null });
     if (body.icon) markOnboardingStep("icon");
+    // The top bar turns clear over a cover. Gaining or losing one refreshes the chrome, so the bar
+    // doesn't hide the top of a new cover, or keep white text over a page that no longer has one.
+    if ("cover" in body && !body.cover !== !cover) router.refresh();
   };
 
   // Like Notion: "Add icon" and "Add cover" fill in at once, and clicking what appeared changes
@@ -924,13 +941,13 @@ export function PageView({
           style={coverStyle}
         >
           {repositioning ? (
-            <div className="pointer-events-none absolute inset-x-0 top-1/2 z-[2] -translate-y-1/2 text-center text-[13px] font-medium text-white drop-shadow-[0_1px_3px_rgba(0,0,0,0.7)]">
+            <div className="easel-fade pointer-events-none absolute inset-x-0 top-1/2 z-[2] -translate-y-1/2 text-center text-[13px] font-medium text-white drop-shadow-[0_1px_3px_rgba(0,0,0,0.7)]">
               Drag image to reposition
             </div>
           ) : null}
           {dressable || credit ? (
             <div
-              className="easel-cover-controls absolute bottom-3 right-0 z-[2] flex flex-wrap items-center justify-end gap-1 px-[var(--editor-gutter)] opacity-0 transition-opacity duration-100 focus-within:opacity-100 group-hover:opacity-100 data-[active=true]:opacity-100 [@media(pointer:coarse)]:opacity-100"
+              className="easel-cover-controls absolute bottom-3 right-0 z-[2] flex flex-wrap items-center justify-end gap-1 px-[var(--editor-gutter)] opacity-0 transition-opacity focus-within:opacity-100 group-hover:opacity-100 data-[active=true]:opacity-100 [@media(pointer:coarse)]:opacity-100"
               data-active={repositioning || coverMenuOpen}
             >
               {repositioning ? (
@@ -1043,7 +1060,7 @@ export function PageView({
               ref={iconButtonRef}
               type="button"
               className={cn(
-                "easel-hover rounded-[10px] hover:bg-[var(--bg-hover)]",
+                "easel-hover rounded-[8px] hover:bg-[var(--bg-hover)] active:bg-[var(--bg-active)]",
                 PAGE_ICON_BOX_CLASS,
                 conjured && "easel-conjure",
               )}
@@ -1155,7 +1172,7 @@ export function PageView({
             }}
             type="button"
             onClick={() => void setLocked(false)}
-            className="easel-hover easel-page-action order-first -ml-1.5 flex h-[22px] items-center gap-1 rounded-[6px] px-1.5 text-[12px] hover:bg-[var(--bg-hover)] active:bg-[var(--bg-active)]"
+            className="easel-hover easel-page-action order-first -ml-1.5 flex h-[22px] items-center gap-1 rounded-[4px] px-1.5 text-[12px] hover:bg-[var(--bg-hover)] active:bg-[var(--bg-active)]"
           >
             <Lock size={12} /> Locked
           </button>

@@ -12,7 +12,7 @@ export default function WorkspaceNotFound() {
       <StatusScreen
         inShell
         title="Page not found"
-        description="It may have been moved or deleted, or you may not have access to it. Search for it, or ask the person who shared it."
+        description="It may have been moved or deleted, or you may not have access to it."
         actions={
           <>
             <FindPageButton />

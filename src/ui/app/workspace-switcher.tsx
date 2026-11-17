@@ -212,7 +212,7 @@ export function AccountMenu({
             type="button"
             aria-label={`${workspace.name}, account and workspaces`}
             className={cn(
-              "easel-hover flex min-w-0 flex-1 items-center gap-2 rounded-[8px] px-1.5 text-left text-[var(--text-primary)] hover:bg-[var(--sidebar-hover)] focus-visible:outline-offset-[-2px] data-[state=open]:bg-[var(--sidebar-active)]",
+              "easel-hover flex min-w-0 flex-1 items-center gap-1.5 rounded-[6px] px-1 text-left text-[var(--text-primary)] hover:bg-[var(--sidebar-hover)] focus-visible:outline-offset-[-2px] data-[state=open]:bg-[var(--sidebar-active)]",
               mobile ? "h-11" : "h-9",
             )}
           >
@@ -220,7 +220,7 @@ export function AccountMenu({
               name={workspace.name}
               iconFileId={workspace.iconFileId}
               guildIcon={workspace.guildIcon}
-              size={22}
+              size={20}
             />
             <span className="min-w-0 truncate text-[14px] font-medium">{workspace.name}</span>
             <ChevronsUpDown size={14} className="shrink-0 text-[var(--text-tertiary)]" />
@@ -232,7 +232,7 @@ export function AccountMenu({
               />
             ) : null}
             <span className="flex-1" />
-            <Avatar name={user.name} src={user.avatarUrl} userId={user.id} size={22} />
+            <Avatar name={user.name} src={user.avatarUrl} userId={user.id} size={20} />
           </button>
         </MenuTrigger>
         <MenuContent
@@ -316,7 +316,10 @@ export function AccountMenu({
           ) : null}
           <MenuSeparator />
           <div className="flex min-h-[30px] items-center gap-2 px-2">
-            <Avatar name={user.name} src={user.avatarUrl} userId={user.id} size={20} />
+            {/* 20px in the menu's 16px icon column, so its words line up with the items'. */}
+            <span className="-mx-0.5 flex shrink-0">
+              <Avatar name={user.name} src={user.avatarUrl} userId={user.id} size={20} />
+            </span>
             <div className="min-w-0 flex-1 truncate text-[12px] font-medium text-[var(--text-tertiary)]">
               {user.email || `@${user.username}`}
             </div>
@@ -324,11 +327,11 @@ export function AccountMenu({
           {list === null ? (
             failed ? (
               <MenuItem icon={<RefreshCw size={15} />} onSelect={retry}>
-                Couldn't load your workspaces. Try again
+                Couldn’t load your workspaces. Try again
               </MenuItem>
             ) : (
               <div className="flex min-h-[30px] items-center gap-2 px-2" aria-hidden>
-                <Skeleton className="h-5 w-5 shrink-0" radius={5} />
+                <Skeleton className="-mx-0.5 h-5 w-5 shrink-0" radius={5} />
                 <Skeleton className="h-[12px] w-[45%]" />
               </div>
             )
@@ -380,12 +383,14 @@ export function AccountMenu({
                       }}
                     >
                       <span className="flex items-center gap-2">
-                        <WorkspaceIcon
-                          name={w.name}
-                          iconFileId={w.iconFileId}
-                          guildIcon={w.guildIcon}
-                          size={20}
-                        />
+                        <span className="-mx-0.5 flex shrink-0">
+                          <WorkspaceIcon
+                            name={w.name}
+                            iconFileId={w.iconFileId}
+                            guildIcon={w.guildIcon}
+                            size={20}
+                          />
+                        </span>
                         <span className="min-w-0 flex-1">
                           <span className="block truncate text-[14px]">{w.name}</span>
                           {note ? (
@@ -416,7 +421,7 @@ export function AccountMenu({
               <span className="flex items-center gap-2">
                 <span
                   aria-hidden
-                  className="flex h-5 w-5 shrink-0 items-center justify-center rounded-[5px] border border-dashed border-[var(--border-strong)] text-[var(--text-tertiary)]"
+                  className="-mx-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-[4px] border border-dashed border-[var(--border-strong)] text-[var(--text-tertiary)]"
                 >
                   <Clock size={12} />
                 </span>
@@ -564,7 +569,7 @@ function WorkspaceMenuBody() {
           (failed
             ? {
                 type: "item",
-                label: "Couldn't load workspaces. Try again",
+                label: "Couldn’t load workspaces. Try again",
                 icon: <RefreshCw size={15} />,
                 onSelect: retry,
               }

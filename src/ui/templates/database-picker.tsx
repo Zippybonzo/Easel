@@ -11,9 +11,9 @@ const LazyDatabasePicker = dynamic(() => import("./database-picker-body"), {
     <div className="flex flex-col gap-4 p-6">
       <Skeleton className="mx-auto h-8 w-full max-w-[440px]" />
       <div className="grid gap-4 sm:grid-cols-3">
-        <Skeleton className="h-[222px]" radius={12} />
-        <Skeleton className="h-[222px]" radius={12} />
-        <Skeleton className="h-[222px]" radius={12} />
+        <Skeleton className="h-[222px]" radius={8} />
+        <Skeleton className="h-[222px]" radius={8} />
+        <Skeleton className="h-[222px]" radius={8} />
       </div>
     </div>
   ),

@@ -5,16 +5,17 @@ import { formatCombo } from "@/lib/keyboard";
 import { Command } from "cmdk";
 import { useMemo } from "react";
 import { Avatar } from "../../avatar";
+import { MessageSquare } from "../../icons";
 import { PageIcon, type PageIconValue } from "../../page-icon";
 import { PageTitle } from "../../page-title";
 import { Highlight, matchParts } from "../../search/highlight";
 import { PageContextMenu } from "../page-actions";
 
 export const itemClass =
-  "group/row relative flex cursor-pointer items-start gap-2.5 rounded-[8px] px-2 py-2 outline-none data-[selected=true]:bg-[var(--bg-hover)] [@media(pointer:coarse)]:py-3";
+  "group/row relative flex cursor-pointer items-start gap-2.5 rounded-[6px] px-2 py-2 outline-none transition-colors data-[selected=true]:bg-[var(--bg-hover)] data-[selected=true]:duration-0 [@media(pointer:coarse)]:py-3";
 
 export const groupClass =
-  "[&_[cmdk-group-heading]]:flex [&_[cmdk-group-heading]]:h-7 [&_[cmdk-group-heading]]:items-end [&_[cmdk-group-heading]]:px-2 [&_[cmdk-group-heading]]:pb-1 [&_[cmdk-group-heading]]:text-[11.5px] [&_[cmdk-group-heading]]:font-medium [&_[cmdk-group-heading]]:text-[var(--text-secondary)]";
+  "[&_[cmdk-group-heading]]:flex [&_[cmdk-group-heading]]:h-7 [&_[cmdk-group-heading]]:items-end [&_[cmdk-group-heading]]:px-2 [&_[cmdk-group-heading]]:pb-1 [&_[cmdk-group-heading]]:text-[12px] [&_[cmdk-group-heading]]:font-medium [&_[cmdk-group-heading]]:text-[var(--text-secondary)]";
 
 export type RowPage = {
   id: string;
@@ -96,7 +97,7 @@ export function ResultRow({
         </span>
         {page.time ? (
           <span
-            className="shrink-0 pl-2 text-[11.5px] leading-[20px] tabular-nums text-[var(--text-tertiary)]"
+            className="shrink-0 pl-2 text-[12px] leading-[20px] tabular-nums text-[var(--text-tertiary)]"
             title={page.timeTitle}
           >
             {page.time}
@@ -129,15 +130,57 @@ export function ActionRow({
       <span className="flex h-5 w-5 shrink-0 items-center justify-center text-[var(--text-secondary)]">
         {icon}
       </span>
-      <span className="min-w-0 flex-1 truncate text-[13.5px] leading-[20px] text-[var(--text-primary)]">
+      <span className="min-w-0 flex-1 truncate text-[13px] leading-[20px] text-[var(--text-primary)]">
         {query ? <Highlight text={title} query={query} /> : title}
         {detail ? (
           <span className="ml-1.5 text-[12px] text-[var(--text-tertiary)]">{detail}</span>
         ) : null}
       </span>
       {shortcut ? (
-        <span className="shrink-0 text-[11.5px] leading-[20px] text-[var(--text-tertiary)]">
+        <span className="shrink-0 text-[12px] leading-[20px] text-[var(--text-tertiary)]">
           {formatCombo(shortcut)}
+        </span>
+      ) : null}
+    </Command.Item>
+  );
+}
+
+/**
+ * A conversation in the Chats scope, drawn the way a page result is (same size, the match
+ * marked, when it was last active at the end), so switching scope changes the rows' content,
+ * not their look.
+ */
+export function ChatRow({
+  value,
+  title,
+  query,
+  time,
+  timeTitle,
+  onSelect,
+}: {
+  value: string;
+  title: string;
+  query: string;
+  time: string;
+  timeTitle?: string;
+  onSelect: () => void;
+}) {
+  return (
+    <Command.Item value={value} onSelect={onSelect} className={itemClass}>
+      <span className="flex h-5 w-5 shrink-0 items-center justify-center text-[var(--text-tertiary)]">
+        <MessageSquare size={16} />
+      </span>
+      <Highlight
+        text={title}
+        query={query}
+        className="min-w-0 flex-1 truncate text-[14px] leading-[20px] text-[var(--text-primary)]"
+      />
+      {time ? (
+        <span
+          className="shrink-0 pl-2 text-[12px] leading-[20px] tabular-nums text-[var(--text-tertiary)]"
+          title={timeTitle}
+        >
+          {time}
         </span>
       ) : null}
     </Command.Item>

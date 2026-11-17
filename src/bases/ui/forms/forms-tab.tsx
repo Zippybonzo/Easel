@@ -130,7 +130,7 @@ export function FormsTab({
                   aria-current={current?.id === f.id ? "true" : undefined}
                   onClick={() => onSelect(f.id)}
                   className={cn(
-                    "easel-hover flex h-[30px] w-full shrink-0 items-center gap-2 rounded-[8px] px-2 text-left text-[14px]",
+                    "easel-hover flex h-[30px] w-full shrink-0 items-center gap-2 rounded-[6px] px-2 text-left text-[14px]",
                     current?.id === f.id
                       ? "bg-[var(--bg-active)] font-medium"
                       : "hover:bg-[var(--bg-hover)]",
@@ -166,7 +166,7 @@ export function FormsTab({
           skeleton={
             <div className="p-8">
               <Skeleton className="mb-4 h-8 w-1/3" />
-              <Skeleton className="h-[300px] w-full" radius={12} />
+              <Skeleton className="h-[300px] w-full" radius={8} />
             </div>
           }
           // The reveal wrapper's grid row would otherwise grow with the builder, leaving its
@@ -298,7 +298,7 @@ function FormBuilder({
             </Tooltip>
           ) : null}
         </div>
-        <div className="mb-4 rounded-[8px] bg-[var(--bg-hover)] p-3">
+        <div className="mb-4 rounded-[6px] bg-[var(--bg-hover)] p-3">
           <div className="mb-2 flex items-center justify-between gap-3">
             <span className="text-[14px] font-medium">Share</span>
             <label className="flex cursor-pointer items-center gap-2 text-[13px] text-[var(--text-secondary)]">
@@ -404,7 +404,7 @@ function FormBuilder({
               .filter((f): f is NonNullable<typeof f> => !!f);
             const open = openQ === q.fieldId;
             return (
-              <div key={q.fieldId} className="rounded-[8px] border border-[var(--border)]">
+              <div key={q.fieldId} className="rounded-[6px] border border-[var(--border)]">
                 {/* Closed, a question is one row: a long form stays a list you can scan and
                     reorder, and the one being worked on opens in place. */}
                 <div className="flex items-center gap-0.5 p-1">
@@ -412,7 +412,7 @@ function FormBuilder({
                     type="button"
                     aria-expanded={open}
                     onClick={() => setOpenQ(open ? null : q.fieldId)}
-                    className="easel-hover flex h-7 min-w-0 flex-1 items-center gap-1.5 rounded-[8px] px-1.5 text-left text-[14px] hover:bg-[var(--bg-hover)] active:bg-[var(--bg-active)]"
+                    className="easel-hover flex h-7 min-w-0 flex-1 items-center gap-1.5 rounded-[6px] px-1.5 text-left text-[14px] hover:bg-[var(--bg-hover)] active:bg-[var(--bg-active)]"
                   >
                     <ChevronRight
                       size={14}
@@ -514,7 +514,7 @@ function FormBuilder({
                               type="button"
                               disabled={!canManage}
                               className={cn(
-                                "easel-hover flex h-6 items-center gap-1.5 rounded-[8px] px-1.5 hover:bg-[var(--bg-hover)] disabled:pointer-events-none disabled:opacity-40 data-[state=open]:bg-[var(--bg-hover)]",
+                                "easel-hover flex h-6 items-center gap-1.5 rounded-[6px] px-1.5 hover:bg-[var(--bg-hover)] disabled:pointer-events-none disabled:opacity-40 data-[state=open]:bg-[var(--bg-hover)]",
                                 q.showIf ? "text-[var(--accent)]" : "text-[var(--text-secondary)]",
                               )}
                             >
@@ -634,7 +634,7 @@ function FormBuilder({
         <p className="mb-3 px-6 text-center text-[12px] text-[var(--text-tertiary)]">
           Preview · Submitting here only checks the answers
         </p>
-        <div className="mx-6 overflow-hidden rounded-[12px] bg-[var(--bg-primary)] shadow-[var(--shadow-card)] min-[1400px]:mx-auto min-[1400px]:max-w-[680px]">
+        <div className="mx-6 overflow-hidden rounded-[8px] bg-[var(--bg-primary)] shadow-[var(--shadow-card)] min-[1400px]:mx-auto min-[1400px]:max-w-[680px]">
           <FormRenderer
             key={JSON.stringify(config.fields.map((q) => q.fieldId))}
             form={preview}
@@ -714,7 +714,7 @@ function DefaultValueInput({
         value={typeof value === "string" ? value : ""}
         disabled={disabled}
         onChange={(e) => onChange(e.target.value || null)}
-        className="mt-1.5 h-7 w-full rounded-[8px] bg-[var(--bg-input)] px-2 text-[13px] text-[var(--text-primary)] shadow-[inset_0_0_0_1px_var(--border)] outline-none transition-shadow focus:shadow-[var(--shadow-focus)] disabled:cursor-not-allowed disabled:opacity-50"
+        className="mt-1.5 h-7 w-full rounded-[6px] bg-[var(--bg-input)] px-2 text-[13px] text-[var(--text-primary)] shadow-[inset_0_0_0_1px_var(--border)] outline-none transition-shadow focus:shadow-[var(--shadow-focus)] disabled:cursor-not-allowed disabled:opacity-50"
       >
         <option value="">No default answer</option>
         {(field.config.options ?? []).map((o) => (

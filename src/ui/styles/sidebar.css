@@ -11,6 +11,72 @@
   height: var(--sidebar-row);
   flex-shrink: 0;
 }
+/* Rows also ease their opacity (a page being dragged dims, and comes back where it lands). */
+.easel-sidebar .easel-sidebar-row {
+  transition: background-color var(--dur-hover) var(--ease-out), color var(--dur-hover)
+    var(--ease-out), opacity var(--dur-fade) var(--ease-out);
+}
+/* A row darkens while pressed, as Notion's do; not when the press is on one of its own buttons. */
+.easel-sidebar .easel-sidebar-row:active:not(:has(button:active)) {
+  background-color: var(--sidebar-active);
+  transition-duration: var(--dur-press);
+}
+
+/* A page made a moment ago fades into the tree. */
+.easel-sidebar-new {
+  animation: easel-fade-in var(--dur-fade) var(--ease-out) backwards;
+}
+
+/*
+ * A page that just moved, came back from Trash or became a favourite (src/ui/app/landed.ts):
+ * its row glows once where it now is, so the eye finds it; a restored page also slides back in
+ * from where the tree's guides are. Colour and a 6px travel only.
+ */
+.easel-sidebar-row[data-landed] {
+  animation: easel-sidebar-landed 1.2s var(--ease-out);
+}
+.easel-sidebar-row[data-landed="restored"] {
+  animation: easel-sidebar-landed 1.2s var(--ease-out), easel-sidebar-return var(--dur-panel)
+    var(--ease-spatial) backwards;
+}
+@keyframes easel-sidebar-landed {
+  0%,
+  25% {
+    background-color: var(--accent-bg);
+  }
+}
+@keyframes easel-sidebar-return {
+  from {
+    opacity: 0;
+    translate: -6px 0;
+  }
+}
+/* Nothing moves in the glow, so it keeps its fade (an instant one would never be seen). */
+@media (prefers-reduced-motion: reduce) {
+  .easel-sidebar-row[data-landed] {
+    animation: easel-sidebar-landed 1.2s var(--ease-out) !important;
+  }
+}
+
+/* "Loading…" under a row waits a beat, so a quick load never flashes it. */
+.easel-sidebar-loading {
+  animation: easel-fade-in var(--dur-fade) var(--ease-out) 150ms backwards;
+}
+
+/*
+ * Collapsing, or a peek letting go: the sidebar slides away whole and fades only as it goes
+ * (.easel-sidebar-motion alone fades it out in the first few frames, before it has moved).
+ * Its floating shape (inset, rounded) waits until it is out of sight. Coming back keeps
+ * .easel-sidebar-motion's quick fade-in. Properties as listed in .easel-sidebar-motion.
+ */
+.easel-sidebar-motion[data-away] {
+  transition-duration: var(--dur-sidebar), var(--dur-sidebar), var(--dur-sidebar),
+    var(--dur-sidebar), var(--dur-sidebar), 0s, 0s, 0s;
+  transition-timing-function: var(--ease-spatial), var(--ease-spatial), var(--ease-in-out),
+    var(--ease-spatial), var(--ease-spatial), var(--ease-spatial), var(--ease-spatial),
+    var(--ease-spatial);
+  transition-delay: 0s, 0s, 0s, 0s, 0s, var(--dur-sidebar), var(--dur-sidebar), var(--dur-sidebar);
+}
 @media (pointer: coarse) {
   .easel-sidebar {
     --sidebar-row: 34px;
@@ -21,10 +87,10 @@
 }
 
 .easel-sidebar-navgroup {
-  margin-bottom: 14px;
+  margin-bottom: 12px;
 }
 .easel-sidebar-section {
-  margin-bottom: 14px;
+  margin-bottom: 12px;
 }
 .easel-sidebar-section:last-child,
 .easel-sidebar-navgroup:last-child {
@@ -32,7 +98,7 @@
 }
 .easel-sidebar[data-density="compact"] .easel-sidebar-navgroup,
 .easel-sidebar[data-density="compact"] .easel-sidebar-section {
-  margin-bottom: 10px;
+  margin-bottom: 8px;
 }
 
 .easel-sidebar-empty {
@@ -57,10 +123,15 @@
   background: var(--border-strong);
 }
 
+/* On pure black the sidebar's #0a0a0a is too close to the page to read as an edge: add a hairline. */
+:root[data-theme="amoled"] .easel-sidebar {
+  box-shadow: inset -1px 0 0 var(--border);
+}
+
 /* Trash keeps its own popover trigger; line it up with the other nav rows. */
 .easel-sidebar-trash > button {
   height: var(--sidebar-row);
-  gap: 8px;
+  gap: 6px;
   padding-left: 4px;
 }
 .easel-sidebar-trash > button > span:first-child {
@@ -159,7 +230,7 @@
   align-items: center;
   flex-shrink: 0;
   height: var(--tab);
-  border-radius: 8px;
+  border-radius: 6px;
   color: var(--sidebar-text);
   outline-offset: -2px;
   transition-property: grid-template-columns, background-color, color, transform;
@@ -306,4 +377,41 @@
     position: fixed;
     visibility: hidden;
   }
+}
+
+/*
+ * Route-change progress (src/ui/app/nav-progress.tsx): a quiet 2px line that runs out quickly,
+ * creeps while the route loads, then completes and fades. Its timings match FINISH_MS there.
+ */
+.easel-nav-progress {
+  position: fixed;
+  inset: 0 0 auto 0;
+  z-index: 90;
+  height: 2px;
+  background: var(--accent);
+  transform-origin: left center;
+  transform: scaleX(0);
+  opacity: 0;
+  pointer-events: none;
+}
+.easel-nav-progress[data-state="loading"] {
+  transform: scaleX(0.9);
+  opacity: 1;
+  transition: transform 10s cubic-bezier(0.05, 0.7, 0.1, 1), opacity var(--dur-hover) linear;
+}
+.easel-nav-progress[data-state="done"] {
+  transform: scaleX(1);
+  opacity: 0;
+  transition: transform var(--dur-pop-in) var(--ease-out), opacity var(--dur-fade) var(--ease-out)
+    var(--dur-pop-in);
+}
+
+/*
+ * The pending page over the one you are leaving (PendingOverlay in shell.tsx) appears at once,
+ * and hands over to what arrives beneath it (which is fading in) with a short crossfade.
+ * Linear, so the two together hold steady instead of dipping towards a blank page.
+ */
+.easel-pending-overlay[data-state="closed"] {
+  animation: easel-fade-out var(--dur-fade) linear both;
+  pointer-events: none;
 }

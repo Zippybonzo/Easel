@@ -100,9 +100,9 @@ function FilterButton({
         <button
           type="button"
           className={cn(
-            "easel-hover flex h-7 shrink-0 items-center gap-1.5 rounded-[8px] px-2 text-[13px] data-[state=open]:bg-[var(--bg-hover)]",
+            "easel-hover flex h-7 shrink-0 items-center gap-1.5 rounded-[6px] px-2 text-[13px] data-[state=open]:bg-[var(--bg-hover)]",
             count
-              ? "bg-[var(--accent-bg)] text-[var(--accent)]"
+              ? "bg-[var(--accent-bg)] text-[var(--accent-text)]"
               : "text-[var(--text-secondary)] hover:bg-[var(--bg-hover)]",
           )}
         >
@@ -685,9 +685,9 @@ export function QueryDialog({
                             })
                           }
                           className={cn(
-                            "easel-hover flex h-6 items-center gap-1 rounded-[8px] border px-1.5 text-[12px]",
+                            "easel-hover flex h-6 items-center gap-1 rounded-[6px] border px-1.5 text-[12px]",
                             on
-                              ? "border-transparent bg-[var(--accent-bg)] text-[var(--accent)]"
+                              ? "border-transparent bg-[var(--accent-bg)] text-[var(--accent-text)]"
                               : "border-[var(--border)] text-[var(--text-secondary)] hover:bg-[var(--bg-hover)]",
                           )}
                         >
@@ -855,19 +855,19 @@ export function QueryDialog({
                 type="button"
                 aria-expanded={showText}
                 onClick={() => setShowText((v) => !v)}
-                className="easel-hover -ml-1.5 flex h-7 items-center gap-1.5 rounded-[8px] px-1.5 text-[13px] text-[var(--text-secondary)] hover:bg-[var(--bg-hover)]"
+                className="easel-hover -ml-1.5 flex h-7 items-center gap-1.5 rounded-[6px] px-1.5 text-[13px] text-[var(--text-secondary)] hover:bg-[var(--bg-hover)]"
               >
                 <Code2 size={14} aria-hidden /> {showText ? "Hide query" : "Show as query"}
               </button>
             </Row>
             {showText ? (
-              <pre className="easel-scroll overflow-x-auto rounded-[8px] bg-[var(--bg-secondary)] px-3 py-2.5 font-mono text-[12px] leading-[18px] text-[var(--text-secondary)]">
+              <pre className="easel-scroll overflow-x-auto rounded-[6px] bg-[var(--bg-secondary)] px-3 py-2.5 font-mono text-[12px] leading-[18px] text-[var(--text-secondary)]">
                 {text || "Choose a table to start."}
               </pre>
             ) : null}
           </div>
 
-          <div className="mx-5 mb-4 flex min-h-[160px] flex-1 flex-col overflow-hidden rounded-[12px] border border-[var(--border)]">
+          <div className="mx-5 mb-4 flex min-h-[160px] flex-1 flex-col overflow-hidden rounded-[8px] border border-[var(--border)]">
             {problem ? (
               <EmptyState compact className="flex-1" icon={<Search size={16} />} title={problem} />
             ) : failed ? (

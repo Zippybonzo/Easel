@@ -37,7 +37,7 @@ import { type SettingsPanel, WidgetSettings, panelWidth } from "./widget-setting
 
 // The toolbar is tight, so the focus ring sits inside each button rather than over its neighbours.
 const toolButton =
-  "easel-hover flex h-6 w-6 items-center justify-center rounded-[8px] text-[var(--text-tertiary)] hover:bg-[var(--bg-hover)] focus-visible:outline-offset-[-2px] hover:text-[var(--text-secondary)] focus-visible:bg-[var(--bg-hover)] focus-visible:text-[var(--text-secondary)] active:bg-[var(--bg-active)] data-[state=open]:bg-[var(--bg-hover)] data-[state=open]:text-[var(--text-secondary)]";
+  "easel-hover flex h-6 w-6 items-center justify-center rounded-[6px] text-[var(--text-tertiary)] hover:bg-[var(--bg-hover)] focus-visible:outline-offset-[-2px] hover:text-[var(--text-secondary)] focus-visible:bg-[var(--bg-hover)] focus-visible:text-[var(--text-secondary)] active:bg-[var(--bg-active)] data-[state=open]:bg-[var(--bg-hover)] data-[state=open]:text-[var(--text-secondary)]";
 
 export function WidgetCard({
   widget,
@@ -99,7 +99,7 @@ export function WidgetCard({
       data-widget={widget.id}
       data-kind={widget.kind}
       className={cn(
-        "group/widget relative flex min-w-0 flex-col rounded-[12px] bg-[var(--bg-primary)] shadow-[var(--shadow-card)]",
+        "group/widget relative flex min-w-0 flex-col rounded-[8px] bg-[var(--bg-primary)] shadow-[var(--shadow-card)]",
         isDragging && "z-[1] opacity-40",
       )}
     >
@@ -125,7 +125,7 @@ export function WidgetCard({
         aria-label={`${title} actions`}
         className={cn(
           // 10px outside, 8px buttons, 2px between them: the nested radius.
-          "absolute right-2 top-[7px] z-[2] flex items-center gap-px rounded-[10px] bg-[var(--bg-primary)] p-0.5 opacity-0 shadow-[0_0_0_1px_var(--border),var(--shadow-card)] transition-opacity",
+          "absolute right-2 top-[7px] z-[2] flex items-center gap-px rounded-[8px] bg-[var(--bg-primary)] p-0.5 opacity-0 shadow-[0_0_0_1px_var(--border),var(--shadow-card)] transition-opacity",
           "focus-within:opacity-100 group-hover/widget:opacity-100 group-focus-within/widget:opacity-100 has-[[data-state=open]]:opacity-100 [@media(pointer:coarse)]:opacity-100",
           editing && "opacity-100",
         )}
@@ -229,10 +229,10 @@ export function WidgetGhost({ widget }: { widget: DashboardWidget }) {
   const meta = presetMeta[presetOf(widget)];
   return (
     <div
-      className="flex h-[76px] w-[260px] cursor-grabbing items-center gap-3 rounded-[12px] border border-[var(--border-strong)] bg-[var(--bg-primary)] px-3.5"
+      className="flex h-[76px] w-[260px] cursor-grabbing items-center gap-3 rounded-[8px] border border-[var(--border-strong)] bg-[var(--bg-primary)] px-3.5"
       style={{ boxShadow: "var(--shadow-popover)", rotate: "1.2deg" }}
     >
-      <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[8px] bg-[var(--bg-hover)] text-[var(--text-secondary)]">
+      <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[6px] bg-[var(--bg-hover)] text-[var(--text-secondary)]">
         {meta.icon(16)}
       </span>
       <span className="min-w-0">
@@ -249,7 +249,7 @@ export function WidgetGhost({ widget }: { widget: DashboardWidget }) {
 
 function Locked({ missing }: { missing: boolean }) {
   return (
-    <div className="flex flex-1 items-center gap-2 rounded-[8px] bg-[var(--bg-hover)] px-3 py-3 text-[13px] text-[var(--text-secondary)]">
+    <div className="flex flex-1 items-center gap-2 rounded-[6px] bg-[var(--bg-hover)] px-3 py-3 text-[13px] text-[var(--text-secondary)]">
       <Lock size={14} className="shrink-0 text-[var(--text-tertiary)]" />
       {missing
         ? "This widget’s data source was removed from the database."
@@ -309,7 +309,7 @@ function ChartBody({
           : "Nothing to chart yet."}
       </Prompt>
     );
-  if (entry.loading) return <Skeleton className="w-full rounded-[8px]" style={{ height }} />;
+  if (entry.loading) return <Skeleton className="w-full rounded-[6px]" style={{ height }} />;
   if (entry.error)
     return (
       <div className="flex flex-1 items-center" style={{ minHeight: height }}>
@@ -400,7 +400,7 @@ function NumberBody({
   if (entry.loading)
     return (
       <div className="flex flex-1 flex-col justify-center gap-2 py-1">
-        <Skeleton className="h-[40px] w-[45%] rounded-[8px]" />
+        <Skeleton className="h-[40px] w-[45%] rounded-[6px]" />
         <Skeleton className="h-[12px] w-[70%] rounded-[4px]" />
       </div>
     );
@@ -455,7 +455,7 @@ const capitalise = (s: string) => (s ? s[0]!.toUpperCase() + s.slice(1) : s);
 function ViewBody({ widget, active }: { widget: DashboardWidget; active: boolean }) {
   const api = useDashboard();
   const mounted = useLatch(active);
-  if (!mounted) return <Skeleton className="h-[160px] w-full rounded-[8px]" />;
+  if (!mounted) return <Skeleton className="h-[160px] w-full rounded-[6px]" />;
   return (
     <div className="easel-dashboard-view -mx-1 min-w-0">
       <MiniView

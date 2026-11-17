@@ -10,7 +10,10 @@ import { ArrowRight, Bell, Check, Users } from "@/ui/icons";
 import { PageIcon } from "@/ui/page-icon";
 import { useToast } from "@/ui/toast";
 import Link from "next/link";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+
+/** A row that goes away folds shut first (.easel-collapse-rows, --dur-collapse). */
+const LEAVE_MS = 180;
 
 /** One row of "Needs you", already worded by the server (it knows the viewer's zone). */
 export type NeedsRow = {
@@ -48,18 +51,45 @@ export function NeedsYou({
   inboxHref: string;
 }) {
   const [gone, setGone] = useState<ReadonlySet<string>>(new Set());
+  // Rows on their way out: still listed, folding shut, so the rows below close up smoothly.
+  const [leaving, setLeaving] = useState<ReadonlySet<string>>(new Set());
+  const timers = useRef(new Map<string, ReturnType<typeof setTimeout>>());
   const { unreadCount, setUnreadCount } = useWorkspace();
   const unreadRef = useRef(unreadCount);
   unreadRef.current = unreadCount;
   const { toast } = useToast();
 
-  const hide = (key: string, on = true) =>
-    setGone((prev) => {
-      const next = new Set(prev);
-      if (on) next.add(key);
-      else next.delete(key);
-      return next;
-    });
+  useEffect(() => {
+    const pending = timers.current;
+    return () => {
+      for (const timer of pending.values()) clearTimeout(timer);
+    };
+  }, []);
+
+  const toggle = (set: ReadonlySet<string>, key: string, on: boolean) => {
+    const next = new Set(set);
+    if (on) next.add(key);
+    else next.delete(key);
+    return next;
+  };
+
+  const hide = (key: string, on = true) => {
+    clearTimeout(timers.current.get(key));
+    timers.current.delete(key);
+    setLeaving((prev) => toggle(prev, key, on));
+    if (!on) {
+      setGone((prev) => toggle(prev, key, false));
+      return;
+    }
+    timers.current.set(
+      key,
+      setTimeout(() => {
+        timers.current.delete(key);
+        setGone((prev) => toggle(prev, key, true));
+        setLeaving((prev) => toggle(prev, key, false));
+      }, LEAVE_MS),
+    );
+  };
 
   const read = async (row: NeedsRow, withUndo: boolean) => {
     const ids = row.notificationIds;
@@ -70,7 +100,7 @@ export function NeedsYou({
     } catch {
       if (withUndo) {
         hide(row.key, false);
-        toast("Couldn't mark it as read", { tone: "error" });
+        toast("Couldn’t mark it as read", { tone: "error" });
       }
       return;
     }
@@ -85,7 +115,7 @@ export function NeedsYou({
               hide(row.key, false);
               setUnreadCount(unreadRef.current + ids.length);
             })
-            .catch(() => toast("Couldn't mark it as unread again", { tone: "error" })),
+            .catch(() => toast("Couldn’t mark it as unread again", { tone: "error" })),
       },
     });
   };
@@ -110,79 +140,86 @@ export function NeedsYou({
       }
     >
       <ul
-        className="flex flex-col rounded-[12px] bg-[var(--bg-primary)] p-1"
+        className="flex flex-col rounded-[8px] bg-[var(--bg-primary)] p-1"
         style={{ boxShadow: "var(--shadow-card)" }}
       >
         {visible.map((row) => (
           <li
             key={row.key}
-            className="easel-hover group relative flex min-h-12 flex-wrap items-center gap-x-3 gap-y-1 rounded-[8px] px-2 py-1.5 hover:bg-[var(--bg-hover)] sm:flex-nowrap"
+            className="easel-collapse-rows"
+            data-open={!leaving.has(row.key)}
+            inert={leaving.has(row.key)}
           >
-            <Link
-              href={row.href}
-              prefetch={false}
-              onClick={() => void read(row, false)}
-              className={cn(
-                "flex min-w-0 flex-1 items-center gap-3 outline-none after:absolute after:inset-0 after:rounded-[8px] focus-visible:after:shadow-[var(--shadow-focus)]",
-                // On a phone a request's answer goes on its own line under the title.
-                row.request && "basis-full sm:basis-auto",
-              )}
-            >
-              <span className="flex h-5 w-5 shrink-0 items-center justify-center">
-                {row.kind === "teamspace" ? (
-                  <Users size={16} className="text-[var(--text-secondary)]" />
-                ) : (
-                  <PageIcon icon={row.icon as never} size={16} kind={row.kind as never} />
-                )}
-              </span>
-              <span className="flex min-w-0 flex-1 flex-col">
-                <span
+            {/* Clipped only while folding, so a focused row keeps its whole focus ring. */}
+            <div className={cn("min-h-0", leaving.has(row.key) && "overflow-hidden")}>
+              <div className="easel-hover group relative flex min-h-12 flex-wrap items-center gap-x-3 gap-y-1 rounded-[6px] px-2 py-1.5 hover:bg-[var(--bg-hover)] sm:flex-nowrap">
+                <Link
+                  href={row.href}
+                  prefetch={false}
+                  onClick={() => void read(row, false)}
                   className={cn(
-                    "truncate text-[14px] leading-5",
-                    row.titleFallback && "text-[var(--text-tertiary)]",
+                    "flex min-w-0 flex-1 items-center gap-3 outline-none after:absolute after:inset-0 after:rounded-[6px] focus-visible:after:shadow-[var(--shadow-focus)]",
+                    // On a phone a request's answer goes on its own line under the title.
+                    row.request && "basis-full sm:basis-auto",
                   )}
                 >
-                  {row.title}
-                </span>
-                <span
-                  className={cn(
-                    "truncate text-[12px] leading-4",
-                    row.tone === "danger"
-                      ? "text-[var(--danger-text)]"
-                      : "text-[var(--text-secondary)]",
-                  )}
-                >
-                  {row.line}
-                  {row.snippet ? (
-                    <span className="text-[var(--text-tertiary)]"> · {row.snippet}</span>
-                  ) : null}
-                </span>
-              </span>
-            </Link>
-            {/* Above the row's link layer, so the buttons answer instead of opening the page. */}
-            {row.request ? (
-              <AccessRequestActions
-                requestId={row.request.id}
-                name={row.request.name}
-                guest={row.request.guest}
-                onResolved={(status) => {
-                  hide(row.key, status !== "pending");
-                  if (status !== "pending") void read(row, false);
-                }}
-                className="relative ml-8 shrink-0 sm:ml-0"
-              />
-            ) : row.group === "mention" && row.notificationIds.length ? (
-              <Button
-                size="xs"
-                variant="subtle"
-                onClick={() => void read(row, true)}
-                className="relative shrink-0 opacity-100 sm:opacity-0 sm:focus-visible:opacity-100 sm:group-hover:opacity-100 [@media(pointer:coarse)]:h-9 [@media(pointer:coarse)]:opacity-100"
-                aria-label={`Mark ${row.title} as read`}
-              >
-                <Check size={14} />
-                <span className="hidden sm:inline">Mark read</span>
-              </Button>
-            ) : null}
+                  <span className="flex h-5 w-5 shrink-0 items-center justify-center">
+                    {row.kind === "teamspace" ? (
+                      <Users size={16} className="text-[var(--text-secondary)]" />
+                    ) : (
+                      <PageIcon icon={row.icon as never} size={16} kind={row.kind as never} />
+                    )}
+                  </span>
+                  <span className="flex min-w-0 flex-1 flex-col">
+                    <span
+                      className={cn(
+                        "truncate text-[14px] leading-5",
+                        row.titleFallback && "text-[var(--text-tertiary)]",
+                      )}
+                    >
+                      {row.title}
+                    </span>
+                    <span
+                      className={cn(
+                        "truncate text-[12px] leading-4",
+                        row.tone === "danger"
+                          ? "text-[var(--danger-text)]"
+                          : "text-[var(--text-secondary)]",
+                      )}
+                    >
+                      {row.line}
+                      {row.snippet ? (
+                        <span className="text-[var(--text-tertiary)]"> · {row.snippet}</span>
+                      ) : null}
+                    </span>
+                  </span>
+                </Link>
+                {/* Above the row's link layer, so the buttons answer instead of opening the page. */}
+                {row.request ? (
+                  <AccessRequestActions
+                    requestId={row.request.id}
+                    name={row.request.name}
+                    guest={row.request.guest}
+                    onResolved={(status) => {
+                      hide(row.key, status !== "pending");
+                      if (status !== "pending") void read(row, false);
+                    }}
+                    className="relative ml-8 shrink-0 sm:ml-0"
+                  />
+                ) : row.group === "mention" && row.notificationIds.length ? (
+                  <Button
+                    size="xs"
+                    variant="subtle"
+                    onClick={() => void read(row, true)}
+                    className="relative shrink-0 opacity-100 sm:opacity-0 sm:focus-visible:opacity-100 sm:group-hover:opacity-100 [@media(pointer:coarse)]:h-9 [@media(pointer:coarse)]:opacity-100"
+                    aria-label={`Mark ${row.title} as read`}
+                  >
+                    <Check size={14} />
+                    <span className="hidden sm:inline">Mark read</span>
+                  </Button>
+                ) : null}
+              </div>
+            </div>
           </li>
         ))}
       </ul>

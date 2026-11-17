@@ -20,7 +20,7 @@ const timeMeta = (id: "created_time" | "last_edited_time", label: string, icon: 
     icon,
     group: "computed",
     isComputed: true,
-    defaultConfig: () => ({ dateFormat: "full", timeFormat: "default" }),
+    defaultConfig: () => ({ dateFormat: "default", timeFormat: "default" }),
     empty: () => null,
     isEmpty: (v: TimeMetaValue) => !v,
     toText: (v: TimeMetaValue, cfg?: Partial<TimeMetaConfig>) =>
@@ -28,7 +28,7 @@ const timeMeta = (id: "created_time" | "last_edited_time", label: string, icon: 
         ? formatDateValue(
             { start: v, hasTime: true },
             {
-              dateFormat: (cfg?.dateFormat ?? "full") as any,
+              dateFormat: (cfg?.dateFormat ?? "default") as any,
               timeFormat: (cfg?.timeFormat ?? "default") as any,
             },
           )

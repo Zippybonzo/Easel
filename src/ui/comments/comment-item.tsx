@@ -303,8 +303,8 @@ export function CommentRow({
           ) : null}
         </div>
         {!editing ? (
-          // 10px corners: the 8px buttons sit inside 2px of padding.
-          <div className="absolute -top-1 right-0 flex items-center gap-0.5 rounded-[10px] bg-[var(--bg-primary)] p-0.5 opacity-0 shadow-[var(--shadow-popover)] transition-opacity focus-within:opacity-100 group-hover/comment:opacity-100 has-[[data-state=open]]:opacity-100 [@media(pointer:coarse)]:opacity-100 [@media(pointer:coarse)]:shadow-none">
+          // 8px corners: the 6px buttons sit inside 2px of padding.
+          <div className="absolute -top-1 right-0 flex items-center gap-0.5 rounded-[8px] bg-[var(--bg-primary)] p-0.5 opacity-0 shadow-[var(--shadow-popover)] transition-opacity focus-within:opacity-100 group-hover/comment:opacity-100 has-[[data-state=open]]:opacity-100 [@media(pointer:coarse)]:opacity-100 [@media(pointer:coarse)]:shadow-none">
             {canReact ? <ReactButton onPick={onReact} /> : null}
             <Menu>
               <Tooltip label="More actions" side="top">

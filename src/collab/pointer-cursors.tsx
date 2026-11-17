@@ -209,7 +209,7 @@ export function PointerCursors({
               fontWeight: 600,
               lineHeight: "16px",
               padding: "1px 6px",
-              borderRadius: 6,
+              borderRadius: 4,
               whiteSpace: "nowrap",
               boxShadow: "0 1px 3px rgba(0,0,0,.25)",
               maxWidth: 160,

@@ -116,6 +116,12 @@ export type AiModelRef = {
    */
   imageRatios?: string[];
   imageReferences?: boolean;
+  /**
+   * Image models: whether any provider serves it with Zero Data Retention, which a workspace with
+   * zero retention on needs (without it, OpenRouter finds nowhere to send the request). Unset when
+   * unknown (older snapshots, or the list couldn't be read): such a model is still offered.
+   */
+  imageZdr?: boolean;
 };
 
 /** A catalog entry: a ref plus what only the browser in the admin console needs. */

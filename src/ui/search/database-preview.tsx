@@ -49,7 +49,7 @@ export function DatabasePreviewTable({ database }: { database: DatabasePreview }
     <div className="mt-4">
       {view ? (
         <div className="flex items-center border-b border-[var(--border)] pb-1.5">
-          <span className="flex h-6 min-w-0 items-center gap-1.5 rounded-[8px] bg-[var(--bg-hover)] px-2 text-[12px] font-medium text-[var(--text-primary)]">
+          <span className="flex h-6 min-w-0 items-center gap-1.5 rounded-[6px] bg-[var(--bg-hover)] px-2 text-[12px] font-medium text-[var(--text-primary)]">
             <Icon
               name={layoutIcons[view.layout] ?? layoutIcons.table}
               size={14}

@@ -9,12 +9,14 @@ import { peekNavigation, subscribeNavigation } from "./nav-intent";
 const SHOW_AFTER_MS = 140;
 /** A route that never arrives should not leave the bar crawling forever. */
 const GIVE_UP_MS = 12_000;
-const FADE_MS = 420;
+/** The "done" state's run to the end and fade (--dur-pop-in, then --dur-fade), with slack. */
+const FINISH_MS = 300;
 
 /**
  * A thin bar along the top edge that crawls while a route change is in flight and completes
  * when the new route's pathname arrives. Driven by link clicks and by `announceNavigation`, and
- * styled in globals.css (`.easel-progress`); the global reduced-motion rule flattens its easing.
+ * styled in src/ui/styles/sidebar.css (`.easel-nav-progress`); the global reduced-motion rule
+ * flattens its easing.
  */
 export function NavProgress() {
   const pathname = usePathname();
@@ -46,7 +48,7 @@ export function NavProgress() {
       el.dataset.state = "done";
       timers.current.reset = window.setTimeout(() => {
         el.dataset.state = "idle";
-      }, FADE_MS);
+      }, FINISH_MS);
     },
   });
 
@@ -69,7 +71,8 @@ export function NavProgress() {
     document.addEventListener("click", onClick);
     const offIntent = subscribeNavigation(() => {
       const intent = peekNavigation();
-      if (intent && window.location.pathname !== `/${intent.id}`) start();
+      // A page being made is already on screen and taking keys: nothing to wait for.
+      if (intent && !intent.fresh && window.location.pathname !== `/${intent.id}`) start();
     });
     return () => {
       document.removeEventListener("click", onClick);
@@ -90,5 +93,5 @@ export function NavProgress() {
     [],
   );
 
-  return <div ref={ref} className="easel-progress" data-state="idle" aria-hidden />;
+  return <div ref={ref} className="easel-nav-progress" data-state="idle" aria-hidden />;
 }

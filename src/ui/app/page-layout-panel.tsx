@@ -44,7 +44,7 @@ import {
   resolvePageWidth,
   resolvedIconPosition,
   setTitleAlign,
-} from "@/lib/page-style";
+} from "@/lib/page-style-core";
 import { useIsMobile } from "@/lib/use-media-query";
 import { GRADIENTS } from "@/ui/gradients";
 import {
@@ -62,7 +62,6 @@ import {
   List,
   ListTree,
   MessageSquare,
-  Palette,
   RotateCcw,
   Star,
   X,
@@ -288,7 +287,7 @@ function MiniChoice<T extends string>({
         <button
           type="button"
           aria-label={label}
-          className="easel-hover flex h-6 shrink-0 items-center gap-0.5 rounded-[6px] px-1.5 text-[12px] text-[var(--text-tertiary)] hover:bg-[var(--bg-active)] hover:text-[var(--text-secondary)]"
+          className="easel-hover flex h-6 shrink-0 items-center gap-0.5 rounded-[4px] px-1.5 text-[12px] text-[var(--text-tertiary)] hover:bg-[var(--bg-active)] hover:text-[var(--text-secondary)]"
         >
           {options.find((o) => o.value === value)?.label}
           <ChevronDown size={12} />
@@ -373,7 +372,7 @@ function ModuleRow({
           aria-label={on ? `Hide ${meta.label}` : `Show ${meta.label}`}
           aria-pressed={on}
           onClick={onToggle}
-          className="easel-hover flex h-6 w-6 shrink-0 items-center justify-center rounded-[6px] text-[var(--text-tertiary)] hover:bg-[var(--bg-active)] hover:text-[var(--text-secondary)]"
+          className="easel-hover flex h-6 w-6 shrink-0 items-center justify-center rounded-[4px] text-[var(--text-tertiary)] hover:bg-[var(--bg-active)] hover:text-[var(--text-secondary)]"
         >
           {on ? <Eye size={15} /> : <EyeOff size={15} />}
         </button>
@@ -919,7 +918,7 @@ export function PageLayoutPanel({
           <button
             type="button"
             onClick={() => void matchCover()}
-            className="easel-hover mt-1 rounded-[6px] px-1.5 py-0.5 text-[12px] text-[var(--accent)] hover:bg-[var(--bg-hover)]"
+            className="easel-hover mt-1 rounded-[4px] px-1.5 py-0.5 text-[12px] text-[var(--accent)] hover:bg-[var(--bg-hover)]"
           >
             Match cover
           </button>
@@ -1077,7 +1076,7 @@ export function PageLayoutPanel({
     >
       <PanelHeader title="Customize page" onClose={close} />
       <div className="px-2 pb-1.5">
-        <div role="tablist" className="flex rounded-[8px] bg-[var(--bg-hover)] p-0.5">
+        <div role="tablist" className="flex rounded-[6px] bg-[var(--bg-hover)] p-0.5">
           {(
             [
               ["layout", "Layout"],
@@ -1091,20 +1090,21 @@ export function PageLayoutPanel({
               aria-selected={tab === id}
               onClick={() => setTab(id)}
               className={cn(
-                "easel-hover flex h-[26px] flex-1 items-center justify-center gap-1.5 rounded-[6px] text-[13px] font-medium",
+                "easel-hover flex h-[26px] flex-1 items-center justify-center rounded-[4px] text-[13px] font-medium",
                 tab === id
                   ? "bg-[var(--bg-primary)] text-[var(--text-primary)] shadow-[var(--shadow-card)]"
                   : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]",
               )}
             >
-              {id === "style" ? <Palette size={14} /> : null}
               {label}
             </button>
           ))}
         </div>
       </div>
       <div className="easel-scroll easel-touch-scroll min-h-0 flex-1 overflow-y-auto px-1 pb-1">
-        {tab === "layout" ? layoutTab : styleTab}
+        <div key={tab} className="easel-fade">
+          {tab === "layout" ? layoutTab : styleTab}
+        </div>
         {mobile ? footer : null}
       </div>
       {mobile ? null : footer}

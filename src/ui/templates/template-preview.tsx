@@ -314,7 +314,7 @@ function CardBody({
 }
 
 const cardClass =
-  "overflow-hidden rounded-[8px] bg-[var(--bg-primary)] shadow-[var(--shadow-card)]";
+  "overflow-hidden rounded-[6px] bg-[var(--bg-primary)] shadow-[var(--shadow-card)]";
 
 function PreviewBoard({
   view,
@@ -347,7 +347,7 @@ function PreviewBoard({
             </span>
           </div>
           <div
-            className="flex flex-col gap-2 rounded-[12px] p-1"
+            className="flex flex-col gap-2 rounded-[8px] p-1"
             style={{
               background:
                 view.options.colorColumns && group.color
@@ -819,7 +819,7 @@ export function TemplatePreview({
               aria-selected={active}
               onClick={() => setSelected(viewKey(v))}
               className={cn(
-                "easel-hover flex h-7 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-[8px] px-2 text-[14px] font-medium",
+                "easel-hover flex h-7 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-[6px] px-2 text-[14px] font-medium",
                 active
                   ? "bg-[var(--bg-hover)] text-[var(--text-primary)]"
                   : "text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]",

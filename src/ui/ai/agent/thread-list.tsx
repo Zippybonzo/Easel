@@ -50,15 +50,32 @@ function loadAgentNames() {
   return value;
 }
 
-export function relativeDay(iso: string): string {
-  const then = new Date(iso);
-  const now = new Date();
-  const days = Math.floor(
-    (now.setHours(0, 0, 0, 0) - new Date(iso).setHours(0, 0, 0, 0)) / 86_400_000,
+/** Whole calendar days between `iso` and `now` (rounded, so a clock change doesn't skew it). */
+const daysAgo = (iso: string, now: Date) =>
+  Math.round(
+    (new Date(now).setHours(0, 0, 0, 0) - new Date(iso).setHours(0, 0, 0, 0)) / 86_400_000,
   );
-  if (days <= 0) return then.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
+
+export type ThreadDay = "Today" | "Yesterday" | "Past week" | "Older";
+
+/** The heading a conversation sits under, the same in the panel, the hub and quick find. */
+export function threadDay(iso: string, now = new Date()): ThreadDay {
+  const days = daysAgo(iso, now);
+  return days <= 0 ? "Today" : days === 1 ? "Yesterday" : days < 7 ? "Past week" : "Older";
+}
+
+/**
+ * When, beside a conversation: the time today (in the reader's own clock, so never a bare
+ * “2:53”), the weekday this week, the date before that. Under a day heading, yesterday's
+ * rows give their time too, since the heading already says which day.
+ */
+export function relativeDay(iso: string, grouped = false): string {
+  const then = new Date(iso);
+  const days = daysAgo(iso, new Date());
+  if (days <= 0 || (grouped && days === 1))
+    return then.toLocaleTimeString(undefined, { timeStyle: "short" });
   if (days === 1) return "Yesterday";
-  if (days < 7) return then.toLocaleDateString(undefined, { weekday: "long" });
+  if (days < 7) return then.toLocaleDateString(undefined, { weekday: "short" });
   return then.toLocaleDateString(undefined, { day: "numeric", month: "short" });
 }
 
@@ -115,23 +132,15 @@ export function useThreads(query: string, limit = 30) {
   return { threads, failed, names, reload: load, setThreads };
 }
 
-/** Today, the previous seven days, and everything older: how Notion groups recents. */
+/** Today, yesterday, the past week, and everything older: how Notion groups recents. */
 export function groupThreads(
   threads: ThreadRow[],
   now = new Date(),
-): { label: string; items: ThreadRow[] }[] {
-  const today = new Date(now).setHours(0, 0, 0, 0);
-  const groups = [
-    { label: "Today", items: [] as ThreadRow[] },
-    { label: "Previous 7 days", items: [] as ThreadRow[] },
-    { label: "Older", items: [] as ThreadRow[] },
-  ];
-  for (const thread of threads) {
-    const days = Math.floor(
-      (today - new Date(thread.lastMessageAt).setHours(0, 0, 0, 0)) / 86_400_000,
-    );
-    groups[days <= 0 ? 0 : days <= 7 ? 1 : 2]?.items.push(thread);
-  }
+): { label: ThreadDay; items: ThreadRow[] }[] {
+  const labels: ThreadDay[] = ["Today", "Yesterday", "Past week", "Older"];
+  const groups = labels.map((label) => ({ label, items: [] as ThreadRow[] }));
+  for (const thread of threads)
+    groups[labels.indexOf(threadDay(thread.lastMessageAt, now))]?.items.push(thread);
   return groups.filter((g) => g.items.length);
 }
 
@@ -207,7 +216,7 @@ function RenameInput({
       }}
       aria-label="Conversation title"
       className={cn(
-        "h-8 rounded-[8px] bg-[var(--bg-primary)] px-2 text-[14px] outline-none shadow-[var(--shadow-focus)] [@media(pointer:coarse)]:text-[16px]",
+        "h-8 rounded-[6px] bg-[var(--bg-primary)] px-2 text-[14px] outline-none shadow-[var(--shadow-focus)] [@media(pointer:coarse)]:text-[16px]",
         className,
       )}
     />
@@ -227,7 +236,7 @@ function ThreadMenu({
           type="button"
           aria-label={`More options for ${title}`}
           className={cn(
-            "easel-tap-target flex h-6 w-6 items-center justify-center rounded-[6px] text-[var(--text-tertiary)] outline-none hover:bg-[var(--bg-active)] hover:text-[var(--text-primary)] focus-visible:shadow-[var(--shadow-focus)] data-[state=open]:opacity-100",
+            "easel-tap-target flex h-6 w-6 items-center justify-center rounded-[4px] text-[var(--text-tertiary)] outline-none hover:bg-[var(--bg-active)] hover:text-[var(--text-primary)] focus-visible:shadow-[var(--shadow-focus)] data-[state=open]:opacity-100",
             className,
           )}
         >
@@ -252,7 +261,8 @@ function ThreadMenu({
 
 const threadTitle = (thread: ThreadRow, names: Names) => {
   const agent = thread.agentId ? names.get(thread.agentId) : null;
-  return thread.title || (agent ? `Messages from ${agent.name}` : "New chat");
+  // “Untitled”, as an untitled page is: “New chat” is the button beside this list.
+  return thread.title || (agent ? `Messages from ${agent.name}` : "Untitled chat");
 };
 
 type ListProps = {
@@ -289,10 +299,11 @@ function RecentThreads({ activeId, onOpen, limit = 30, searchable = true, emptyH
   };
 
   const search = !searchable ? null : searching ? (
-    <label className="flex h-7 w-[min(240px,70vw)] items-center gap-1.5 rounded-[8px] px-2 text-[var(--text-tertiary)] shadow-[inset_0_0_0_1px_var(--border)] focus-within:shadow-[var(--shadow-focus)]">
+    <label className="flex h-7 w-[min(240px,70vw)] items-center gap-1.5 rounded-[6px] px-2 text-[var(--text-tertiary)] shadow-[inset_0_0_0_1px_var(--border)] focus-within:shadow-[var(--shadow-focus)]">
       <Search size={14} className="shrink-0" />
       <input
         autoFocus
+        data-bare=""
         value={query}
         onChange={(e) => setQuery(e.target.value)}
         onBlur={() => {
@@ -313,7 +324,7 @@ function RecentThreads({ activeId, onOpen, limit = 30, searchable = true, emptyH
         aria-label="Close search"
         onMouseDown={(e) => e.preventDefault()}
         onClick={closeSearch}
-        className="easel-tap-target flex h-5 w-5 shrink-0 items-center justify-center rounded-[5px] hover:bg-[var(--bg-hover)] focus-visible:shadow-[var(--shadow-focus)]"
+        className="easel-tap-target flex h-5 w-5 shrink-0 items-center justify-center rounded-[4px] hover:bg-[var(--bg-hover)] focus-visible:shadow-[var(--shadow-focus)]"
       >
         <X size={12} />
       </button>
@@ -411,7 +422,7 @@ function RecentThreads({ activeId, onOpen, limit = 30, searchable = true, emptyH
                   meta={
                     <span className="transition-opacity duration-[var(--dur-hover)] [li:focus-within_&]:opacity-0 [li:hover_&]:opacity-0 [@media(pointer:coarse)]:hidden">
                       {agent ? <span className="hidden sm:inline">{agent.name} · </span> : null}
-                      {relativeDay(thread.lastMessageAt)}
+                      {relativeDay(thread.lastMessageAt, true)}
                     </span>
                   }
                   trailing={<ThreadMenu thread={thread} title={title} actions={actions} />}
@@ -437,28 +448,30 @@ function PanelThreads({
   const { threads, failed, names, reload, setThreads } = useThreads(query, limit);
   const actions = useThreadActions(reload, setThreads);
   const working = useSyncExternalStore(subscribeLive, liveThreadIds, liveThreadIds);
+  const groups = groupThreads(threads ?? []);
 
   return (
     <div className="flex flex-col">
       {searchable ? (
-        <label className="mx-1 mb-1 flex h-8 items-center gap-1.5 rounded-[8px] bg-[var(--bg-hover)] px-2 text-[var(--text-tertiary)] focus-within:shadow-[var(--shadow-focus)]">
-          <Search size={14} />
-          <input
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            placeholder="Search conversations"
-            aria-label="Search conversations"
-            className="min-w-0 flex-1 bg-transparent text-[14px] text-[var(--text-primary)] outline-none placeholder:text-[var(--text-tertiary)] [@media(pointer:coarse)]:text-[16px]"
-          />
-        </label>
+        // Stays at the top while a long history scrolls under it.
+        <div className="sticky top-0 z-10 -mx-1 -mt-1 bg-[var(--bg-primary)] px-1 pb-1 pt-1">
+          <label className="mx-1 flex h-8 items-center gap-1.5 rounded-[6px] bg-[var(--bg-hover)] px-2 text-[var(--text-tertiary)] focus-within:shadow-[var(--shadow-focus)]">
+            <Search size={14} />
+            <input
+              data-bare=""
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder="Search conversations"
+              aria-label="Search conversations"
+              className="min-w-0 flex-1 bg-transparent text-[14px] text-[var(--text-primary)] outline-none placeholder:text-[var(--text-tertiary)] [@media(pointer:coarse)]:text-[16px]"
+            />
+          </label>
+        </div>
       ) : null}
       {threads === null && !failed ? (
         <div className="flex flex-col gap-1 px-1 py-1" aria-hidden>
           {[0, 1, 2].map((i) => (
-            <div
-              key={i}
-              className="h-8 animate-pulse rounded-[8px] bg-[var(--bg-hover)] opacity-60"
-            />
+            <Skeleton key={i} className="h-8" />
           ))}
         </div>
       ) : null}
@@ -479,83 +492,91 @@ function PanelThreads({
           {query ? "No conversations match." : (emptyHint ?? "No conversations yet.")}
         </p>
       ) : null}
-      <ul className="flex flex-col">
-        {threads?.map((thread) => {
-          const agent = thread.agentId ? names.get(thread.agentId) : null;
-          const title = threadTitle(thread, names);
-          return (
-            <li key={thread.id} className="group relative">
-              {actions.renaming === thread.id ? (
-                <RenameInput
-                  thread={thread}
-                  actions={actions}
-                  className="mx-1 w-[calc(100%-8px)]"
-                />
-              ) : (
-                <button
-                  type="button"
-                  onClick={() => onOpen(thread)}
-                  aria-current={thread.id === activeId ? "true" : undefined}
-                  className={cn(
-                    "easel-hover flex w-full items-center gap-2 rounded-[8px] px-2 text-left outline-none hover:bg-[var(--bg-hover)] focus-visible:shadow-[var(--shadow-focus)]",
-                    compact ? "h-8" : "h-9",
-                    thread.id === activeId && "bg-[var(--bg-hover)]",
-                  )}
-                >
-                  <span className="flex h-5 w-5 shrink-0 items-center justify-center text-[var(--text-tertiary)]">
-                    {thread.agentId ? (
-                      <AgentAvatar icon={agent?.icon} seed={thread.agentId} size={18} />
-                    ) : (
-                      <MessageSquare size={14} />
-                    )}
-                  </span>
-                  <span
-                    className={cn(
-                      "min-w-0 flex-1 truncate text-[14px]",
-                      thread.unread
-                        ? "font-medium text-[var(--text-primary)]"
-                        : "text-[var(--text-primary)]",
-                    )}
-                  >
-                    {title}
-                  </span>
-                  {agent ? (
-                    <span className="hidden shrink-0 text-[12px] text-[var(--text-tertiary)] sm:inline">
-                      {agent.name}
-                    </span>
-                  ) : null}
-                  {working.has(thread.id) ? (
-                    <span
-                      className="flex h-4 w-4 shrink-0 items-center justify-center"
-                      role="img"
-                      aria-label="Working"
-                    >
-                      <AiMark size={13} working tone="violet" />
-                    </span>
-                  ) : thread.unread ? (
-                    <span
-                      className="h-2 w-2 shrink-0 rounded-full bg-[var(--ai)]"
-                      aria-label={`${thread.unread} unread`}
+      {groups.map((group) => (
+        <div key={group.label} role="group" aria-label={group.label}>
+          <div className="flex h-7 items-end px-2 pb-1 text-[12px] font-medium text-[var(--text-tertiary)]">
+            {group.label}
+          </div>
+          <ul className="flex flex-col">
+            {group.items.map((thread) => {
+              const agent = thread.agentId ? names.get(thread.agentId) : null;
+              const title = threadTitle(thread, names);
+              return (
+                <li key={thread.id} className="group relative">
+                  {actions.renaming === thread.id ? (
+                    <RenameInput
+                      thread={thread}
+                      actions={actions}
+                      className="mx-1 w-[calc(100%-8px)]"
                     />
                   ) : (
-                    <span className="shrink-0 text-[12px] text-[var(--text-tertiary)] group-hover:opacity-0 [@media(hover:none)]:hidden">
-                      {relativeDay(thread.lastMessageAt)}
-                    </span>
+                    <button
+                      type="button"
+                      onClick={() => onOpen(thread)}
+                      aria-current={thread.id === activeId ? "true" : undefined}
+                      className={cn(
+                        // On touch the menu is always showing: the title stops short of it.
+                        "easel-hover flex w-full items-center gap-2 rounded-[6px] px-2 text-left outline-none hover:bg-[var(--bg-hover)] focus-visible:shadow-[var(--shadow-focus)] [@media(hover:none)]:pr-8",
+                        compact ? "h-8" : "h-9",
+                        thread.id === activeId && "bg-[var(--bg-hover)]",
+                      )}
+                    >
+                      <span className="flex h-5 w-5 shrink-0 items-center justify-center text-[var(--text-tertiary)]">
+                        {thread.agentId ? (
+                          <AgentAvatar icon={agent?.icon} seed={thread.agentId} size={18} />
+                        ) : (
+                          <MessageSquare size={14} />
+                        )}
+                      </span>
+                      <span
+                        className={cn(
+                          "min-w-0 flex-1 truncate text-[14px]",
+                          thread.unread
+                            ? "font-medium text-[var(--text-primary)]"
+                            : "text-[var(--text-primary)]",
+                        )}
+                      >
+                        {title}
+                      </span>
+                      {agent ? (
+                        <span className="hidden shrink-0 text-[12px] text-[var(--text-tertiary)] sm:inline">
+                          {agent.name}
+                        </span>
+                      ) : null}
+                      {working.has(thread.id) ? (
+                        <span
+                          className="flex h-4 w-4 shrink-0 items-center justify-center"
+                          role="img"
+                          aria-label="Working"
+                        >
+                          <AiMark size={13} working tone="violet" />
+                        </span>
+                      ) : thread.unread ? (
+                        <span
+                          className="h-2 w-2 shrink-0 rounded-full bg-[var(--ai)]"
+                          aria-label={`${thread.unread} unread`}
+                        />
+                      ) : (
+                        <span className="shrink-0 text-[12px] text-[var(--text-tertiary)] group-hover:opacity-0 [@media(hover:none)]:hidden">
+                          {relativeDay(thread.lastMessageAt, true)}
+                        </span>
+                      )}
+                    </button>
                   )}
-                </button>
-              )}
-              {actions.renaming !== thread.id ? (
-                <ThreadMenu
-                  thread={thread}
-                  title={title}
-                  actions={actions}
-                  className="easel-hover-reveal absolute right-1 top-1/2 -translate-y-1/2"
-                />
-              ) : null}
-            </li>
-          );
-        })}
-      </ul>
+                  {actions.renaming !== thread.id ? (
+                    <ThreadMenu
+                      thread={thread}
+                      title={title}
+                      actions={actions}
+                      className="easel-hover-reveal absolute right-1 top-1/2 -translate-y-1/2"
+                    />
+                  ) : null}
+                </li>
+              );
+            })}
+          </ul>
+        </div>
+      ))}
     </div>
   );
 }

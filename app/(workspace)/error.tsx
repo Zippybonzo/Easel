@@ -21,7 +21,7 @@ export default function WorkspaceError({
     <StatusScreen
       inShell
       title="Something went wrong"
-      description="This page couldn’t be displayed. Your content is safe. Try again, or reload the page if that doesn’t help."
+      description="This page couldn’t be shown, but your content is safe."
       detail={error.digest ? <ErrorReference digest={error.digest} /> : null}
       actions={
         <>

@@ -173,7 +173,7 @@ function AgentMention({
         </p>
         <button
           type="button"
-          className="easel-hover flex h-8 w-full items-center justify-center rounded-[8px] bg-[var(--accent-fill)] text-[14px] font-medium text-white hover:bg-[var(--accent-fill-hover)]"
+          className="easel-hover flex h-8 w-full items-center justify-center rounded-[6px] bg-[var(--accent-fill)] text-[14px] font-medium text-white hover:bg-[var(--accent-fill-hover)]"
           onClick={() => {
             setOpen(false);
             const here = fromBlock ?? editor.getTextCursorPosition().block.id;
@@ -266,7 +266,7 @@ function DateMention({
             });
           }}
         />
-        <label className="mt-2 flex min-h-[30px] items-center justify-between gap-2 rounded-[8px] px-1 text-[14px] text-[var(--text-primary)]">
+        <label className="mt-2 flex min-h-[30px] items-center justify-between gap-2 rounded-[6px] px-1 text-[14px] text-[var(--text-primary)]">
           <span className="flex min-w-0 items-center gap-2">
             <AlarmClock size={15} aria-hidden className="shrink-0 text-[var(--text-tertiary)]" />
             Remind me{reminder ? ` at ${formatReminderTime(reminder)}` : ""}

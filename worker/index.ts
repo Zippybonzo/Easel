@@ -5,7 +5,7 @@ import { AgentRun as AgentRunDO } from "../src/server/durable-objects/agent-run"
 import { PageDocument as PageDocumentDO } from "../src/server/durable-objects/page-document";
 import { RateLimiter as RateLimiterDO } from "../src/server/durable-objects/rate-limiter";
 import { WorkspacePresence as WorkspacePresenceDO } from "../src/server/durable-objects/workspace-presence";
-import { withRequestStats } from "../src/server/perf-log";
+import { traceDurableObject, withRequestStats } from "../src/server/perf-log";
 import { consumeBatch } from "../src/server/queue/consumer";
 import type { Job } from "../src/server/queue/types";
 import { handleWebSocket, isWebSocketRoute } from "../src/server/ws";
@@ -31,10 +31,36 @@ export default {
   },
 } satisfies ExportedHandler<EaselEnv>;
 
-export class PageDocument extends PageDocumentDO {}
-export class WorkspacePresence extends WorkspacePresenceDO {}
-export class RateLimiter extends RateLimiterDO {}
-export class AgentRun extends AgentRunDO {}
+// With EASEL_PERF_LOG=1 each object logs what its handlers cost (see `traceDurableObject`);
+// otherwise the constructors pass `ctx` and `env` through untouched.
+export class PageDocument extends PageDocumentDO {
+  constructor(ctx: DurableObjectState, env: EaselEnv) {
+    const trace = traceDurableObject("page", ctx, env);
+    super(ctx, trace.env);
+    trace.attach(this);
+  }
+}
+export class WorkspacePresence extends WorkspacePresenceDO {
+  constructor(ctx: DurableObjectState, env: EaselEnv) {
+    const trace = traceDurableObject("presence", ctx, env);
+    super(ctx, trace.env);
+    trace.attach(this);
+  }
+}
+export class RateLimiter extends RateLimiterDO {
+  constructor(ctx: DurableObjectState, env: EaselEnv) {
+    const trace = traceDurableObject("limiter", ctx, env);
+    super(ctx, trace.env);
+    trace.attach(this);
+  }
+}
+export class AgentRun extends AgentRunDO {
+  constructor(ctx: DurableObjectState, env: EaselEnv) {
+    const trace = traceDurableObject("agent", ctx, env);
+    super(ctx, trace.env);
+    trace.attach(this);
+  }
+}
 
 // OpenNext's ISR revalidation queue. The previous wrapper loaded it with
 // Function("return import(p)"), which workerd refuses (no code generation from strings),

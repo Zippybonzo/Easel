@@ -30,6 +30,7 @@ const ToastContext = createContext<ToastContextValue>({ toast: () => "", dismiss
 
 export const useToast = () => useContext(ToastContext);
 
+/** The leaving slot's 40ms delay plus its 160ms collapse (`.easel-toast-slot` in globals.css). */
 const EXIT_MS = 200;
 
 const isUndo = (t: Toast) => t.action?.label === "Undo";
@@ -85,9 +86,10 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
   return (
     <ToastContext.Provider value={value}>
       {children}
+      {/* Bottom centre, clear of the sidebar's workspace and account row; on a phone, lifted
+          above the floating Easel Agent button. */}
       <div
-        className="pointer-events-none fixed left-4 z-[100] flex max-w-[calc(100vw-32px)] flex-col"
-        style={{ bottom: "calc(16px + var(--safe-bottom))" }}
+        className="pointer-events-none fixed bottom-[calc(16px+var(--safe-bottom))] left-1/2 z-[100] flex w-max max-w-[calc(100vw-32px)] -translate-x-1/2 flex-col items-center max-md:bottom-[calc(72px+var(--safe-bottom))]"
         role="status"
         aria-live="polite"
       >
@@ -135,7 +137,7 @@ function ToastItem({
   return (
     <div
       data-leaving={leaving}
-      className="easel-toast pointer-events-auto flex max-w-[min(380px,calc(100vw-32px))] items-center gap-2.5 rounded-[10px] bg-[var(--bg-tooltip)] py-2.5 pl-3 pr-2 text-[14px] text-white/90"
+      className="easel-toast pointer-events-auto flex max-w-[min(380px,calc(100vw-32px))] items-center gap-2.5 rounded-[8px] bg-[var(--bg-tooltip)] py-2.5 pl-3 pr-2 text-[14px] text-white/90"
       style={{ boxShadow: "var(--shadow-popover)" }}
       onMouseEnter={() => setPaused(true)}
       onMouseLeave={() => setPaused(false)}
@@ -147,7 +149,7 @@ function ToastItem({
       {toast.action ? (
         <button
           type="button"
-          className="easel-hover shrink-0 rounded-[8px] px-1.5 py-0.5 font-medium text-[#75b7f0] hover:bg-white/10"
+          className="easel-hover shrink-0 rounded-[6px] px-1.5 py-0.5 font-medium text-[#75b7f0] hover:bg-white/10"
           onClick={() => {
             toast.action!.onClick();
             onDismiss();
@@ -164,7 +166,7 @@ function ToastItem({
       <button
         type="button"
         aria-label="Dismiss"
-        className="easel-hover easel-tap-target flex h-5 w-5 shrink-0 items-center justify-center rounded-[8px] text-white/50 hover:bg-white/10 hover:text-white/80"
+        className="easel-hover easel-tap-target flex h-5 w-5 shrink-0 items-center justify-center rounded-[6px] text-white/50 hover:bg-white/10 hover:text-white/80"
         onClick={onDismiss}
       >
         <X size={14} />

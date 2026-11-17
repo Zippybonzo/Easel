@@ -82,8 +82,9 @@ export function RightPanel({
     <aside
       className={cn(
         "flex flex-col bg-[var(--bg-primary)]",
+        // Both layouts arrive from the right edge, where the panel lives, and leave the same way.
         mobile
-          ? "easel-drawer fixed inset-0 z-50"
+          ? "easel-peek fixed inset-0 z-50"
           : "easel-panel-slot h-full border-l border-[var(--border)]",
       )}
       data-state={state}

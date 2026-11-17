@@ -89,12 +89,18 @@ import { useToast } from "../toast";
 import { Tooltip } from "../tooltip";
 import { useLatch } from "../use-latch";
 import { useLeftPagesSweep } from "./discard-on-leave";
-import { setFavoriteIds } from "./favorites";
+import { FAVORITE_EVENT, type FavoriteToggle, setFavoriteIds } from "./favorites";
 import { onFirstLine } from "./first-line";
 import { HeaderButton } from "./header-button";
 import { patchInbox } from "./inbox-store";
+import { markLanded, useLanded } from "./landed";
 import { MoveToHost } from "./move-to-host";
-import { announceNavigation, peekNavigation } from "./nav-intent";
+import {
+  announceNavigation,
+  announceNewPage,
+  peekNavigation,
+  subscribeNavigation,
+} from "./nav-intent";
 import { offerDatabaseTemplates } from "./new-database";
 import { NEW_PAGE_COMBO } from "./new-page-key";
 import { LinkContextMenu, PageContextMenu, PageMenuBody, useLinkActions } from "./page-actions";
@@ -171,10 +177,11 @@ type Notify = ReturnType<typeof useToast>["toast"];
 type Teamspace = SidebarTeamspace;
 type MetaPatch = { title?: string; icon?: unknown; firstLine?: string };
 
+// easel-press, not easel-hover: it eases opacity too, so the row's "…" and "+" fade in.
 const addButtonClass =
-  "easel-hover flex h-6 w-6 shrink-0 items-center justify-center rounded-[6px] text-[var(--text-tertiary)] opacity-0 hover:bg-[var(--bg-active)] hover:text-[var(--text-secondary)] focus-visible:opacity-100 group-hover:opacity-100 group-focus-within:opacity-100 data-[state=open]:opacity-100 [@media(pointer:coarse)]:opacity-100";
+  "easel-press flex h-6 w-6 shrink-0 items-center justify-center rounded-[4px] text-[var(--text-tertiary)] opacity-0 hover:bg-[var(--bg-active)] hover:text-[var(--text-secondary)] focus-visible:opacity-100 group-hover:opacity-100 group-focus-within:opacity-100 data-[state=open]:opacity-100 [@media(pointer:coarse)]:opacity-100";
 
-const rowClass = "easel-sidebar-row easel-hover relative flex min-w-0 items-center rounded-[8px]";
+const rowClass = "easel-sidebar-row easel-hover relative flex min-w-0 items-center rounded-[6px]";
 
 const TOGGLE_ALL = "easel:sidebar-toggle-all";
 const EXPAND_ALL_DEPTH = 3;
@@ -591,6 +598,22 @@ export const Sidebar = memo(function Sidebar({
     pathStore.notify();
   }, [pathStore, pathname]);
 
+  // The highlight moves with the click wherever it was (a card on Home, a search result, a
+  // link), as it does for the tree's own rows, and goes back if that navigation is dropped.
+  const pathnameRef = useRef(pathname);
+  pathnameRef.current = pathname;
+  useEffect(
+    () =>
+      subscribeNavigation(() => {
+        const intent = peekNavigation();
+        const path = intent ? `/${intent.id}` : pathnameRef.current;
+        if (pathStore.path === path) return;
+        pathStore.path = path;
+        pathStore.notify();
+      }),
+    [pathStore],
+  );
+
   useEffect(() => setData((prev) => reuseTree(prev, tree)), [tree]);
 
   useEffect(() => {
@@ -615,6 +638,59 @@ export const Sidebar = memo(function Sidebar({
   useEffect(() => setInboxOpen(false), [pathname, collapsed, mobile]);
 
   useEffect(() => setFavoriteIds(data.favorites.map((node) => node.id)), [data.favorites]);
+
+  // Favourites and Trash answer at once; the reload that follows the server's answer settles
+  // the tree (and puts a row back if the server said no).
+  useEffect(() => {
+    const onFavorite = (event: Event) => {
+      const { page, favorite } = (event as CustomEvent<FavoriteToggle>).detail;
+      if (favorite) markLanded(page.id, "favorite");
+      setData((prev) => {
+        const listed = prev.favorites.some((node) => node.id === page.id);
+        if (favorite === listed) return prev;
+        if (!favorite)
+          return { ...prev, favorites: prev.favorites.filter((node) => node.id !== page.id) };
+        const known = findNode(prev, page.id);
+        const node: SidebarNode = {
+          ...(known ?? {
+            id: page.id,
+            title: page.title ?? "",
+            icon: page.icon ?? null,
+            kind: page.kind ?? "page",
+            hasChildren: false,
+            parentId: null,
+            parentType: "page",
+          }),
+          // Sorted last until the server answers, and faded in (.easel-sidebar-new).
+          sortIndex: Number.MAX_SAFE_INTEGER,
+        };
+        return { ...prev, favorites: [...prev.favorites, node] };
+      });
+    };
+    const onTrashed = (event: Event) => {
+      const id = (event as CustomEvent<{ id?: string } | null>).detail?.id;
+      if (!id) return;
+      const drop = (list: SidebarNode[]) =>
+        list.some((node) => node.id === id) ? list.filter((node) => node.id !== id) : list;
+      setData((prev) => ({
+        ...prev,
+        favorites: drop(prev.favorites),
+        private: drop(prev.private),
+        shared: drop(prev.shared),
+        recents: drop(prev.recents),
+        teamspaces: prev.teamspaces.map((ts) => {
+          const pages = drop(ts.pages);
+          return pages === ts.pages ? ts : { ...ts, pages };
+        }),
+      }));
+    };
+    window.addEventListener(FAVORITE_EVENT, onFavorite);
+    window.addEventListener("easel:page-trashed", onTrashed);
+    return () => {
+      window.removeEventListener(FAVORITE_EVENT, onFavorite);
+      window.removeEventListener("easel:page-trashed", onTrashed);
+    };
+  }, []);
 
   useLayoutEffect(() => {
     const stored = Number(readStorage(WIDTH_KEY));
@@ -755,6 +831,8 @@ export const Sidebar = memo(function Sidebar({
         title: kind === "base" ? "Untitled base" : kind === "database" ? "Untitled" : "",
         icon: null,
         kind,
+        cover: null,
+        fresh: true,
       });
       pathStore.path = `/${id}`;
       pathStore.notify();
@@ -766,11 +844,15 @@ export const Sidebar = memo(function Sidebar({
 
   const createPage = useCallback(
     async (container: Container) => {
+      // The empty page is on screen, its title taking keys, before the server has answered.
+      const made = announceNewPage();
       try {
         const page = await apiPost<{ id: string }>("/api/pages", container);
         markOnboardingStep("page");
+        made(page.id);
         showCreated(page.id, "page", container);
       } catch (e) {
+        made(null);
         toast((e as Error).message || "Could not create the page", { tone: "error" });
       }
     },
@@ -850,7 +932,7 @@ export const Sidebar = memo(function Sidebar({
     try {
       await apiPost("/api/notifications/read", {});
     } catch {
-      toast("Couldn't mark notifications as read", { tone: "error" });
+      toast("Couldn’t mark notifications as read", { tone: "error" });
       return;
     }
     patchInbox(workspace.id);
@@ -1006,7 +1088,7 @@ export const Sidebar = memo(function Sidebar({
             {data.favorites.length ? (
               <Section
                 id="favorites"
-                title="Favorites"
+                title="Favourites"
                 count={prefs.showCounts ? data.favorites.length : undefined}
                 defaultOpen={!startsCollapsed("favorites")}
               >
@@ -1117,8 +1199,20 @@ export const Sidebar = memo(function Sidebar({
   const sections = itemsIn(items, "section");
   const bottom = itemsIn(items, "bottom").filter((id) => !(guest && id === "templates"));
   const showSearch = items.includes("search");
+  // A tab lights on the press, as the tree's rows do, and goes back if that navigation is
+  // dropped (the path never changes).
+  const [tabIntent, setTabIntent] = useState<{ id: SidebarItemId; from: string } | null>(null);
+  useEffect(() => {
+    if (!tabIntent) return;
+    if (tabIntent.from !== pathname) {
+      setTabIntent(null);
+      return;
+    }
+    const timer = setTimeout(() => setTabIntent(null), TAB_INTENT_MS);
+    return () => clearTimeout(timer);
+  }, [tabIntent, pathname]);
   // The tab for where the person is; the inbox while its panel is open over the page.
-  const selectedTab: SidebarItemId | null = inboxOpen
+  const routeTab: SidebarItemId | null = inboxOpen
     ? "inbox"
     : isWorkspaceHome(pathname, workspace.slug)
       ? "home"
@@ -1129,6 +1223,8 @@ export const Sidebar = memo(function Sidebar({
           : isWorkspaceScreen(pathname, workspace.slug, "inbox")
             ? "inbox"
             : null;
+  const selectedTab =
+    tabIntent && tabIntent.from === pathname && !inboxOpen ? tabIntent.id : routeTab;
   const tabs: TabSpec[] = [];
   for (const id of itemsIn(items, "tab")) {
     if (id === "home") tabs.push({ id, label: "Home", icon: <Home size={16} />, href: homePath });
@@ -1192,11 +1288,17 @@ export const Sidebar = memo(function Sidebar({
           ref={asideRef}
           data-density={prefs.density}
           data-guides={prefs.indentGuides || undefined}
+          // Collapsed and not peeking: sidebar.css times the way out (it slides away whole).
+          data-away={(!mobile && collapsed && !peeking) || undefined}
           onMouseEnter={peekable ? openPeek : undefined}
           onMouseLeave={collapsed && !mobile ? closePeek : undefined}
           className={cn(
             "easel-sidebar relative z-30 flex h-full shrink-0 flex-col bg-[var(--bg-sidebar)] text-[14px]",
-            mobile && "transition-[transform,opacity] duration-(--dur-panel) ease-(--ease-spatial)",
+            // The drawer leaves quicker than it arrives, with the backdrop (.easel-drawer timing).
+            mobile &&
+              (mobileOpen
+                ? "transition-transform duration-(--dur-panel) ease-(--ease-spatial)"
+                : "transition-transform duration-(--dur-modal-out) ease-(--ease-exit)"),
             !mobile && animate && !resizing && "easel-sidebar-motion",
             mobile && "easel-touch-scroll fixed inset-y-0 left-0 z-50",
             mobile && !mobileOpen && "-translate-x-full",
@@ -1210,7 +1312,8 @@ export const Sidebar = memo(function Sidebar({
                   paddingBottom: "var(--safe-bottom)",
                   boxShadow: mobileOpen ? "var(--shadow-popover)" : undefined,
                   visibility: mobileOpen ? "visible" : "hidden",
-                  transitionProperty: "transform, visibility",
+                  // Tailwind's -translate-x-full sets `translate`, not `transform`.
+                  transitionProperty: "translate, visibility",
                 }
               : {
                   width,
@@ -1262,6 +1365,7 @@ export const Sidebar = memo(function Sidebar({
               <SidebarTabs
                 tabs={tabs}
                 selected={selectedTab}
+                onGo={(id) => setTabIntent(id === routeTab ? null : { id, from: pathname })}
                 onSearch={showSearch ? onOpenSearch : undefined}
               />
             ) : null}
@@ -1435,7 +1539,7 @@ function AddMenu({
 const navRowClass = (active?: boolean) =>
   cn(
     rowClass,
-    "w-full cursor-pointer select-none gap-2 px-1 text-left text-[14px] focus-visible:outline-offset-[-2px]",
+    "w-full cursor-pointer select-none gap-1.5 px-1 text-left text-[14px] focus-visible:outline-offset-[-2px]",
     active
       ? "bg-[var(--sidebar-active)] font-medium text-[var(--text-primary)]"
       : "text-[var(--sidebar-text)] hover:bg-[var(--sidebar-hover)] data-[state=open]:bg-[var(--sidebar-hover)]",
@@ -1529,13 +1633,28 @@ function NavLink({
   noContextMenu?: boolean;
 }) {
   const prefetch = usePrefetchOnIntent(href);
+  const store = useContext(ActivePathContext);
+  const pathname = usePathname();
+  // The highlight moves on the click, like the page rows': while a navigation is on its way
+  // (the store is ahead of the address), only the row it is heading to is lit.
+  const heading = useSyncExternalStore(
+    store.subscribe,
+    () => store.path,
+    () => store.path,
+  );
+  const lit = heading === pathname ? active : heading === href;
   const link = (
     <Link
       href={href}
       prefetch={false}
       {...prefetch}
-      aria-current={active ? "page" : undefined}
-      className={cn("group", navRowClass(active))}
+      onClick={(e) => {
+        if (!isPlainClick(e) || store.path === href) return;
+        store.path = href;
+        store.notify();
+      }}
+      aria-current={lit ? "page" : undefined}
+      className={cn("group", navRowClass(lit))}
     >
       <NavBody icon={icon} label={label} badge={badge} />
     </Link>
@@ -1561,6 +1680,9 @@ type TabSpec = {
   entries?: MenuInput[];
 };
 
+/** How long a pressed tab stays lit while its page is on the way, before giving up on it. */
+const TAB_INTENT_MS = 8000;
+
 /** Breathing room kept between the tabs and the search button when a label opens. */
 const TAB_AIR = 6;
 
@@ -1573,10 +1695,13 @@ const TAB_AIR = 6;
 function SidebarTabs({
   tabs,
   selected,
+  onGo,
   onSearch,
 }: {
   tabs: TabSpec[];
   selected: SidebarItemId | null;
+  /** A link tab was pressed (in this tab, not a new one). */
+  onGo: (id: SidebarItemId) => void;
   onSearch?: () => void;
 }) {
   const ref = useRef<HTMLElement | null>(null);
@@ -1621,6 +1746,7 @@ function SidebarTabs({
           tab={tab}
           selected={tab.id === selected}
           open={tab.id === selected && room}
+          onGo={onGo}
         />
       ))}
       <span className="flex-1" />
@@ -1645,7 +1771,17 @@ function SidebarTabs({
   );
 }
 
-function SidebarTab({ tab, selected, open }: { tab: TabSpec; selected: boolean; open: boolean }) {
+function SidebarTab({
+  tab,
+  selected,
+  open,
+  onGo,
+}: {
+  tab: TabSpec;
+  selected: boolean;
+  open: boolean;
+  onGo: (id: SidebarItemId) => void;
+}) {
   const prefetch = usePrefetchOnIntent(tab.href ?? "");
   const label = tab.badge ? `${tab.label} (${tab.badge} unread)` : tab.label;
   const body = (
@@ -1683,6 +1819,17 @@ function SidebarTab({ tab, selected, open }: { tab: TabSpec; selected: boolean; 
               href={tab.href}
               prefetch={false}
               {...prefetch}
+              onClick={(event) => {
+                if (
+                  event.button ||
+                  event.metaKey ||
+                  event.ctrlKey ||
+                  event.shiftKey ||
+                  event.altKey
+                )
+                  return;
+                onGo(tab.id);
+              }}
               aria-current={selected ? "page" : undefined}
               {...shared}
             >
@@ -1741,7 +1888,7 @@ function PresetTabs({
             aria-label={p.name}
             onClick={() => onSelect(p.id)}
             className={cn(
-              "easel-hover flex h-7 min-w-0 shrink items-center gap-1.5 rounded-[8px] text-[13px]",
+              "easel-hover flex h-7 min-w-0 shrink items-center gap-1.5 rounded-[6px] text-[13px]",
               active
                 ? "bg-[var(--sidebar-active)] px-2 font-medium text-[var(--text-primary)]"
                 : "w-7 shrink-0 justify-center text-[var(--text-tertiary)] hover:bg-[var(--sidebar-hover)] hover:text-[var(--text-secondary)]",
@@ -1791,7 +1938,12 @@ function ShortcutRow({
     }
   };
   return (
-    <div className="group flex h-[30px] min-w-0 items-center rounded-[8px] pr-1 text-[var(--sidebar-text)] hover:bg-[var(--sidebar-hover)]">
+    <div
+      className={cn(
+        rowClass,
+        "group pr-1 text-[var(--sidebar-text)] hover:bg-[var(--sidebar-hover)]",
+      )}
+    >
       <button
         type="button"
         onClick={() => void create()}
@@ -1870,7 +2022,7 @@ function SidebarRow({
       type="button"
       className={cn(
         rowClass,
-        "w-full cursor-pointer select-none gap-2 px-1 text-[14px] hover:bg-[var(--sidebar-hover)]",
+        "w-full cursor-pointer select-none gap-1.5 px-1 text-[14px] hover:bg-[var(--sidebar-hover)]",
         muted ? "text-[var(--text-secondary)]" : "text-[var(--sidebar-text)]",
       )}
       onClick={onClick}
@@ -2007,7 +2159,7 @@ function Section({
           <ContextMenuTrigger asChild>
             <div
               className={cn(
-                "group easel-hover flex h-[26px] items-center gap-0.5 rounded-[8px] pl-2 pr-1 hover:bg-[var(--sidebar-hover)] data-[state=open]:bg-[var(--sidebar-hover)]",
+                "group easel-hover flex h-[26px] items-center gap-0.5 rounded-[6px] pl-2 pr-1 hover:bg-[var(--sidebar-hover)] data-[state=open]:bg-[var(--sidebar-hover)]",
                 insideClass(active, zone),
               )}
               onDragOver={
@@ -2031,7 +2183,7 @@ function Section({
             >
               <button
                 type="button"
-                className="flex h-full min-w-0 flex-1 items-center gap-1 rounded-[6px] text-left focus-visible:outline-offset-[-2px]"
+                className="flex h-full min-w-0 flex-1 items-center gap-1 rounded-[4px] text-left focus-visible:outline-offset-[-2px]"
                 onClick={() => setOpen((v) => !v)}
                 aria-expanded={open}
               >
@@ -2047,7 +2199,7 @@ function Section({
                   )}
                 />
                 {count !== undefined ? (
-                  <span className="ml-auto pr-1 text-[11px] tabular-nums text-[var(--text-secondary)] group-hover:hidden group-focus-within:hidden">
+                  <span className="ml-auto pr-1 text-[12px] tabular-nums text-[var(--text-tertiary)] transition-opacity group-hover:opacity-0 group-focus-within:opacity-0">
                     {count}
                   </span>
                 ) : null}
@@ -2400,7 +2552,7 @@ function TeamspaceRow({
                 ) : null}
               </Link>
               {showCounts && ts.pages.length ? (
-                <span className="shrink-0 px-1 text-[11px] tabular-nums text-[var(--text-secondary)] group-hover:hidden group-focus-within:hidden">
+                <span className="shrink-0 px-1 text-[12px] tabular-nums text-[var(--text-tertiary)] transition-opacity group-hover:opacity-0 group-focus-within:opacity-0">
                   {ts.pages.length}
                 </span>
               ) : null}
@@ -2463,11 +2615,23 @@ function TeamspaceRow({
 /** Where an indent guide sits: under the centre of the parent row's icon. */
 const guideStyle = (indent: number) => ({ "--guide-x": `${indent + 10}px` }) as React.CSSProperties;
 
-function EmptyChildren({ indent, label = "No pages inside" }: { indent: number; label?: string }) {
+function EmptyChildren({
+  indent,
+  label = "No pages inside",
+  loading,
+}: {
+  indent: number;
+  label?: string;
+  /** Waits a beat before showing, so a quick load never flashes "Loading…". */
+  loading?: boolean;
+}) {
   return (
     <div
       style={{ paddingLeft: indent + 26 }}
-      className="easel-sidebar-empty flex items-center text-[13px] text-[var(--text-tertiary)]"
+      className={cn(
+        "easel-sidebar-empty flex items-center text-[13px] text-[var(--text-tertiary)]",
+        loading && "easel-sidebar-loading",
+      )}
     >
       {label}
     </div>
@@ -2675,9 +2839,12 @@ const TreeItem = memo(function TreeItem({
   };
   const [children, setChildren] = useState<SidebarNode[] | null>(null);
   const [loading, setLoading] = useState(false);
+  // The chevron turns on the click itself; the rows open once they have arrived, in one go.
+  const [opening, setOpening] = useState(false);
   const rowRef = useRef<HTMLDivElement | null>(null);
-  const { draggingId, overId, zone, begin, end, hover, leave, drop } = useSidebarDnd();
+  const { draggingId, settlingId, overId, zone, begin, end, hover, leave, drop } = useSidebarDnd();
   const active = useIsActive(node.id);
+  const landing = useLanded(node.id);
   const section = useContext(SectionContext);
   const navigate = useNavigateTo();
   const prefetch = usePrefetchOnIntent(`/${node.id}`, node.kind);
@@ -2747,11 +2914,14 @@ const TreeItem = memo(function TreeItem({
 
   const toggle = async () => {
     if (!open && !children) {
+      setOpening(true);
       try {
         await loadChildren();
       } catch {
-        toast("Couldn't load the pages inside", { tone: "error" });
+        toast("Couldn’t load the pages inside", { tone: "error" });
         return;
+      } finally {
+        setOpening(false);
       }
     }
     setOpen((v) => !v);
@@ -2827,6 +2997,7 @@ const TreeItem = memo(function TreeItem({
 
   const addChild = async (kind: "page" | "database") => {
     const body = { parentType: childParentType, parentId: node.id };
+    const made = kind === "page" ? announceNewPage() : null;
     try {
       const created =
         kind === "page"
@@ -2851,13 +3022,22 @@ const TreeItem = memo(function TreeItem({
         },
       ]);
       setOpen(true);
-      announceNavigation({ id, title: kind === "database" ? "Untitled" : "", icon: null, kind });
+      made?.(id);
+      announceNavigation({
+        id,
+        title: kind === "database" ? "Untitled" : "",
+        icon: null,
+        kind,
+        cover: null,
+        fresh: true,
+      });
       router.push(`/${id}`);
       if (kind === "database" && childParentType === "page")
         offerDatabaseTemplates(toast, id, { parentType: "page", parentId: node.id });
       await loadChildren();
       await onRefresh();
     } catch (e) {
+      made?.(null);
       toast((e as Error).message || `Could not create the ${kind}`, { tone: "error" });
     }
   };
@@ -2884,7 +3064,7 @@ const TreeItem = memo(function TreeItem({
     try {
       await loadChildren();
     } catch {
-      toast("Couldn't refresh the pages inside", { tone: "error" });
+      toast("Couldn’t refresh the pages inside", { tone: "error" });
     }
   };
 
@@ -2920,7 +3100,12 @@ const TreeItem = memo(function TreeItem({
   const pageIcon = <PageIcon icon={node.icon} size={15} kind={node.kind} />;
 
   return (
-    <div ref={spring.wrapperRef}>
+    // A page made a moment ago (its optimistic row, sorted last until the server answers)
+    // fades into the tree rather than popping in.
+    <div
+      ref={spring.wrapperRef}
+      className={node.sortIndex === Number.MAX_SAFE_INTEGER ? "easel-sidebar-new" : undefined}
+    >
       <Popover open={renaming} onOpenChange={setRenaming}>
         <ContextMenu>
           <ContextMenuTrigger asChild>
@@ -2952,13 +3137,14 @@ const TreeItem = memo(function TreeItem({
                 }}
                 onDrop={onDrop}
                 data-active={active || undefined}
+                data-landed={landing ?? undefined}
                 className={cn(
                   "group cursor-pointer select-none pr-1",
                   rowClass,
                   active
                     ? "bg-[var(--sidebar-active)] text-[var(--text-primary)]"
                     : "hover:bg-[var(--sidebar-hover)] data-[state=open]:bg-[var(--sidebar-hover)]",
-                  draggingId === node.id && "opacity-40",
+                  (draggingId === node.id || settlingId === node.id) && "opacity-40",
                   insideClass(isOver, zone),
                 )}
                 style={{ paddingLeft: indent }}
@@ -2981,7 +3167,7 @@ const TreeItem = memo(function TreeItem({
                       {pageIcon}
                     </span>
                     <span className="hidden items-center justify-center group-hover:flex group-focus-visible/toggle:flex">
-                      <span className="easel-chevron flex" data-open={open}>
+                      <span className="easel-chevron flex" data-open={open || opening}>
                         <ChevronRight size={14} />
                       </span>
                     </span>
@@ -3002,7 +3188,7 @@ const TreeItem = memo(function TreeItem({
                   onClick={(e) => navigate(e, node)}
                   aria-current={active ? "page" : undefined}
                   className={cn(
-                    "ml-1.5 flex min-w-0 flex-1 items-center rounded-[6px] py-1 focus-visible:outline-offset-[-2px]",
+                    "ml-1.5 flex min-w-0 flex-1 items-center rounded-[4px] py-1 focus-visible:outline-offset-[-2px]",
                     active
                       ? "font-medium text-[var(--text-primary)]"
                       : "text-[var(--sidebar-text)]",
@@ -3070,7 +3256,7 @@ const TreeItem = memo(function TreeItem({
       <div className={collapseClass(open, animate)} inert={!open}>
         <div className="overflow-hidden">
           {loading ? (
-            <EmptyChildren indent={indent + INDENT_STEP} label="Loading…" />
+            <EmptyChildren indent={indent + INDENT_STEP} label="Loading…" loading />
           ) : children?.length ? (
             <div
               className="easel-sidebar-children mt-px flex flex-col gap-px"
@@ -3130,7 +3316,7 @@ function RenamePopover({
       );
       // A locked page says so ("Unlock it to make changes"); anything else stays generic.
       const message = (e as Error).message ?? "";
-      toast(/locked/i.test(message) ? message : "Couldn't rename the page", { tone: "error" });
+      toast(/locked/i.test(message) ? message : "Couldn’t rename the page", { tone: "error" });
     }
   };
 
@@ -3148,7 +3334,7 @@ function RenamePopover({
       onFocusOutside={(e) => e.preventDefault()}
       onPointerDownOutside={() => void commit()}
     >
-      <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-[8px] text-[var(--text-tertiary)] shadow-[inset_0_0_0_1px_var(--border-strong)]">
+      <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-[6px] text-[var(--text-tertiary)] shadow-[inset_0_0_0_1px_var(--border-strong)]">
         <PageIcon icon={node.icon} size={16} kind={node.kind} />
       </span>
       <input
@@ -3164,7 +3350,7 @@ function RenamePopover({
             void commit();
           }
         }}
-        className="h-7 min-w-0 flex-1 rounded-[8px] bg-[var(--bg-input)] px-2 text-[14px] text-[var(--text-primary)] shadow-[inset_0_0_0_1px_var(--border-strong)] outline-none placeholder:text-[var(--text-quaternary)] focus:shadow-[var(--shadow-focus)]"
+        className="h-7 min-w-0 flex-1 rounded-[6px] bg-[var(--bg-input)] px-2 text-[14px] text-[var(--text-primary)] shadow-[inset_0_0_0_1px_var(--border-strong)] outline-none placeholder:text-[var(--text-quaternary)] focus:shadow-[var(--shadow-focus)]"
       />
     </PopoverContent>
   );

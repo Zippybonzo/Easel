@@ -156,21 +156,22 @@ when the page comes back with an error, so the message reads at once), and onboa
 icon "Add icon" picks: opacity, scale .25 and 4px of blur to rest. Nothing a person repeats
 often ever uses either. The hidden state lives only in the keyframe, so content whose animation
 never runs is still visible, and without `prefers-reduced-motion: no-preference` only the opacity
-fade remains. `tests/unit/motion.test.ts` holds both
+fade remains (which the reduce block then collapses). `tests/unit/motion.test.ts` holds both
 rules.
 
 Switching theme pauses every transition for two frames (`applyTheme()`), so the colour change is
 one clean cut instead of every hover transition firing at once.
 
-`prefers-reduced-motion: reduce` (macOS Reduce motion, Windows with animations off) keeps the
-fades and drops the movement: transitions are limited to opacity and colour, every entrance and
-exit that slides, scales or lifts is redefined as a plain cross-fade of the same length (the
-block at the end of `app/globals.css`, after the keyframes it replaces), decorative loops (the
-skeleton shimmer, the agent's face, the AI mark turning) hold still, and smooth scrolling is
-off. Spinners and the AI working line keep moving, since they say something is happening. The
-end states are unchanged, so nothing depends on an animation finishing. `dragDropAnimation()` and
-`usePresence()` in `src/lib/motion.ts` are the two JS helpers; the latter keeps something
-mounted for its exit.
+`prefers-reduced-motion: reduce` (macOS Reduce motion, Windows with animations off) stops
+motion without making things snap. Transitions keep only opacity and colour, so anything that
+would move or resize changes at once; every animation stops at once on its end state, except the
+surfaces that come and go (menus, dialogs, overlays, tooltips, panels, the inbox, toasts, sheets,
+drawers and the AI arrivals), whose entrances and exits are redefined as plain cross-fades of the
+same length. Both live in the block at the end of `app/globals.css`, after the keyframes it
+replaces; a new surface that should fade joins its `:not(...)` list with an opacity-only twin of
+its keyframes. Smooth scrolling is off. The end states are unchanged, so nothing depends on an
+animation finishing. `dragDropAnimation()` and `usePresence()` in `src/lib/motion.ts` are the two
+JS helpers; the latter keeps something mounted for its exit.
 
 ## Anticipation
 

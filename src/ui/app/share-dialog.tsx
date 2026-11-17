@@ -12,7 +12,6 @@ import {
   Copy,
   Globe,
   Link2,
-  Loader2,
   Lock,
   Search,
   Trash2,
@@ -125,6 +124,14 @@ export function ShareDialog({
   const { user: viewer, workspace } = useWorkspace();
   const presence = usePresence();
   const [tab, setTab] = useState<"share" | "publish">("share");
+  const [copied, setCopied] = useState<"link" | "public" | null>(null);
+  const copiedTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  useEffect(() => () => clearTimeout(copiedTimer.current), []);
+  const flashCopied = (which: "link" | "public") => {
+    clearTimeout(copiedTimer.current);
+    setCopied(which);
+    copiedTimer.current = setTimeout(() => setCopied(null), 1600);
+  };
   const [shares, setShares] = useState<ShareRow[]>([]);
   const [candidates, setCandidates] = useState<Candidate[]>([]);
   const [isPrivate, setIsPrivate] = useState(false);
@@ -215,7 +222,7 @@ export function ShareDialog({
     try {
       await setRole(row, role);
     } catch (e) {
-      toast(e instanceof ApiError ? e.message : `Couldn't change access for ${who}`, {
+      toast(e instanceof ApiError ? e.message : `Couldn’t change access for ${who}`, {
         tone: "error",
       });
       void reloadShares();
@@ -230,7 +237,7 @@ export function ShareDialog({
           label: "Undo",
           onClick: () =>
             void setRole(row, s.role).catch(() =>
-              toast(`Couldn't give ${who} access back`, { tone: "error" }),
+              toast(`Couldn’t give ${who} access back`, { tone: "error" }),
             ),
         },
       });
@@ -283,12 +290,12 @@ export function ShareDialog({
           label: "Undo",
           onClick: () =>
             void setRole(row, "none").catch(() =>
-              toast(`Couldn't remove ${c.name}`, { tone: "error" }),
+              toast(`Couldn’t remove ${c.name}`, { tone: "error" }),
             ),
         },
       });
     } catch (e) {
-      toast((e as Error).message || `Couldn't share with ${c.name}`, { tone: "error" });
+      toast((e as Error).message || `Couldn’t share with ${c.name}`, { tone: "error" });
     } finally {
       adding.current = false;
       searchRef.current?.focus();
@@ -337,7 +344,7 @@ export function ShareDialog({
             role="tab"
             aria-selected={tab === t}
             key={t}
-            className={`easel-hover relative flex h-9 items-center px-1.5 text-[14px] font-medium capitalize ${
+            className={`easel-hover relative flex h-9 items-center rounded-[6px] px-1.5 text-[14px] font-medium capitalize outline-none focus-visible:shadow-[var(--shadow-focus)] ${
               tab === t
                 ? "text-[var(--text-primary)]"
                 : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
@@ -345,23 +352,26 @@ export function ShareDialog({
             onClick={() => setTab(t)}
           >
             {t}
-            {tab === t ? (
-              <span
-                aria-hidden
-                className="absolute inset-x-1.5 -bottom-px h-0.5 rounded-full bg-[var(--text-primary)]"
-              />
-            ) : null}
+            <span
+              aria-hidden
+              className={cn(
+                "absolute inset-x-1.5 -bottom-px h-0.5 origin-center rounded-full bg-[var(--text-primary)] transition-[opacity,transform] duration-(--dur-fade) ease-(--ease-out)",
+                tab === t ? "scale-x-100 opacity-100" : "scale-x-50 opacity-0",
+              )}
+            />
           </button>
         ))}
         <button
           type="button"
-          className="easel-hover ml-auto flex h-7 items-center gap-1.5 rounded-[8px] px-2 text-[13px] font-medium text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
+          className="easel-hover ml-auto flex h-8 items-center gap-1.5 rounded-[6px] px-2.5 text-[13px] font-medium text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] outline-none focus-visible:shadow-[var(--shadow-focus)]"
           onClick={() => {
             navigator.clipboard.writeText(`${location.origin}/${pageId}`);
+            flashCopied("link");
             toast("Link copied");
           }}
         >
-          <Link2 size={14} /> Copy link
+          {copied === "link" ? <Check size={14} className="easel-check" /> : <Link2 size={14} />}
+          {copied === "link" ? "Copied" : "Copy link"}
         </button>
       </div>
 
@@ -370,7 +380,7 @@ export function ShareDialog({
           <Skeleton className="h-8 w-full" radius={8} />
           <Skeleton className="h-[11px] w-24" />
           <div className="flex items-center gap-2">
-            <Skeleton className="h-7 w-7" radius={9999} />
+            <Skeleton className="h-[26px] w-[26px]" radius={9999} />
             <Skeleton className="h-[13px] w-40" />
             <Skeleton className="ml-auto h-7 w-20" radius={8} />
           </div>
@@ -384,7 +394,7 @@ export function ShareDialog({
           ))}
         </div>
       ) : tab === "share" ? (
-        <DialogBody className="easel-fade px-4 py-3">
+        <DialogBody className="easel-fade min-h-[260px] px-4 py-3">
           {canShare && requests.length ? (
             <section aria-label="Access requests" className="mb-3">
               <div className="mb-1.5 text-[12px] font-medium text-[var(--text-secondary)]">
@@ -395,7 +405,7 @@ export function ShareDialog({
               {requests.map((r) => (
                 <div
                   key={r.id}
-                  className="-mx-1 flex flex-wrap items-center gap-x-2 gap-y-1 rounded-[8px] px-1 py-1.5"
+                  className="-mx-1 flex flex-wrap items-center gap-x-2 gap-y-1 rounded-[6px] px-1 py-1.5"
                 >
                   <Avatar name={r.name} src={r.avatarUrl} userId={r.userId} size={26} />
                   <div className="min-w-0 flex-1">
@@ -464,7 +474,7 @@ export function ShareDialog({
                   id={listId}
                   role="listbox"
                   aria-label={query.trim() ? "People and teamspaces" : "Suggested people"}
-                  className="easel-scroll easel-fade absolute inset-x-0 top-9 z-10 max-h-56 overflow-y-auto rounded-[12px] bg-[var(--bg-primary)] p-1"
+                  className="easel-scroll easel-fade absolute inset-x-0 top-9 z-10 max-h-56 overflow-y-auto rounded-[8px] bg-[var(--bg-primary)] p-1"
                   style={{ boxShadow: "var(--shadow-popover)" }}
                 >
                   {!query.trim() ? (
@@ -484,7 +494,7 @@ export function ShareDialog({
                       aria-selected={i === highlighted}
                       tabIndex={-1}
                       className={cn(
-                        "easel-hover flex h-8 w-full cursor-pointer items-center gap-2 rounded-[8px] px-2 text-left",
+                        "easel-hover flex h-8 w-full cursor-pointer items-center gap-2 rounded-[6px] px-2 text-left",
                         i === highlighted && "bg-[var(--bg-hover)]",
                       )}
                       // Keep focus in the field, so the next person is one keystroke away.
@@ -511,7 +521,7 @@ export function ShareDialog({
             // A private page opens only for its owner and people added by name, so "Everyone
             // in the workspace" would promise something that doesn't happen.
             <div className="mb-3 flex items-center gap-2">
-              <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[var(--bg-hover)]">
+              <span className="flex h-[26px] w-[26px] shrink-0 items-center justify-center rounded-full bg-[var(--bg-hover)]">
                 <Lock size={15} className="text-[var(--text-secondary)]" />
               </span>
               <div className="min-w-0 flex-1">
@@ -523,7 +533,7 @@ export function ShareDialog({
             </div>
           ) : (
             <div className="mb-3 flex items-center gap-2">
-              <span className="flex h-7 w-7 items-center justify-center rounded-full bg-[var(--bg-hover)]">
+              <span className="flex h-[26px] w-[26px] shrink-0 items-center justify-center rounded-full bg-[var(--bg-hover)]">
                 <Globe size={15} className="text-[var(--text-secondary)]" />
               </span>
               <span className="flex-1 text-[14px]">Everyone in the workspace</span>
@@ -576,7 +586,7 @@ export function ShareDialog({
                       },
                   ]}
                 >
-                  <div className="easel-hover -mx-1 flex items-center gap-2 rounded-[8px] px-1 py-1.5 hover:bg-[var(--bg-hover)]">
+                  <div className="easel-hover -mx-1 flex items-center gap-2 rounded-[6px] px-1 py-1.5 hover:bg-[var(--bg-hover)]">
                     <Avatar
                       name={s.name ?? "Unknown"}
                       src={s.avatarUrl}
@@ -592,7 +602,7 @@ export function ShareDialog({
                       ) : s.subjectType === "teamspace" && s.subjectId !== ownTeamspace ? (
                         // Left over from before the page moved: it opens nothing here.
                         <div className="text-[12px] text-[var(--text-secondary)]">
-                          Doesn't apply to this page
+                          Doesn’t apply to this page
                         </div>
                       ) : null}
                     </div>
@@ -619,8 +629,8 @@ export function ShareDialog({
           {canShare && viewer.role !== "guest" ? <GuestInvites pageId={pageId} /> : null}
         </DialogBody>
       ) : (
-        <DialogBody className="px-4 py-4">
-          <div className="flex items-center justify-between">
+        <DialogBody className="easel-fade min-h-[260px] px-4 py-4">
+          <div className="flex items-center justify-between gap-4">
             <div>
               <div className="text-[14px] font-medium">Publish to the web</div>
               <div className="text-[12px] text-[var(--text-secondary)]">
@@ -652,53 +662,65 @@ export function ShareDialog({
             />
           </div>
 
-          {publish.published ? (
-            <div className="mt-4 flex flex-col gap-3">
-              <div className="flex items-center gap-2">
-                <Input
-                  value={publish.slug}
-                  onChange={(e) => setPublish((p) => ({ ...p, slug: e.target.value }))}
-                  onBlur={async () => {
-                    const res = await apiPost<{ slug: string; path?: string }>(
-                      `/api/pages/${pageId}/publish`,
-                      {
+          <div
+            className="easel-collapse-rows"
+            data-open={publish.published}
+            inert={!publish.published}
+          >
+            <div className="min-h-0 overflow-hidden">
+              <div className="flex flex-col gap-3 px-0.5 pb-0.5 pt-4">
+                <div className="flex items-center gap-2">
+                  <Input
+                    value={publish.slug}
+                    onChange={(e) => setPublish((p) => ({ ...p, slug: e.target.value }))}
+                    onBlur={async () => {
+                      const res = await apiPost<{ slug: string; path?: string }>(
+                        `/api/pages/${pageId}/publish`,
+                        {
+                          slug: publish.slug,
+                          allowSearchEngines: publish.allowSearchEngines,
+                          allowDuplicate: publish.allowDuplicate,
+                        },
+                      );
+                      setPublish((p) => ({ ...p, slug: res.slug, path: res.path ?? p.path }));
+                    }}
+                  />
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    onClick={() => {
+                      navigator.clipboard.writeText(`${location.origin}${publish.path}`);
+                      flashCopied("public");
+                      toast("Public link copied");
+                    }}
+                  >
+                    {copied === "public" ? (
+                      <Check size={14} className="easel-check" />
+                    ) : (
+                      <Copy size={14} />
+                    )}
+                    {copied === "public" ? "Copied" : "Copy"}
+                  </Button>
+                </div>
+                <label className="flex items-center justify-between text-[14px]">
+                  Allow search engines
+                  <Switch
+                    checked={publish.allowSearchEngines}
+                    onCheckedChange={async (v) => {
+                      setPublish((p) => ({ ...p, allowSearchEngines: v }));
+                      await apiPost(`/api/pages/${pageId}/publish`, {
                         slug: publish.slug,
-                        allowSearchEngines: publish.allowSearchEngines,
+                        allowSearchEngines: v,
                         allowDuplicate: publish.allowDuplicate,
-                      },
-                    );
-                    setPublish((p) => ({ ...p, slug: res.slug, path: res.path ?? p.path }));
-                  }}
-                />
-                <Button
-                  size="sm"
-                  variant="outline"
-                  onClick={() => {
-                    navigator.clipboard.writeText(`${location.origin}${publish.path}`);
-                    toast("Public link copied");
-                  }}
-                >
-                  <Copy size={14} /> Copy
-                </Button>
-              </div>
-              <label className="flex items-center justify-between text-[14px]">
-                Allow search engines
-                <Switch
-                  checked={publish.allowSearchEngines}
-                  onCheckedChange={async (v) => {
-                    setPublish((p) => ({ ...p, allowSearchEngines: v }));
-                    await apiPost(`/api/pages/${pageId}/publish`, {
-                      slug: publish.slug,
-                      allowSearchEngines: v,
-                      allowDuplicate: publish.allowDuplicate,
-                    });
-                  }}
-                />
-              </label>
-              {/* No "Allow duplicate as template" switch: public pages have no Duplicate button
+                      });
+                    }}
+                  />
+                </label>
+                {/* No "Allow duplicate as template" switch: public pages have no Duplicate button
                   yet, so it would promise something that doesn't happen. The stored flag is kept. */}
+              </div>
             </div>
-          ) : null}
+          </div>
         </DialogBody>
       )}
     </ShareShell>
@@ -786,7 +808,7 @@ function GuestInvites({ pageId }: { pageId: string }) {
       </div>
 
       {open ? (
-        <div className="mt-2 flex flex-col gap-2 rounded-[10px] bg-[var(--bg-hover)] p-3">
+        <div className="mt-2 flex flex-col gap-2 rounded-[8px] bg-[var(--bg-hover)] p-3">
           <p className="text-[12px] text-[var(--text-secondary)]">
             Guests sign in with Discord and only see this page. They do not need to be in your
             server.
@@ -799,15 +821,14 @@ function GuestInvites({ pageId }: { pageId: string }) {
               inputMode="numeric"
               onChange={(e) => setDiscordId(e.target.value)}
             />
-            <Button size="sm" variant="primary" disabled={busy} onClick={create}>
-              {busy ? <Loader2 size={14} className="easel-spin" /> : null}
+            <Button size="sm" variant="primary" loading={busy} onClick={create}>
               Create
             </Button>
           </div>
-          {error ? <p className="text-[12px] text-[var(--danger)]">{error}</p> : null}
+          {error ? <p className="text-[12px] text-[var(--danger-text)]">{error}</p> : null}
           {link ? (
             <div className="flex items-center gap-2">
-              <code className="min-w-0 flex-1 truncate rounded-[8px] bg-[var(--bg-primary)] px-2 py-1 font-mono text-[12px]">
+              <code className="min-w-0 flex-1 truncate rounded-[6px] bg-[var(--bg-primary)] px-2 py-1 font-mono text-[12px]">
                 {link}
               </code>
               <Button

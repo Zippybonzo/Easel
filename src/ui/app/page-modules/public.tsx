@@ -1,6 +1,6 @@
 "use client";
 
-import { type PageStyle, moduleOn } from "@/lib/page-style";
+import { type PageStyle, moduleOn } from "@/lib/page-style-core";
 import { type ReactNode, useRef } from "react";
 import { EditedDate, type SubpageItem, SubpagesList } from "./blocks";
 import { TocInline, TocRail, useDocumentHeadings } from "./toc";

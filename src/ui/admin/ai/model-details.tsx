@@ -92,7 +92,7 @@ export function ModelDetails({
           type="button"
           onClick={onClose}
           aria-label="Back to the list"
-          className="easel-hover -ml-1.5 mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-[8px] text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] focus-visible:shadow-[var(--shadow-focus)] lg:hidden"
+          className="easel-hover -ml-1.5 mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-[6px] text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] focus-visible:shadow-[var(--shadow-focus)] lg:hidden"
         >
           <ChevronLeft size={16} />
         </button>
@@ -108,7 +108,7 @@ export function ModelDetails({
           type="button"
           onClick={onClose}
           aria-label="Close details"
-          className="easel-hover hidden h-7 w-7 shrink-0 items-center justify-center rounded-[8px] text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] focus-visible:shadow-[var(--shadow-focus)] lg:flex"
+          className="easel-hover hidden h-7 w-7 shrink-0 items-center justify-center rounded-[6px] text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] focus-visible:shadow-[var(--shadow-focus)] lg:flex"
         >
           <X size={16} />
         </button>
@@ -132,7 +132,7 @@ export function ModelDetails({
         {left !== null ? (
           <div
             role="status"
-            className="mx-4 mt-3 flex gap-2 rounded-[10px] bg-[var(--color-bg-orange)] px-3 py-2.5 text-[13px] leading-[18px] text-[var(--text-primary)]"
+            className="mx-4 mt-3 flex gap-2 rounded-[8px] bg-[var(--color-bg-orange)] px-3 py-2.5 text-[13px] leading-[18px] text-[var(--text-primary)]"
           >
             <TriangleAlert size={15} className="mt-px shrink-0" aria-hidden />
             <span>
@@ -213,7 +213,7 @@ export function ModelDetails({
             ) : null}
           </dl>
           <p className="mt-1 text-[12px] leading-[17px] text-[var(--text-tertiary)]">
-            A million tokens is roughly 750,000 words. Prices are OpenRouter's list prices and are
+            A million tokens is roughly 750,000 words. Prices are OpenRouter’s list prices and are
             what the workspace is charged.
           </p>
         </Block>
@@ -275,7 +275,7 @@ export function ModelDetails({
               {params.map((p) => (
                 <li
                   key={p}
-                  className="inline-flex h-[22px] items-center rounded-[6px] bg-[var(--bg-hover)] px-2 text-[12px] text-[var(--text-secondary)]"
+                  className="inline-flex h-[22px] items-center rounded-[4px] bg-[var(--bg-hover)] px-2 text-[12px] text-[var(--text-secondary)]"
                 >
                   {p}
                 </li>
@@ -286,7 +286,7 @@ export function ModelDetails({
 
         <Block title="Model id">
           <div className="flex items-center gap-2">
-            <code className="min-w-0 flex-1 select-all break-all rounded-[6px] bg-[var(--bg-hover)] px-2 py-1 font-mono text-[12px] leading-[18px] text-[var(--text-secondary)]">
+            <code className="min-w-0 flex-1 select-all break-all rounded-[4px] bg-[var(--bg-hover)] px-2 py-1 font-mono text-[12px] leading-[18px] text-[var(--text-secondary)]">
               {model.id}
             </code>
             <Button size="sm" variant="outline" onClick={copy} aria-label="Copy model id">

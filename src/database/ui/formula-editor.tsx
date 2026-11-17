@@ -210,7 +210,7 @@ export function FormulaEditor({
       ) : null}
       <div
         ref={host}
-        className="overflow-hidden rounded-[8px] bg-[var(--bg-input)] shadow-[inset_0_0_0_1px_var(--border)] focus-within:shadow-[var(--shadow-focus)]"
+        className="overflow-hidden rounded-[6px] bg-[var(--bg-input)] shadow-[inset_0_0_0_1px_var(--border)] focus-within:shadow-[var(--shadow-focus)]"
         style={!compiled.ok ? { boxShadow: "inset 0 0 0 1px var(--danger)" } : undefined}
       />
       {!compiled.ok ? (
@@ -233,7 +233,7 @@ export function FormulaEditor({
               : ""}
           </p>
           {preview !== null ? (
-            <p className="mt-1.5 truncate rounded-[8px] bg-[var(--bg-hover)] px-2 py-1 text-[12px] leading-[16px] text-[var(--text-secondary)]">
+            <p className="mt-1.5 truncate rounded-[6px] bg-[var(--bg-hover)] px-2 py-1 text-[12px] leading-[16px] text-[var(--text-secondary)]">
               First row: <span className="text-[var(--text-primary)]">{preview}</span>
             </p>
           ) : null}

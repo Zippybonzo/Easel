@@ -1,5 +1,7 @@
 "use client";
 
+import { useAi } from "@/ai/context";
+import { openAgent } from "@/ai/open";
 import { cn } from "@/lib/cn";
 import { apiGet, apiPost } from "@/lib/fetcher";
 import type { DatabaseLayout } from "@/templates/databases";
@@ -18,6 +20,7 @@ import {
   Table2,
 } from "@/ui/icons";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { AiMark } from "../ai/mark";
 import { useWorkspace } from "../app/providers";
 import { Menu, MenuContent, MenuItem, MenuLabel, MenuSeparator, MenuTrigger } from "../menu";
 import { PageIcon, type PageIconValue } from "../page-icon";
@@ -126,6 +129,8 @@ export function EmptyPageStarter({ pageId, title = "" }: { pageId: string; title
   const anchor = useRef<HTMLDivElement | null>(null);
   const box = useDock(anchor);
   const suggestion = useTitleTemplate(pageId, title);
+  const liveTitle = useLiveTitle(pageId, title).trim();
+  const ai = useAi();
 
   const convert = async (layout: DatabaseLayout) => {
     if (busy) return;
@@ -144,7 +149,8 @@ export function EmptyPageStarter({ pageId, title = "" }: { pageId: string; title
     <div ref={anchor} data-testid="empty-page-starter" className="h-0">
       <div
         className={cn(
-          "fixed bottom-[calc(28px+var(--safe-bottom,0px))] z-20 flex flex-col gap-2 transition-opacity",
+          // On a phone the row stops short of the Easel Agent button in the corner.
+          "easel-arrive fixed bottom-[calc(28px+var(--safe-bottom,0px))] z-20 flex flex-col gap-2 transition-opacity max-sm:pr-12",
           box ? "opacity-100" : "opacity-0",
         )}
         style={box ? { left: box.left, width: box.width } : undefined}
@@ -154,6 +160,23 @@ export function EmptyPageStarter({ pageId, title = "" }: { pageId: string; title
         </p>
         {/* One row that scrolls sideways on a phone; wrapping pushed the last chip off screen. */}
         <div className="easel-scroll easel-touch-scroll -mx-1 flex items-center gap-2 overflow-x-auto px-1 pb-1 sm:flex-wrap sm:overflow-visible">
+          {ai.can("agent") ? (
+            <button
+              type="button"
+              className={cn(chipClass, "ai-start-chip")}
+              onClick={() =>
+                openAgent({
+                  pageId,
+                  prompt: liveTitle
+                    ? `Draft this page, “${liveTitle}”, for me. `
+                    : "Draft this page for me. It’s about ",
+                })
+              }
+            >
+              <AiMark size={16} />
+              Draft with Easel Agent
+            </button>
+          ) : null}
           {suggestion ? (
             <button
               type="button"

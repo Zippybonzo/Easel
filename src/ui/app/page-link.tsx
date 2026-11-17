@@ -2,8 +2,8 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { type CSSProperties, type ReactNode, useMemo } from "react";
-import { type NavIntent, announceNavigation } from "./nav-intent";
+import { type CSSProperties, type ReactNode, useEffect, useMemo } from "react";
+import { type NavIntent, announceNavigation, shareCover } from "./nav-intent";
 import { PageContextMenu } from "./page-actions";
 import { warmPageBody } from "./warm";
 
@@ -44,6 +44,8 @@ export function PageLink({
 }) {
   const href = `/${intent.id}`;
   const prefetch = useIntentPrefetch(href, intent.kind);
+  // A link that knows the page's cover tells the others (a sidebar row doesn't know it).
+  useEffect(() => shareCover(intent.id, intent.cover), [intent.id, intent.cover]);
   return (
     <PageContextMenu
       page={{ id: intent.id, title: intent.title, icon: intent.icon, kind: intent.kind }}

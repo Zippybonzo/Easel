@@ -131,7 +131,7 @@ function CreateTeamspaceDialog({
       <DialogContent maxWidth={480}>
         <DialogHeader
           title="Create a teamspace"
-          description="A home for a team's pages, with its own members and permissions."
+          description="A home for a team’s pages, with its own members and permissions."
         />
         <form
           onSubmit={(e) => {
@@ -321,7 +321,7 @@ function BrowseTeamspacesDialog({
           <span className="flex items-center gap-1 group-hover/joined:hidden group-focus-visible/joined:hidden">
             <Check size={14} /> Joined
           </span>
-          <span className="hidden text-[var(--danger)] group-hover/joined:inline group-focus-visible/joined:inline">
+          <span className="hidden text-[var(--danger-text)] group-hover/joined:inline group-focus-visible/joined:inline">
             Leave
           </span>
         </Button>
@@ -387,7 +387,7 @@ function BrowseTeamspacesDialog({
                 return (
                   <li
                     key={ts.id}
-                    className="easel-hover group flex min-h-[52px] items-center gap-3 rounded-[8px] px-2 py-2 focus-within:bg-[var(--bg-hover)] hover:bg-[var(--bg-hover)]"
+                    className="easel-hover group flex min-h-[52px] items-center gap-3 rounded-[6px] px-2 py-2 focus-within:bg-[var(--bg-hover)] hover:bg-[var(--bg-hover)]"
                   >
                     <button
                       type="button"
@@ -435,7 +435,7 @@ function BrowseTeamspacesDialog({
                 {archived.map((ts) => (
                   <li
                     key={ts.id}
-                    className="flex min-h-[40px] items-center gap-3 rounded-[8px] px-2 py-1 text-[var(--text-secondary)]"
+                    className="flex min-h-[40px] items-center gap-3 rounded-[6px] px-2 py-1 text-[var(--text-secondary)]"
                   >
                     <span className="flex w-8 shrink-0 justify-center opacity-60">
                       <TeamspaceTile name={ts.name} icon={ts.icon} size={24} />
