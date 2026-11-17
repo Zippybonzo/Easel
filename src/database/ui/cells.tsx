@@ -266,6 +266,8 @@ function CardFiles({ ids }: { ids: string[] }) {
               <img
                 src={fileSrc(id, "thumb")}
                 alt=""
+                loading="lazy"
+                decoding="async"
                 className="h-5 w-5 shrink-0 rounded-[3px] object-cover"
               />
             ) : (
@@ -1306,6 +1308,8 @@ function FilesCell({ value, readOnly, onChange }: CellProps) {
               <img
                 src={fileSrc(id, "thumb")}
                 alt={file?.name ?? ""}
+                loading="lazy"
+                decoding="async"
                 className="h-5 w-5 shrink-0 rounded-[3px] object-cover"
               />
             ) : (

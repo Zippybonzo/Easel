@@ -1,6 +1,7 @@
 "use client";
 
 import { useSyncExternalStore } from "react";
+import { warmPageBody } from "./warm";
 
 export type NavIntent = {
   id: string;
@@ -19,6 +20,8 @@ const emit = () => {
 export function announceNavigation(intent: NavIntent) {
   current = intent;
   emit();
+  // The page's body code starts loading with the navigation, beside its server render.
+  warmPageBody(intent.kind);
 }
 
 export function clearNavigation(id?: string) {

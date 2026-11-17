@@ -23,7 +23,7 @@ import {
   pageStyleAttributes,
   resetKeys,
   setTitleAlign,
-} from "@/lib/page-style";
+} from "@/lib/page-style-core";
 import { Check, Palette, RotateCcw } from "@/ui/icons";
 import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
 import { useRouter } from "next/navigation";

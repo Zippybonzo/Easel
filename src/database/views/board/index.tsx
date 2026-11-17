@@ -1069,6 +1069,8 @@ const Card = memo(function Card({
         <FadeImage
           src={fileSrc(coverFileId, "medium")}
           alt=""
+          loading="lazy"
+          decoding="async"
           className={cn("w-full object-cover", fitImage ? "object-contain" : "")}
           style={{ height: large ? 180 : 120 }}
         />

@@ -856,6 +856,14 @@ describe("PageDocument large documents", () => {
     }
     appendToGroup(writer.doc, "small-after");
     expect(await waitFor(async () => hasText(reader.doc, "small-after"))).toBe(true);
+    // A small edit right after a big one is held briefly, then logged (see PERSIST_COALESCE_MS).
+    expect(
+      await waitFor(() =>
+        runInDurableObject(stubFor("page-large"), (_i: unknown, state: DurableObjectState) =>
+          hasText(storedDoc(state), "small-after"),
+        ),
+      ),
+    ).toBe(true);
 
     await runInDurableObject(
       stubFor("page-large"),
@@ -1445,5 +1453,145 @@ describe("PageDocument first line and discard check", () => {
       body: JSON.stringify({ pageId: "page-off", creatorId: "creator" }),
     });
     expect(res.ok).toBe(false);
+  });
+});
+
+describe("PageDocument update log coalescing", () => {
+  beforeAll(prepareSchema);
+
+  const logRows = (pageId: string) =>
+    runInDurableObject(stubFor(pageId), (_i: unknown, state: DurableObjectState) =>
+      Number(state.storage.sql.exec("SELECT COUNT(*) AS n FROM updates").toArray()[0]!.n),
+    );
+  const held = (pageId: string) =>
+    runInDurableObject(
+      stubFor(pageId),
+      (instance: unknown) => (instance as { held: unknown[] }).held.length,
+    );
+
+  it("logs a burst of edits as one merged row, and relays each edit at once", async () => {
+    const pageId = "page-coalesce";
+    await seedPage(pageId, JSON.stringify(seededBlocks));
+    const writer = await openClient(pageId, "edit", { userId: "alice" });
+    const reader = await openClient(pageId, "view", { userId: "bob" });
+    const words = Array.from({ length: 8 }, (_, i) => `burst word ${i}`);
+    for (const word of words) appendToGroup(writer.doc, word);
+
+    // Relayed straight away, before anything reaches the log.
+    expect(await waitFor(async () => words.every((word) => hasText(reader.doc, word)), 900)).toBe(
+      true,
+    );
+    // The first edit after a quiet spell is logged at once; the rest are held, then merged.
+    expect(await held(pageId)).toBeGreaterThan(0);
+    expect(await waitFor(async () => (await held(pageId)) === 0, 3000)).toBe(true);
+    expect(await logRows(pageId)).toBeLessThanOrEqual(2);
+    await runInDurableObject(stubFor(pageId), (_i: unknown, state: DurableObjectState) => {
+      for (const word of words) expect(hasText(storedDoc(state), word)).toBe(true);
+    });
+    writer.close();
+    reader.close();
+  });
+
+  it("folds held edits into the snapshot when the last editor leaves", async () => {
+    const pageId = "page-coalesce-close";
+    await seedPage(pageId, JSON.stringify(seededBlocks));
+    const writer = await openClient(pageId, "edit", { userId: "alice" });
+    appendToGroup(writer.doc, "first word");
+    appendToGroup(writer.doc, "left in a hurry");
+    expect(await waitFor(async () => (await held(pageId)) > 0, 2000)).toBe(true);
+    writer.close();
+    expect(
+      await waitFor(async () =>
+        ((await documentRow(pageId))?.plain_text ?? "").includes("left in a hurry"),
+      ),
+    ).toBe(true);
+    await runInDurableObject(stubFor(pageId), (instance: unknown, state: DurableObjectState) => {
+      expect((instance as { held: unknown[] }).held).toHaveLength(0);
+      expect(
+        Number(state.storage.sql.exec("SELECT COUNT(*) AS n FROM updates").toArray()[0]!.n),
+      ).toBe(0);
+      expect(hasText(storedDoc(state), "left in a hurry")).toBe(true);
+    });
+  });
+
+  it("keeps a held edit when the snapshot alarm fires first", async () => {
+    const pageId = "page-coalesce-alarm";
+    await seedPage(pageId, JSON.stringify(seededBlocks));
+    const writer = await openClient(pageId, "edit", { userId: "alice" });
+    appendToGroup(writer.doc, "logged at once");
+    appendToGroup(writer.doc, "held for a moment");
+    expect(await waitFor(async () => (await held(pageId)) > 0, 2000)).toBe(true);
+    await runInDurableObject(stubFor(pageId), (instance: unknown) => {
+      const i = instance as { lastEditAt: number; dirtySince: number };
+      i.lastEditAt = Date.now() - 5000;
+      i.dirtySince = Date.now() - 5000;
+    });
+    expect(await runDurableObjectAlarm(stubFor(pageId))).toBe(true);
+    expect((await documentRow(pageId))?.plain_text ?? "").toContain("held for a moment");
+    await runInDurableObject(stubFor(pageId), (_i: unknown, state: DurableObjectState) => {
+      expect(hasText(storedDoc(state), "held for a moment")).toBe(true);
+    });
+    writer.close();
+  });
+});
+
+describe("PageDocument agent edits", () => {
+  beforeAll(prepareSchema);
+
+  const paragraph = (id: string, text: string) => ({
+    id,
+    type: "paragraph",
+    props: {},
+    content: [{ type: "text", text, styles: {} }],
+    children: [],
+  });
+  const ops = (pageId: string, text: string, presence: unknown) =>
+    stubFor(pageId)
+      .fetch("https://do/ops", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          pageId,
+          ops: [
+            { op: "append", blocks: [paragraph(`agent-${text.length}-${text.slice(-1)}`, text)] },
+          ],
+          actorId: "alice",
+          presence,
+        }),
+      })
+      .then((r) => r.json() as Promise<{ applied: number; watching: boolean }>);
+  const agent = { id: "ai:run-1", name: "Easel Agent", color: "#6a46ee" };
+  const plainText = async (pageId: string) => (await documentRow(pageId))?.plain_text ?? "";
+
+  it("saves an unwatched edit at once", async () => {
+    const pageId = "page-agent-alone";
+    await seedPage(pageId, JSON.stringify(seededBlocks));
+    expect(await ops(pageId, "written with nobody here", null)).toMatchObject({
+      applied: 1,
+      watching: false,
+    });
+    expect(await plainText(pageId)).toContain("written with nobody here");
+  });
+
+  it("saves a watched agent's paced edits once, when it takes its cursor off the page", async () => {
+    const pageId = "page-agent-watched";
+    await seedPage(pageId, JSON.stringify(seededBlocks));
+    const watcher = await openClient(pageId, "view", { userId: "bob" });
+    for (const text of ["agent step one", "agent step two", "agent step three"])
+      expect(await ops(pageId, text, agent)).toMatchObject({ applied: 1, watching: true });
+    // D1 waits for the end of the edit...
+    expect(await plainText(pageId)).not.toContain("agent step one");
+    // ...while every step reached the person watching.
+    expect(await waitFor(async () => hasText(watcher.doc, "agent step three"), 2000)).toBe(true);
+
+    await stubFor(pageId).fetch("https://do/agent-presence", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ id: agent.id }),
+    });
+    const text = await plainText(pageId);
+    for (const step of ["agent step one", "agent step two", "agent step three"])
+      expect(text).toContain(step);
+    watcher.close();
   });
 });

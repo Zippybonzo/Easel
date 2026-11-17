@@ -6,7 +6,7 @@ import { PageChrome } from "@/ui/app/shell";
 import { WorkspaceGuard } from "@/ui/app/workspace-guard";
 import { notFound } from "next/navigation";
 import type { BaseBundle } from "../types";
-import { BaseScreen } from "./base-screen";
+import { BaseScreen } from "./base-screen-entry";
 
 type Ancestor = { id: string; title: string; iconJson: unknown; kind: string };
 

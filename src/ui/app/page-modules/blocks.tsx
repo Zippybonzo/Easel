@@ -2,7 +2,7 @@
 
 import { cn } from "@/lib/cn";
 import { apiGet } from "@/lib/fetcher";
-import type { SubpageView } from "@/lib/page-style";
+import type { SubpageView } from "@/lib/page-style-core";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { Avatar } from "../../avatar";

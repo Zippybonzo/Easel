@@ -48,7 +48,6 @@ import {
 import { OPEN_SHORTCUTS_EVENT, ShortcutsHelp } from "./shortcuts-help";
 import { CREATE_PAGE_EVENT, REVEAL_EVENT, Sidebar } from "./sidebar";
 import { type BreadcrumbEntry, type PageMeta, Topbar } from "./topbar";
-import { warmEditor } from "./warm";
 
 const RightPanel = dynamic(() => import("./panels").then((m) => m.RightPanel), {
   ssr: false,
@@ -182,9 +181,12 @@ export function Shell({
   useInternalLinkRouting();
   useToggleMotion();
 
+  // The overlays any screen can open load while the shell is idle. The editor is not among
+  // them: evaluating it is the biggest single task in the app, and screens without one would pay
+  // for it at every load. It loads on intent instead: a pointer or focus reaching a page link or
+  // sidebar row, or the start of a navigation (./nav-intent, ./warm).
   useEffect(() => {
     const warm = () => {
-      warmEditor();
       void import("./quick-find");
       void import("./panels");
     };

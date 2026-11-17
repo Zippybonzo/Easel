@@ -44,7 +44,7 @@ import {
   resolvePageWidth,
   resolvedIconPosition,
   setTitleAlign,
-} from "@/lib/page-style";
+} from "@/lib/page-style-core";
 import { useIsMobile } from "@/lib/use-media-query";
 import { GRADIENTS } from "@/ui/gradients";
 import {

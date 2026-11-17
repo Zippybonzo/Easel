@@ -4,7 +4,7 @@ import { BasePendingSkeleton } from "@/bases/ui/skeletons";
 import { cn } from "@/lib/cn";
 import { coverImageUrl } from "@/lib/cover-url";
 import { useImageReady } from "@/lib/motion";
-import { DEFAULT_PAGE_STYLE } from "@/lib/page-style";
+import { DEFAULT_PAGE_STYLE } from "@/lib/page-style-core";
 import { useEffect, useMemo } from "react";
 import type { CoverValue } from "../gradients";
 import { gradientCss } from "../gradients";

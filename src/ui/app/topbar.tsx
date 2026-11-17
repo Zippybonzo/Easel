@@ -2,7 +2,7 @@
 
 import { cn } from "@/lib/cn";
 import { apiPatch, apiPost } from "@/lib/fetcher";
-import { PAGE_STYLE_EVENT, type PageStyle, type PageStyleEventDetail } from "@/lib/page-style";
+import { PAGE_STYLE_EVENT, type PageStyle, type PageStyleEventDetail } from "@/lib/page-style-core";
 import { workspacePath } from "@/lib/paths";
 import { relativeTime } from "@/lib/time";
 import {

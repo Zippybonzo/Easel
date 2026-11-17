@@ -1,5 +1,5 @@
-import { type ResolvedPageWidth, compactPageStyle, resolvePageStyle } from "@/lib/page-style";
-import type { PageStyle } from "@/lib/page-style";
+import { type ResolvedPageWidth, compactPageStyle, resolvePageStyle } from "@/lib/page-style-core";
+import type { PageStyle } from "@/lib/page-style-core";
 import { readStorage, writeStorage } from "@/lib/storage";
 import type { CSSProperties } from "react";
 

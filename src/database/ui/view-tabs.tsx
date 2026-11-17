@@ -28,6 +28,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { preloadLayout } from "../layout-intent";
 import { sourceById, sourceTitle } from "../sources";
 import type { DatabaseStore } from "../store";
 import type { ViewDTO } from "../types";
@@ -301,7 +302,10 @@ export function ViewTabs({
                   } else setViewId(v.id);
                 }}
                 onContextMenu={() => openMenu(v.id)}
-                onHover={() => void store.prefetchView(v.id)}
+                onHover={() => {
+                  void store.prefetchView(v.id);
+                  preloadLayout(v.layout);
+                }}
                 onArrow={(to) => {
                   const index = shown.findIndex((x) => x.id === v.id);
                   const next =
@@ -524,6 +528,7 @@ function SortableTab({
             title={title}
             onClick={onClick}
             onPointerEnter={onHover}
+            onFocus={onHover}
             onContextMenu={(e) => {
               e.preventDefault();
               onContextMenu();

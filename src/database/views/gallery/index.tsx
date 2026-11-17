@@ -116,6 +116,8 @@ export function GalleryView({ store }: { store: DatabaseStore }) {
                     <FadeImage
                       src={fileSrc(fileId, "medium")}
                       alt=""
+                      loading="lazy"
+                      decoding="async"
                       className={cn(
                         "w-full bg-[var(--bg-hover)]",
                         view.options.fitImage ? "object-contain" : "object-cover",

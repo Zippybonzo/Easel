@@ -9,6 +9,7 @@ import { useRoom } from "@/collab/room";
 import { cn } from "@/lib/cn";
 import { apiGet, apiPost } from "@/lib/fetcher";
 import { useWorkspace } from "@/ui/app/providers";
+import { warmEditor } from "@/ui/app/warm";
 import { Button } from "@/ui/button";
 import { EmptyState } from "@/ui/empty-state";
 import { ErrorBoundary, ErrorNotice } from "@/ui/error-boundary";
@@ -18,6 +19,7 @@ import { DatabaseSkeleton, DatabaseViewSkeleton } from "@/ui/skeleton";
 import { useToast } from "@/ui/toast";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { provideLayoutLoader } from "./layout-intent";
 import { type DatabaseStore, useDatabaseData } from "./store";
 import type { RowDTO, ViewDTO } from "./types";
 import {
@@ -167,6 +169,28 @@ function loadLayout(layout: string): Promise<void> {
 }
 
 const layoutReady = (layout: string) => loadedLayouts.has(layout) || !layoutLoaders[layout];
+
+/*
+ * Layouts whose code is large: the form builder carries the whole editor and the chart and
+ * dashboard carry the charting library. They load when they are the open view, or when their
+ * tab is pointed at or focused (see ./layout-intent), not with every database.
+ */
+const HEAVY_LAYOUTS = new Set(["form", "chart", "dashboard"]);
+
+provideLayoutLoader((layout) => void loadLayout(layout));
+
+/*
+ * A row opens in a peek that holds the editor, the largest chunk in the app. It loads once a
+ * pointer or focus reaches the database, while the browser is idle, rather than with every
+ * screen.
+ */
+let rowPeekWarmed = false;
+function warmRowPeek() {
+  if (rowPeekWarmed) return;
+  rowPeekWarmed = true;
+  if ("requestIdleCallback" in window) window.requestIdleCallback(warmEditor, { timeout: 2000 });
+  else setTimeout(warmEditor, 200);
+}
 
 function LayoutView({ view, store, inline, chartEmbed }: LayoutProps) {
   const Layout = loadedLayouts.get(view.layout);
@@ -338,10 +362,10 @@ export function DatabaseSurface({
     const current = view?.layout;
     if (current && !layoutReady(current))
       void loadLayout(current).then(() => setLayoutsLoaded((n) => n + 1));
-    // The other layouts load once the browser is idle, so their tabs open at once.
+    // The other light layouts load once the browser is idle, so their tabs open at once.
     const timer = setTimeout(() => {
       for (const layout of layouts.split(","))
-        if (layout && !layoutReady(layout))
+        if (layout && !HEAVY_LAYOUTS.has(layout) && !layoutReady(layout))
           void loadLayout(layout).then(() => setLayoutsLoaded((n) => n + 1));
     }, 800);
     return () => clearTimeout(timer);
@@ -683,7 +707,12 @@ export function DatabaseSurface({
 
   return (
     <DatabaseContext.Provider value={contextValue}>
-      <div className="easel-db-surface flex w-full flex-col" data-database-surface="">
+      <div
+        className="easel-db-surface flex w-full flex-col"
+        data-database-surface=""
+        onPointerOver={warmRowPeek}
+        onFocus={warmRowPeek}
+      >
         {inline && !chartOnly && view.options.showTitle !== false && store.container ? (
           <DatabaseTitle
             databaseId={linked ? database.pageId : store.container.pageId}

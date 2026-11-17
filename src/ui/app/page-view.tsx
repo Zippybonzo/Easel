@@ -18,7 +18,7 @@ import {
   effectiveHeader,
   moduleOn,
   resetKeys,
-} from "@/lib/page-style";
+} from "@/lib/page-style-core";
 import { pageTitleText } from "@/lib/page-title";
 import { suggestIcon } from "@/lib/suggest-icon";
 import { isEmptyDocument } from "@/templates/empty";
