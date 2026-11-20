@@ -724,6 +724,28 @@ body:has(.easel-tooltip[data-state="instant-open"]) .easel-tooltip[data-state="c
   pointer-events: none;
 }
 
+/* Easel Agent as a floating card over the bottom-right corner (the "Floating window" mode). */
+.easel-agent-float {
+  transform-origin: bottom right;
+  animation: easel-agent-float-in var(--dur-panel) var(--ease-spatial) both;
+}
+.easel-agent-float[data-state="closed"] {
+  animation: easel-agent-float-out var(--dur-modal-out) var(--ease-exit) both;
+  pointer-events: none;
+}
+@keyframes easel-agent-float-in {
+  from {
+    opacity: 0;
+    transform: translateY(12px) scale(0.98);
+  }
+}
+@keyframes easel-agent-float-out {
+  to {
+    opacity: 0;
+    transform: translateY(12px) scale(0.98);
+  }
+}
+
 /*
  * Toasts rise from the bottom; the slot makes the rest of the stack glide. A leaving toast
  * fades first and its neighbours close the gap 40ms later, so nothing slides over a toast that

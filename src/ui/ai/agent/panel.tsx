@@ -17,11 +17,20 @@ import {
   ListChecks,
   Maximize2,
   MessageSquare,
+  MoreHorizontal,
   PenLine,
   Plus,
   Search,
   X,
 } from "@/ui/icons";
+import {
+  Menu,
+  MenuContent,
+  MenuLabel,
+  MenuRadioGroup,
+  MenuRadioItem,
+  MenuTrigger,
+} from "@/ui/menu";
 import { Popover, PopoverContent, PopoverTrigger } from "@/ui/popover";
 import { Tooltip } from "@/ui/tooltip";
 import { usePathname, useRouter } from "next/navigation";
@@ -54,12 +63,19 @@ import { firstNameOf, greeting, useLocalHour } from "./greeting";
 import {
   AGENT_SKILL_EVENT,
   type SkillPick,
+  registerAgentOpenGate,
   setAgentPanelOpen,
   toggleAgentPanel,
   useAgentPanelOpen,
   useAgentUnread,
 } from "./panel-state";
 import { ThreadList, relativeDay, useThreads } from "./thread-list";
+import {
+  AGENT_WINDOW_MODES,
+  type AgentWindowMode,
+  setAgentWindowMode,
+  useAgentWindowMode,
+} from "./window-mode";
 
 /**
  * Easel Agent beside whatever is open: a right-hand panel on desktop, a full-height sheet on
@@ -460,9 +476,12 @@ export function AgentPanel({
   closing,
   onClose,
   composer,
+  mode = "sidebar",
 }: {
   page: { id: string; title: string } | null;
   mobile: boolean;
+  /** Docked beside the page (the default) or a floating card over its corner. */
+  mode?: AgentWindowMode;
   closing: boolean;
   onClose: () => void;
   composer: React.RefObject<ComposerHandle | null>;
@@ -489,26 +508,38 @@ export function AgentPanel({
     ? workspacePath(workspace.slug, `ai/chat/${state.threadId}`)
     : workspacePath(workspace.slug, "ai");
 
+  const floating = !mobile && mode === "floating";
+
   return (
     <aside
       className={cn(
         "flex flex-col bg-[var(--bg-primary)]",
         mobile
           ? "easel-sheet fixed inset-0 z-50"
-          : "easel-panel-slot relative h-full border-l border-[var(--border)]",
+          : floating
+            ? "easel-agent-float fixed right-4 z-40 w-[var(--panel-width)] overflow-hidden rounded-[12px] border border-[var(--border)]"
+            : "easel-panel-slot relative h-full border-l border-[var(--border)]",
       )}
       data-state={closing ? "closed" : "open"}
+      data-mode={floating ? "floating" : undefined}
       style={
-        mobile
-          ? visible
-            ? {
-                top: visible.top,
-                bottom: "auto",
-                height: visible.height,
-                paddingTop: "var(--safe-top)",
-              }
-            : { paddingTop: "var(--safe-top)", paddingBottom: "var(--safe-bottom)" }
-          : undefined
+        floating
+          ? {
+              bottom: 16,
+              // About two thirds of the window, never taller than it has room for.
+              height: "min(66.667dvh, calc(100dvh - 32px))",
+              boxShadow: "var(--shadow-popover)",
+            }
+          : mobile
+            ? visible
+              ? {
+                  top: visible.top,
+                  bottom: "auto",
+                  height: visible.height,
+                  paddingTop: "var(--safe-top)",
+                }
+              : { paddingTop: "var(--safe-top)", paddingBottom: "var(--safe-bottom)" }
+            : undefined
       }
       aria-label="Easel Agent"
       {...(mobile ? { role: "dialog", "aria-modal": true, onKeyDown: keepFocusInside } : {})}
@@ -575,6 +606,41 @@ export function AgentPanel({
               <Maximize2 size={16} />
             </button>
           </Tooltip>
+        )}
+        {mobile ? null : (
+          <Menu>
+            <Tooltip label="More">
+              <MenuTrigger asChild>
+                <button
+                  type="button"
+                  aria-label="More"
+                  className="easel-hover easel-press flex h-7 w-7 items-center justify-center rounded-[6px] text-[var(--text-tertiary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-secondary)] data-[state=open]:bg-[var(--bg-hover)]"
+                >
+                  <MoreHorizontal size={16} />
+                </button>
+              </MenuTrigger>
+            </Tooltip>
+            <MenuContent align="end" className="w-[220px]">
+              <MenuLabel>Window</MenuLabel>
+              <MenuRadioGroup
+                value={mode}
+                onValueChange={(next) => {
+                  setAgentWindowMode(next as AgentWindowMode);
+                  // Full screen leaves the panel for the chat's own page.
+                  if (next === "page") {
+                    router.push(fullPage);
+                    onClose();
+                  }
+                }}
+              >
+                {AGENT_WINDOW_MODES.map((m) => (
+                  <MenuRadioItem key={m.value} value={m.value}>
+                    {m.label}
+                  </MenuRadioItem>
+                ))}
+              </MenuRadioGroup>
+            </MenuContent>
+          </Menu>
         )}
         <Tooltip label="Close" shortcut={AGENT_SHORTCUT}>
           <button
@@ -646,6 +712,9 @@ export const AgentHost = memo(function AgentHost({
   const ai = useAi();
   const enabled = ai.can("agent");
   const open = useAgentPanelOpen();
+  const mode = useAgentWindowMode();
+  const router = useRouter();
+  const { workspace } = useWorkspace();
   const presence = usePresence(open && enabled, 100);
   const composer = useRef<ComposerHandle>(null);
   const pending = useRef<OpenAgentRequest | null>(null);
@@ -658,6 +727,22 @@ export const AgentHost = memo(function AgentHost({
   // The hub is already the agent: no launcher floating over it.
   const onHub = /^\/w\/[^/]+\/ai(\/|$)/.test(pathname);
   const launcher = usePresence(!open && !onHub, 100);
+  // Full screen mode: opening the agent goes to a new chat on its own page (a phone's sheet is
+  // already full screen, so it keeps it).
+  const aiPath = workspacePath(workspace.slug, "ai");
+  const pageMode = mode === "page" && !mobile;
+  const gate = useRef({ pageMode, onHub, aiPath, push: router.push });
+  gate.current = { pageMode, onHub, aiPath, push: router.push };
+  useEffect(
+    () =>
+      registerAgentOpenGate(() => {
+        const g = gate.current;
+        if (!g.pageMode) return false;
+        if (!g.onHub) g.push(g.aiPath);
+        return true;
+      }),
+    [],
+  );
   // Both hooks run on every render: `a || useB()` would skip the second while the first is true,
   // changing the hook order the moment a reply starts and crashing the whole panel.
   const panelWorking = useConversation(usePanelChat()).status === "streaming";
@@ -713,7 +798,21 @@ export const AgentHost = memo(function AgentHost({
     () =>
       onOpenAgent((request) => {
         if (!enabled) return;
-        setAgentPanelOpen(true);
+        // A prompt, a chosen agent or a thread has to land in the panel, so it opens there;
+        // a plain "open the agent" follows the window mode.
+        const carries = !!(
+          request.prompt ||
+          request.send ||
+          request.agentId ||
+          request.threadId ||
+          request.pageId ||
+          request.selection
+        );
+        if (!carries && gate.current.pageMode) {
+          if (!gate.current.onHub) gate.current.push(gate.current.aiPath);
+          return;
+        }
+        setAgentPanelOpen(true, { force: true });
         pending.current = request;
         // The composer mounts with the panel; apply once it is there.
         requestAnimationFrame(() =>
@@ -767,6 +866,7 @@ export const AgentHost = memo(function AgentHost({
         <AgentPanel
           page={effectivePage}
           mobile={mobile}
+          mode={mode}
           closing={!open}
           onClose={close}
           composer={composer}

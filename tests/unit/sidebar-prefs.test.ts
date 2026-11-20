@@ -95,6 +95,14 @@ describe("normalizeSidebarPrefs", () => {
   });
 });
 
+describe("floating", () => {
+  it("is off unless it was saved on", () => {
+    expect(defaultSidebarPrefs().floating).toBe(false);
+    expect(normalizeSidebarPrefs({ floating: "yes" }).floating).toBe(false);
+    expect(normalizeSidebarPrefs({ floating: true }).floating).toBe(true);
+  });
+});
+
 describe("normalizeItems", () => {
   it("keeps the stored order and visibility, dropping unknown and repeated ids", () => {
     const items = normalizeItems([

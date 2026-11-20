@@ -82,6 +82,8 @@ export type SidebarPrefs = {
   density: SidebarDensity;
   showCounts: boolean;
   peekOnHover: boolean;
+  /** Keep the floating look (inset, rounded, shadowed) when the sidebar is pinned open too. */
+  floating: boolean;
   indentGuides: boolean;
   recentsLimit: number;
   collapsedByDefault: SidebarSectionId[];
@@ -123,6 +125,7 @@ export const defaultSidebarPrefs = (): SidebarPrefs => ({
   density: "comfortable",
   showCounts: false,
   peekOnHover: true,
+  floating: false,
   indentGuides: false,
   recentsLimit: 5,
   collapsedByDefault: [],
@@ -311,6 +314,7 @@ export function normalizeSidebarPrefs(value: unknown): SidebarPrefs {
     density: value.density === "compact" ? "compact" : "comfortable",
     showCounts: typeof value.showCounts === "boolean" ? value.showCounts : base.showCounts,
     peekOnHover: typeof value.peekOnHover === "boolean" ? value.peekOnHover : base.peekOnHover,
+    floating: typeof value.floating === "boolean" ? value.floating : base.floating,
     indentGuides: typeof value.indentGuides === "boolean" ? value.indentGuides : base.indentGuides,
     recentsLimit: Number.isFinite(limit)
       ? Math.min(MAX_RECENTS, Math.max(1, Math.round(limit)))

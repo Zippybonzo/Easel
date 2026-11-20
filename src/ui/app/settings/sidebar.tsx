@@ -1,5 +1,6 @@
 "use client";
 
+import { useAi } from "@/ai/context";
 import { cn } from "@/lib/cn";
 import { apiGet } from "@/lib/fetcher";
 import {
@@ -13,6 +14,12 @@ import {
   defaultItems,
   newPresetId,
 } from "@/lib/sidebar-prefs";
+import {
+  AGENT_WINDOW_MODES,
+  type AgentWindowMode,
+  setAgentWindowMode,
+  useAgentWindowMode,
+} from "@/ui/ai/agent/window-mode";
 import { MoreHorizontal, Plus, RotateCcw, Trash2 } from "@/ui/icons";
 import { useEffect, useState } from "react";
 import { Button, iconButtonClass } from "../../button";
@@ -28,6 +35,8 @@ import { SettingsPage, SettingsRow, SettingsSection } from "./primitives";
 
 export function SidebarSettings() {
   const [prefs] = useSidebarPrefs();
+  const ai = useAi();
+  const agentMode = useAgentWindowMode();
   const [selectedId, setSelectedId] = useState(prefs.activePresetId);
   const selected = prefs.presets.find((p) => p.id === selectedId) ?? prefs.presets[0]!;
 
@@ -210,6 +219,25 @@ export function SidebarSettings() {
           }
         />
       </SettingsSection>
+
+      {ai.can("agent") ? (
+        <SettingsSection
+          title="Easel Agent"
+          description="How the agent opens from the top bar, the launcher and its shortcut."
+        >
+          <SettingsRow
+            label="Window"
+            description="Also in the ⋯ menu on the agent. Sidebar sits beside the page, floating is a card over the corner (about two thirds tall), full screen opens a new chat on its own page."
+            control={
+              <Select
+                value={agentMode}
+                onValueChange={(v) => setAgentWindowMode(v as AgentWindowMode)}
+                options={AGENT_WINDOW_MODES.map((m) => ({ value: m.value, label: m.label }))}
+              />
+            }
+          />
+        </SettingsSection>
+      ) : null}
 
       <SettingsSection
         title="Start collapsed"

@@ -13,7 +13,22 @@ type PanelState = { open: boolean };
 let panel: PanelState = { open: false };
 const panelListeners = new Set<() => void>();
 
-export function setAgentPanelOpen(open: boolean) {
+/**
+ * Asked before the panel opens: true means something else handled it (in "full screen chat" mode
+ * the button opens a chat page instead), so the panel stays shut. Registered by the host.
+ */
+type OpenGate = () => boolean;
+let openGate: OpenGate | null = null;
+export function registerAgentOpenGate(gate: OpenGate): () => void {
+  openGate = gate;
+  return () => {
+    if (openGate === gate) openGate = null;
+  };
+}
+
+/** `force` opens the panel itself even in full screen mode (a request that carries a prompt). */
+export function setAgentPanelOpen(open: boolean, options?: { force?: boolean }) {
+  if (open && !options?.force && !panel.open && openGate?.()) return;
   if (panel.open === open) return;
   panel = { open };
   for (const listener of panelListeners) listener();
@@ -25,7 +40,7 @@ export type SkillPick = { id: string; name: string; description: string; icon: s
 
 /** Opens the panel with a skill chosen in the prompt, ready for the person's input. */
 export function runSkillInPanel(skill: SkillPick) {
-  setAgentPanelOpen(true);
+  setAgentPanelOpen(true, { force: true });
   // The composer mounts with the panel: hand the skill over once it is there.
   requestAnimationFrame(() =>
     requestAnimationFrame(() =>

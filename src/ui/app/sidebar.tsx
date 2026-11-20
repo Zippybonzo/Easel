@@ -83,7 +83,7 @@ import {
 } from "react";
 import { ContextMenu, ContextMenuContent, ContextMenuTrigger } from "../context-menu";
 import { ErrorBoundary } from "../error-boundary";
-import { Menu, MenuContent, MenuItem, MenuTrigger } from "../menu";
+import { Menu, MenuCheckboxItem, MenuContent, MenuItem, MenuLabel, MenuTrigger } from "../menu";
 import { ContextMenuEntries, EntriesContextMenu, MenuEntries } from "../menu-entries";
 import { GettingStarted } from "../onboarding/getting-started";
 import { markOnboardingStep } from "../onboarding/use-onboarding";
@@ -98,7 +98,7 @@ import { useLatch } from "../use-latch";
 import { useLeftPagesSweep } from "./discard-on-leave";
 import { FAVORITE_EVENT, type FavoriteToggle, setFavoriteIds } from "./favorites";
 import { onFirstLine } from "./first-line";
-import { HeaderButton } from "./header-button";
+import { HeaderButton, headerButtonClass } from "./header-button";
 import { patchInbox } from "./inbox-store";
 import { markLanded, useLanded } from "./landed";
 import { MoveToHost } from "./move-to-host";
@@ -1427,6 +1427,8 @@ export const Sidebar = memo(function Sidebar({
   };
 
   const peekable = collapsed && !mobile && prefs.peekOnHover;
+  // The floating look, kept when the sidebar is pinned open (it always has it while peeking).
+  const floating = !mobile && prefs.floating;
 
   return (
     <SidebarDndProvider onMoved={refresh}>
@@ -1474,14 +1476,17 @@ export const Sidebar = memo(function Sidebar({
                   width,
                   // Collapsed, the sidebar leaves the layout (negative margin) and floats back
                   // over the page when peeking.
-                  marginLeft: collapsed ? "calc(var(--sidebar-width) * -1)" : 0,
+                  marginLeft: collapsed ? "calc(var(--sidebar-width) * -1)" : floating ? 8 : 0,
                   transform: collapsed && peeking ? "translateX(calc(100% + 8px))" : undefined,
                   opacity: collapsed && !peeking ? 0 : 1,
                   visibility: collapsed && !peeking ? "hidden" : "visible",
-                  boxShadow: collapsed && peeking ? "var(--shadow-popover)" : undefined,
-                  height: collapsed ? "calc(100% - 16px)" : "100%",
-                  marginTop: collapsed ? 8 : 0,
-                  borderRadius: collapsed ? 12 : 0,
+                  boxShadow:
+                    (collapsed && peeking) || (floating && !collapsed)
+                      ? "var(--shadow-popover)"
+                      : undefined,
+                  height: collapsed || floating ? "calc(100% - 16px)" : "100%",
+                  marginTop: collapsed || floating ? 8 : 0,
+                  borderRadius: collapsed || floating ? 12 : 0,
                 }
           }
           aria-hidden={!visible}
@@ -1507,13 +1512,61 @@ export const Sidebar = memo(function Sidebar({
                   <ChevronsRight size={16} />
                 </HeaderButton>
               ) : (
-                <HeaderButton
-                  label="Close sidebar"
-                  shortcut="mod+\"
-                  onClick={() => onCollapsedChange(true)}
-                >
-                  <PanelLeft size={16} />
-                </HeaderButton>
+                <>
+                  <Menu>
+                    <Tooltip label="Sidebar appearance">
+                      <MenuTrigger asChild>
+                        <button
+                          type="button"
+                          aria-label="Sidebar appearance"
+                          className={cn(
+                            headerButtonClass({}),
+                            "data-[state=open]:bg-[var(--sidebar-active)]",
+                          )}
+                        >
+                          <MoreHorizontal size={16} />
+                        </button>
+                      </MenuTrigger>
+                    </Tooltip>
+                    <MenuContent align="end" className="w-[230px]">
+                      <MenuLabel>Appearance</MenuLabel>
+                      <MenuCheckboxItem
+                        checked={prefs.floating}
+                        onCheckedChange={(floating) => updatePrefs({ floating })}
+                        description="Inset and rounded, like when you peek at it"
+                      >
+                        Floating sidebar
+                      </MenuCheckboxItem>
+                      <MenuCheckboxItem
+                        checked={prefs.density === "compact"}
+                        onCheckedChange={(on) =>
+                          updatePrefs({ density: on ? "compact" : "comfortable" })
+                        }
+                      >
+                        Compact rows
+                      </MenuCheckboxItem>
+                      <MenuCheckboxItem
+                        checked={prefs.indentGuides}
+                        onCheckedChange={(indentGuides) => updatePrefs({ indentGuides })}
+                      >
+                        Indent guides
+                      </MenuCheckboxItem>
+                      <MenuCheckboxItem
+                        checked={prefs.showCounts}
+                        onCheckedChange={(showCounts) => updatePrefs({ showCounts })}
+                      >
+                        Page counts
+                      </MenuCheckboxItem>
+                    </MenuContent>
+                  </Menu>
+                  <HeaderButton
+                    label="Close sidebar"
+                    shortcut="mod+\"
+                    onClick={() => onCollapsedChange(true)}
+                  >
+                    <PanelLeft size={16} />
+                  </HeaderButton>
+                </>
               )}
             </div>
             <LayoutTabs
