@@ -1050,6 +1050,16 @@ export const Sidebar = memo(function Sidebar({
   const renderItem = (id: SidebarItemId): React.ReactNode => {
     if (id.startsWith("page:"))
       return <PageShortcut key={id} pageId={addedTarget(id)!} known={known} />;
+    if (id.startsWith("row:"))
+      return guest ? null : (
+        <RowShortcut
+          key={id}
+          databaseId={addedTarget(id)!}
+          known={known}
+          onOpen={(rowId) => router.push(`/${rowId}`)}
+          toast={toast}
+        />
+      );
     if (id.startsWith("teamspace:")) {
       const ts = data.teamspaces.find((t) => t.id === addedTarget(id));
       if (!ts) return null;
@@ -1832,6 +1842,56 @@ function NavLink({
   return noContextMenu ? link : <LinkContextMenu href={href}>{link}</LinkContextMenu>;
 }
 
+/** Makes a row in a database (blank, or from a template) and hands back its id. */
+function useCreateRow(
+  databaseId: string,
+  templateId: string | null,
+  onOpen: (rowId: string) => void,
+  toast: ReturnType<typeof useToast>["toast"],
+) {
+  const [busy, setBusy] = useState(false);
+  const create = async () => {
+    if (busy) return;
+    setBusy(true);
+    try {
+      const res = await apiPost<{ row: { id: string } }>(`/api/databases/${databaseId}/rows`, {
+        values: {},
+        templateId: templateId ?? undefined,
+      });
+      onOpen(res.row.id);
+    } catch (e) {
+      toast((e as Error).message || "Could not create the page", { tone: "error" });
+    } finally {
+      setBusy(false);
+    }
+  };
+  return { busy, create };
+}
+
+function CreateRowButton({
+  label,
+  busy,
+  onClick,
+}: {
+  label: string;
+  busy: boolean;
+  onClick: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      disabled={busy}
+      className="flex h-full min-w-0 flex-1 items-center gap-1.5 px-1 text-left disabled:opacity-60"
+    >
+      <span className="flex h-5 w-5 shrink-0 items-center justify-center text-[var(--text-tertiary)]">
+        <Plus size={15} />
+      </span>
+      <span className="truncate text-[14px]">{label}</span>
+    </button>
+  );
+}
+
 function ShortcutRow({
   shortcut,
   workspaceId,
@@ -1843,22 +1903,7 @@ function ShortcutRow({
   onOpen: (rowId: string) => void;
   toast: ReturnType<typeof useToast>["toast"];
 }) {
-  const [busy, setBusy] = useState(false);
-  const create = async () => {
-    if (busy) return;
-    setBusy(true);
-    try {
-      const res = await apiPost<{ row: { id: string } }>(
-        `/api/databases/${shortcut.databaseId}/rows`,
-        { values: {}, templateId: shortcut.templateId ?? undefined },
-      );
-      onOpen(res.row.id);
-    } catch (e) {
-      toast((e as Error).message || "Could not create the page", { tone: "error" });
-    } finally {
-      setBusy(false);
-    }
-  };
+  const { busy, create } = useCreateRow(shortcut.databaseId, shortcut.templateId, onOpen, toast);
   return (
     <div
       className={cn(
@@ -1866,17 +1911,7 @@ function ShortcutRow({
         "group pr-1 text-[var(--sidebar-text)] hover:bg-[var(--sidebar-hover)]",
       )}
     >
-      <button
-        type="button"
-        onClick={() => void create()}
-        disabled={busy}
-        className="flex h-full min-w-0 flex-1 items-center gap-1.5 px-1 text-left disabled:opacity-60"
-      >
-        <span className="flex h-5 w-5 shrink-0 items-center justify-center text-[var(--text-tertiary)]">
-          <Plus size={15} />
-        </span>
-        <span className="truncate text-[14px]">{shortcutLabel(shortcut)}</span>
-      </button>
+      <CreateRowButton label={shortcutLabel(shortcut)} busy={busy} onClick={() => void create()} />
       <button
         type="button"
         aria-label={`Remove ${shortcut.label} from sidebar`}
@@ -1885,6 +1920,31 @@ function ShortcutRow({
       >
         <X size={14} />
       </button>
+    </div>
+  );
+}
+
+/** A layout's "New …" shortcut for a database: one click adds a blank row and opens it. */
+function RowShortcut({
+  databaseId,
+  known,
+  onOpen,
+  toast,
+}: {
+  databaseId: string;
+  known: (id: string) => SidebarNode | null;
+  onOpen: (rowId: string) => void;
+  toast: ReturnType<typeof useToast>["toast"];
+}) {
+  const info = usePageInfo([databaseId], known)(databaseId);
+  const { busy, create } = useCreateRow(databaseId, null, onOpen, toast);
+  return (
+    <div className={cn(rowClass, "text-[var(--sidebar-text)] hover:bg-[var(--sidebar-hover)]")}>
+      <CreateRowButton
+        label={info ? `New ${singularLabel(info.title || "page")}` : "New row"}
+        busy={busy}
+        onClick={() => void create()}
+      />
     </div>
   );
 }

@@ -241,14 +241,14 @@ export function AccountMenu({
           align="start"
           sideOffset={6}
         >
-          <div className="flex items-center gap-2.5 px-2 pb-2 pt-1.5">
+          <div className="flex items-center gap-2.5 px-1.5 pb-2 pt-1">
             <WorkspaceIcon
               name={workspace.name}
               iconFileId={workspace.iconFileId}
               guildIcon={workspace.guildIcon}
-              size={34}
+              size={32}
             />
-            <div className="min-w-0">
+            <div className="min-w-0 flex-1">
               <div className="truncate text-[14px] font-semibold leading-5">{workspace.name}</div>
               <div className="truncate text-[12px] leading-4 tabular-nums text-[var(--text-secondary)]">
                 {roleLabel(user.role)}
@@ -316,8 +316,8 @@ export function AccountMenu({
           ) : null}
           <MenuSeparator />
           <div className="flex min-h-[30px] items-center gap-2 px-2">
-            {/* 20px in the menu's 16px icon column, so its words line up with the items'. */}
-            <span className="-mx-0.5 flex shrink-0">
+            {/* A 20px picture centred in the items' 16px icon column, so the words line up. */}
+            <span className="flex w-4 shrink-0 items-center justify-center">
               <Avatar name={user.name} src={user.avatarUrl} userId={user.id} size={20} />
             </span>
             <div className="min-w-0 flex-1 truncate text-[12px] font-medium text-[var(--text-tertiary)]">
@@ -331,7 +331,9 @@ export function AccountMenu({
               </MenuItem>
             ) : (
               <div className="flex min-h-[30px] items-center gap-2 px-2" aria-hidden>
-                <Skeleton className="-mx-0.5 h-5 w-5 shrink-0" radius={5} />
+                <span className="flex w-4 shrink-0 items-center justify-center">
+                  <Skeleton className="h-5 w-5 shrink-0" radius={5} />
+                </span>
                 <Skeleton className="h-[12px] w-[45%]" />
               </div>
             )
@@ -378,27 +380,21 @@ export function AccountMenu({
                       key={w.id}
                       disabled={!!note && !current}
                       aria-current={current ? "true" : undefined}
+                      icon={
+                        <WorkspaceIcon
+                          name={w.name}
+                          iconFileId={w.iconFileId}
+                          guildIcon={w.guildIcon}
+                          size={20}
+                        />
+                      }
+                      description={note || undefined}
                       onSelect={() => {
                         if (!current) switchTo(w);
                       }}
                     >
                       <span className="flex items-center gap-2">
-                        <span className="-mx-0.5 flex shrink-0">
-                          <WorkspaceIcon
-                            name={w.name}
-                            iconFileId={w.iconFileId}
-                            guildIcon={w.guildIcon}
-                            size={20}
-                          />
-                        </span>
-                        <span className="min-w-0 flex-1">
-                          <span className="block truncate text-[14px]">{w.name}</span>
-                          {note ? (
-                            <span className="block truncate text-[12px] text-[var(--text-tertiary)]">
-                              {note}
-                            </span>
-                          ) : null}
-                        </span>
+                        <span className="min-w-0 flex-1 truncate">{w.name}</span>
                         {current ? (
                           <Check size={14} className="shrink-0 text-[var(--text-secondary)]" />
                         ) : i < 9 && !mobile ? (
@@ -417,21 +413,20 @@ export function AccountMenu({
             </>
           )}
           {pendingRequests.map((r) => (
-            <MenuItem key={r.id} onSelect={() => setDetails(r)}>
-              <span className="flex items-center gap-2">
+            <MenuItem
+              key={r.id}
+              onSelect={() => setDetails(r)}
+              description="Waiting for approval"
+              icon={
                 <span
                   aria-hidden
-                  className="-mx-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-[4px] border border-dashed border-[var(--border-strong)] text-[var(--text-tertiary)]"
+                  className="flex h-5 w-5 shrink-0 items-center justify-center rounded-[5px] border border-dashed border-[var(--border-strong)] text-[var(--text-tertiary)]"
                 >
                   <Clock size={12} />
                 </span>
-                <span className="min-w-0 flex-1">
-                  <span className="block truncate text-[14px]">{r.name}</span>
-                  <span className="block truncate text-[12px] text-[var(--text-tertiary)]">
-                    Waiting for approval
-                  </span>
-                </span>
-              </span>
+              }
+            >
+              {r.name}
             </MenuItem>
           ))}
           <MenuItem icon={<Plus size={15} />} onSelect={openRequestWorkspace}>

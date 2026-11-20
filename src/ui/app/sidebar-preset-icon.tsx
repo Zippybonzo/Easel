@@ -1,5 +1,6 @@
 "use client";
 
+import { TeamspaceIconDisplay } from "@/ui/emoji-picker";
 import { BookMarked, CalendarDays, FileText, Home, LayoutGrid, Star, Users, Zap } from "@/ui/icons";
 
 export const PRESET_ICONS = {
@@ -15,6 +16,11 @@ export const PRESET_ICONS = {
 
 export type PresetIconName = keyof typeof PRESET_ICONS;
 
+/**
+ * A layout's icon is stored as a string: one of the original keys above ("home", "star", …), or
+ * what the icon picker gives (`lucide:<name>[:<colour>]` or an emoji), the same as a teamspace's.
+ */
+
 export function PresetIcon({
   icon,
   name,
@@ -26,6 +32,16 @@ export function PresetIcon({
 }) {
   const Glyph = icon && icon in PRESET_ICONS ? PRESET_ICONS[icon as PresetIconName] : null;
   if (Glyph) return <Glyph size={size} />;
+  if (icon)
+    return (
+      <span
+        className="flex shrink-0 items-center justify-center"
+        style={{ width: size, height: size }}
+        aria-hidden
+      >
+        <TeamspaceIconDisplay icon={icon} size={size} />
+      </span>
+    );
   return (
     <span
       className="flex items-center justify-center font-semibold leading-none"

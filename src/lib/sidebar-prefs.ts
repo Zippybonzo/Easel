@@ -2,7 +2,8 @@
  * A sidebar layout is a list of items in the order they are drawn: shortcuts (a row that goes
  * somewhere or makes something) and sections (a collapsible group of pages). The built-in items
  * are below, in their default order; a layout can also hold a shortcut to any page
- * (`page:<id>`) and a section for one teamspace (`teamspace:<id>`). Built-ins are always in the
+ * (`page:<id>`), a shortcut that adds a new row to a database (`row:<databaseId>`) and a section
+ * for one teamspace (`teamspace:<id>`). Built-ins are always in the
  * list, shown or hidden; added pages and teamspaces are there only while added. Layouts are
  * picked from the tabs along the top of the sidebar, and edited in place ("Edit layout").
  */
@@ -28,7 +29,11 @@ export const SIDEBAR_ITEMS = {
 } as const;
 
 export type SidebarBuiltInId = keyof typeof SIDEBAR_ITEMS;
-export type SidebarItemId = SidebarBuiltInId | `page:${string}` | `teamspace:${string}`;
+export type SidebarItemId =
+  | SidebarBuiltInId
+  | `page:${string}`
+  | `row:${string}`
+  | `teamspace:${string}`;
 export type SidebarSectionId =
   | "recents"
   | "favorites"
@@ -99,7 +104,7 @@ export const RECENTS_LIMITS = [3, 5, 8, 10] as const;
 export const MAX_RECENTS = 10;
 const NAME_MAX = 40;
 const ID_LIST_MAX = 200;
-const ADDED_ID = /^(page|teamspace):[0-9A-HJKMNP-TV-Z]{26}$/;
+const ADDED_ID = /^(page|row|teamspace):[0-9A-HJKMNP-TV-Z]{26}$/;
 
 export const defaultItems = (): SidebarItem[] =>
   SIDEBAR_ITEM_IDS.map((id) => ({ id, visible: !HIDDEN_BY_DEFAULT.has(id) }));
@@ -132,7 +137,7 @@ const isRecord = (value: unknown): value is Record<string, unknown> =>
 export const isBuiltIn = (value: unknown): value is SidebarBuiltInId =>
   typeof value === "string" && Object.hasOwn(SIDEBAR_ITEMS, value);
 
-const isAdded = (value: unknown): value is `page:${string}` | `teamspace:${string}` =>
+const isAdded = (value: unknown): value is Exclude<SidebarItemId, SidebarBuiltInId> =>
   typeof value === "string" && ADDED_ID.test(value);
 
 const isSectionId = (value: unknown): value is SidebarSectionId =>
@@ -142,7 +147,7 @@ const isSectionId = (value: unknown): value is SidebarSectionId =>
 export const itemKind = (id: SidebarItemId): "nav" | "section" =>
   isBuiltIn(id) ? SIDEBAR_ITEMS[id].kind : id.startsWith("teamspace:") ? "section" : "nav";
 
-/** The page or teamspace an added item points at. */
+/** The page, database or teamspace an added item points at. */
 export const addedTarget = (id: SidebarItemId): string | null =>
   isBuiltIn(id) ? null : id.slice(id.indexOf(":") + 1);
 

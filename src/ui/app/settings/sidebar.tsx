@@ -18,10 +18,11 @@ import { useEffect, useState } from "react";
 import { Button, iconButtonClass } from "../../button";
 import { Input, Select, Switch } from "../../inputs";
 import { Menu, MenuContent, MenuItem, MenuSeparator, MenuTrigger } from "../../menu";
+import { LayoutIconButton } from "../layout-icon-picker";
 import { CLOSE_SETTINGS_EVENT } from "../shell-events";
 import { editLayout } from "../sidebar-layouts";
 import { updateSidebarPrefs, useSidebarPrefs } from "../sidebar-prefs";
-import { PRESET_ICONS, PresetIcon, type PresetIconName } from "../sidebar-preset-icon";
+import { PresetIcon } from "../sidebar-preset-icon";
 import { TeamspaceTile } from "../teamspace-tile";
 import { SettingsPage, SettingsRow, SettingsSection } from "./primitives";
 
@@ -263,34 +264,11 @@ function PresetEditor({
   return (
     <div className="min-w-0 flex-1">
       <div className="mb-3 flex items-center gap-2">
-        <Menu>
-          <MenuTrigger asChild>
-            <button
-              type="button"
-              aria-label="Layout icon"
-              className="easel-hover flex h-8 w-8 shrink-0 items-center justify-center rounded-[6px] text-[var(--text-secondary)] shadow-[inset_0_0_0_1px_var(--border)] outline-none hover:bg-[var(--bg-hover)] focus-visible:shadow-[var(--shadow-focus)] data-[state=open]:bg-[var(--bg-hover)]"
-            >
-              <PresetIcon icon={preset.icon} name={preset.name} size={16} />
-            </button>
-          </MenuTrigger>
-          <MenuContent className="w-auto min-w-0">
-            <div className="grid grid-cols-4 gap-1 p-1">
-              {(Object.keys(PRESET_ICONS) as PresetIconName[]).map((icon) => (
-                <MenuItem
-                  key={icon}
-                  aria-label={icon}
-                  onSelect={() => onChange({ icon })}
-                  className={cn(
-                    "h-8 w-8 justify-center px-0",
-                    preset.icon === icon && "bg-[var(--bg-active)]",
-                  )}
-                >
-                  <PresetIcon icon={icon} name={preset.name} size={16} />
-                </MenuItem>
-              ))}
-            </div>
-          </MenuContent>
-        </Menu>
+        <LayoutIconButton
+          icon={preset.icon}
+          name={preset.name}
+          onChange={(icon) => onChange({ icon })}
+        />
         <Input
           value={name}
           maxLength={40}

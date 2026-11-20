@@ -62,13 +62,14 @@ import {
 } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import { type ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { Menu, MenuContent, MenuItem, MenuTrigger } from "../menu";
 import { EntriesContextMenu } from "../menu-entries";
 import { PageIcon, type PageIconValue } from "../page-icon";
 import { Popover, PopoverContent, PopoverTrigger } from "../popover";
 import { Tooltip } from "../tooltip";
+import { LayoutIconButton } from "./layout-icon-picker";
+import { singularLabel } from "./shortcuts";
 import { updateSidebarPrefs } from "./sidebar-prefs";
-import { PRESET_ICONS, PresetIcon, type PresetIconName } from "./sidebar-preset-icon";
+import { PresetIcon } from "./sidebar-preset-icon";
 import { TeamspaceTile } from "./teamspace-tile";
 
 /**
@@ -163,7 +164,9 @@ export function useItemMeta(
   teamspaces: SidebarTeamspace[],
   known: (id: string) => SidebarNode | null,
 ) {
-  const pageIds = ids.filter((id) => id.startsWith("page:")).map((id) => addedTarget(id)!);
+  const pageIds = ids
+    .filter((id) => id.startsWith("page:") || id.startsWith("row:"))
+    .map((id) => addedTarget(id)!);
   const page = usePageInfo(pageIds, known);
   return (id: SidebarItemId): { label: string; icon: ReactNode } => {
     if (isBuiltIn(id)) return { label: SIDEBAR_ITEMS[id].label, icon: ITEM_ICONS[id] };
@@ -180,6 +183,11 @@ export function useItemMeta(
       };
     }
     const info = page(target);
+    if (id.startsWith("row:"))
+      return {
+        label: info ? `New ${singularLabel(info.title || "page")}` : "New row",
+        icon: <Plus size={15} />,
+      };
     return {
       label: info?.title || "Untitled",
       icon: <PageIcon icon={info?.icon ?? null} size={15} kind={info?.kind} />,
@@ -402,34 +410,11 @@ export function LayoutEditor({
   return (
     <div className="easel-sidebar-editor flex flex-col gap-2 pb-2">
       <div className="flex items-center gap-1.5 px-1 pt-0.5">
-        <Menu>
-          <MenuTrigger asChild>
-            <button
-              type="button"
-              aria-label="Layout icon"
-              className="easel-hover flex h-8 w-8 shrink-0 items-center justify-center rounded-[6px] text-[var(--text-secondary)] shadow-[inset_0_0_0_1px_var(--border)] hover:bg-[var(--sidebar-hover)] data-[state=open]:bg-[var(--sidebar-hover)]"
-            >
-              <PresetIcon icon={preset.icon} name={preset.name} size={16} />
-            </button>
-          </MenuTrigger>
-          <MenuContent className="w-auto min-w-0">
-            <div className="grid grid-cols-4 gap-1 p-1">
-              {(Object.keys(PRESET_ICONS) as PresetIconName[]).map((icon) => (
-                <MenuItem
-                  key={icon}
-                  aria-label={icon}
-                  onSelect={() => patchPreset(preset.id, () => ({ icon }))}
-                  className={cn(
-                    "h-8 w-8 justify-center px-0",
-                    preset.icon === icon && "bg-[var(--bg-active)]",
-                  )}
-                >
-                  <PresetIcon icon={icon} name={preset.name} size={16} />
-                </MenuItem>
-              ))}
-            </div>
-          </MenuContent>
-        </Menu>
+        <LayoutIconButton
+          icon={preset.icon}
+          name={preset.name}
+          onChange={(icon) => patchPreset(preset.id, () => ({ icon }))}
+        />
         <input
           value={name}
           maxLength={40}
@@ -566,7 +551,7 @@ function AddMenu({
 }) {
   const [open, setOpen] = useState(false);
   const [q, setQ] = useState("");
-  const [drill, setDrill] = useState<"page" | "teamspace" | null>(null);
+  const [drill, setDrill] = useState<"page" | "row" | "teamspace" | null>(null);
   const inputRef = useRef<HTMLInputElement | null>(null);
   const shown = new Set(preset.items.filter((i) => i.visible).map((i) => i.id));
   const add = (id: SidebarItemId) => {
@@ -588,7 +573,22 @@ function AddMenu({
       ? [
           {
             title: "Create",
-            choices: [builtIn("new-page"), builtIn("new-chat"), builtIn("new-database")],
+            choices: [
+              builtIn("new-page"),
+              builtIn("new-chat"),
+              builtIn("new-database"),
+              {
+                key: "row",
+                label: "New row in a database",
+                icon: <Plus size={15} />,
+                more: true,
+                pick: () => {
+                  setDrill("row");
+                  setQ("");
+                  requestAnimationFrame(() => inputRef.current?.focus());
+                },
+              },
+            ],
           },
           {
             title: "Go to",
@@ -653,7 +653,7 @@ function AddMenu({
     }))
     .filter((g) => g.choices.length);
 
-  const hits = usePageSearch(drill === "page" && open, q);
+  const hits = usePageSearch((drill === "page" || drill === "row") && open, q, drill === "row");
   const teamspaceChoices = teamspaces.filter(
     (ts) => !shown.has(`teamspace:${ts.id}`) && (!query || ts.name.toLowerCase().includes(query)),
   );
@@ -697,7 +697,7 @@ function AddMenu({
             className="easel-hover mb-1 flex h-7 items-center gap-1 rounded-[6px] px-1.5 text-[12px] font-medium text-[var(--text-secondary)] hover:bg-[var(--bg-hover)]"
           >
             <ChevronLeft size={14} />
-            {drill === "page" ? "Pages" : "Teamspaces"}
+            {drill === "page" ? "Pages" : drill === "row" ? "Databases" : "Teamspaces"}
           </button>
         ) : null}
         <input
@@ -707,16 +707,18 @@ function AddMenu({
           placeholder={
             drill === "page"
               ? "Find a page…"
-              : drill === "teamspace"
-                ? "Find a teamspace…"
-                : kind === "shortcut"
-                  ? "Search shortcuts…"
-                  : "Search sections…"
+              : drill === "row"
+                ? "Find a database…"
+                : drill === "teamspace"
+                  ? "Find a teamspace…"
+                  : kind === "shortcut"
+                    ? "Search shortcuts…"
+                    : "Search sections…"
           }
           aria-label={kind === "shortcut" ? "Search shortcuts" : "Search sections"}
           className="mb-1 h-8 w-full rounded-[6px] bg-[var(--bg-input)] px-2 text-[14px] text-[var(--text-primary)] shadow-[inset_0_0_0_1px_var(--border)] outline-none placeholder:text-[var(--text-tertiary)] focus:shadow-[var(--shadow-focus)]"
         />
-        {drill === "page" ? (
+        {drill === "page" || drill === "row" ? (
           hits === null ? (
             <p className="px-2 py-1.5 text-[13px] text-[var(--text-tertiary)]">Searching…</p>
           ) : hits.length ? (
@@ -724,15 +726,24 @@ function AddMenu({
               <ChoiceRow
                 key={hit.id}
                 label={hit.title || "Untitled"}
-                icon={<PageIcon icon={hit.icon} size={15} kind={hit.kind} />}
+                icon={
+                  drill === "row" ? (
+                    <Plus size={15} />
+                  ) : (
+                    <PageIcon icon={hit.icon} size={15} kind={hit.kind} />
+                  )
+                }
+                hint={drill === "row" ? `New ${singularLabel(hit.title || "page")}` : undefined}
                 onPick={() => {
                   pageInfo.set(hit.id, hit);
-                  add(`page:${hit.id}`);
+                  add(drill === "row" ? `row:${hit.id}` : `page:${hit.id}`);
                 }}
               />
             ))
           ) : (
-            <p className="px-2 py-1.5 text-[13px] text-[var(--text-tertiary)]">No pages found</p>
+            <p className="px-2 py-1.5 text-[13px] text-[var(--text-tertiary)]">
+              {drill === "row" ? "No databases found" : "No pages found"}
+            </p>
           )
         ) : drill === "teamspace" ? (
           teamspaceChoices.length ? (
@@ -780,11 +791,14 @@ function ChoiceRow({
   label,
   icon,
   more,
+  hint,
   onPick,
 }: {
   label: string;
   icon: ReactNode;
   more?: boolean;
+  /** What picking it adds, when the label alone (a database's name) does not say. */
+  hint?: string;
   onPick: () => void;
 }) {
   return (
@@ -797,13 +811,18 @@ function ChoiceRow({
         {icon}
       </span>
       <span className="min-w-0 flex-1 truncate">{label}</span>
+      {hint ? (
+        <span className="max-w-[45%] shrink-0 truncate text-[12px] text-[var(--text-tertiary)]">
+          {hint}
+        </span>
+      ) : null}
       {more ? <ChevronRight size={14} className="shrink-0 text-[var(--text-tertiary)]" /> : null}
     </button>
   );
 }
 
 /** Pages by title for "Add shortcut → Page": recently edited ones until something is typed. */
-function usePageSearch(active: boolean, q: string): Hit[] | null {
+function usePageSearch(active: boolean, q: string, databasesOnly = false): Hit[] | null {
   const [hits, setHits] = useState<Hit[] | null>(null);
   useEffect(() => {
     if (!active) return;
@@ -814,7 +833,7 @@ function usePageSearch(active: boolean, q: string): Hit[] | null {
         apiGet<{
           hits: { pageId: string; title: string; icon: PageIconValue; kind: Hit["kind"] }[];
         }>(
-          `/api/search?q=${encodeURIComponent(q)}&types=page,database&titleOnly=1&limit=8${q ? "" : "&sort=edited"}`,
+          `/api/search?q=${encodeURIComponent(q)}&types=${databasesOnly ? "database" : "page,database"}&titleOnly=1&limit=8${q ? "" : "&sort=edited"}`,
         )
           .then((res) => {
             if (live)
@@ -832,7 +851,7 @@ function usePageSearch(active: boolean, q: string): Hit[] | null {
       live = false;
       clearTimeout(timer);
     };
-  }, [active, q]);
+  }, [active, q, databasesOnly]);
   return hits;
 }
 

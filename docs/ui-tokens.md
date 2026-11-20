@@ -328,12 +328,14 @@ the newer copy (`updatedAt`) wins. Saves go to `PATCH /api/me/prefs`, debounced 
   round New page button whose right-click menu has the other "New" entries.
 - Items: shortcuts are Search, Home, Chat (Easel Agent's page, when the agent is on), Calendar,
   Inbox, New page, New chat, New database, Updates, Templates, Trash, Settings and any page
-  (`page:<id>`); sections are Recents, Favourites, Agents, Teamspaces, Shared, Private and any
+  (`page:<id>`), plus "New …" for any database (`row:<databaseId>`: one click adds a blank row
+  and opens it); sections are Recents, Favourites, Agents, Teamspaces, Shared, Private and any
   one teamspace (`teamspace:<id>`). Built-ins are always in a layout's list, shown or hidden;
-  added pages and teamspaces are there only while added (at most 30 per layout).
+  added pages, row shortcuts and teamspaces are there only while added (at most 30 per layout).
 - Editing: "Edit layout" turns the list into the layout's editor (`LayoutEditor`): its icon and
-  name, its items as a sortable list (drag to reorder, x to remove), and searchable "Add
-  shortcut" (Create; Go to, with Page for any page) and "Add section" (Pages, with Teamspace for
+  name (its icon is picked from the full icon set or an emoji, `LayoutIconButton`), its items
+  as a sortable list (drag to reorder, x to remove), and searchable "Add
+  shortcut" (Create, with "New row in a database"; Go to, with Page for any page) and "Add section" (Pages, with Teamspace for
   one teamspace; Chats) menus; Done ends it. A shortcut is added after the other shortcuts, a
   section after the other sections. Any section's right-click menu also has "Hide section".
   Settings > Sidebar lists the layouts (name, icon, duplicate, delete) and "Edit in sidebar"

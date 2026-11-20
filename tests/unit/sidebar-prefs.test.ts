@@ -171,6 +171,7 @@ describe("layouts", () => {
     expect(itemKind("agents")).toBe("section");
     expect(itemKind(`teamspace:${T}`)).toBe("section");
     expect(itemKind(`page:${P}`)).toBe("nav");
+    expect(itemKind(`row:${P}`)).toBe("nav");
   });
 
   it("brings older saves forward once: top items in order, the quiet rows at the foot", () => {
@@ -240,6 +241,8 @@ describe("layouts", () => {
             { id: `teamspace:${T}`, visible: true },
             { id: "page:not-an-id", visible: true },
             { id: `page:${T}`, visible: false },
+            { id: `row:${P}`, visible: true },
+            { id: "row:nope", visible: true },
           ],
         },
       ],
@@ -249,6 +252,14 @@ describe("layouts", () => {
     expect(all).toContain(`teamspace:${T}`);
     expect(all).not.toContain("page:not-an-id");
     expect(all).not.toContain(`page:${T}`);
+    expect(all).toContain(`row:${P}`);
+    expect(all).not.toContain("row:nope");
+  });
+
+  it("adds a new-row shortcut with the other shortcuts, at the top", () => {
+    const next = addItem(defaultSidebarPrefs().presets[0]!.items, `row:${P}`);
+    const shown = next.filter((i) => i.visible).map((i) => i.id);
+    expect(shown[shown.indexOf(`row:${P}`) - 1]).toBe("inbox");
   });
 });
 
