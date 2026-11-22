@@ -47,7 +47,7 @@ export function useBaseSuggestions(input: {
 }) {
   const { toast } = useToast();
   const { payload } = useSuggestionsOf(input.baseId);
-  const rights = payload?.rights ?? { suggest: false, resolve: false };
+  const rights = payload?.rights ?? { suggest: input.canEdit, resolve: input.canEdit };
   const [mode] = useEditMode(input.baseId, { edit: input.canEdit, suggest: rights.suggest });
   const suggesting = mode === "suggesting" && rights.suggest;
   const live = useRef({ ...input, suggesting });

@@ -33,7 +33,9 @@ const MODES: { mode: EditMode; label: string; description: string; icon: typeof 
 
 function useModes(pageId: string, canEdit: boolean) {
   const { payload } = useSuggestionsOf(pageId);
-  const canSuggest = !!payload?.rights.suggest;
+  // Anyone who can edit can suggest, so editors get the choice before (or without) the page's
+  // suggestions loading; someone who can only comment waits to hear the page allows it.
+  const canSuggest = payload ? payload.rights.suggest : canEdit;
   const [mode, setMode] = useEditMode(pageId, { edit: canEdit, suggest: canSuggest });
   const available = MODES.filter(
     (m) => m.mode === "viewing" || (m.mode === "editing" ? canEdit : canSuggest),
@@ -43,8 +45,8 @@ function useModes(pageId: string, canEdit: boolean) {
 
 /** The ••• menu's Mode submenu. Nothing when there's no choice to make. */
 export function EditModeMenuItems({ pageId, canEdit }: { pageId: string; canEdit: boolean }) {
-  const { payload, mode, setMode, available } = useModes(pageId, canEdit);
-  if (!payload || available.length < 2) return null;
+  const { mode, setMode, available } = useModes(pageId, canEdit);
+  if (available.length < 2) return null;
   const current = MODES.find((m) => m.mode === mode) ?? MODES[0]!;
   const Icon = current.icon;
   return (
@@ -91,7 +93,7 @@ export function SuggestingBadge({
   canEdit: boolean;
   className?: string;
 }) {
-  const { payload, mode, setMode, available } = useModes(pageId, canEdit);
+  const { mode, setMode, available } = useModes(pageId, canEdit);
 
   useEffect(() => {
     if (available.length < 2) return;
@@ -109,7 +111,7 @@ export function SuggestingBadge({
     return () => window.removeEventListener("keydown", onKey);
   }, [available, setMode]);
 
-  if (!payload || mode !== "suggesting") return null;
+  if (mode !== "suggesting") return null;
   const leaveTo: EditMode = canEdit ? "editing" : "viewing";
   return (
     <span className={cn("easel-mode-switch easel-fade", className)} data-mode="suggesting">

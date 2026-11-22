@@ -47,7 +47,7 @@ export function useDatabaseSuggestions(input: {
   // A database inside a page follows the page's mode; a full-page database has its own.
   const modePage = pathname.match(PAGE_PATH)?.[1] ?? input.databaseId;
   const { payload } = useSuggestionsOf(input.disabled ? null : input.sourceId);
-  const rights = payload?.rights ?? { suggest: false, resolve: false };
+  const rights = payload?.rights ?? { suggest: input.canEdit, resolve: input.canEdit };
   const [mode] = useEditMode(modePage, { edit: input.canEdit, suggest: rights.suggest });
   const suggesting = !input.disabled && mode === "suggesting" && rights.suggest;
 

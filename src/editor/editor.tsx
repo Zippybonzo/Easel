@@ -301,7 +301,7 @@ function PageEditorSession(props: PageEditorProps) {
   // comment starts in it, where the page lets them.
   const { toast } = useToast();
   const { payload: suggestionPayload } = useSuggestionsOf(pageId);
-  const canSuggest = !!suggestionPayload?.rights.suggest;
+  const canSuggest = suggestionPayload ? suggestionPayload.rights.suggest : props.editable;
   const [mode] = useEditMode(pageId, { edit: props.editable, suggest: canSuggest });
   const mineOpen = useMemo(
     () =>
@@ -440,7 +440,9 @@ function PageEditorSession(props: PageEditorProps) {
             status={status}
             readOnlyReason={readOnlyReason}
             session={session}
-            viewing={mode === "viewing"}
+            // Suggesting before your copy of the page is ready reads, rather than editing the
+            // live page by mistake.
+            viewing={mode === "viewing" || (mode === "suggesting" && !session)}
             onStopSuggesting={() => {
               void session
                 ?.flush()
