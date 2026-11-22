@@ -13,6 +13,8 @@ export type WriteEvent = {
   depth?: number;
   /** Imports and syncs do not fire record triggers. */
   quiet?: boolean;
+  /** The caller publishes the change itself (an AI job, in one tagged update). */
+  silent?: boolean;
 };
 
 type Listener = (open: OpenBase, event: WriteEvent) => Promise<void>;
@@ -35,7 +37,7 @@ export async function emitWrite(open: OpenBase, event: WriteEvent): Promise<void
   // a filter or sort that reads them sees this change.
   const { refreshFormulasAfterWrite } = await import("./formula-store");
   await refreshFormulasAfterWrite(open, event.tableId, event.ids);
-  await publishWrite(open, event);
+  if (!event.silent) await publishWrite(open, event);
   if (event.quiet) return;
   if (!listener) await import("./automations/trigger");
   try {

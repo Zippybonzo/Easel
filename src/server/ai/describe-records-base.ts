@@ -350,11 +350,16 @@ export async function baseAdapter(input: {
     };
   }
 
-  async function create(records: CheckedRecord[]): Promise<(string | number | null)[]> {
+  async function create(
+    records: CheckedRecord[],
+    options: { quiet?: boolean } = {},
+  ): Promise<(string | number | null)[]> {
     const made = await createAndEmit(
       open,
       table.id,
       records.map((r) => r.write as Record<string, unknown>),
+      // Automations still run; only the live update is left to the caller.
+      { silent: !!options.quiet },
     );
     return records.map((_, i) => made[i]?.id ?? null);
   }

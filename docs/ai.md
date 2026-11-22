@@ -604,8 +604,12 @@ room, never one per row.
 - **Queue timing.** The consumer's `max_batch_timeout` is 2s, so a quiet queue starts a fill
   within a couple of seconds.
 
-A base's described records are still made in the request (a base's writes need the request's
-session); they get the same drop-in entrance once the grid reads them.
+A base's described records take the same route. The job opens the base as whoever asked
+(`openBaseAs`, their access checked again when it runs), creates the records through
+`createAndEmit` with `silent` (automations and recompute still run; the per-write room update
+doesn't), then publishes one `upsert` to the base's room with the new records and `meta.ai`.
+The grid reads them in, `useBaseAiLive` (`src/bases/ui/ai-live.ts`) drops them in one after
+another, and the Describe button shows "Writing N records…" until they land.
 
 ## Understanding a page
 

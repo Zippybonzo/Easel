@@ -36,27 +36,40 @@ const { handleDescribeRowsJob } = await import("@/server/ai/describe-records-job
  * was made, read back from the database (rows that weren't there before, in their order).
  */
 async function createNow(input: { body: Record<string, any> }) {
-  const databaseId = input.body.target?.databaseId as string;
-  const before = new Set(
-    (
-      await rows<{ id: string }>(env, "SELECT id FROM pages WHERE database_id = ?", [databaseId])
-    ).map((r) => r.id),
-  );
+  const target = input.body.target ?? {};
+  const known = async (): Promise<string[]> => {
+    if (target.databaseId)
+      return (
+        await rows<{ id: string }>(
+          env,
+          "SELECT id FROM pages WHERE database_id = ? AND archived = 0 ORDER BY sort_index",
+          [target.databaseId],
+        )
+      ).map((r) => r.id);
+    if (!baseOpen) return [];
+    const { queryRecords } = await import("@/server/bases/records");
+    const result = await queryRecords(baseOpen, { tableId: target.tableId, limit: 1000 });
+    return result.records.map((r) => String(r.id)).sort((a, b) => Number(a) - Number(b));
+  };
+  const before = new Set(await known());
+  const from = env.jobs.length;
   const res = await call(create, input);
   if (res.status !== 202) return res;
-  const jobs = env.jobs.map((j) => j.body).filter((j) => j.type === "ai_describe_rows");
+  const jobs = env.jobs.slice(from).map((j) => j.body).filter((j) => j.type === "ai_describe_rows");
   for (const job of jobs) await handleDescribeRowsJob(job);
-  const made = (
-    await rows<{ id: string }>(
-      env,
-      "SELECT id FROM pages WHERE database_id = ? AND archived = 0 ORDER BY sort_index",
-      [databaseId],
-    )
-  )
-    .map((r) => r.id)
-    .filter((id) => !before.has(id));
-  return { ...res, body: { ...res.body, created: made.length, ids: made } };
+  const made: (string | number)[] = (await known()).filter((id) => !before.has(id));
+  return {
+    ...res,
+    body: {
+      ...res.body,
+      created: made.length,
+      ids: target.databaseId ? made : made.map(Number),
+    },
+  };
 }
+
+/** The base the base tests are working in, so createNow can see its records. */
+let baseOpen: OpenBase | null = null;
 
 import type { OpenBase } from "@/server/bases/registry";
 
@@ -845,6 +858,7 @@ describe("bases", () => {
       ...parent,
     });
     open = await openBase(base, "manage", "alice");
+    baseOpen = open;
     deals = await createTable(open, { name: "Deals", primaryName: "Deal" });
     cos = await createTable(open, { name: "Companies", primaryName: "Company name" });
     audit = await createTable(open, { name: "Audit", primaryName: "Entry" });
@@ -965,13 +979,13 @@ describe("bases", () => {
           Company: ["Globex"],
         },
       ]);
-      const res = await call(create, {
+      const res = await createNow({
         body: {
           target: target(),
           records: drafted.body.records.map((r: any) => ({ values: r.values })),
         },
       });
-      expect(res.status).toBe(201);
+      expect(res.status).toBe(202);
       const record = await stored(res.body.ids[0]);
       const c = record.cells;
       expect(c[deals.primaryFieldId]).toBe("Acme renewal");
@@ -1025,13 +1039,13 @@ describe("bases", () => {
     });
 
     it("never adds a select option", async () => {
-      const res = await call(create, {
+      const res = await createNow({
         body: {
           target: target(),
           records: [{ values: { Deal: "A", Stage: "Brand new", Tags: ["Brand new", "Hot"] } }],
         },
       });
-      expect(res.status).toBe(201);
+      expect(res.status).toBe(202);
       const record = await stored(res.body.ids[0]);
       expect(record.cells[f.Stage] ?? null).toBeNull();
       expect(record.cells[f.Tags]).toEqual(["hot"]);
@@ -1175,7 +1189,7 @@ describe("bases", () => {
           Seats: "NaN",
         },
       ]);
-      expect(res.status).toBe(201);
+      expect(res.status).toBe(202);
       const record = await stored(res.body.ids[0]);
       expect(record.cells[deals.primaryFieldId]).toBe("Tampered");
       for (const name of ["Stage", "Owner", "Score", "Seats"]) {

@@ -12,7 +12,7 @@ import { z } from "zod";
  * Creates the records a draft proposed, once the person has confirmed them. The browser sends
  * back only each record's `values`; they are checked again here exactly as if the model had just
  * written them, against the target as it is now, and only records that survive are made. No
- * model is called, so nothing is billed. Records are made through the normal write paths
+ * model is called, so nothing is billed. Records are made on the queue through the normal write paths
  * (`createRow`, `createAndEmit`), so automations, recompute, live updates and notifications
  * behave as they do for a person's own rows.
  */
@@ -47,25 +47,15 @@ export const POST = route(async (request) => {
   });
   if (!usable.length) throw badRequest(skipped[0] ?? "There is nothing to create.");
 
-  // A database's rows are made on the queue and arrive in everyone's view in one live update,
-  // animated in; the request has checked them and returns. A base's are made here.
-  if ("databaseId" in body.target) {
-    const requestId = body.requestId ?? crypto.randomUUID();
-    await queueDescribeRows({
-      workspaceId: ctx.workspace.id,
-      userId: ctx.user.id,
-      target: body.target,
-      requestId,
-      records: usable.map((record) => ({ values: record.values })),
-    });
-    return json(
-      { created: 0, ids: [], skipped, queued: usable.length, requestId },
-      { status: 202 },
-    );
-  }
-
-  const made = await adapter.create(usable);
-  const ids = made.filter((id): id is string | number => id !== null);
-  for (const id of made) if (id === null) skipped.push("A record couldn’t be created.");
-  return json({ created: ids.length, ids, skipped }, { status: 201 });
+  // Records are made on the queue and arrive in everyone's view in one live update, animated
+  // in; the request has checked them and returns.
+  const requestId = body.requestId ?? crypto.randomUUID();
+  await queueDescribeRows({
+    workspaceId: ctx.workspace.id,
+    userId: ctx.user.id,
+    target: body.target,
+    requestId,
+    records: usable.map((record) => ({ values: record.values })),
+  });
+  return json({ created: 0, ids: [], skipped, queued: usable.length, requestId }, { status: 202 });
 });

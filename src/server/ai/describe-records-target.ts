@@ -1,6 +1,6 @@
 import { badRequest, forbidden, notFound } from "@/lib/errors";
 import { z } from "zod";
-import { requireBase } from "../bases/registry";
+import { openBaseAs } from "../bases/registry";
 import { requireTable } from "../bases/structure";
 import { loadView, viewHostOf } from "../db/queries/database";
 import { atLeast, requirePermission, resolvePagePermission } from "../permissions";
@@ -70,7 +70,7 @@ export async function resolveTarget(
     });
   }
 
-  const open = await requireBase(target.baseId, "edit");
+  const open = await openBaseAs(ctx.user, target.baseId, "edit");
   if (open.base.workspaceId !== ctx.workspace.id) throw notFound("Base not found");
   const page = await loadPageRef(open.base.id);
   if (excluded(page?.teamspaceId ?? null)) throw notFound("Base not found");

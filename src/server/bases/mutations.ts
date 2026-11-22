@@ -19,7 +19,7 @@ export async function createAndEmit(
   open: OpenBase,
   tableId: string,
   rows: Record<string, unknown>[],
-  options: { quiet?: boolean; depth?: number } = {},
+  options: { quiet?: boolean; depth?: number; silent?: boolean } = {},
 ): Promise<RecordDTO[]> {
   await validateRefs(open, tableId, rows);
   const ids = await createRecords(open, tableId, rows, { actorId: open.userId });
@@ -29,6 +29,7 @@ export async function createAndEmit(
     ids,
     quiet: options.quiet,
     depth: options.depth,
+    silent: options.silent,
   });
   return ids.length <= 500 ? getRecords(open, tableId, ids) : [];
 }

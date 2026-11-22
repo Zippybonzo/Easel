@@ -188,11 +188,24 @@ export async function baseAccessFor(
 export async function requireBase(baseId: string, need: BaseAccess): Promise<OpenBase> {
   const auth = await getAuth();
   if (!auth) throw unauthorized();
+  return openBaseAs({ ...auth.user, tokenWorkspaceId: auth.tokenWorkspaceId }, baseId, need);
+}
+
+/**
+ * The same, for a person known some other way: a queue job working for whoever asked
+ * (src/server/ai/describe-records-job.ts), with their access checked now, not when they asked.
+ */
+export async function openBaseAs(
+  user: Omit<SessionUser, "tokenWorkspaceId"> & { tokenWorkspaceId?: string | null },
+  baseId: string,
+  need: BaseAccess,
+): Promise<OpenBase> {
+  const auth = { user, tokenWorkspaceId: user.tokenWorkspaceId ?? null };
   const base = await getBaseById(baseId);
   if (!base || base.deletedAt) throw notFound("Base not found");
   if (auth.tokenWorkspaceId && auth.tokenWorkspaceId !== base.workspaceId)
     throw notFound("Base not found");
-  const access = await baseAccessFor(auth.user, base);
+  const access = await baseAccessFor(auth.user as SessionUser, base);
   if (access === "none") throw notFound("Base not found");
   if (!accessAtLeast(access, need))
     throw forbidden(

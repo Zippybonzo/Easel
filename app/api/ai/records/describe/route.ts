@@ -1,4 +1,4 @@
-import { badRequest, rateLimited } from "@/lib/errors";
+import { rateLimited } from "@/lib/errors";
 import { validTimeZone } from "@/lib/personal-format";
 import { requireAi } from "@/server/ai/config";
 import { MAX_DESCRIPTION } from "@/server/ai/describe-records";
@@ -26,7 +26,6 @@ export const POST = route(async (request) => {
       requestId: z.string().min(1).max(64),
     }),
   );
-  if (!("databaseId" in body.target)) throw badRequest("Describe a base’s records from its table.");
   await resolveTarget(ctx, ai, body.target, request.signal);
   const limit = await rateLimit(`ai-records-draft:${ctx.user.id}`, 20, 60);
   if (!limit.ok) throw rateLimited("That’s a lot of rows at once. Try again in a minute.");

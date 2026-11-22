@@ -1,7 +1,7 @@
 "use client";
 
 import { useAi } from "@/ai/context";
-import { arriveRows } from "@/database/ai-activity";
+import { addGhosts, arriveRows, useGhosts } from "@/database/ai-activity";
 import { DescribeRecords } from "@/ui/ai/describe-records";
 import { AiMark } from "@/ui/ai/mark";
 import { Popover, PopoverContent, PopoverTrigger } from "@/ui/popover";
@@ -27,7 +27,21 @@ export function DescribeRecordsButton({
   const { baseId, canEdit, bumpData } = useBase();
   const { toast } = useToast();
   const [open, setOpen] = useState(false);
+  const ghosts = useGhosts(`base:${table.id}`);
   if (!canEdit || !ai.can("autofill")) return null;
+
+  // While the queue writes them, the button says so; they drop into the grid when they land.
+  if (ghosts.length) {
+    const total = ghosts.reduce((n, g) => n + g.count, 0);
+    return (
+      <span className={`${className ?? ""} ai-writing-rows`} role="status">
+        <AiMark size={14} working />
+        <span className="ai-shimmer">
+          Writing {ghosts.length === 1 ? ghosts[0]!.label : `${total} records`}…
+        </span>
+      </span>
+    );
+  }
 
   return (
     <Popover open={open} onOpenChange={setOpen}>
@@ -47,6 +61,16 @@ export function DescribeRecordsButton({
           onClose={() => setOpen(false)}
           onCreated={(result) => {
             setOpen(false);
+            if (result.queued && result.requestId) {
+              const n = result.queued;
+              addGhosts(
+                `base:${table.id}`,
+                result.requestId,
+                n,
+                `${n} ${n === 1 ? result.nouns.one : result.nouns.many}`,
+              );
+              return;
+            }
             const made = `${result.created} ${result.created === 1 ? result.nouns.one : result.nouns.many}`;
             toast(
               result.skipped.length

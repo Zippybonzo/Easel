@@ -57,6 +57,8 @@ import { BaseSuggestionsButton, useBaseSuggestions } from "./suggestions";
 const QueryDialog = dynamic(() => import("./query-dialog").then((m) => m.QueryDialog), {
   ssr: false,
 });
+import { useWorkspace } from "@/ui/app/providers";
+import { useBaseAiExpiry, useBaseAiLive } from "./ai-live";
 import { VIEW_META } from "./meta";
 import { type RecordActions, type UndoStack, recordActions } from "./mutations";
 import { RecordPanel } from "./record-panel";
@@ -666,6 +668,11 @@ export function DataTab({
     }),
     [canEdit, suggest.mode, suggest.suggesting, suggest.value],
   );
+
+  // Records the AI describes arrive from the queue, animated in (./ai-live).
+  const { user } = useWorkspace();
+  useBaseAiLive({ room, baseId, me: user.id, reload: () => win.reload() });
+  useBaseAiExpiry(route.tableId, () => win.reload());
 
   // Changes other people commit arrive as deltas and are applied in place.
   useEffect(() => {
