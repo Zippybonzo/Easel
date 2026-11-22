@@ -4,6 +4,10 @@
   "main": "worker/index.ts",
   "compatibility_date": "2026-09-01",
   "compatibility_flags": ["nodejs_compat"],
+  // Wrangler uploads a source map when this is left unset, and the bundle's map has outgrown
+  // Cloudflare's 60 MiB limit (most of it is embedded source text). The bundle isn't
+  // minified, so stack traces in logs still name functions and point into readable code.
+  "upload_source_maps": false,
   "assets": {
     "directory": ".open-next/assets",
     "binding": "ASSETS"
