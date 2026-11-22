@@ -95,8 +95,14 @@ const quote = (text: string) => {
 
 /** A rewrite of words, said the way a person would: add this, remove that, replace this. */
 function summarize(ops: DiffOp[]): string {
-  const added = ops.filter((o) => o.type === "ins").map((o) => o.text).join(" ");
-  const removed = ops.filter((o) => o.type === "del").map((o) => o.text).join(" ");
+  const added = ops
+    .filter((o) => o.type === "ins")
+    .map((o) => o.text)
+    .join(" ");
+  const removed = ops
+    .filter((o) => o.type === "del")
+    .map((o) => o.text)
+    .join(" ");
   const changes = ops.filter((o) => o.type !== "eq").length;
   if (added.trim() && !removed.trim()) return `Add ${quote(added)}`;
   if (removed.trim() && !added.trim()) return `Remove ${quote(removed)}`;
