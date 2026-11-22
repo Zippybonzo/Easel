@@ -203,7 +203,7 @@ export function RecordPanel({
   onDelete: (record: RecordDTO) => Promise<void>;
   onStep?: (dir: 1 | -1) => void;
 }) {
-  const { baseId, fieldsOf, table, canEdit, memberById, dataVersion } = useBase();
+  const { baseId, fieldsOf, table, canEdit, memberById, dataVersion, bumpData } = useBase();
   const { toast } = useToast();
   const [record, setRecord] = useState<RecordDTO | null>(loaded ?? null);
   // Edits made in the grid, or by someone else, reach the view's copy first.
@@ -309,7 +309,8 @@ export function RecordPanel({
             <RecordAccessButton
               tableId={tableId}
               record={record}
-              onChanged={() => setRecord((r) => (r ? { ...r } : r))}
+              // The grid and this panel load again, with the record's new lock.
+              onChanged={bumpData}
             />
           ) : null}
           {canEdit && record ? (

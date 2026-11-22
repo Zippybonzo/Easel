@@ -659,3 +659,72 @@ export async function noAccessState(
         : null,
   };
 }
+
+export type RowAccess = {
+  id: string;
+  mode: RestrictionMode;
+  /** People added to it by name (their own share on it), with how they were added. */
+  people: { id: string; name: string; avatarUrl: string | null; role: ShareRole }[];
+};
+
+/** Who each of these pages is restricted to, for the Restrict dialog. */
+export async function accessOfPages(pageIds: string[]): Promise<RowAccess[]> {
+  if (!pageIds.length) return [];
+  const rows = await all<{
+    page_id: string;
+    subject_type: string;
+    subject_id: string;
+    role: string;
+    name: string | null;
+    avatar_url: string | null;
+  }>(
+    `SELECT s.page_id, s.subject_type, s.subject_id, s.role,
+            COALESCE(u.global_name, u.username) AS name, u.avatar_url
+       FROM page_shares s LEFT JOIN users u ON u.id = s.subject_id AND s.subject_type = 'user'
+      WHERE s.inherited = 0 AND s.subject_type IN ('restricted', 'user')
+        AND s.page_id IN (SELECT value FROM json_each(?))`,
+    [JSON.stringify(pageIds)],
+  );
+  const out = new Map<string, RowAccess>(
+    pageIds.map((id) => [id, { id, mode: "off" as RestrictionMode, people: [] }]),
+  );
+  for (const r of rows) {
+    const entry = out.get(r.page_id);
+    if (!entry) continue;
+    if (r.subject_type === "restricted") entry.mode = r.role === "none" ? "hidden" : "comment";
+    else
+      entry.people.push({
+        id: r.subject_id,
+        name: r.name ?? "Someone",
+        avatarUrl: r.avatar_url,
+        role: r.role as ShareRole,
+      });
+  }
+  return [...out.values()];
+}
+
+/**
+ * Restricts many pages (database rows, usually) at once, or lifts it. With a restriction, the
+ * people named become exactly the ones added to each page: added with edit access if they
+ * weren't, and anyone else added by name is taken off. Whoever does it always stays on with full
+ * access, so a page can't be restricted to nobody.
+ */
+export async function restrictPages(
+  pageIds: string[],
+  input: { mode: RestrictionMode; members: string[] },
+  actorId: string,
+): Promise<void> {
+  const current = new Map((await accessOfPages(pageIds)).map((a) => [a.id, a]));
+  const wanted = new Set(input.members.filter((id) => id !== actorId));
+  for (const pageId of pageIds) {
+    await setRestriction(pageId, input.mode, actorId);
+    if (input.mode === "off") continue;
+    const had = current.get(pageId)?.people ?? [];
+    for (const id of wanted)
+      if (!had.some((p) => p.id === id))
+        await setShare(pageId, "user", id, "edit", actorId, { notify: false });
+    for (const person of had)
+      if (person.id !== actorId && !wanted.has(person.id))
+        await removeShare(pageId, "user", person.id);
+  }
+}

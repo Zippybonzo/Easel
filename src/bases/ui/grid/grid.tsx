@@ -57,6 +57,7 @@ import { CellView } from "../cell-view";
 import { useBase } from "../context";
 import { FIELD_META } from "../meta";
 import type { RecordActions } from "../mutations";
+import { RestrictRecordsDialog } from "../record-access";
 import { recordColor } from "../record-color";
 import type { RecordWindow } from "../records";
 import { SuggestedRecordCell, lockedFor } from "../suggestions";
@@ -126,6 +127,7 @@ export function Grid(props: GridProps) {
     null,
   );
   const [menu, setMenu] = useState<{ x: number; y: number; row: number } | null>(null);
+  const [restricting, setRestricting] = useState<number[] | null>(null);
   /** Where dragged rows would land: before the row at this index (`total` is the end). */
   const [dropAt, setDropAt] = useState<number | null>(null);
   const [scrollLeft, setScrollLeft] = useState(0);
@@ -881,8 +883,13 @@ export function Grid(props: GridProps) {
       {selectedCount > 0 ? (
         <SelectionBar
           count={selectedCount}
-          canEdit={canEdit}
+          canEdit={canEdit && !suggesting}
           fields={fields}
+          onRestrict={
+            selection.all || selection.ids.size > 500
+              ? undefined
+              : () => setRestricting([...selection.ids])
+          }
           onClear={() => onSelection(emptySelection())}
           onDelete={async () => {
             const loaded = selection.all
@@ -1158,6 +1165,15 @@ export function Grid(props: GridProps) {
           </div>
         ) : null}
       </div>
+      {restricting ? (
+        <RestrictRecordsDialog
+          tableId={tableId}
+          ids={restricting}
+          open
+          onOpenChange={(open) => !open && setRestricting(null)}
+          onChanged={() => void win.refetchLoaded()}
+        />
+      ) : null}
       {menu ? (
         <RowMenu
           x={menu.x}
@@ -1167,6 +1183,18 @@ export function Grid(props: GridProps) {
           canEdit={canEdit}
           selectionCount={selectedCount}
           onExpand={(id) => props.onOpenRecord(id)}
+          onRestrict={(record) =>
+            // The whole selection when the record is part of it, else just this one.
+            setTimeout(
+              () =>
+                setRestricting(
+                  !selection.all && selection.ids.has(record.id) && selection.ids.size > 1
+                    ? [...selection.ids].slice(0, 500)
+                    : [record.id],
+                ),
+              0,
+            )
+          }
           onCopy={() => void copy()}
           onFill={() => void fillDown()}
           onClear={() => void clearRange()}
@@ -1548,6 +1576,7 @@ function SelectionBar({
   onClear,
   onDelete,
   onSetField,
+  onRestrict,
 }: {
   count: number;
   canEdit: boolean;
@@ -1555,6 +1584,8 @@ function SelectionBar({
   onClear: () => void;
   onDelete: () => Promise<void>;
   onSetField: (field: BaseField, value: unknown) => Promise<void>;
+  /** Not offered for "every record" selections: access is set on records you can see. */
+  onRestrict?: () => void;
 }) {
   const confirm = useConfirm();
   const [deleting, setDeleting] = useState(false);
@@ -1618,6 +1649,11 @@ function SelectionBar({
               </MenuContent>
             </Menu>
           ) : null}
+          {onRestrict ? (
+            <Button size="sm" variant="subtle" onClick={onRestrict}>
+              <Lock size={14} aria-hidden /> Restrict
+            </Button>
+          ) : null}
           <Button
             size="sm"
             variant="danger"
@@ -1663,6 +1699,7 @@ function RowMenu(props: {
   onClear: () => void;
   onDuplicate: (r: RecordDTO) => Promise<void>;
   onDelete: (r: RecordDTO) => Promise<void>;
+  onRestrict: (r: RecordDTO) => void;
 }) {
   const { record } = props;
   return (
@@ -1702,6 +1739,13 @@ function RowMenu(props: {
                 onSelect={() => void props.onDuplicate(record)}
               >
                 Duplicate record
+              </MenuItem>
+            ) : null}
+            {record ? (
+              <MenuItem icon={<Lock size={15} />} onSelect={() => props.onRestrict(record)}>
+                {props.selectionCount > 1
+                  ? `Restrict access to ${props.selectionCount} records…`
+                  : "Restrict access…"}
               </MenuItem>
             ) : null}
             {record ? (

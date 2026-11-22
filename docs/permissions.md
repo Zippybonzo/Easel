@@ -91,6 +91,14 @@ know the rules, so a write to a hidden record publishes a `resync` rather than i
 the people added to a record can change who is; whoever restricts it is always one of them.
 Rules outlive a deleted record (record ids are never reused), so restoring it keeps them.
 
+**Many at once.** Select rows in a database (or records in a base) and pick *Restrict access…*
+from the bulk bar's ••• menu (a base's selection bar has *Restrict*), or right-click a row. The
+dialog (`src/ui/restrict/restrict-dialog.tsx`) sets one access for all of them: the people named
+become exactly the people added to each, and whoever applies it stays on. For rows it takes full
+access to every one (`POST /api/databases/:id/rows/access`); for records, edit access to the
+base and being on any record that is already restricted, all or nothing
+(`PUT /api/bases/:id/tables/:tableId/records/access`).
+
 What isn't covered yet: a relation, lookup or rollup that points at a restricted row or record
 can still show its title or value to someone who isn't added, and a published base app shows
 whatever its pages expose.

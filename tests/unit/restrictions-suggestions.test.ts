@@ -361,3 +361,101 @@ describe("restricted base records", () => {
     expect(after?.cells[salary.id]).toBe(12);
   });
 });
+
+describe("restricting many rows at once", () => {
+  const bulkRows = () => import("@app/api/databases/[databaseId]/rows/access/route");
+
+  it("restricts a selection to the people named, and lifts it", async () => {
+    const route = await bulkRows();
+    signIn("alice");
+    const res = await call(route.POST, {
+      params: { databaseId: db },
+      body: { pageIds: [open, secret], mode: "hidden", members: ["bob"] },
+    });
+    expect(res.status).toBe(200);
+    expect(res.body.rows.map((r: any) => [r.mode, r.people.map((p: any) => p.id).sort()])).toEqual([
+      ["hidden", ["alice", "bob"]],
+      ["hidden", ["alice", "bob"]],
+    ]);
+    localClear();
+    signIn("carl");
+    expect(await visibleRows()).toEqual([]);
+    signIn("bob");
+    expect(await visibleRows()).toEqual(expect.arrayContaining([open, secret]));
+
+    // Named again without Bob: he's taken off both.
+    signIn("alice");
+    await call(route.POST, {
+      params: { databaseId: db },
+      body: { pageIds: [open, secret], mode: "comment", members: [] },
+    });
+    localClear();
+    signIn("bob");
+    const seen = (await call(rowsRoute.GET, { params: { databaseId: db } })).body.rows as any[];
+    expect(seen.map((r) => r.restricted?.member)).toEqual([false, false]);
+
+    signIn("alice");
+    await call(route.POST, {
+      params: { databaseId: db },
+      body: { pageIds: [open, secret], mode: "off", members: [] },
+    });
+    localClear();
+    signIn("carl");
+    expect(await visibleRows()).toEqual(expect.arrayContaining([open, secret]));
+  });
+
+  it("takes full access to every row", async () => {
+    const route = await bulkRows();
+    signIn("bob");
+    const res = await call(route.POST, {
+      params: { databaseId: db },
+      body: { pageIds: [open], mode: "hidden", members: [] },
+    });
+    expect(res.status).toBe(403);
+  });
+});
+
+describe("restricting many records at once", () => {
+  it("sets them all, and refuses records restricted to someone else", async () => {
+    const bulk = await import("@app/api/bases/[baseId]/tables/[tableId]/records/access/route");
+    const base = await createBaseRecord({
+      workspaceId: "ws-default",
+      name: "Payroll",
+      createdBy: "alice",
+      parentType: "teamspace",
+      parentId: "ts",
+    });
+    const { tableId } = await createTable(await openBase(base, "manage", "alice"), {
+      name: "People",
+    });
+    const ready = await openBase((await getBaseById(base.id))!, "manage", "alice");
+    const ids = await createRecords(ready, tableId, [{}, {}, {}], { actorId: "alice" });
+    signIn("alice");
+    const res = await call(bulk.PUT, {
+      method: "PUT",
+      params: { baseId: base.id, tableId },
+      body: { ids: ids.slice(0, 2), mode: "hidden", members: ["bob"] },
+    });
+    expect(res.status).toBe(200);
+    const as = async (user: string) => openBase((await getBaseById(base.id))!, "edit", user);
+    expect((await queryRecords(await as("carl"), { tableId })).records.map((r) => r.id)).toEqual([
+      ids[2],
+    ]);
+    expect((await queryRecords(await as("bob"), { tableId })).records).toHaveLength(3);
+    const read = await call(bulk.GET, {
+      params: { baseId: base.id, tableId },
+      path: `/?ids=${ids.join(",")}`,
+    });
+    expect(read.body.records.map((r: any) => r.mode)).toEqual(["hidden", "hidden", "off"]);
+
+    // Carl isn't on the first two, so he can't change any of them.
+    signIn("carl");
+    const denied = await call(bulk.PUT, {
+      method: "PUT",
+      params: { baseId: base.id, tableId },
+      body: { ids, mode: "off", members: [] },
+    });
+    expect(denied.status).toBe(403);
+    expect((await queryRecords(await as("carl"), { tableId })).records).toHaveLength(1);
+  });
+});

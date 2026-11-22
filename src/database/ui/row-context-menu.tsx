@@ -19,6 +19,7 @@ import {
   CornerUpRight,
   ExternalLink,
   Link2,
+  Lock,
   Maximize,
   Maximize2,
   PanelRight,
@@ -33,6 +34,7 @@ import { BulkPropertyEditor } from "./bulk-editor";
 import { bulkEditable } from "./bulk-values";
 import { useDatabase } from "./context";
 import { propertyIcons } from "./layout-meta";
+import { RestrictRowsDialog } from "./restrict-rows";
 import { type RowAction, menuTargets, wantsNativeMenu } from "./row-operations";
 import { useRowActions } from "./use-row-actions";
 
@@ -87,6 +89,7 @@ export function RowContextMenu({
   const [targets, setTargets] = useState<string[]>([rowId]);
   const [editing, setEditing] = useState<{ property: PropertyDTO; ids: string[] } | null>(null);
   const [moving, setMoving] = useState<string[] | null>(null);
+  const [restricting, setRestricting] = useState<string[] | null>(null);
   const point = useRef<Point>({ x: 0, y: 0 });
 
   return (
@@ -137,6 +140,7 @@ export function RowContextMenu({
               setTimeout(() => setEditing({ property, ids }), AFTER_MENU_MS)
             }
             onMove={(ids) => setMoving(ids)}
+            onRestrict={(ids) => setTimeout(() => setRestricting(ids), AFTER_MENU_MS)}
           />
         </ContextMenuContent>
       </ContextMenu>
@@ -146,6 +150,13 @@ export function RowContextMenu({
           ids={editing.ids}
           at={point.current}
           onClose={() => setEditing(null)}
+        />
+      ) : null}
+      {restricting ? (
+        <RestrictRowsDialog
+          ids={restricting}
+          open
+          onOpenChange={(open) => !open && setRestricting(null)}
         />
       ) : null}
       {moving ? (
@@ -214,6 +225,7 @@ function RowMenuItems({
   onChanged,
   onEdit,
   onMove,
+  onRestrict,
 }: {
   rowId: string;
   targets: string[];
@@ -221,6 +233,7 @@ function RowMenuItems({
   onChanged?: (ids: string[], action: RowAction) => void;
   onEdit: (property: PropertyDTO, ids: string[]) => void;
   onMove: (ids: string[]) => void;
+  onRestrict: (ids: string[]) => void;
 }) {
   const { database, readOnly, openRow } = useDatabase();
   const actions = useRowActions();
@@ -309,6 +322,9 @@ function RowMenuItems({
           ) : null}
           <ContextMenuItem icon={<CornerUpRight size={15} />} onSelect={() => onMove(ids)}>
             Move to
+          </ContextMenuItem>
+          <ContextMenuItem icon={<Lock size={15} />} onSelect={() => onRestrict(ids)}>
+            {many ? `Restrict access to ${ids.length} rows…` : "Restrict access…"}
           </ContextMenuItem>
           <ContextMenuSeparator />
           <ContextMenuItem

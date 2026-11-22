@@ -7,6 +7,7 @@ import {
   CornerUpRight,
   ExternalLink,
   Link2,
+  Lock,
   MoreHorizontal,
   SquareMousePointer,
   SquarePen,
@@ -30,6 +31,7 @@ import type { PropertyDTO, RowDTO } from "../types";
 import { BulkPropertyEditor } from "./bulk-editor";
 import { type CellPatch, bulkEditable, quickProperties } from "./bulk-values";
 import { propertyIcons } from "./layout-meta";
+import { RestrictRowsDialog } from "./restrict-rows";
 import { useRowActions } from "./use-row-actions";
 
 const MoveToDialog = dynamic(() => import("@/ui/app/move-to").then((m) => m.MoveToDialog), {
@@ -102,6 +104,7 @@ function Bar({
   const actions = useRowActions();
   const [editing, setEditing] = useState<Editing | null>(null);
   const [moving, setMoving] = useState(false);
+  const [restricting, setRestricting] = useState(false);
   const reopenGuard = useRef<string | null>(null);
   const keepMenuFocus = useRef(false);
   const barRef = useRef<HTMLDivElement>(null);
@@ -279,6 +282,17 @@ function Bar({
                 Move to
               </MenuItem>
             ) : null}
+            {!readOnly ? (
+              <MenuItem
+                icon={<Lock size={15} />}
+                onSelect={() => {
+                  keepMenuFocus.current = true;
+                  setTimeout(() => setRestricting(true), 0);
+                }}
+              >
+                Restrict access…
+              </MenuItem>
+            ) : null}
             <MenuSeparator />
             {onSelectAll ? (
               <MenuItem icon={<SquareMousePointer size={15} />} onSelect={onSelectAll}>
@@ -300,6 +314,7 @@ function Bar({
         </Menu>
         {editor("more")}
       </span>
+      {restricting ? <RestrictRowsDialog ids={ids} open onOpenChange={setRestricting} /> : null}
       {moving ? (
         <MoveToDialog
           pageIds={ids}
