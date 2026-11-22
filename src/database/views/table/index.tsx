@@ -186,7 +186,8 @@ const columnWidth = (property: PropertyDTO, view: ViewDTO | null): number =>
 export function TableView({ store, hang }: { store: DatabaseStore; hang?: boolean }) {
   const { database, view, rows, groups, aggregations, updateView } = store;
   const {
-    readOnly,
+    readOnly: structureReadOnly,
+    suggesting,
     openRow,
     members,
     pageRefs,
@@ -195,10 +196,13 @@ export function TableView({ store, hang }: { store: DatabaseStore; hang?: boolea
     currentUserId,
     rowsComplete,
   } = useDatabase();
+  // Suggesting: cells take edits (the store keeps them as suggestions) while the database's
+  // structure (columns, order, imports) stays as it is.
+  const readOnly = structureReadOnly && !suggesting;
   const { toast } = useToast();
   const ai = useAi();
   // “or describe rows to add…” sits beside New (see `DescribeRowsInput`).
-  const describable = !groups && !readOnly && ai.can("autofill");
+  const describable = !groups && !structureReadOnly && !suggesting && ai.can("autofill");
   const rowActions = useRowActions();
   const gridId = useId();
   const rootRef = useRef<HTMLDivElement | null>(null);
@@ -1186,7 +1190,7 @@ export function TableView({ store, hang }: { store: DatabaseStore; hang?: boolea
   // A CSV dropped on the table adds its rows, as "Import CSV" in the New menu does.
   const importFile = useRef<(file: File) => void>(() => {});
   importFile.current = (file) => {
-    if (readOnly) return;
+    if (structureReadOnly || suggesting) return;
     void (async () => {
       try {
         const result = await importRows(store, await file.text(), textCtx);
@@ -1213,7 +1217,7 @@ export function TableView({ store, hang }: { store: DatabaseStore; hang?: boolea
 
   useEffect(() => {
     const root = rootRef.current;
-    if (!root || readOnly) return;
+    if (!root || structureReadOnly || suggesting) return;
     // Native listeners, so a table inside a page takes the file before the page's editor does.
     const carriesTable = (e: DragEvent) =>
       !!e.dataTransfer &&
@@ -1247,7 +1251,7 @@ export function TableView({ store, hang }: { store: DatabaseStore; hang?: boolea
       root.removeEventListener("dragleave", onLeave);
       root.removeEventListener("drop", onDrop);
     };
-  }, [mounted, readOnly]);
+  }, [mounted, structureReadOnly, suggesting]);
 
   useEffect(() => {
     if (!selected.size) return;
@@ -1540,7 +1544,7 @@ export function TableView({ store, hang }: { store: DatabaseStore; hang?: boolea
     setEditing(null);
   };
 
-  const sortable = !readOnly && !(view?.sorts.length ?? 0) && !editing;
+  const sortable = !structureReadOnly && !suggesting && !(view?.sorts.length ?? 0) && !editing;
 
   /** Moves `activeId` to where `overId` is, in the manual order of its group or table. */
   const reorder = async (activeId: string, overId: string) => {

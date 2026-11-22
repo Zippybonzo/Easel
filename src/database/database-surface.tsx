@@ -20,7 +20,7 @@ import { useToast } from "@/ui/toast";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { provideLayoutLoader } from "./layout-intent";
-import { type DatabaseStore, useDatabaseData } from "./store";
+import { type DatabaseStore, type SuggestWrites, useDatabaseData } from "./store";
 import type { RowDTO, ViewDTO } from "./types";
 import {
   DatabaseContext,
@@ -32,6 +32,7 @@ import { DatabaseTitle } from "./ui/database-title";
 import { RowPeek } from "./ui/row-peek";
 import { SearchHighlightStyle, useSearchHighlight } from "./ui/search-highlight";
 import { allRowsLoaded } from "./ui/suggest";
+import { useDatabaseSuggestions } from "./ui/suggestions";
 import { DatabaseToolbar } from "./ui/toolbar";
 import { urlWithView, viewIdFromLocation } from "./view-url";
 import type { ChartEmbed } from "./views/chart";
@@ -243,7 +244,19 @@ export function DatabaseSurface({
   const roomRef = useRef(room);
   roomRef.current = room;
   const flashSeq = useRef(0);
+  // Suggesting mode turns the store's writes into suggestions (./ui/suggestions). The hook needs
+  // the store and the store needs its writes, so they meet through a ref.
+  const suggestWrites = useRef<SuggestWrites | null>(null);
+  const suggestProxy = useMemo<SuggestWrites>(
+    () => ({
+      active: () => !!suggestWrites.current?.active(),
+      values: (rowId, values) => suggestWrites.current!.values(rowId, values),
+      create: (values) => suggestWrites.current!.create(values),
+    }),
+    [],
+  );
   const store = useDatabaseData(databaseId, {
+    suggest: suggestProxy,
     ownerBlockId,
     initialViewId: urlViewId ?? initialViewId,
     readOnly: !!forcedReadOnly,
@@ -298,6 +311,17 @@ export function DatabaseSurface({
   const rowsRef = useRef(rowIndex);
   rowsRef.current = rowIndex;
   const rowById = useCallback((id: string) => rowsRef.current.get(id), []);
+  const suggest = useDatabaseSuggestions({
+    databaseId,
+    sourceId: store.database?.pageId ?? databaseId,
+    canEdit: !forcedReadOnly,
+    room,
+    rowById,
+    titlePropertyId: store.database?.titlePropertyId ?? null,
+    reloadRows,
+    disabled: !!chartOnly,
+  });
+  suggestWrites.current = suggest.writes;
   const loadedRows = useCallback(() => [...rowsRef.current.values()], []);
   const completeRef = useRef(false);
   completeRef.current = allRowsLoaded({
@@ -500,7 +524,7 @@ export function DatabaseSurface({
       database?.properties,
     ],
   );
-  const readOnly = !!forcedReadOnly || !!view?.locked;
+  const readOnly = !!forcedReadOnly || !!view?.locked || suggest.mode === "viewing";
 
   const contextValue = useMemo<DatabaseContextValue | null>(
     () =>
@@ -512,6 +536,8 @@ export function DatabaseSurface({
             fileRefs,
             currentUserId: user.id,
             readOnly,
+            suggesting: suggest.suggesting,
+            suggestions: suggest.value,
             updateValue,
             openRow,
             refresh,
@@ -531,6 +557,8 @@ export function DatabaseSurface({
       fileRefs,
       user.id,
       readOnly,
+      suggest.suggesting,
+      suggest.value,
       updateValue,
       openRow,
       refresh,

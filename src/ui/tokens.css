@@ -149,6 +149,21 @@
   --ai-squiggle-to: #a35cf2;
   --ai-shimmer-base: rgba(55, 53, 47, 0.5);
   --ai-shimmer-peak: rgb(55, 53, 47);
+  /*
+   * Suggested edits from people (docs/suggestions.md). Green, so a person's suggestion never
+   * reads as AI's violet. --suggest-fill sits under white text; --suggest-text is for green words
+   * on a surface; --suggest-del is what a suggestion would take out.
+   */
+  --suggest: rgb(46, 152, 108);
+  --suggest-fill: rgb(30, 128, 88);
+  --suggest-fill-hover: rgb(24, 112, 76);
+  --suggest-text: rgb(26, 122, 82);
+  --suggest-bg: rgba(46, 152, 108, 0.1);
+  --suggest-bg-strong: rgba(46, 152, 108, 0.18);
+  --suggest-border: rgba(46, 152, 108, 0.36);
+  --suggest-ring: rgba(46, 152, 108, 0.5) 0 0 0 1px, rgba(46, 152, 108, 0.16) 0 0 0 4px;
+  --suggest-del: rgb(196, 70, 58);
+  --suggest-del-bg: rgba(212, 76, 71, 0.08);
 
   --dur-hover: 90ms;
   --dur-press: 70ms;
@@ -244,6 +259,16 @@
   --ai-glow: rgba(157, 124, 240, 0.4) 0 0 0 1px, rgba(0, 0, 0, 0.3) 0 2px 6px,
     rgba(157, 124, 240, 0.18) 0 14px 32px -8px;
   --ai-gradient: linear-gradient(90deg, #8f6cff 0%, #a77ffb 50%, #c79bff 100%);
+  --suggest: rgb(77, 186, 138);
+  --suggest-fill: rgb(38, 134, 94);
+  --suggest-fill-hover: rgb(46, 150, 106);
+  --suggest-text: rgb(108, 204, 160);
+  --suggest-bg: rgba(77, 186, 138, 0.13);
+  --suggest-bg-strong: rgba(77, 186, 138, 0.22);
+  --suggest-border: rgba(77, 186, 138, 0.42);
+  --suggest-ring: rgba(77, 186, 138, 0.6) 0 0 0 1px, rgba(77, 186, 138, 0.2) 0 0 0 4px;
+  --suggest-del: rgb(240, 120, 108);
+  --suggest-del-bg: rgba(240, 120, 108, 0.12);
   --ai-squiggle-rest: rgba(255, 255, 255, 0.42);
   --ai-squiggle-from: #8f6cff;
   --ai-squiggle-to: #c79bff;

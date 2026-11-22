@@ -12,6 +12,7 @@ import {
 } from "./records";
 import { validateRefs } from "./refs";
 import type { OpenBase } from "./registry";
+import { requireWritable } from "./restrictions";
 
 /** Writes that people make through the API: validated, then announced to automations. */
 export async function createAndEmit(
@@ -104,6 +105,7 @@ export async function bulkDelete(
   tableId: string,
   selection: Selection,
 ): Promise<number> {
+  if (selection.ids?.length) requireWritable(open.records, tableId, selection.ids);
   const count = await deleteWhere(open, selectionInput(tableId, selection));
   if (selection.ids?.length && selection.ids.length <= RESYNC_THRESHOLD)
     publishBaseDelta(open.base.id, open.userId, {

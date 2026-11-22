@@ -41,6 +41,12 @@ import { apiGet } from "@/lib/fetcher";
 import { isMac } from "@/lib/keyboard";
 import { inlineToPlain } from "@/lib/rich-text";
 import { uploadFile } from "@/lib/upload";
+import {
+  announceSuggestions,
+  setEditMode,
+  useEditMode,
+  useSuggestionsOf,
+} from "@/suggestions/client";
 import { useTheme } from "@/ui/app/providers";
 import { useShell } from "@/ui/app/shell";
 import { Button } from "@/ui/button";
@@ -94,6 +100,9 @@ import { pageToMention } from "./paste-url";
 import { PasteUrlMenu, type PastedUrl, mentionPastedPage } from "./paste-url-menu";
 import { easelSchemaWithColumns, multiColumnDropCursor } from "./schema";
 import { type SlashItem, buildSlashItems, filterSlashItems } from "./slash-menu";
+import { SuggestLayer } from "./suggest/layer";
+import { suggestExtension } from "./suggest/plugin";
+import { type SuggestSession, useSuggestSession } from "./suggest/session";
 import { EmojiMenu, type MentionItem, MentionMenu, SlashMenu } from "./suggestion-menu";
 import { parseSyncedClipboard } from "./synced";
 import { TableControls } from "./table-controls";
@@ -271,6 +280,7 @@ function PageEditorSession(props: PageEditorProps) {
     const offSynced = provider.onSynced(() => setSynced(true));
     const offCustom = provider.onCustom((event) => {
       if (event === "comments_changed") window.dispatchEvent(new Event("easel:comments-changed"));
+      if (event === "suggestions_changed") announceSuggestions(pageId);
       if (event === "document_replaced")
         window.dispatchEvent(new CustomEvent("easel:document-replaced", { detail: { pageId } }));
       // Locked or unlocked in another tab: the page header follows (see page-view).
@@ -285,6 +295,31 @@ function PageEditorSession(props: PageEditorProps) {
   }, [provider]);
 
   useEffect(installTodoTick, []);
+
+  // Suggesting: the editor works on a copy of the page and what you change is kept as
+  // suggestions (./suggest/session). Editors pick the mode in the topbar; someone who can only
+  // comment starts in it, where the page lets them.
+  const { toast } = useToast();
+  const { payload: suggestionPayload } = useSuggestionsOf(pageId);
+  const canSuggest = !!suggestionPayload?.rights.suggest;
+  const [mode] = useEditMode(pageId, { edit: props.editable, suggest: canSuggest });
+  const mineOpen = useMemo(
+    () =>
+      suggestionPayload
+        ? suggestionPayload.suggestions.filter(
+            (s) => s.target === "block" && s.author.id === userId,
+          )
+        : null,
+    [suggestionPayload, userId],
+  );
+  const session = useSuggestSession(
+    pageId,
+    provider && synced ? provider.doc : null,
+    mode === "suggesting" && canSuggest,
+    mineOpen,
+    suggestionPayload?.recentlyResolved ?? null,
+    (message) => toast(message, { tone: "error" }),
+  );
 
   useEffect(() => {
     provider?.setUser({
@@ -404,6 +439,13 @@ function PageEditorSession(props: PageEditorProps) {
             threadStore={threadStore}
             status={status}
             readOnlyReason={readOnlyReason}
+            session={session}
+            viewing={mode === "viewing"}
+            onStopSuggesting={() => {
+              void session
+                ?.flush()
+                .finally(() => setEditMode(pageId, props.editable ? "editing" : "viewing"));
+            }}
           />
         </div>
       ) : null}
@@ -461,11 +503,19 @@ function CollaborativeEditor({
   threadStore,
   status,
   readOnlyReason,
+  session,
+  viewing,
+  onStopSuggesting,
 }: PageEditorProps & {
   provider: EaselProvider;
   threadStore: EaselThreadStore;
   status: ConnectionStatus;
   readOnlyReason: string | null;
+  /** Suggesting: the editor is bound to this copy of the page instead of the live one. */
+  session: SuggestSession | null;
+  /** Viewing mode: read-only even for someone who can edit. */
+  viewing: boolean;
+  onStopSuggesting: () => void;
 }) {
   const { openPanel } = useShell();
   const { theme } = useTheme();
@@ -537,7 +587,10 @@ function CollaborativeEditor({
     }),
     [pageId, teamspaceId, user.id, user.name, provider],
   );
-  const fragment = useMemo(() => provider.doc.getXmlFragment("document"), [provider]);
+  const fragment = useMemo(
+    () => (session?.doc ?? provider.doc).getXmlFragment("document"),
+    [provider, session?.doc],
+  );
 
   const resolveUsers = useCallback(async (userIds: string[]) => {
     if (!userIds.length) return [];
@@ -557,7 +610,7 @@ function CollaborativeEditor({
       dropCursor: multiColumnDropCursor,
       dictionary: aiWriting ? aiDictionary : dictionary,
       collaboration: {
-        provider: provider as any,
+        provider: (session?.provider ?? provider) as any,
         fragment,
         // The whole identity the provider announces (provider.setUser above), not just what
         // BlockNote draws: BlockNote writes this over the awareness "user" field, and without
@@ -646,9 +699,11 @@ function CollaborativeEditor({
         blockMarqueeExtension(),
         tableEditingExtension(),
         aiExtension(provider.awareness),
+        suggestExtension(),
       ],
     },
-    [pageId],
+    // A suggesting copy (and each fresh one) gets its own editor, bound to it.
+    [pageId, session?.version ?? 0],
   );
   guardDetachedView(editor);
 
@@ -809,7 +864,8 @@ function CollaborativeEditor({
     [user.id, user.name, user.avatarUrl],
   );
 
-  const readOnly = !editable || status === "readonly";
+  const suggesting = !!session;
+  const readOnly = suggesting ? false : !editable || status === "readonly" || viewing;
 
   // While text or cells are selected the formatting toolbar is open, and BlockNote dismisses
   // it, refocusing the editor, on any press outside the editor's own DOM. The app's submenus
@@ -1066,7 +1122,7 @@ function CollaborativeEditor({
               Offline. Your changes will sync when you reconnect.
             </div>
           ) : null}
-          {readOnlyReason && status === "readonly" ? (
+          {readOnlyReason && status === "readonly" && !suggesting ? (
             <div
               className="mb-3 flex items-center gap-2 rounded-[6px] bg-[var(--bg-hover)] px-3 py-2 text-[13px] text-[var(--text-secondary)]"
               role="status"
@@ -1114,7 +1170,7 @@ function CollaborativeEditor({
                   <SideMenuController sideMenu={BlockSideMenu} />
                   {!readOnly ? <TableControls /> : null}
                   <FilePanelController filePanel={FilePanel} />
-                  {!readOnly ? (
+                  {!readOnly && !suggesting ? (
                     <FloatingComposerController floatingComposer={FloatingComposer} />
                   ) : null}
                   <SuggestionMenuController<(query: string) => Promise<SlashItem[]>>
@@ -1165,7 +1221,7 @@ function CollaborativeEditor({
                         <FileCaptionButton key="fileCaptionButton" />
                         <FileOnlyReplaceButton key="fileReplaceButton" />
                         <CreateLinkButton key="createLinkButton" />
-                        <AddCommentButton key="addCommentButton" />
+                        {!suggesting ? <AddCommentButton key="addCommentButton" /> : null}
                         <BasicTextStyleButton basicTextStyle="bold" key="boldStyleButton" />
                         <BasicTextStyleButton basicTextStyle="italic" key="italicStyleButton" />
                         <BasicTextStyleButton
@@ -1180,6 +1236,18 @@ function CollaborativeEditor({
                     )}
                   />
                   <AiLayer editor={editor} pageId={pageId} readOnly={readOnly} />
+                  <SuggestLayer
+                    editor={editor}
+                    pageId={pageId}
+                    userId={user.id}
+                    session={session}
+                    canResolve={editable}
+                    locked={false}
+                    renderBlocks={(blocks) => (
+                      <ReadOnlyEditor content={blocks} font={font} smallText={smallText} />
+                    )}
+                    onStopSuggesting={onStopSuggesting}
+                  />
                 </BlockNoteView>
               </div>
             </ContextMenuTrigger>

@@ -71,6 +71,7 @@ export function Toolbar({
   onImport,
   onQuery,
   leading,
+  trailing,
 }: {
   table: BaseTable;
   fields: BaseField[];
@@ -90,6 +91,8 @@ export function Toolbar({
   onQuery?: () => void;
   /** Drawn before the tools, in the same row: the view switcher on the base screen. */
   leading?: ReactNode;
+  /** Before the search, at the right end (the suggestions button). */
+  trailing?: ReactNode;
 }) {
   const showGridTools = viewType === "grid";
   const cards = viewType === "kanban" || viewType === "gallery";
@@ -421,6 +424,7 @@ export function Toolbar({
         </>
       ) : null}
       <div className="ml-auto flex shrink-0 items-center gap-0.5 pl-2">
+        {trailing}
         {searchOpen ? (
           <div className="flex h-7 items-center gap-1.5 rounded-[6px] bg-[var(--bg-input)] pl-2 pr-1 shadow-[inset_0_0_0_1px_var(--border)] focus-within:shadow-[var(--shadow-focus)]">
             <Search size={14} aria-hidden className="shrink-0 text-[var(--text-tertiary)]" />

@@ -1,5 +1,6 @@
 "use client";
 
+import { announceSuggestions, suggestChange } from "@/suggestions/client";
 import { useToast } from "@/ui/toast";
 import { useMemo } from "react";
 import { copyText } from "../views/table/dom";
@@ -22,7 +23,7 @@ const messageOf = (e: unknown, fallback: string) => (e instanceof Error && e.mes
  * keyboard shortcuts. Deleting and duplicating toast with an Undo.
  */
 export function useRowActions() {
-  const { database, reloadRows } = useDatabase();
+  const { database, reloadRows, suggesting } = useDatabase();
   const { toast } = useToast();
   const databaseId = database.pageId;
 
@@ -41,6 +42,22 @@ export function useRowActions() {
 
     const remove = async (ids: string[]): Promise<boolean> => {
       if (!ids.length) return false;
+      // Suggesting: the rows stay, struck through, until an editor accepts their removal.
+      if (suggesting) {
+        try {
+          for (const id of ids) await suggestChange(databaseId, { op: "delete", targetId: id });
+          announceSuggestions(databaseId);
+          toast(
+            ids.length === 1
+              ? "Suggested removing this row"
+              : `Suggested removing ${rowCountLabel(ids.length)}`,
+          );
+          return true;
+        } catch (e) {
+          toast(messageOf(e, "That suggestion could not be saved"), { tone: "error" });
+          return false;
+        }
+      }
       try {
         await deleteRows(databaseId, ids);
       } catch (e) {
@@ -99,5 +116,5 @@ export function useRowActions() {
     };
 
     return { remove, duplicate, restore, copyLinks, openInTabs, reload: reloadRows };
-  }, [databaseId, reloadRows, toast]);
+  }, [databaseId, reloadRows, toast, suggesting]);
 }

@@ -7,7 +7,7 @@ import {
   bulkWriteRows,
 } from "@/server/db/queries/row-bulk";
 import { requireLinkedValues } from "@/server/db/queries/row-writes";
-import { loadRows, requireRowsOf } from "@/server/db/queries/rows";
+import { loadRows, requireRowsEditable, requireRowsOf } from "@/server/db/queries/rows";
 import { requirePermission } from "@/server/permissions";
 import { z } from "zod";
 
@@ -42,6 +42,7 @@ export const POST = route(async (request, { params }) => {
 
   const pageIds = [...new Set(cells.map((c) => c.pageId))];
   await requireRowsOf(databaseId, pageIds);
+  await requireRowsEditable(user, pageIds);
 
   const byProperty = new Map<string, { ids: Set<string>; pages: Set<string> }>();
   for (const cell of cells) {

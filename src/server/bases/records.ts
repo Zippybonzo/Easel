@@ -16,6 +16,7 @@ import { nowIso } from "@/lib/time";
 import { applyFormulas } from "./formula";
 import { alias, columnName, junctionName, quoteColumn, tableName } from "./ident";
 import type { OpenBase } from "./registry";
+import { requireWritable } from "./restrictions";
 import { fieldsOf } from "./schema";
 import {
   type CompileContext,
@@ -101,7 +102,29 @@ function whereClause(
     );
   if (input.after !== undefined && input.after !== null)
     parts.push(compose(`r."id" > %s`, p(input.after)));
+  // Restricted records this viewer isn't added to never leave the database: not in a view,
+  // a count, a group, a total, a search or a bulk edit (./restrictions.ts).
+  const hidden = open.records?.hidden.get(input.tableId);
+  if (hidden?.length)
+    parts.push(
+      compose(`r."id" NOT IN (SELECT value FROM json_each(%s))`, p(JSON.stringify(hidden))),
+    );
   return parts.length ? compose("WHERE %s", join(parts, " AND ")) : frag("");
+}
+
+/** Marks the records that carry a restriction, for the lock in the grid and record panel. */
+function markRestricted(open: OpenBase, tableId: string, records: RecordDTO[]): void {
+  const rules = open.records?.rules.get(tableId);
+  if (!rules?.size) return;
+  for (const record of records) {
+    const rule = rules.get(record.id);
+    if (rule)
+      record.restricted = {
+        mode: rule.mode,
+        member: !!open.userId && rule.members.includes(open.userId),
+        people: rule.members.length,
+      };
+  }
 }
 
 function selectList(ctx: CompileContext, fields: BaseField[]): { frag: Frag; cols: BaseField[] } {
@@ -270,6 +293,7 @@ export async function queryRecords(open: OpenBase, input: QueryInput): Promise<Q
     rowToRecord(r, cols, fields.length === allFields.length ? allFields : fields),
   );
   normaliseLookups(open, records, fields);
+  markRestricted(open, input.tableId, records);
   const last = records[records.length - 1];
   return {
     records,
@@ -615,6 +639,12 @@ export async function updateRecords(
   updates: { id: number; cells: Record<string, unknown> }[],
   write: WriteContext,
 ): Promise<{ ids: number[]; fieldIds: string[] }> {
+  if (open.records)
+    requireWritable(
+      open.records,
+      tableId,
+      updates.map((u) => u.id),
+    );
   const statements: Statement[] = [];
   const fieldIds = new Set<string>();
   for (const u of updates) {
@@ -679,10 +709,12 @@ function selectionWhere(
     search: input.search,
     ids: input.ids,
   });
-  if (!input.exceptIds?.length) return base;
+  // A selection is what gets bulk-edited or deleted: protected records stay out of it too.
+  const excluded = [...(input.exceptIds ?? []), ...(open.records?.locked.get(input.tableId) ?? [])];
+  if (!excluded.length) return base;
   const except = compose(
     `r."id" NOT IN (SELECT value FROM json_each(%s))`,
-    p(JSON.stringify(input.exceptIds)),
+    p(JSON.stringify(excluded)),
   );
   return base.text ? compose("%s AND %s", base, except) : compose("WHERE %s", except);
 }

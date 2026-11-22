@@ -3,6 +3,7 @@
 import type { RecordDTO } from "../types";
 import { basePatch as apiPatch, basePost as apiPost } from "./api";
 import type { RecordWindow } from "./records";
+import type { SuggestRecordWrites } from "./suggestions";
 
 export type CellChange = { id: number; cells: Record<string, unknown> };
 
@@ -52,8 +53,18 @@ export function recordActions(input: {
   undo: UndoStack;
   notify: Notify;
   broadcast: Broadcast;
+  /** Suggesting mode: while active, writes become suggestions (./suggestions). */
+  suggest?: SuggestRecordWrites;
 }) {
-  const { baseId, tableId, win, undo, notify, broadcast } = input;
+  const { baseId, tableId, win, undo, notify, broadcast, suggest } = input;
+  const suggesting = () => !!suggest?.active();
+  const keepAsSuggestion = async (job: () => Promise<void>) => {
+    try {
+      await job();
+    } catch (e) {
+      notify((e as Error).message || "That suggestion could not be saved", "error");
+    }
+  };
   const path = `/api/bases/${baseId}/tables/${tableId}`;
 
   async function writeCells(changes: CellChange[]): Promise<boolean> {
@@ -76,6 +87,10 @@ export function recordActions(input: {
   }
 
   async function setCells(changes: CellChange[]) {
+    if (suggesting()) {
+      await keepAsSuggestion(() => suggest!.cells(changes, (id) => win.get(id) ?? undefined));
+      return;
+    }
     const before: CellChange[] = changes.map((c) => {
       const record = win.get(c.id);
       return {
@@ -87,6 +102,10 @@ export function recordActions(input: {
   }
 
   async function create(rows: Record<string, unknown>[]): Promise<RecordDTO[]> {
+    if (suggesting()) {
+      await keepAsSuggestion(() => suggest!.create(rows));
+      return [];
+    }
     const out: RecordDTO[] = [];
     try {
       for (let i = 0; i < rows.length; i += 500) {
@@ -104,6 +123,11 @@ export function recordActions(input: {
   }
 
   async function remove(selection: { ids?: number[]; all?: unknown }, loaded: RecordDTO[]) {
+    if (suggesting()) {
+      const ids = selection.ids ?? loaded.map((r) => r.id);
+      await keepAsSuggestion(() => suggest!.remove(ids));
+      return 0;
+    }
     try {
       const res = await apiPost<{ count: number }>(`${path}/records/bulk`, {
         action: "delete",

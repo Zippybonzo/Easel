@@ -81,15 +81,58 @@ async function pageAccessRows(pageIds: string[]): Promise<Map<string, PageAccess
 async function sharesByPage(pageIds: string[]): Promise<Map<string, ShareInput[]>> {
   const out = new Map<string, ShareInput[]>();
   for (const row of await inChunks(pageIds, (slice) =>
-    all<ShareInput & { pageId: string }>(
-      `SELECT page_id AS pageId, subject_type AS subjectType, subject_id AS subjectId, role FROM page_shares WHERE page_id IN (${placeholders(slice)})`,
+    all<Omit<ShareInput, "inherited"> & { pageId: string; inherited: number }>(
+      `SELECT page_id AS pageId, subject_type AS subjectType, subject_id AS subjectId, role, inherited, source_page_id AS sourcePageId FROM page_shares WHERE page_id IN (${placeholders(slice)})`,
       slice,
     ),
   ))
     out.set(row.pageId, [
       ...(out.get(row.pageId) ?? []),
-      { subjectType: row.subjectType, subjectId: row.subjectId, role: row.role },
+      {
+        subjectType: row.subjectType,
+        subjectId: row.subjectId,
+        role: row.role,
+        inherited: !!row.inherited,
+        sourcePageId: row.sourcePageId,
+      },
     ]);
+  return out;
+}
+
+const ANCESTRY_SQL = (
+  slots: string,
+) => `WITH RECURSIVE chain(start, id, parent_type, parent_id, depth) AS (
+  SELECT id, id, parent_type, parent_id, 0 FROM pages WHERE id IN (${slots})
+  UNION ALL
+  SELECT chain.start, p.id, p.parent_type, p.parent_id, chain.depth + 1
+  FROM pages p JOIN chain ON p.id = chain.parent_id
+  WHERE chain.parent_type IN ('page','database') AND chain.depth < 64
+)
+SELECT start, id, depth FROM chain`;
+
+/**
+ * Each page's chain of ids, itself first, for the pages where it decides whether the viewer was
+ * added to a restricted page: the restriction is inherited and the viewer's own share came from
+ * somewhere else. Every other page skips the walk.
+ */
+async function ancestryFor(
+  userId: string,
+  shares: Map<string, ShareInput[]>,
+): Promise<Map<string, string[]>> {
+  const needed: string[] = [];
+  for (const [pageId, list] of shares) {
+    const restriction = list.find((s) => s.subjectType === "restricted");
+    const own = list.find((s) => s.subjectType === "user" && s.subjectId === userId);
+    if (restriction?.inherited && own?.inherited && own.sourcePageId !== restriction.sourcePageId)
+      needed.push(pageId);
+  }
+  const out = new Map<string, string[]>();
+  if (!needed.length) return out;
+  const rows = await inChunks(needed, (slice) =>
+    all<{ start: string; id: string; depth: number }>(ANCESTRY_SQL(placeholders(slice)), slice),
+  );
+  rows.sort((a, b) => a.depth - b.depth);
+  for (const row of rows) out.set(row.start, [...(out.get(row.start) ?? []), row.id]);
   return out;
 }
 
@@ -262,6 +305,7 @@ export async function resolvePagePermissions(
   }
 
   const { roles, teamspaceRows, memberships, roots } = access;
+  const ancestry = await ancestryFor(user.id, shares);
   for (const page of inUsableWorkspace) {
     const ws = usableWorkspaces.get(page.workspaceId!)!;
     const role = roles.get(ws.id) ?? null;
@@ -281,6 +325,7 @@ export async function resolvePagePermissions(
       membershipRole: teamspace ? (memberships.get(teamspace.id) ?? null) : null,
       isPublished: isPublished(page.id),
       adminsSeePrivateTeamspaces: ws.settingsJson?.adminsSeePrivateTeamspaces ?? true,
+      ancestry: ancestry.get(page.id),
     });
     const level = user.inspect ? lowest(computed, "view") : computed;
     localSet(cacheKey(user, page.id), level, CACHE_TTL_MS);

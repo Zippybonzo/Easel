@@ -15,7 +15,7 @@ import type {
   RowDTO,
   SortSpec,
 } from "@/database/types";
-import { notFound } from "@/lib/errors";
+import { forbidden, notFound } from "@/lib/errors";
 import type { SessionUser } from "../../auth/session";
 import { all, db, raw } from "../client";
 import { chunked, placeholders } from "../in-list";
@@ -178,7 +178,73 @@ export function searchClause(
   return { sql: `(${parts.join(" OR ")})`, params };
 }
 
+/**
+ * Rows restricted on the row itself (docs/permissions.md) leave the query for anyone not added
+ * to them; a restriction set on the database or above it already decided who opens the
+ * database at all. "Added" means shared on the row directly, not inherited from the database.
+ */
+const HIDDEN_ROW_SQL = `NOT EXISTS (SELECT 1 FROM page_shares rs WHERE rs.page_id = p.id AND rs.subject_type = 'restricted' AND rs.inherited = 0 AND rs.role = 'none' AND NOT EXISTS (SELECT 1 FROM page_shares us WHERE us.page_id = p.id AND us.subject_type = 'user' AND us.inherited = 0 AND us.subject_id = ?))`;
+
+/** Marks rows carrying their own restriction, for the lock shown on them. */
+async function markRestrictedRows(result: QueryResult, viewerId: string): Promise<void> {
+  const rows = result.rows;
+  if (!rows.length) return;
+  const byId = new Map(rows.map((r) => [r.id, r]));
+  for (const slice of chunked([...byId.keys()], 90)) {
+    const found = await all<{ page_id: string; role: string; member: number; people: number }>(
+      `SELECT rs.page_id, rs.role,
+         EXISTS (SELECT 1 FROM page_shares us WHERE us.page_id = rs.page_id AND us.subject_type = 'user' AND us.inherited = 0 AND us.subject_id = ?) AS member,
+         (SELECT COUNT(*) FROM page_shares us WHERE us.page_id = rs.page_id AND us.subject_type = 'user' AND us.inherited = 0) AS people
+       FROM page_shares rs WHERE rs.subject_type = 'restricted' AND rs.inherited = 0 AND rs.page_id IN (${placeholders(slice)})`,
+      [viewerId, ...slice],
+    );
+    for (const f of found) {
+      const row = byId.get(f.page_id);
+      if (row)
+        row.restricted = {
+          mode: f.role === "none" ? "hidden" : "comment",
+          member: !!f.member,
+          people: Number(f.people),
+        };
+    }
+  }
+}
+
+/**
+ * Rows among these that this person may not change because the row is restricted and they
+ * weren't added with edit access. Only rows with a restriction of their own are resolved; every
+ * other row's access is the database's, which the route has already checked.
+ */
+export async function lockedRowIds(user: SessionUser, pageIds: string[]): Promise<Set<string>> {
+  const restricted: string[] = [];
+  for (const slice of chunked([...new Set(pageIds)], 90))
+    for (const row of await all<{ page_id: string }>(
+      `SELECT page_id FROM page_shares WHERE subject_type = 'restricted' AND inherited = 0 AND page_id IN (${placeholders(slice)})`,
+      slice,
+    ))
+      restricted.push(row.page_id);
+  const out = new Set<string>();
+  if (!restricted.length) return out;
+  const { resolvePagePermissions } = await import("../../permissions/resolve");
+  for (const [id, level] of await resolvePagePermissions(user, restricted))
+    if (level !== "edit" && level !== "full") out.add(id);
+  return out;
+}
+
+export async function requireRowsEditable(user: SessionUser, pageIds: string[]): Promise<void> {
+  if ((await lockedRowIds(user, pageIds)).size)
+    throw forbidden(
+      "Some of these rows are restricted: only the people added to them can change them",
+    );
+}
+
 export async function queryRows(options: QueryOptions): Promise<QueryResult> {
+  const result = await queryRowsUnmarked(options);
+  await markRestrictedRows(result, options.viewer?.id ?? options.userId ?? "");
+  return result;
+}
+
+async function queryRowsUnmarked(options: QueryOptions): Promise<QueryResult> {
   const props = options.properties ?? (await propertyMap(options.databaseId));
   const now = new Date();
   const limit = Math.min(options.limit ?? 50, MAX_CANDIDATES);
@@ -211,8 +277,8 @@ export async function queryRows(options: QueryOptions): Promise<QueryResult> {
   ];
   const plan = buildJoins(props, needed);
 
-  const where: string[] = ["p.database_id = ?"];
-  const whereParams: unknown[] = [options.databaseId];
+  const where: string[] = ["p.database_id = ?", HIDDEN_ROW_SQL];
+  const whereParams: unknown[] = [options.databaseId, options.viewer?.id ?? options.userId ?? ""];
   if (!options.includeArchived) where.push("p.archived = 0");
   if (!options.includeTemplates)
     where.push(

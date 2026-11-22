@@ -3,6 +3,7 @@
 import { useWorkspace } from "@/ui/app/providers";
 
 import { apiGet } from "@/lib/fetcher";
+import type { SuggestionDTO } from "@/suggestions/types";
 import {
   createContext,
   useCallback,
@@ -36,7 +37,35 @@ type BaseContextValue = {
   /** Bumped whenever records change outside the grid (imports, automations). */
   dataVersion: number;
   bumpData: () => void;
+  /**
+   * Suggesting mode (docs/suggestions.md): record edits become suggestions, so cells take
+   * edits (`canEdit` is on) while the structure, row order and views stay as they are.
+   */
+  suggesting?: boolean;
+  /** Open suggestions on this base's records, by `tableId:recordId:fieldId`. */
+  suggestions?: BaseSuggestions;
 };
+
+export type BaseSuggestions = {
+  byCell: Map<string, SuggestionDTO[]>;
+  removing: Map<string, SuggestionDTO[]>;
+  all: SuggestionDTO[];
+  canResolve: boolean;
+  resolve: (id: string, action: "accept" | "reject") => Promise<void>;
+};
+
+/** Changes what the base context says for everything inside it (Suggesting mode). */
+export function BaseOverride({
+  patch,
+  children,
+}: {
+  patch: Partial<BaseContextValue>;
+  children: React.ReactNode;
+}) {
+  const outer = useBase();
+  const value = useMemo(() => ({ ...outer, ...patch }), [outer, patch]);
+  return <BaseContext.Provider value={value}>{children}</BaseContext.Provider>;
+}
 
 const BaseContext = createContext<BaseContextValue | null>(null);
 

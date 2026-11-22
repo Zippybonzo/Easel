@@ -1,5 +1,6 @@
 "use client";
 
+import type { SuggestionDTO } from "@/suggestions/types";
 import { createContext, useContext } from "react";
 import type { DatabaseDTO, PropertyDTO, RowDTO } from "../types";
 
@@ -13,7 +14,15 @@ export type DatabaseContextValue = {
   pageRefs: Map<string, PageRefLite>;
   fileRefs: Map<string, FileRefLite>;
   currentUserId: string;
+  /** The database's structure and, outside Suggesting, its cells can't be changed. */
   readOnly: boolean;
+  /**
+   * Suggesting mode (docs/suggestions.md): cell edits, new rows and removals become suggestions
+   * (the store sends them there), so cells take edits even where `readOnly` is set.
+   */
+  suggesting?: boolean;
+  /** Open suggestions on this database's rows, for cells and the review panel. */
+  suggestions?: DatabaseSuggestions;
   updateValue: (pageId: string, propertyId: string, value: unknown) => Promise<void>;
   openRow: (pageId: string, mode?: "side" | "center" | "full") => void;
   refresh: () => void;
@@ -29,6 +38,16 @@ export type DatabaseContextValue = {
   writeCells: (updates: { pageId: string; values: Record<string, unknown> }[]) => Promise<unknown>;
   registerPageRefs: (ids: string[]) => void;
   ownerPageId?: string | null;
+};
+
+export type DatabaseSuggestions = {
+  /** By `rowId:propertyId`. */
+  byCell: Map<string, SuggestionDTO[]>;
+  /** Rows someone suggested removing. */
+  removing: Map<string, SuggestionDTO[]>;
+  all: SuggestionDTO[];
+  canResolve: boolean;
+  resolve: (id: string, action: "accept" | "reject") => Promise<void>;
 };
 
 export const DatabaseContext = createContext<DatabaseContextValue | null>(null);

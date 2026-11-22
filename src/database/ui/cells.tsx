@@ -17,11 +17,12 @@ import {
   partsOf,
   useCalendarMonth,
 } from "@/ui/date-picker";
-import { Check, File as FileIcon, Loader2, MapPin, Pencil, Plus, X } from "@/ui/icons";
+import { Check, File as FileIcon, Loader2, Lock, MapPin, Pencil, Plus, X } from "@/ui/icons";
 import { Checkbox, Input, Switch, Select as UiSelect } from "@/ui/inputs";
 import { PageIcon } from "@/ui/page-icon";
 import { Popover, PopoverContent, PopoverTrigger } from "@/ui/popover";
 import { useToast } from "@/ui/toast";
+import { Tooltip } from "@/ui/tooltip";
 import { VerificationCell } from "@/ui/wiki/verification-cell";
 import { type ReactNode, useContext, useEffect, useId, useMemo, useRef, useState } from "react";
 import { type Day, describeDay, parseDayAfter } from "../date-input";
@@ -42,6 +43,7 @@ import { nextOptionColor } from "../views/table/new-row";
 import { DatabaseContext, useDatabase } from "./context";
 import { DayHint } from "./day-hint";
 import { NUMBER_FORMAT_NAMES, rankPeople, typedNumberFormat } from "./suggest";
+import { SuggestedCell } from "./suggestions";
 
 export type CellProps = {
   property: PropertyDTO;
@@ -54,7 +56,37 @@ export type CellProps = {
   wrapAll?: boolean;
 };
 
+/**
+ * A cell as the viewer may use it: read-only on a row restricted to other people (unless they're
+ * suggesting), their own suggested value while they suggest, and with a chip when anyone has
+ * suggested a change to it (docs/suggestions.md).
+ */
 export function PropertyCell(props: CellProps) {
+  const ctx = useContext(DatabaseContext);
+  const restricted = props.row.restricted;
+  const locked = !!restricted && !restricted.member && restricted.mode === "comment";
+  let shown = locked && !ctx?.suggesting ? { ...props, readOnly: true } : props;
+  const list = ctx?.suggestions?.byCell.get(`${props.row.id}:${props.property.id}`);
+  const mine = ctx?.suggesting ? list?.find((s) => s.author.id === ctx.currentUserId) : undefined;
+  if (mine) shown = { ...shown, value: mine.after };
+  const body = <PropertyCellBody {...shown} />;
+  if (!list?.length) return body;
+  return (
+    <SuggestedCell
+      list={list}
+      property={props.property}
+      row={props.row}
+      render={(value) => (
+        <PropertyCellBody {...props} value={value} readOnly variant="card" onChange={() => {}} />
+      )}
+    >
+      {body}
+    </SuggestedCell>
+  );
+}
+
+/** A cell without the suggestion and restriction layer, for a caller that draws its own. */
+export function PropertyCellBody(props: CellProps) {
   const { property } = props;
   // Cards are buttons themselves, so a read-only card value is drawn without controls.
   if (props.variant === "card" && props.readOnly) {
@@ -361,7 +393,8 @@ function AutoTextarea({
 }
 
 function TitleCell({ property, value, row, readOnly, onChange, variant, wrapAll }: CellProps) {
-  const { openRow } = useDatabase();
+  const { openRow, suggestions } = useDatabase();
+  const removing = suggestions?.removing.get(row.id);
   const multiline = isMultilineField(property, variant, inlineToPlain(value) || row.title, wrapAll);
   const [draft, setDraft] = useState(inlineToPlain(value) || row.title);
   useEffect(() => setDraft(inlineToPlain(value) || row.title), [value, row.title]);
@@ -388,7 +421,11 @@ function TitleCell({ property, value, row, readOnly, onChange, variant, wrapAll 
       ) : (
         <input
           data-bare
-          className={cn(cellBase, "flex-1 bg-transparent font-medium")}
+          className={cn(
+            cellBase,
+            "flex-1 bg-transparent font-medium",
+            removing && "suggest-row-removing",
+          )}
           value={draft}
           readOnly={readOnly}
           placeholder="Untitled"
@@ -404,7 +441,35 @@ function TitleCell({ property, value, row, readOnly, onChange, variant, wrapAll 
           }}
         />
       )}
+      {row.restricted ? <RestrictedMark restricted={row.restricted} /> : null}
+      {removing ? (
+        <Tooltip label={`${removing[0]!.author.name} suggested removing this row`}>
+          <span className="shrink-0 text-[11px] font-medium text-[var(--suggest-del)]">
+            Removing
+          </span>
+        </Tooltip>
+      ) : null}
     </div>
+  );
+}
+
+/** The lock on a row restricted to the people added to it. */
+function RestrictedMark({ restricted }: { restricted: NonNullable<RowDTO["restricted"]> }) {
+  const label = restricted.member
+    ? restricted.mode === "hidden"
+      ? `Only ${restricted.people === 1 ? "you" : `${restricted.people} people`} can see this row`
+      : `Only ${restricted.people === 1 ? "you" : `${restricted.people} people`} can edit this row`
+    : "Only the people added to this row can edit it. You can suggest changes";
+  return (
+    <Tooltip label={label}>
+      <span
+        className="flex shrink-0 text-[var(--text-tertiary)]"
+        aria-label={label}
+        data-restricted={restricted.mode}
+      >
+        <Lock size={12} />
+      </span>
+    </Tooltip>
   );
 }
 

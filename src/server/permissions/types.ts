@@ -22,8 +22,9 @@ export const teamspaceRoleToLevel = (
         ? "comment"
         : "view";
 
-export const shareRoleToLevel = (role: "full" | "edit" | "comment" | "view"): PermissionLevel =>
-  role;
+export const shareRoleToLevel = (
+  role: "full" | "edit" | "comment" | "view" | "none",
+): PermissionLevel => role;
 
 export const canEdit = (l: PermissionLevel) => atLeast(l, "edit");
 export const canComment = (l: PermissionLevel) => atLeast(l, "comment");

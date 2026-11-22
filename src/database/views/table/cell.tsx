@@ -4,7 +4,7 @@ import { cn } from "@/lib/cn";
 import { inlineToPlain, plainToInline } from "@/lib/rich-text";
 import { Avatar } from "@/ui/avatar";
 import { Chip } from "@/ui/chip";
-import { GripVertical, Maximize2, Plus } from "@/ui/icons";
+import { GripVertical, Lock, Maximize2, Plus } from "@/ui/icons";
 import { Checkbox } from "@/ui/inputs";
 import { PageIcon } from "@/ui/page-icon";
 import { Tooltip } from "@/ui/tooltip";
@@ -15,10 +15,11 @@ import { formatDateValue } from "../../properties/date";
 import { formatNumber } from "../../properties/number";
 import { QuickAddField, type QuickAddHandle } from "../../quick-add/field";
 import type { PropertyDTO, RowDTO } from "../../types";
-import { PropertyCell } from "../../ui/cells";
+import { PropertyCell, PropertyCellBody } from "../../ui/cells";
 import { type DatabaseMember, useDatabase } from "../../ui/context";
 import { RowContextMenu } from "../../ui/row-context-menu";
 import type { RowAction } from "../../ui/row-operations";
+import { SuggestedCell } from "../../ui/suggestions";
 import {
   activateCell,
   focusWithin,
@@ -457,7 +458,69 @@ function GridCell({
 const textClass = (wrap: boolean) =>
   wrap ? "whitespace-pre-wrap break-words leading-[20px]" : "truncate";
 
-function CellDisplay({
+type CellDisplayProps = {
+  property: PropertyDTO;
+  row: RowDTO;
+  value: any;
+  wrap: boolean;
+  icons: boolean;
+  readOnly: boolean;
+  onChange: (value: unknown) => void;
+};
+
+/**
+ * A cell at rest, with what suggestions add (docs/suggestions.md): your own suggested value while
+ * you suggest, a chip when anyone has suggested a change, and on the title, the lock of a
+ * restricted row and the strike of a row someone suggested removing.
+ */
+function CellDisplay(props: CellDisplayProps) {
+  const { suggestions, suggesting, currentUserId } = useDatabase();
+  const { property, row } = props;
+  const list = suggestions?.byCell.get(`${row.id}:${property.id}`);
+  const mine = suggesting ? list?.find((s) => s.author.id === currentUserId) : undefined;
+  const locked = !!row.restricted && !row.restricted.member && row.restricted.mode === "comment";
+  const guarded = locked && !suggesting ? { ...props, readOnly: true } : props;
+  const shown = mine ? { ...guarded, value: mine.after } : guarded;
+  const removing = property.type === "title" ? suggestions?.removing.get(row.id) : undefined;
+  let body = <CellDisplayBody {...shown} />;
+  if (property.type === "title" && (row.restricted || removing))
+    body = (
+      <span className="flex min-w-0 flex-1 items-center gap-1.5">
+        <span className={cn("flex min-w-0 flex-1", removing && "suggest-row-removing")}>
+          {body}
+        </span>
+        {row.restricted ? (
+          <Tooltip
+            label={
+              row.restricted.member
+                ? `Restricted to ${row.restricted.people === 1 ? "you" : `${row.restricted.people} people`}`
+                : "Only the people added to this row can edit it"
+            }
+          >
+            <span
+              className="pointer-events-auto flex shrink-0 text-[var(--text-tertiary)]"
+              data-restricted={row.restricted.mode}
+            >
+              <Lock size={12} />
+            </span>
+          </Tooltip>
+        ) : null}
+      </span>
+    );
+  if (!list?.length) return body;
+  return (
+    <SuggestedCell
+      list={list}
+      property={property}
+      row={row}
+      render={(value) => <CellDisplayBody {...props} value={value} wrap={false} />}
+    >
+      {body}
+    </SuggestedCell>
+  );
+}
+
+function CellDisplayBody({
   property,
   row,
   value,
@@ -554,7 +617,7 @@ function CellDisplay({
       return <People ids={Array.isArray(value) ? value : []} members={members} wrap={wrap} />;
   }
   return (
-    <PropertyCell
+    <PropertyCellBody
       property={property}
       row={row}
       value={value}

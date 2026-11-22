@@ -62,6 +62,14 @@ async function publishWrite(open: OpenBase, event: WriteEvent): Promise<void> {
     publishBaseDelta(open.base.id, open.userId, { scope: event.tableId, kind: "resync" });
     return;
   }
+  // A restricted record's values go only to the people added to it: the room is everyone with
+  // the base open, so it gets a resync instead and each person refetches what they may see.
+  const { hiddenFromSomeone } = await import("./restrictions");
+  const guarded = hiddenFromSomeone(open.records, event.tableId);
+  if (event.ids.some((id) => guarded.has(id))) {
+    publishBaseDelta(open.base.id, open.userId, { scope: event.tableId, kind: "resync" });
+    return;
+  }
   const { getRecords } = await import("./records");
   const records = await getRecords(open, event.tableId, event.ids);
   publishBaseDelta(open.base.id, open.userId, {

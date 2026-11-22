@@ -312,6 +312,11 @@ export type RowDTO = {
   archived: boolean;
   isTemplate?: boolean;
   values: Record<string, any>;
+  /**
+   * The row is restricted to people added to it (docs/permissions.md). A non-member only ever
+   * gets a `comment` row: they can read it, comment and suggest, but not change it.
+   */
+  restricted?: { mode: "hidden" | "comment"; member: boolean; people: number };
 };
 
 export type GroupResult = {

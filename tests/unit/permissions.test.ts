@@ -263,3 +263,92 @@ describe("permission matrix", () => {
     ).toBe("edit");
   });
 });
+
+describe("restricted pages", () => {
+  const restricted = (
+    role: "none" | "comment",
+    extra: Partial<ComputeInput["shares"][number]> = {},
+  ) => ({ subjectType: "restricted", subjectId: "", role, ...extra }) as const;
+  const user = (id: string, role: "full" | "edit" | "comment" | "view", extra = {}) =>
+    ({ subjectType: "user", subjectId: id, role, ...extra }) as const;
+
+  it("hides a page from everyone not added, workspace owners and admins included", () => {
+    const shares = [restricted("none"), user("u9", "full")];
+    expect(computePermission(withInput({ shares }))).toBe("none");
+    expect(computePermission(withInput({ shares, user: { id: "u1", role: "owner" } }))).toBe(
+      "none",
+    );
+    expect(computePermission(withInput({ shares, user: { id: "u1", role: "admin" } }))).toBe(
+      "none",
+    );
+    expect(computePermission(withInput({ shares, membershipRole: "owner" }))).toBe("none");
+    expect(
+      computePermission(
+        withInput({
+          shares: [...shares, { subjectType: "everyone", subjectId: "", role: "edit" }],
+        }),
+      ),
+    ).toBe("none");
+  });
+
+  it("opens for the people added, at the role they were given", () => {
+    const shares = [restricted("none"), user("u1", "comment")];
+    expect(computePermission(withInput({ shares }))).toBe("comment");
+    expect(computePermission(withInput({ shares, user: { id: "u1", role: "guest" } }))).toBe(
+      "comment",
+    );
+  });
+
+  it("still shows a published restricted page to everyone read-only", () => {
+    expect(computePermission(withInput({ shares: [restricted("none")], isPublished: true }))).toBe(
+      "view",
+    );
+  });
+
+  it("caps everyone else at comment in the protect-edits mode", () => {
+    const shares = [restricted("comment")];
+    expect(computePermission(withInput({ shares }))).toBe("comment");
+    expect(computePermission(withInput({ shares, user: { id: "u1", role: "owner" } }))).toBe(
+      "comment",
+    );
+    expect(
+      computePermission(
+        withInput({ shares, teamspace: { id: "t1", access: "closed", defaultRole: "viewer" } }),
+      ),
+    ).toBe("view");
+  });
+
+  it("does not open a restricted child to someone invited to its parent", () => {
+    // Restricted on the row (r1); u1 was shared on the database (d1) above it.
+    const shares = [
+      restricted("none", { inherited: false, sourcePageId: "r1" }),
+      user("u1", "edit", { inherited: true, sourcePageId: "d1" }),
+    ];
+    expect(computePermission(withInput({ shares, ancestry: ["r1", "d1"] }))).toBe("none");
+  });
+
+  it("opens an inherited restriction for someone added at or below it", () => {
+    // Restricted on p1; u1 was added on p2 (between p1 and this page, p3).
+    const shares = [
+      restricted("none", { inherited: true, sourcePageId: "p1" }),
+      user("u1", "edit", { inherited: true, sourcePageId: "p2" }),
+    ];
+    expect(computePermission(withInput({ shares, ancestry: ["p3", "p2", "p1", "p0"] }))).toBe(
+      "edit",
+    );
+    // …but not for someone added above it (p0).
+    const above = [
+      restricted("none", { inherited: true, sourcePageId: "p1" }),
+      user("u1", "edit", { inherited: true, sourcePageId: "p0" }),
+    ];
+    expect(
+      computePermission(withInput({ shares: above, ancestry: ["p3", "p2", "p1", "p0"] })),
+    ).toBe("none");
+    // Added on the restricted page itself and inherited together: no walk needed.
+    const same = [
+      restricted("none", { inherited: true, sourcePageId: "p1" }),
+      user("u1", "view", { inherited: true, sourcePageId: "p1" }),
+    ];
+    expect(computePermission(withInput({ shares: same }))).toBe("view");
+  });
+});

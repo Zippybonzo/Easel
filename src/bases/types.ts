@@ -236,6 +236,11 @@ export type RecordDTO = {
   createdBy: string | null;
   updatedBy: string | null;
   cells: Record<string, unknown>;
+  /**
+   * Set when the record is restricted (docs/permissions.md): `member` says whether the viewer
+   * is one of the people added. A non-member only ever sees a `comment` record (read-only).
+   */
+  restricted?: { mode: "hidden" | "comment"; member: boolean; people: number };
 };
 
 export type LinkRef = { id: number; label: string };

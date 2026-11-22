@@ -13,6 +13,7 @@ import {
   Globe,
   Link2,
   Lock,
+  PenLine,
   Search,
   Trash2,
   UserCog,
@@ -58,6 +59,18 @@ const loadRequests = (pageId: string) =>
   apiGet<{ requests: PendingRequest[] }>(`/api/pages/${pageId}/access-requests`)
     .then((r) => r.requests)
     .catch(() => [] as PendingRequest[]);
+
+type Restriction = {
+  mode: "hidden" | "comment";
+  inherited: boolean;
+  from: { id: string; title: string } | null;
+} | null;
+
+const RESTRICT_OPTIONS = [
+  { value: "off", label: "Off" },
+  { value: "hidden", label: "Hidden from others" },
+  { value: "comment", label: "Others can only view" },
+];
 
 const ROLE_OPTIONS = [
   { value: "full", label: "Full access" },
@@ -137,6 +150,8 @@ export function ShareDialog({
   const [isPrivate, setIsPrivate] = useState(false);
   const [ownTeamspace, setOwnTeamspace] = useState<string | null>(null);
   const [requests, setRequests] = useState<PendingRequest[]>([]);
+  const [restriction, setRestriction] = useState<Restriction>(null);
+  const [commenterSuggestions, setCommenterSuggestions] = useState(true);
   const [query, setQuery] = useState("");
   const [listOpen, setListOpen] = useState(false);
   const [active, setActive] = useState(0);
@@ -166,6 +181,8 @@ export function ShareDialog({
         candidates: Candidate[];
         private?: boolean;
         teamspaceId?: string | null;
+        restriction?: Restriction;
+        commenterSuggestions?: boolean;
       }>(`/api/pages/${pageId}/shares`),
       apiGet<any>(`/api/pages/${pageId}/publish`).catch(() => null),
       canShare ? loadRequests(pageId) : Promise.resolve([]),
@@ -175,6 +192,8 @@ export function ShareDialog({
         setCandidates(s.candidates);
         setIsPrivate(!!s.private);
         setOwnTeamspace(s.teamspaceId ?? null);
+        setRestriction(s.restriction ?? null);
+        setCommenterSuggestions(s.commenterSuggestions !== false);
         setRequests(r);
         if (p)
           setPublish({
@@ -198,9 +217,55 @@ export function ShareDialog({
   }, [open, loading, canShare, tab]);
 
   const reloadShares = () =>
-    apiGet<{ shares: ShareRow[] }>(`/api/pages/${pageId}/shares`)
-      .then((next) => setShares(next.shares))
+    apiGet<{ shares: ShareRow[]; restriction?: Restriction }>(`/api/pages/${pageId}/shares`)
+      .then((next) => {
+        setShares(next.shares);
+        setRestriction(next.restriction ?? null);
+      })
       .catch(() => {});
+
+  // Restricting adds you with full access first, so the list below changes too.
+  const changeRestriction = async (mode: string) => {
+    const previous = restriction;
+    setRestriction(
+      mode === "off" ? null : { mode: mode as "hidden" | "comment", inherited: false, from: null },
+    );
+    try {
+      await apiPut(`/api/pages/${pageId}/shares`, { subjectType: "restricted", mode });
+      await reloadShares();
+      if (mode !== "off")
+        toast(
+          mode === "hidden"
+            ? "Only people added below can open this now"
+            : "Only people added below can edit this now",
+          {
+            action: {
+              label: "Undo",
+              onClick: () =>
+                void apiPut(`/api/pages/${pageId}/shares`, {
+                  subjectType: "restricted",
+                  mode: previous?.inherited ? "off" : (previous?.mode ?? "off"),
+                }).then(reloadShares),
+            },
+          },
+        );
+    } catch (e) {
+      setRestriction(previous);
+      toast(e instanceof ApiError ? e.message : "Couldn’t change who can open this", {
+        tone: "error",
+      });
+    }
+  };
+
+  const changeSuggestions = async (on: boolean) => {
+    setCommenterSuggestions(on);
+    try {
+      await apiPatch(`/api/pages/${pageId}/suggestions/settings`, { commenterSuggestions: on });
+    } catch {
+      setCommenterSuggestions(!on);
+      toast("Couldn’t change that setting", { tone: "error" });
+    }
+  };
 
   const setRole = async (row: { subjectType: string; subjectId: string }, role: string) => {
     if (role === "none") {
@@ -320,6 +385,7 @@ export function ShareDialog({
   };
 
   const everyone = shares.find((s) => s.subjectType === "everyone");
+  const hiddenByRestriction = restriction?.mode === "hidden";
 
   return (
     <ShareShell
@@ -536,7 +602,16 @@ export function ShareDialog({
               <span className="flex h-[26px] w-[26px] shrink-0 items-center justify-center rounded-full bg-[var(--bg-hover)]">
                 <Globe size={15} className="text-[var(--text-secondary)]" />
               </span>
-              <span className="flex-1 text-[14px]">Everyone in the workspace</span>
+              <div className="min-w-0 flex-1">
+                <div className="text-[14px]">Everyone in the workspace</div>
+                {restriction ? (
+                  <div className="text-[12px] text-[var(--text-secondary)]">
+                    {hiddenByRestriction
+                      ? "Doesn’t apply while access is restricted"
+                      : "Can view and suggest at most while restricted"}
+                  </div>
+                ) : null}
+              </div>
               <Select
                 value={everyone?.role ?? "none"}
                 onValueChange={(v) => setRole({ subjectType: "everyone", subjectId: "" }, v)}
@@ -549,6 +624,61 @@ export function ShareDialog({
               />
             </div>
           )}
+
+          <div
+            className={cn(
+              "easel-hover -mx-1 mb-1 flex items-center gap-2 rounded-[8px] px-1 py-1 transition-[background-color] duration-(--dur-fade)",
+              restriction && "bg-[var(--accent-bg)]",
+            )}
+          >
+            <span
+              className={cn(
+                "flex h-[26px] w-[26px] shrink-0 items-center justify-center rounded-full transition-colors duration-(--dur-fade)",
+                restriction ? "bg-[var(--accent-fill)] text-white" : "bg-[var(--bg-hover)]",
+              )}
+            >
+              <Lock
+                size={14}
+                className={restriction ? undefined : "text-[var(--text-secondary)]"}
+              />
+            </span>
+            <div className="min-w-0 flex-1">
+              <div className="text-[14px]">Restrict to people added</div>
+              <div className="text-[12px] text-[var(--text-secondary)] [text-wrap:pretty]">
+                {restriction?.inherited
+                  ? `Restricted on ${restriction.from?.title || "a parent page"}`
+                  : restriction?.mode === "hidden"
+                    ? "Nobody else can find or open it, workspace owners included"
+                    : restriction?.mode === "comment"
+                      ? "Everyone else can read, comment and suggest"
+                      : "Teamspace and workspace access applies"}
+              </div>
+            </div>
+            <Select
+              value={restriction?.mode ?? "off"}
+              onValueChange={(v) => void changeRestriction(v)}
+              options={RESTRICT_OPTIONS}
+              aria-label="Restrict access"
+              disabled={!canShare || !!restriction?.inherited}
+            />
+          </div>
+          <div className="-mx-1 mb-3 flex items-center gap-2 px-1 py-1">
+            <span className="flex h-[26px] w-[26px] shrink-0 items-center justify-center rounded-full bg-[var(--bg-hover)]">
+              <PenLine size={14} className="text-[var(--text-secondary)]" />
+            </span>
+            <label htmlFor={`${listId}-suggest`} className="min-w-0 flex-1">
+              <div className="text-[14px]">Commenters can suggest edits</div>
+              <div className="text-[12px] text-[var(--text-secondary)]">
+                Editors accept or reject what they suggest
+              </div>
+            </label>
+            <Switch
+              id={`${listId}-suggest`}
+              checked={commenterSuggestions}
+              onCheckedChange={(v) => void changeSuggestions(v)}
+              disabled={!canShare}
+            />
+          </div>
 
           <div className="mb-2 text-[12px] font-medium text-[var(--text-secondary)]">
             People with access
@@ -620,7 +750,7 @@ export function ShareDialog({
               ))}
             {!shares.filter((s) => s.subjectType === "user").length ? (
               <p className="py-2 text-[13px] text-[var(--text-secondary)]">
-                {isPrivate
+                {isPrivate || restriction
                   ? "Not shared with anyone yet."
                   : "Only people with teamspace access can open this page."}
               </p>

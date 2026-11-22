@@ -21,6 +21,7 @@ import {
 } from "@/lib/page-style-core";
 import { pageTitleText } from "@/lib/page-title";
 import { suggestIcon } from "@/lib/suggest-icon";
+import { useSuggestionsOf } from "@/suggestions/client";
 import { isEmptyDocument } from "@/templates/empty";
 import { requestComment } from "@/ui/comments/compose-request";
 import {
@@ -278,6 +279,10 @@ const PageBody = memo(function PageBody({
   );
   const isPage = page.kind === "page";
   const on = (id: PageModule) => isPage && moduleOn(style, id);
+  // Someone who may suggest gets the live editor too (read-only until they suggest), so their
+  // suggestions, and everyone else's, are drawn on the page as it is now.
+  const { payload: suggestionPayload } = useSuggestionsOf(canEdit ? null : page.id);
+  const liveEditor = !page.locked && (canEdit || !!suggestionPayload?.rights.suggest);
   const { extras } = usePageExtras(
     page.id,
     extrasSeed ? { pageId: page.id, extras: extrasSeed } : undefined,
@@ -310,7 +315,7 @@ const PageBody = memo(function PageBody({
       {(() => {
         const body =
           page.kind !== "database" || page.wiki ? (
-            canEdit && !page.locked ? (
+            liveEditor ? (
               <div ref={editorRef} data-tour="slash">
                 <RevealOnReady
                   key={page.id}
@@ -323,7 +328,7 @@ const PageBody = memo(function PageBody({
                     pageId={page.id}
                     user={editorUser}
                     initialContent={initialDocument}
-                    editable
+                    editable={canEdit}
                     font={page.font}
                     smallText={page.smallText}
                     teamspaceId={page.teamspaceId}

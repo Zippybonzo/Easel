@@ -47,6 +47,54 @@ A page-level share with `subject_type = 'teamspace'` replaces what that teamspac
 otherwise grant on this page, which is how "restrict access" works without removing anyone
 from the teamspace.
 
+## Restricted pages, databases, rows and bases
+
+Share → *Restrict to people added* limits a page (or a database, a database row, a base) and
+everything beneath it to the people added to it by name. It is stored as a share with
+`subject_type = 'restricted'` (subject id `""`), so it is inherited like any share. Its role is
+what everyone else gets:
+
+| Mode | Stored role | Everyone not added |
+|---|---|---|
+| Hidden from others | `none` | can't find or open it: not in the sidebar, search, a database view, a count or an export. Workspace owners and admins included, as with private pages |
+| Others can only view | `comment` | reads it, comments and suggests edits, at most; an editor's teamspace role is capped |
+
+"Added" means a `user` share given on the restricted page itself or on a page between it and
+this one. A share inherited from *above* the restriction (someone invited to the parent) does
+not open a restricted child: that is the point of restricting it. `computePermission` decides
+this with the page's ancestry, which the resolver only fetches when a restriction is inherited
+and the viewer's share came from a different page. The rule applies before everything else in
+the table at the top except the person's own share.
+
+Whoever restricts a page is added with full access first, and a restricted page always keeps
+at least one person added with full access: removing or downgrading the last one is refused
+(409), since nobody else could ever change it again. A published restricted page is still
+readable at its public address: publishing is its own, explicit choice.
+
+**Database rows.** A row is a page, so restricting one is the row's Share menu. A row restricted
+on itself leaves `queryRows` for anyone not added (`HIDDEN_ROW_SQL`), so it is gone from every
+view, count, group, aggregate and the row API; rows come back with `restricted: { mode, member,
+people }`, which draws the lock beside the title. Writes check the row's own permission: the
+values route by resolving the row, the bulk, bulk-update and delete routes with
+`requireRowsEditable` (a filter-based bulk edit skips protected rows). A live update for a
+hidden row is sent to the database's room as a `resync`, never with its values.
+
+### Restricted records
+
+Base records live in the base's own storage, so their rule lives in the main database:
+`record_restrictions (base_id, table_id, record_id, mode, members_json)`. `openBase` loads the
+base's rules once for the person opening it (`recordScopeFor`), and `whereClause` (every read,
+count, group, aggregate, search and selection) leaves out the records hidden from them; a
+selection (bulk edit, bulk delete) also leaves out the ones they may only view, and
+`updateRecords` refuses them by id. System paths (automations, syncs) see every record but still
+know the rules, so a write to a hidden record publishes a `resync` rather than its values. Only
+the people added to a record can change who is; whoever restricts it is always one of them.
+Rules outlive a deleted record (record ids are never reused), so restoring it keeps them.
+
+What isn't covered yet: a relation, lookup or rollup that points at a restricted row or record
+can still show its title or value to someone who isn't added, and a published base app shows
+whatever its pages expose.
+
 ## Teamspace membership
 
 Workspace owners and admins, and a teamspace's own owners, manage it: settings, access,

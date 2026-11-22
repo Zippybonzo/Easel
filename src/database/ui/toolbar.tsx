@@ -50,6 +50,7 @@ import type { FilterGroup } from "../types";
 import { valuesForFilter } from "../views/table/new-row";
 import { AddViewButton } from "./add-view";
 import { AutomationsButton } from "./automations";
+import { PropertyCell } from "./cells";
 import { useDatabase } from "./context";
 import { DataOpsHost } from "./data-ops/host";
 import { DatabaseSearch } from "./database-search";
@@ -59,6 +60,7 @@ import { importRows, importSummary } from "./import-rows";
 import type { LayoutId } from "./layout-meta";
 import { RowLayoutDialog } from "./row-layout-dialog";
 import { SortEditor } from "./sort-editor";
+import { SuggestionsPanel } from "./suggestions";
 import { type SettingsPanel, ViewSettingsButton } from "./view-settings";
 import { ViewTabs } from "./view-tabs";
 
@@ -84,7 +86,7 @@ export function DatabaseToolbar({
   presence?: React.ReactNode;
 }) {
   const { database, view, setViewId } = store;
-  const { readOnly } = useDatabase();
+  const { readOnly, suggesting } = useDatabase();
   const [feedViewId, setFeedViewId] = useState<string | null>(null);
   const [filterOpen, setFilterOpen] = useState(false);
   const [sortOpen, setSortOpen] = useState(false);
@@ -156,6 +158,25 @@ export function DatabaseToolbar({
           <div className="flex shrink-0 items-center pr-1 empty:hidden">{presence}</div>
         ) : null}
         <div className="ml-auto flex shrink-0 items-center gap-0.5">
+          <SuggestionsPanel
+            render={(property, value) => (
+              <PropertyCell
+                property={property}
+                row={{
+                  id: "",
+                  title: "",
+                  sortIndex: 0,
+                  createdAt: "",
+                  archived: false,
+                  values: {},
+                }}
+                value={value}
+                readOnly
+                variant="card"
+                onChange={() => {}}
+              />
+            )}
+          />
           <Popover open={filterOpen} onOpenChange={setFilterOpen}>
             <Tooltip
               label={filterCount ? `Filter · ${filterCount} active` : "Filter"}
@@ -254,7 +275,9 @@ export function DatabaseToolbar({
             onSubscribe={() => setFeedViewId(view.id)}
           />
 
-          {readOnly || !store.sourceAccessible || !rowTools ? null : <NewRowButton store={store} />}
+          {(readOnly && !suggesting) || !store.sourceAccessible || !rowTools ? null : (
+            <NewRowButton store={store} />
+          )}
         </div>
       </div>
 

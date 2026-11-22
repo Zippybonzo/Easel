@@ -15,6 +15,7 @@ import {
   Copy,
   CopyPlus,
   GripVertical,
+  Lock,
   Maximize2,
   Plus,
   SquareSlash,
@@ -58,6 +59,7 @@ import { FIELD_META } from "../meta";
 import type { RecordActions } from "../mutations";
 import { recordColor } from "../record-color";
 import type { RecordWindow } from "../records";
+import { SuggestedRecordCell, lockedFor } from "../suggestions";
 import { CellEditor, type EditorExit, INLINE_TYPES, POPOVER_TYPES } from "./cell-editor";
 import { emptyValue, missingOptions, pastedValue, rangeToRows, writable } from "./clipboard";
 import { AGGREGATE_LABELS, GridFooter, formatAggregate } from "./footer";
@@ -107,7 +109,8 @@ export type GridProps = {
 
 export function Grid(props: GridProps) {
   const { fields, config, win, actions, selection, onSelection, tableId } = props;
-  const { canEdit, canManage, members, memberById, baseId, setSchema, bundle } = useBase();
+  const { canEdit, canManage, members, memberById, baseId, setSchema, bundle, suggesting } =
+    useBase();
   const { toast } = useToast();
   useSyncExternalStore(win.subscribe, win.getVersion, win.getVersion);
   win.groupAggregates = config.aggregates;
@@ -308,6 +311,11 @@ export function Grid(props: GridProps) {
   const startEdit = useCallback(
     (initial: string | null) => {
       if (!canEdit || !activeRecord || !activeField) return;
+      // Restricted to other people: read it, comment, or switch to Suggesting.
+      if (lockedFor(activeRecord) && !suggesting) {
+        toast("Only the people added to this record can edit it. Suggest a change instead");
+        return;
+      }
       if (activeField.type === "checkbox") {
         commit(activeRecord, activeField, !activeRecord.cells[activeField.id]);
         return;
@@ -326,7 +334,7 @@ export function Grid(props: GridProps) {
       if (INLINE_TYPES.has(activeField.type) || POPOVER_TYPES.has(activeField.type))
         setEditing({ initial });
     },
-    [canEdit, activeRecord, activeField, commit, props.onPressButton],
+    [canEdit, activeRecord, activeField, commit, props.onPressButton, suggesting, toast],
   );
 
   // ---- clipboard and bulk cell operations
@@ -508,7 +516,12 @@ export function Grid(props: GridProps) {
   // Rows can only be dragged where the order shown is the table's own: no sort, no grouping
   // and no search, any of which would put the row straight back where the view wants it.
   const canReorder =
-    canEdit && !config.sorts?.length && !config.groupBy && !win.spec.search && total > 1;
+    canEdit &&
+    !suggesting &&
+    !config.sorts?.length &&
+    !config.groupBy &&
+    !win.spec.search &&
+    total > 1;
   const startReorder = useCallback(
     (e: React.PointerEvent, row: number) => {
       const el = scrollRef.current;
@@ -1018,6 +1031,7 @@ export function Grid(props: GridProps) {
             return (
               <Row
                 key={record ? `r${record.id}` : `p${it.index}`}
+                tableId={tableId}
                 index={it.index}
                 top={v.start}
                 height={rowHeight}
@@ -1238,6 +1252,7 @@ type RowProps = {
   peerCells: { fieldId: string; color: string; name: string; editing: boolean }[];
   flashes: Map<string, string> | null;
   canEdit: boolean;
+  tableId: string;
   onCellDown: (e: React.PointerEvent, row: number, col: number) => void;
   onCellDouble: (row: number, col: number) => void;
   onGutterDown: (e: React.PointerEvent) => void;
@@ -1298,16 +1313,18 @@ const Row = memo(function Row(p: RowProps) {
                 {field.config.label ?? "Run"}
               </button>
             ) : (
-              <CellView
-                field={field}
-                value={record.cells[field.id]}
-                wrap={p.wrap}
-                onRate={
-                  p.canEdit && field.type === "rating"
-                    ? (n) => p.onCommit(record, field, n)
-                    : undefined
-                }
-              />
+              <SuggestedRecordCell tableId={p.tableId} record={record} field={field} wrap={p.wrap}>
+                <CellView
+                  field={field}
+                  value={record.cells[field.id]}
+                  wrap={p.wrap}
+                  onRate={
+                    p.canEdit && field.type === "rating" && !lockedFor(record)
+                      ? (n) => p.onCommit(record, field, n)
+                      : undefined
+                  }
+                />
+              </SuggestedRecordCell>
             )
           ) : (
             <div className="h-3 w-2/3 rounded-[4px] bg-[var(--bg-hover)]" />
@@ -1385,11 +1402,22 @@ const Row = memo(function Row(p: RowProps) {
         <div className="relative flex w-full items-center pl-3 pr-1">
           <span
             className={cn(
-              "w-7 text-[12px] tabular-nums text-[var(--text-tertiary)]",
+              "flex w-7 items-center gap-0.5 text-[12px] tabular-nums text-[var(--text-tertiary)]",
               p.selected ? "hidden" : "group-hover/row:hidden",
             )}
           >
-            {index + 1}
+            {record?.restricted ? (
+              <Lock
+                size={11}
+                aria-label={
+                  record.restricted.member
+                    ? "Restricted to the people added to it"
+                    : "Only the people added to this record can edit it"
+                }
+              />
+            ) : (
+              index + 1
+            )}
           </span>
           {/* The gutter's own pointer handler toggles on click and selects on drag. */}
           <span

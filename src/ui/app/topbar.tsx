@@ -53,6 +53,7 @@ import {
 import { PageIcon } from "../page-icon";
 import { PageTitle } from "../page-title";
 import { printPage } from "../print";
+import { EditModeMenuItems, SuggestingBadge } from "../suggestions/mode-switch";
 import { useToast } from "../toast";
 import { Tooltip } from "../tooltip";
 import { useLatch } from "../use-latch";
@@ -500,6 +501,12 @@ function TopbarImpl({
             // Between two pages the cluster goes with the page that left; it fades back in with
             // the next one rather than popping.
             <div className="easel-fade flex items-center gap-0.5">
+              <SuggestingBadge
+                key={page.id}
+                pageId={page.id}
+                canEdit={page.canEdit && !page.locked}
+                className="mr-0.5"
+              />
               {mobile ? null : (
                 <AnchoredShareDialog
                   pageId={page.id}
@@ -642,6 +649,7 @@ function TopbarImpl({
                     </div>
                   ) : null}
                   <MenuSeparator />
+                  <EditModeMenuItems pageId={page.id} canEdit={page.canEdit && !locked} />
                   <MenuItem
                     icon={<Link2 size={15} />}
                     onSelect={() => void pageActions.copyLink(`/${page.id}`)}

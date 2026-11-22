@@ -22,6 +22,7 @@ import { CellView, Stars } from "./cell-view";
 import { useBase } from "./context";
 import { FIELD_META } from "./meta";
 import { AttachmentEditor, DatePicker, LinkPicker, SelectPicker, UserPicker } from "./pickers";
+import { RecordAccessButton } from "./record-access";
 
 const control =
   "easel-hover min-h-8 w-full min-w-0 rounded-[6px] px-2 py-1 text-[14px] hover:bg-[var(--bg-hover)] data-[state=open]:bg-[var(--bg-hover)]";
@@ -303,6 +304,13 @@ export function RecordPanel({
                 <Link2 size={16} />
               </Button>
             </Tooltip>
+          ) : null}
+          {canEdit && record ? (
+            <RecordAccessButton
+              tableId={tableId}
+              record={record}
+              onChanged={() => setRecord((r) => (r ? { ...r } : r))}
+            />
           ) : null}
           {canEdit && record ? (
             <Tooltip label="Delete record">

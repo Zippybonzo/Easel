@@ -59,6 +59,19 @@ export type DatabaseDataOptions = {
   room?: Room<any>;
   /** Called after a collaborator's change was applied, with the cells it touched. */
   onLiveChange?: (changes: LiveChange[], actor: RoomDelta["actor"]) => void;
+  /**
+   * Suggesting mode (docs/suggestions.md): while `active()` is true, writes go here instead of
+   * to the database, as suggestions an editor accepts later.
+   */
+  suggest?: SuggestWrites;
+};
+
+export type SuggestWrites = {
+  active: () => boolean;
+  /** One row's changed values. */
+  values: (pageId: string, values: Record<string, unknown>) => Promise<void>;
+  /** A new row with these values. */
+  create: (values: Record<string, unknown>) => Promise<void>;
 };
 
 const UNQUERIED_LAYOUTS = new Set(["dashboard"]);
@@ -315,6 +328,7 @@ export function useDatabaseData(databaseId: string, options: DatabaseDataOptions
     onError: options.onError,
     virtual,
     onLiveChange: options.onLiveChange,
+    suggest: options.suggest,
   });
   live.current = {
     container,
@@ -328,6 +342,7 @@ export function useDatabaseData(databaseId: string, options: DatabaseDataOptions
     onError: options.onError,
     virtual,
     onLiveChange: options.onLiveChange,
+    suggest: options.suggest,
   };
 
   useEffect(() => {
@@ -773,6 +788,16 @@ export function useDatabaseData(databaseId: string, options: DatabaseDataOptions
 
   const updateValues = useCallback(
     async (pageId: string, values: Record<string, unknown>) => {
+      const suggest = live.current.suggest;
+      if (suggest?.active()) {
+        try {
+          await suggest.values(pageId, values);
+        } catch (e) {
+          reportError(messageOf(e, "That suggestion could not be saved"));
+          throw e;
+        }
+        return;
+      }
       const edit = beginEdit(edits.current, resultRef.current, new Map([[pageId, values]]));
       patchCachedRows(pageId, values);
       setResult((prev) =>
@@ -839,13 +864,21 @@ export function useDatabaseData(databaseId: string, options: DatabaseDataOptions
 
   const moveCard = useCallback(
     (drop: CardDrop): Promise<void> => {
-      const { database, view, localState, readOnly } = live.current;
+      const { database, view, localState, readOnly, suggest } = live.current;
       const current = resultRef.current;
       const property = database?.properties.find((p) => p.id === view?.group?.propertyId);
       if (readOnly || !database || !view || !property || !current?.groups) return Promise.resolve();
       const sorts = localState.sorts ?? view.sorts;
       const move = planBoardMove(current.groups, property, drop, { sorted: sorts.length > 0 });
       if (!move) return Promise.resolve();
+      // A card dragged to another column while suggesting suggests its new value; the card
+      // stays where it is until someone accepts.
+      if (suggest?.active())
+        return move.values
+          ? suggest
+              .values(move.rowId, move.values)
+              .catch((e) => reportError(messageOf(e, "That suggestion could not be saved")))
+          : Promise.resolve();
       const properties = new Map(database.properties.map((p) => [p.id, p]));
       const settle = sorts.length
         ? (rows: RowDTO[]) => sortRows(rows, sorts, properties)
@@ -912,6 +945,12 @@ export function useDatabaseData(databaseId: string, options: DatabaseDataOptions
       creates: Record<string, unknown>[] = [],
     ): Promise<{ created: RowDTO[] }> => {
       if (!updates.length && !creates.length) return { created: [] };
+      const suggest = live.current.suggest;
+      if (suggest?.active()) {
+        for (const u of updates) await suggest.values(u.pageId, u.values);
+        for (const values of creates) await suggest.create(values);
+        return { created: [] };
+      }
       const patches: ValuePatches = new Map(updates.map((u) => [u.pageId, u.values]));
       const patchAll = (list: RowDTO[] | undefined, next: Map<string, Partial<RowDTO>>) =>
         list?.map((r) => {
@@ -1019,6 +1058,15 @@ export function useDatabaseData(databaseId: string, options: DatabaseDataOptions
     ): Promise<RowDTO | null> => {
       let created: { row: RowDTO };
       const target = live.current.database?.pageId ?? databaseId;
+      const suggest = live.current.suggest;
+      if (suggest?.active()) {
+        try {
+          await suggest.create(values);
+        } catch (e) {
+          reportError(messageOf(e, "That suggestion could not be saved"));
+        }
+        return null;
+      }
       try {
         created = await apiPost<{ row: RowDTO }>(`/api/databases/${target}/rows`, {
           values,

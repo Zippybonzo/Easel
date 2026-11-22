@@ -1,0 +1,436 @@
+/*
+ * Suggested edits from people (docs/suggestions.md). Green throughout, so a person's suggestion
+ * never reads as AI's violet; what a suggestion would take out is a soft red strike.
+ */
+
+/* The Editing / Suggesting / Viewing switch in the topbar. */
+.easel-mode-switch {
+  display: inline-flex;
+  height: 28px;
+  align-items: center;
+  gap: 5px;
+  padding: 0 7px;
+  border-radius: 6px;
+  color: var(--tb-text, var(--text-secondary));
+  font-size: 13px;
+  font-weight: 500;
+  white-space: nowrap;
+  transition: background-color var(--dur-hover) var(--ease-out), color var(--dur-hover)
+    var(--ease-out), box-shadow var(--dur-fade) var(--ease-out), transform var(--dur-press)
+    var(--ease-out);
+}
+.easel-mode-switch:hover,
+.easel-mode-switch[data-state="open"] {
+  background: var(--tb-hover, var(--bg-hover));
+}
+.easel-mode-switch:active {
+  transform: scale(0.97);
+}
+.easel-mode-switch:focus-visible {
+  outline: none;
+  box-shadow: var(--shadow-focus);
+}
+/* Editing is the everyday mode: just the pencil, until there's something to say. */
+.easel-mode-switch[data-mode="editing"] .easel-mode-switch-label {
+  display: none;
+}
+.easel-mode-switch[data-mode="suggesting"] {
+  background: var(--suggest-bg);
+  color: var(--suggest-text);
+  box-shadow: inset 0 0 0 1px var(--suggest-border);
+}
+.easel-mode-switch[data-mode="suggesting"]:hover,
+.easel-mode-switch[data-mode="suggesting"][data-state="open"] {
+  background: var(--suggest-bg-strong);
+}
+.easel-mode-switch-chevron {
+  opacity: 0.6;
+}
+.easel-mode-switch-count {
+  display: inline-flex;
+  min-width: 16px;
+  height: 16px;
+  align-items: center;
+  justify-content: center;
+  padding: 0 4px;
+  border-radius: 999px;
+  background: var(--suggest-fill);
+  color: white;
+  font-size: 10px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.easel-mode-item--suggest[data-highlighted] {
+  background: var(--suggest-bg);
+}
+@media (max-width: 767px) {
+  .easel-mode-switch-label {
+    display: none;
+  }
+}
+
+/* In the page: words out and words in. */
+.easel-editor .suggest-del {
+  border-radius: 2px;
+  background: var(--suggest-del-bg);
+  color: var(--suggest-del);
+  text-decoration: line-through;
+  text-decoration-color: color-mix(in srgb, var(--suggest-del) 70%, transparent);
+}
+.easel-editor .suggest-ins {
+  border-radius: 2px;
+  background: var(--suggest-bg);
+  color: var(--suggest-text);
+  text-decoration: underline;
+  text-decoration-color: var(--suggest-border);
+  text-decoration-thickness: 1.5px;
+  text-underline-offset: 3px;
+}
+/* Drawn-in text isn't part of the page: it can't be selected or typed into. */
+.easel-editor .suggest-ins--drawn,
+.easel-editor .suggest-del--drawn {
+  user-select: none;
+  white-space: pre-wrap;
+}
+.easel-editor .suggest-ins--drawn {
+  animation: easel-suggest-in var(--dur-fade) var(--ease-out) both;
+}
+@keyframes easel-suggest-in {
+  from {
+    opacity: 0;
+  }
+}
+
+/* A block someone suggested a change to (bar beneath), and the one in focus. */
+.easel-editor .suggest-target > .bn-block > .bn-block-content,
+.easel-editor .suggest-target > .bn-block-content {
+  border-radius: 4px;
+  transition: box-shadow var(--dur-fade) var(--ease-out);
+}
+.easel-editor .suggest-current > .bn-block > .bn-block-content,
+.easel-editor .suggest-current > .bn-block-content {
+  box-shadow: -7px 0 0 -4px var(--suggest);
+}
+.easel-editor .suggest-removing > .bn-block > .bn-block-content,
+.easel-editor .suggest-replacing > .bn-block > .bn-block-content,
+.easel-editor .suggest-removing > .bn-block-content,
+.easel-editor .suggest-replacing > .bn-block-content {
+  opacity: 0.7;
+}
+.easel-editor .suggest-removing > .bn-block > .bn-block-content :is(.bn-inline-content, img, video),
+.easel-editor .suggest-replacing > .bn-block > .bn-block-content .bn-inline-content,
+.easel-editor .suggest-removing > .bn-block-content :is(.bn-inline-content, img, video),
+.easel-editor .suggest-replacing > .bn-block-content .bn-inline-content {
+  color: var(--suggest-del);
+  text-decoration: line-through;
+  text-decoration-color: color-mix(in srgb, var(--suggest-del) 70%, transparent);
+}
+
+/* Your own suggesting copy: what you've changed so far. */
+.easel-editor .suggest-mine > .bn-block > .bn-block-content,
+.easel-editor .suggest-mine > .bn-block-content {
+  border-radius: 4px;
+  box-shadow: -7px 0 0 -4px var(--suggest);
+  transition: box-shadow var(--dur-fade) var(--ease-out), background-color var(--dur-fade)
+    var(--ease-out);
+}
+.easel-editor .suggest-mine--whole > .bn-block > .bn-block-content,
+.easel-editor .suggest-mine--added > .bn-block > .bn-block-content,
+.easel-editor .suggest-mine--whole > .bn-block-content,
+.easel-editor .suggest-mine--added > .bn-block-content {
+  background: var(--suggest-bg);
+}
+
+/* What React draws into the page: proposed blocks and ghosts. */
+.suggest-host {
+  user-select: none;
+}
+.suggest-card-who {
+  color: var(--text-primary);
+  font-weight: 500;
+  white-space: nowrap;
+}
+.suggest-button {
+  display: inline-flex;
+  height: 26px;
+  align-items: center;
+  gap: 5px;
+  padding: 0 8px;
+  border-radius: 5px;
+  color: var(--text-secondary);
+  font-size: 13px;
+  font-weight: 500;
+  transition: background-color var(--dur-hover) var(--ease-out), color var(--dur-hover)
+    var(--ease-out), transform var(--dur-press) var(--ease-out);
+}
+.suggest-button:hover {
+  background: var(--bg-hover);
+  color: var(--text-primary);
+}
+.suggest-button:not(:disabled):active {
+  transform: scale(0.97);
+}
+.suggest-button:focus-visible {
+  outline: none;
+  box-shadow: var(--shadow-focus);
+}
+.suggest-button--accept {
+  color: var(--suggest-text);
+}
+.suggest-button--accept:hover {
+  background: var(--suggest-bg);
+  color: var(--suggest-text);
+}
+
+/* Something you removed while suggesting: still here, struck out, until you keep it. */
+.suggest-ghost {
+  display: flex;
+  min-height: 30px;
+  align-items: center;
+  gap: 6px;
+  margin: 1px 0;
+  padding: 2px 4px 2px 10px;
+  border-radius: 6px;
+  background: var(--suggest-del-bg);
+  box-shadow: -7px 0 0 -4px var(--suggest-del);
+  font-size: 14px;
+}
+.suggest-ghost-text {
+  min-width: 0;
+  flex: 1;
+  overflow: hidden;
+  color: var(--suggest-del);
+  text-decoration: line-through;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* The review bar at the foot of the page, as AI's is. */
+.suggest-review-bar {
+  position: fixed;
+  z-index: 44;
+  bottom: calc(16px + env(safe-area-inset-bottom));
+  left: 50%;
+  display: flex;
+  max-width: calc(100vw - 24px);
+  align-items: center;
+  gap: 4px;
+  padding: 5px 6px 5px 12px;
+  border-radius: 12px;
+  background: var(--bg-primary);
+  box-shadow: var(--shadow-popover);
+  translate: -50% 0;
+  font-size: 13px;
+}
+.suggest-review-bar[data-state="closed"] {
+  animation: easel-toast-out 120ms var(--ease-exit) both;
+  pointer-events: none;
+}
+.suggest-review-bar--suggesting {
+  box-shadow: var(--shadow-popover), inset 0 0 0 1px var(--suggest-border);
+}
+.suggest-review-dot {
+  width: 8px;
+  height: 8px;
+  flex: none;
+  border-radius: 999px;
+  background: var(--suggest);
+  box-shadow: 0 0 0 0 var(--suggest-border);
+  animation: easel-suggest-pulse 2.4s var(--ease-in-out) infinite;
+}
+@keyframes easel-suggest-pulse {
+  0%,
+  100% {
+    box-shadow: 0 0 0 0 var(--suggest-border);
+  }
+  50% {
+    box-shadow: 0 0 0 4px transparent;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .suggest-review-dot,
+  .easel-editor .suggest-ins--drawn {
+    animation: none;
+  }
+}
+.suggest-review-title {
+  color: var(--suggest-text);
+  font-weight: 600;
+  white-space: nowrap;
+}
+.suggest-review-meta {
+  padding: 0 4px;
+  color: var(--text-tertiary);
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.suggest-review-button--primary {
+  background: var(--suggest-fill);
+  color: white;
+}
+.suggest-review-button--primary:hover {
+  background: var(--suggest-fill-hover);
+  color: white;
+}
+/* Both bars on one page: the AI's sits above. */
+body:has(.ai-review-bar) .suggest-review-bar {
+  bottom: calc(64px + env(safe-area-inset-bottom));
+}
+
+/* Database and base cells with a suggestion waiting. */
+.suggest-cell {
+  position: relative;
+  display: flex;
+  width: 100%;
+  min-width: 0;
+  align-items: center;
+}
+.suggest-cell-value {
+  display: flex;
+  min-width: 0;
+  flex: 0 1 auto;
+  align-items: center;
+  overflow: hidden;
+}
+.suggest-cell--mine {
+  border-radius: 4px;
+  background: var(--suggest-bg);
+  box-shadow: inset 0 -1.5px 0 var(--suggest-border);
+}
+.suggest-cell--theirs::after {
+  content: "";
+  position: absolute;
+  inset: -1px;
+  border-radius: 4px;
+  box-shadow: inset 0 0 0 1px var(--suggest-border);
+  pointer-events: none;
+}
+.suggest-cell-chip {
+  position: relative;
+  /* A cell at rest lets the pointer through to the grid; the chip still takes it. */
+  pointer-events: auto;
+  z-index: 2;
+  display: inline-flex;
+  height: 18px;
+  flex: none;
+  align-items: center;
+  gap: 2px;
+  margin-left: 6px;
+  padding: 0 4px 0 1px;
+  border-radius: 999px;
+  background: var(--bg-primary);
+  box-shadow: 0 0 0 1px var(--suggest-border);
+  color: var(--suggest-text);
+  font-size: 10.5px;
+  font-weight: 600;
+  transition: transform var(--dur-press) var(--ease-out), box-shadow var(--dur-hover)
+    var(--ease-out);
+}
+.suggest-cell-chip:hover {
+  box-shadow: 0 0 0 1px var(--suggest), 0 1px 4px rgba(0, 0, 0, 0.08);
+}
+.suggest-cell-chip:active {
+  transform: scale(0.95);
+}
+.suggest-row-removing {
+  text-decoration: line-through;
+  text-decoration-color: color-mix(in srgb, var(--suggest-del) 70%, transparent);
+}
+.suggest-pop-old {
+  color: var(--suggest-del);
+  text-decoration: line-through;
+}
+.suggest-pop-new {
+  border-radius: 4px;
+  background: var(--suggest-bg);
+  color: var(--suggest-text);
+}
+
+/* The topbar badge's way out of Suggesting. */
+.easel-mode-switch-close {
+  display: inline-flex;
+  width: 16px;
+  height: 16px;
+  align-items: center;
+  justify-content: center;
+  margin-right: -3px;
+  border-radius: 4px;
+  color: inherit;
+  opacity: 0.7;
+  transition: background-color var(--dur-hover) var(--ease-out), opacity var(--dur-hover)
+    var(--ease-out);
+}
+.easel-mode-switch-close:hover {
+  background: var(--suggest-bg-strong);
+  opacity: 1;
+}
+.easel-mode-switch-close:focus-visible {
+  outline: none;
+  box-shadow: var(--shadow-focus);
+}
+
+/* Something a suggestion touches answers the pointer, as a comment's highlight does. */
+.easel-editor [data-suggest-key] {
+  cursor: pointer;
+}
+.easel-editor span[data-suggest-key]:hover {
+  filter: saturate(1.4);
+}
+
+/* Blocks someone suggests adding (or a rewrite's new version), in the page, washed green. */
+.suggest-preview {
+  margin: 2px 0 4px;
+  padding: 2px 8px;
+  border-radius: 6px;
+  background: var(--suggest-bg);
+  box-shadow: inset 3px 0 0 var(--suggest);
+  transition: box-shadow var(--dur-fade) var(--ease-out), background-color var(--dur-fade)
+    var(--ease-out);
+}
+.suggest-preview:hover,
+.suggest-preview--current {
+  background: var(--suggest-bg-strong);
+}
+.suggest-preview .bn-editor {
+  min-height: 0 !important;
+  padding: 0 !important;
+  background: transparent !important;
+}
+.suggest-preview > * {
+  pointer-events: none;
+}
+
+/* The comment-style card over a suggestion. */
+.suggest-hover-card {
+  position: fixed;
+  z-index: 60;
+  padding: 10px 10px 8px 12px;
+  border-radius: 10px;
+  background: var(--bg-primary);
+  box-shadow: var(--shadow-popover), inset 3px 0 0 var(--suggest);
+  font-size: 13px;
+  animation: easel-suggest-card-in var(--dur-pop-in) var(--ease-out) both;
+}
+.suggest-hover-card[data-side="top"] {
+  translate: 0 -100%;
+}
+@keyframes easel-suggest-card-in {
+  from {
+    opacity: 0;
+    transform: translateY(-2px) scale(0.98);
+  }
+}
+.suggest-hover-card[data-side="top"] {
+  animation-name: easel-suggest-card-in-up;
+}
+@keyframes easel-suggest-card-in-up {
+  from {
+    opacity: 0;
+    transform: translateY(2px) scale(0.98);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .suggest-hover-card {
+    animation: none;
+  }
+}

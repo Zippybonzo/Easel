@@ -35,6 +35,11 @@ export type PageCover =
 
 export type BacklinksMode = "expanded" | "popover" | "off";
 export type PageSettings = {
+  /**
+   * Whether people who can comment may also suggest edits (docs/suggestions.md). On unless
+   * turned off; a database row and a base follow their own page's setting.
+   */
+  commenterSuggestions?: boolean;
   backlinks?: BacklinksMode;
   wiki?: boolean;
   /** Databases only: the template "New" starts from. */
@@ -134,11 +139,13 @@ export const pageShares = sqliteTable(
   "page_shares",
   {
     pageId: text("page_id").notNull(),
+    /** `restricted` (subject id "") limits the page to people added by name; see docs/permissions.md. */
     subjectType: text("subject_type")
-      .$type<"user" | "teamspace" | "everyone" | "public">()
+      .$type<"user" | "teamspace" | "everyone" | "public" | "restricted">()
       .notNull(),
     subjectId: text("subject_id").notNull().default(""),
-    role: text("role").$type<ShareRole>().notNull(),
+    /** A restriction's role is what everyone else gets: `none` or `comment`. */
+    role: text("role").$type<ShareRole | "none">().notNull(),
     inherited: bool("inherited").notNull().default(0),
     sourcePageId: text("source_page_id"),
     ...timestamps,

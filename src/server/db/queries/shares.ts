@@ -92,6 +92,7 @@ export async function setShare(
   if (subjectType === "user") {
     if (!(await activeMemberIds(workspaceId, [subjectId])).has(subjectId))
       throw notFound("That person is not a member of this workspace");
+    if (role !== "full") await assertKeepsFullAccess(pageId, subjectId);
     // A guest never gets more than "Can edit" (the resolver caps it too): store what applies.
     if (role === "full" && (await getMembership(workspaceId, subjectId))?.role === "guest")
       role = "edit";
@@ -125,6 +126,7 @@ export async function setShare(
   await enqueue({ type: "materialise_shares", pageId });
   await bumpPermissionVersion(subjectType === "user" ? subjectId : undefined);
   if (subjectType !== "user") await bumpPermissionVersion();
+  await resyncRowRoom(pageId, actorId);
   // Sharing with someone who asked for the page answers their request.
   if (subjectType === "user")
     await run(
@@ -147,11 +149,118 @@ export async function setShare(
     );
 }
 
+export type RestrictionMode = "off" | "hidden" | "comment";
+
+/**
+ * Who can see a database row just changed: everyone with the database open refetches, so the
+ * row appears, disappears or locks for them without a reload.
+ */
+async function resyncRowRoom(pageId: string, actorId: string | null): Promise<void> {
+  const row = await first<{ database_id: string | null }>(
+    "SELECT database_id FROM pages WHERE id = ? AND parent_type = 'database'",
+    [pageId],
+  );
+  if (!row?.database_id) return;
+  const { publishDatabaseDelta } = await import("../../collab/publish");
+  publishDatabaseDelta(actorId, row.database_id, { kind: "resync" });
+}
+
+/** The page's own restriction, if it has one (an inherited one is changed where it was set). */
+export async function restrictionOf(pageId: string): Promise<{
+  mode: Exclude<RestrictionMode, "off">;
+  inherited: boolean;
+  sourcePageId: string | null;
+} | null> {
+  const row = await first<{ role: string; inherited: number; source_page_id: string | null }>(
+    "SELECT role, inherited, source_page_id FROM page_shares WHERE page_id = ? AND subject_type = 'restricted' AND subject_id = ''",
+    [pageId],
+  );
+  if (!row) return null;
+  return {
+    mode: row.role === "none" ? "hidden" : "comment",
+    inherited: !!row.inherited,
+    sourcePageId: row.source_page_id,
+  };
+}
+
+/**
+ * Limits a page (and everything under it) to the people added to it by name, or lifts that.
+ * Whoever restricts it is added with full access first, so nobody restricts a page out from
+ * under themselves.
+ */
+export async function setRestriction(
+  pageId: string,
+  mode: RestrictionMode,
+  actorId: string,
+): Promise<void> {
+  if (mode === "off") {
+    await db()
+      .delete(pageShares)
+      .where(
+        and(
+          eq(pageShares.pageId, pageId),
+          eq(pageShares.subjectType, "restricted"),
+          eq(pageShares.subjectId, ""),
+          eq(pageShares.inherited, 0),
+        ),
+      );
+  } else {
+    const own = await first<{ role: string }>(
+      "SELECT role FROM page_shares WHERE page_id = ? AND subject_type = 'user' AND subject_id = ? AND inherited = 0",
+      [pageId, actorId],
+    );
+    if (own?.role !== "full")
+      await setShare(pageId, "user", actorId, "full", actorId, { notify: false });
+    const now = nowIso();
+    const role = mode === "hidden" ? "none" : "comment";
+    await db()
+      .insert(pageShares)
+      .values({
+        pageId,
+        subjectType: "restricted",
+        subjectId: "",
+        role,
+        inherited: 0,
+        sourcePageId: pageId,
+        createdAt: now,
+        updatedAt: now,
+      })
+      .onConflictDoUpdate({
+        target: [pageShares.pageId, pageShares.subjectType, pageShares.subjectId],
+        set: { role, inherited: 0, sourcePageId: pageId, updatedAt: now },
+      });
+  }
+  await enqueue({ type: "materialise_shares", pageId });
+  await bumpPermissionVersion();
+  await resyncRowRoom(pageId, actorId);
+}
+
+/**
+ * A restricted page keeps at least one person added with full access, or nobody could ever
+ * change it again (workspace owners don't see past a restriction either).
+ */
+async function assertKeepsFullAccess(pageId: string, losingUserId: string): Promise<void> {
+  const restricted = await first(
+    "SELECT 1 AS ok FROM page_shares WHERE page_id = ? AND subject_type = 'restricted' AND inherited = 0",
+    [pageId],
+  );
+  if (!restricted) return;
+  const others = await first<{ n: number }>(
+    "SELECT COUNT(*) AS n FROM page_shares WHERE page_id = ? AND subject_type = 'user' AND role = 'full' AND inherited = 0 AND subject_id != ?",
+    [pageId, losingUserId],
+  );
+  if (!others?.n)
+    throw conflict(
+      "This page is restricted, so someone added to it needs full access. Give another person full access first, or lift the restriction.",
+    );
+}
+
 export async function removeShare(
   pageId: string,
   subjectType: string,
   subjectId: string,
 ): Promise<void> {
+  if (subjectType === "user") await assertKeepsFullAccess(pageId, subjectId);
   await db()
     .delete(pageShares)
     .where(
@@ -164,6 +273,7 @@ export async function removeShare(
   await enqueue({ type: "materialise_shares", pageId });
   await bumpPermissionVersion(subjectType === "user" ? subjectId : undefined);
   if (subjectType !== "user") await bumpPermissionVersion();
+  await resyncRowRoom(pageId, null);
 }
 
 export async function publishPage(

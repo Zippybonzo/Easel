@@ -47,10 +47,12 @@ import type { BaseCursor, Room } from "../collab";
 import type { BaseView, RecordDTO, ViewConfig, ViewType } from "../types";
 import { ROW_HEIGHTS } from "../types";
 import { baseDelete, basePatch, basePost } from "./api";
+import { BaseOverride } from "./context";
 import { useBase } from "./context";
 import { Grid, type RowSelection, emptySelection } from "./grid/grid";
 import { visibleFields } from "./grid/layout";
 import { ImportDialog } from "./import-dialog";
+import { BaseSuggestionsButton, useBaseSuggestions } from "./suggestions";
 
 const QueryDialog = dynamic(() => import("./query-dialog").then((m) => m.QueryDialog), {
   ssr: false,
@@ -633,6 +635,14 @@ export function DataTab({
     setSelection(emptySelection());
   }, [route.tableId, route.viewId]);
 
+  // Suggesting mode: the grid's writes become suggestions (./suggestions).
+  const suggest = useBaseSuggestions({
+    baseId,
+    tableId: route.tableId,
+    canEdit,
+    room,
+    refetch: () => win.refetchLoaded(),
+  });
   const actions: RecordActions = useMemo(
     () =>
       recordActions({
@@ -642,8 +652,19 @@ export function DataTab({
         undo,
         notify: (m, tone) => toast(m, { tone: tone === "error" ? "error" : "default" }),
         broadcast: () => {},
+        suggest: suggest.writes,
       }),
-    [baseId, route.tableId, win, undo, toast],
+    [baseId, route.tableId, win, undo, toast, suggest.writes],
+  );
+  // Inside the views, cells take edits while suggesting (they become suggestions); the
+  // structure, views and row order stay with the outer, real permission.
+  const override = useMemo(
+    () => ({
+      canEdit: (canEdit && suggest.mode !== "viewing") || suggest.suggesting,
+      suggesting: suggest.suggesting,
+      suggestions: suggest.value,
+    }),
+    [canEdit, suggest.mode, suggest.suggesting, suggest.value],
   );
 
   // Changes other people commit arrive as deltas and are applied in place.
@@ -758,6 +779,11 @@ export function DataTab({
             exportHref={`/api/bases/${baseId}/tables/${route.tableId}/export.csv?viewId=${view.id}`}
             onImport={() => setImporting("existing")}
             onQuery={() => setQuerying(true)}
+            trailing={
+              <BaseOverride patch={override}>
+                <BaseSuggestionsButton tableId={route.tableId} />
+              </BaseOverride>
+            }
             leading={
               <>
                 {!sidebar ? (
@@ -816,95 +842,98 @@ export function DataTab({
               </>
             }
           />
-          <div className="flex min-h-0 flex-1">
-            <RevealOnReady
-              ready={shown.loaded() || !!win.error}
-              skeleton={skeleton}
-              className="flex min-h-0 min-w-0 flex-1 flex-col [&>.easel-reveal-content]:flex [&>.easel-reveal-content]:min-h-0 [&>.easel-reveal-content]:flex-1 [&>.easel-reveal-content]:flex-col"
-            >
-              <div
-                key={view.id}
-                aria-busy={held ? true : undefined}
-                className={cn(
-                  "easel-view-enter flex min-h-0 flex-1 flex-col transition-opacity duration-[var(--dur-fade)]",
-                  // Only once the wait is long enough to notice, so a fast answer never dims.
-                  held && "pointer-events-none opacity-60 delay-150",
-                )}
+          <BaseOverride patch={override}>
+            <div className="flex min-h-0 flex-1">
+              <RevealOnReady
+                ready={shown.loaded() || !!win.error}
+                skeleton={skeleton}
+                className="flex min-h-0 min-w-0 flex-1 flex-col [&>.easel-reveal-content]:flex [&>.easel-reveal-content]:min-h-0 [&>.easel-reveal-content]:flex-1 [&>.easel-reveal-content]:flex-col"
               >
-                {view.type === "grid" ? (
-                  <Grid
-                    tableId={route.tableId}
-                    viewId={view.id}
-                    table={table}
-                    fields={fields}
-                    allFields={allFields}
-                    config={config}
-                    onConfig={onConfig}
-                    win={shown}
-                    actions={actions}
-                    selection={selection}
-                    onSelection={setSelection}
-                    onOpenRecord={setOpenRecord}
-                    onPressButton={pressButton}
-                    room={room}
-                    editingRef={editingRef}
-                  />
-                ) : view.type === "kanban" ? (
-                  <KanbanView
-                    table={table}
-                    fields={allFields}
-                    config={config}
-                    onConfig={onConfig}
-                    win={win}
-                    actions={actions}
-                    onOpenRecord={setOpenRecord}
-                  />
-                ) : view.type === "gallery" ? (
-                  <GalleryView
-                    table={table}
-                    fields={allFields}
-                    config={config}
-                    win={shown}
-                    actions={actions}
-                    onOpenRecord={setOpenRecord}
-                  />
-                ) : (
-                  <CalendarView
-                    table={table}
-                    fields={allFields}
-                    config={config}
-                    onConfig={onConfig}
-                    spec={spec}
-                    actions={actions}
-                    onOpenRecord={setOpenRecord}
-                  />
-                )}
-              </div>
-            </RevealOnReady>
-            {openRecord !== null ? (
-              <RecordPanel
-                key={openRecord}
-                tableId={route.tableId}
-                recordId={openRecord}
-                loaded={win.get(openRecord)}
-                link={`/${baseId}?at=${dataPath({ ...route, viewId: view.id })}`}
-                onClose={() => setOpenRecord(null)}
-                onStep={view.type === "grid" ? stepRecord : undefined}
-                onWrite={async (id, cells) => {
-                  await actions.setCells([{ id, cells }]);
-                }}
-                onDelete={async (record) => {
-                  await actions.remove({ ids: [record.id] }, [record]);
-                  // Replaces the entry: Back should not reopen a record that is gone.
-                  onRoute({ recordId: null }, true);
-                  await win.reload();
-                  toast("Deleted 1 record", {
-                    action: { label: "Undo", onClick: () => void actions.undoLast() },
-                  });
-                }}
-              />
-            ) : null}
-          </div>
+                <div
+                  key={view.id}
+                  aria-busy={held ? true : undefined}
+                  className={cn(
+                    "easel-view-enter flex min-h-0 flex-1 flex-col transition-opacity duration-[var(--dur-fade)]",
+                    // Only once the wait is long enough to notice, so a fast answer never dims.
+                    held && "pointer-events-none opacity-60 delay-150",
+                  )}
+                >
+                  {view.type === "grid" ? (
+                    <Grid
+                      tableId={route.tableId}
+                      viewId={view.id}
+                      table={table}
+                      fields={fields}
+                      allFields={allFields}
+                      config={config}
+                      onConfig={onConfig}
+                      win={shown}
+                      actions={actions}
+                      selection={selection}
+                      onSelection={setSelection}
+                      onOpenRecord={setOpenRecord}
+                      onPressButton={pressButton}
+                      room={room}
+                      editingRef={editingRef}
+                    />
+                  ) : view.type === "kanban" ? (
+                    <KanbanView
+                      table={table}
+                      fields={allFields}
+                      config={config}
+                      onConfig={onConfig}
+                      win={win}
+                      actions={actions}
+                      onOpenRecord={setOpenRecord}
+                    />
+                  ) : view.type === "gallery" ? (
+                    <GalleryView
+                      table={table}
+                      fields={allFields}
+                      config={config}
+                      win={shown}
+                      actions={actions}
+                      onOpenRecord={setOpenRecord}
+                    />
+                  ) : (
+                    <CalendarView
+                      table={table}
+                      fields={allFields}
+                      config={config}
+                      onConfig={onConfig}
+                      spec={spec}
+                      actions={actions}
+                      onOpenRecord={setOpenRecord}
+                    />
+                  )}
+                </div>
+              </RevealOnReady>
+              {openRecord !== null ? (
+                <RecordPanel
+                  key={openRecord}
+                  tableId={route.tableId}
+                  recordId={openRecord}
+                  loaded={win.get(openRecord)}
+                  link={`/${baseId}?at=${dataPath({ ...route, viewId: view.id })}`}
+                  onClose={() => setOpenRecord(null)}
+                  onStep={view.type === "grid" ? stepRecord : undefined}
+                  onWrite={async (id, cells) => {
+                    await actions.setCells([{ id, cells }]);
+                  }}
+                  onDelete={async (record) => {
+                    await actions.remove({ ids: [record.id] }, [record]);
+                    if (suggest.suggesting) return;
+                    // Replaces the entry: Back should not reopen a record that is gone.
+                    onRoute({ recordId: null }, true);
+                    await win.reload();
+                    toast("Deleted 1 record", {
+                      action: { label: "Undo", onClick: () => void actions.undoLast() },
+                    });
+                  }}
+                />
+              ) : null}
+            </div>
+          </BaseOverride>
         </div>
       </div>
       {querying ? (

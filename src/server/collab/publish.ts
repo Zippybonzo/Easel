@@ -107,13 +107,32 @@ export function publishDatabaseDelta(
       const actor = actorId || clientId !== undefined ? { userId: actorId ?? "", clientId } : null;
       const built = typeof delta === "function" ? await delta() : delta;
       if (!built) return;
-      const list = Array.isArray(built) ? built : [built];
+      const list = await withoutHiddenRows(Array.isArray(built) ? built : [built]);
       await publishRoomDelta(
         roomId,
         list.map((d) => ({ ...d, scope: databaseId, actor })),
       );
     })().catch(() => {}),
   );
+}
+
+/**
+ * A row restricted to the people added to it isn't sent to the whole room with its values:
+ * the delta becomes a `resync`, and each person refetches what they may see.
+ */
+async function withoutHiddenRows(list: DeltaBody[]): Promise<DeltaBody[]> {
+  const ids = [
+    ...new Set(
+      list.flatMap((d) => (d.kind === "upsert" ? (d.records ?? []).map((r) => r.id) : [])),
+    ),
+  ];
+  if (!ids.length) return list;
+  const hidden = await first<{ ok: number }>(
+    "SELECT 1 AS ok FROM page_shares WHERE subject_type = 'restricted' AND inherited = 0 AND role = 'none' AND page_id IN (SELECT value FROM json_each(?)) LIMIT 1",
+    [JSON.stringify(ids)],
+  );
+  if (!hidden) return list;
+  return [...list.filter((d) => d.kind !== "upsert"), { kind: "resync" }];
 }
 
 /** Above this many rows a bulk write sends one `resync` instead of the rows. */
