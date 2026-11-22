@@ -97,23 +97,33 @@ export function publishDatabaseDelta(
   databaseId: string,
   delta: DeltaBody | DeltaBody[] | (() => Promise<DeltaBody | DeltaBody[] | null>),
 ): void {
+  waitUntil(sendDatabaseDelta(actorId, databaseId, delta));
+}
+
+/**
+ * The same, awaited: for a queue job that publishes as it goes and must not finish (and let
+ * its isolate go) before the last update has left. Never throws.
+ */
+export async function sendDatabaseDelta(
+  actorId: string | null,
+  databaseId: string,
+  delta: DeltaBody | DeltaBody[] | (() => Promise<DeltaBody | DeltaBody[] | null>),
+): Promise<void> {
   const roomId = `db:${databaseId}`;
-  waitUntil(
-    (async () => {
-      // Cheap and cached; checking first avoids even touching request headers when empty,
-      // and a lazy body (one that needs a query to build) is never built for an empty room.
-      if (!(await isRoomOccupied(roomId).catch(() => false))) return;
-      const clientId = await ambientClientId(roomId);
-      const actor = actorId || clientId !== undefined ? { userId: actorId ?? "", clientId } : null;
-      const built = typeof delta === "function" ? await delta() : delta;
-      if (!built) return;
-      const list = await withoutHiddenRows(Array.isArray(built) ? built : [built]);
-      await publishRoomDelta(
-        roomId,
-        list.map((d) => ({ ...d, scope: databaseId, actor })),
-      );
-    })().catch(() => {}),
-  );
+  try {
+    // Cheap and cached; checking first avoids even touching request headers when empty,
+    // and a lazy body (one that needs a query to build) is never built for an empty room.
+    if (!(await isRoomOccupied(roomId).catch(() => false))) return;
+    const clientId = await ambientClientId(roomId);
+    const actor = actorId || clientId !== undefined ? { userId: actorId ?? "", clientId } : null;
+    const built = typeof delta === "function" ? await delta() : delta;
+    if (!built) return;
+    const list = await withoutHiddenRows(Array.isArray(built) ? built : [built]);
+    await publishRoomDelta(
+      roomId,
+      list.map((d) => ({ ...d, scope: databaseId, actor })),
+    );
+  } catch {}
 }
 
 /**

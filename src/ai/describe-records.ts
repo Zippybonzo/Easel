@@ -41,4 +41,11 @@ export type RecordsDraft = {
 };
 
 /** The create route's answer. Ids are page ids for a database and record numbers for a base. */
-export type RecordsCreated = { created: number; ids: (string | number)[]; skipped: string[] };
+export type RecordsCreated = {
+  created: number;
+  ids: (string | number)[];
+  skipped: string[];
+  /** A database's rows are made on the queue: how many, and the id their live update carries. */
+  queued?: number;
+  requestId?: string;
+};

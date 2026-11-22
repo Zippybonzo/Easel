@@ -530,8 +530,10 @@ requires the Database autofill switch and keeps only a well-formed setting.
 | Extract | one fact from the page: a date, an amount, a link, a yes or no | text, number, date, URL, checkbox, select |
 | Custom | whatever your instruction says | all of the above |
 
-"Fill all rows" fills up to twelve rows inside the request and returns them; anything larger is
-queued in chunks of ten and arrives through the database's live updates. "Update automatically"
+"Fill all rows" always runs on the queue (see "Autofill and describing rows" below): the request
+returns at once, the cells shimmer, and values cascade in as they are written. A handful of rows
+(up to twelve) are refilled even if unchanged; a bigger fill skips rows that haven't changed since
+they were last filled. "Update automatically"
 refills a row a couple of minutes after it changes. The model reads the row's title, its other
 properties and a capped slice of the page, and never the AI properties themselves, which is what
 makes "has this row changed?" a stable question (`ai_autofill_state` holds a hash per AI
@@ -570,14 +572,40 @@ validated again when the browser sends it back to be created.
 
 A database's New menu ("Describe with AI…"), the "or describe rows to add…" field beside an
 ungrouped table's or list's "+ New" row, and a base table's Describe button take a sentence or
-pasted notes and propose the records to add. The field drafts on Enter; pasting several lines
-opens the full box with them, unsent. Records are checked against the target's fields before anything is
+pasted notes and propose the records to add. In a database the field adds rows on Enter, written
+on the queue while the field reads "Writing 3 rows…", with an Undo once they land; Shift+Enter
+drafts them to look over first, and pasting several lines opens the full box with them, unsent. Records are checked against the target's fields before anything is
 written: unknown fields are dropped, computed ones refused, selects only take options that
 exist, and values that don't fit (a number, a date, a person, a link) become a note on that
 record rather than a guess. The person ticks what to keep, can refine by typing
 again, and creates up to 25 at once through the normal paths (automations, recompute, live
 updates and notifications behave as for their own rows). One call to the fast model per draft,
 billed as a helper; edit access and the Database autofill switch are required.
+
+### Autofill and describing rows
+
+Both run on the job queue, never in the request, so nobody's tab waits on a model, and both reach
+everyone looking at the database the same way: in a few batched live updates to the database's
+room, never one per row.
+
+- **Server.** `handleAutofillJob` writes each row quietly and hands it to `rowBatcher`
+  (`src/server/ai/live-rows.ts`), which publishes an `upsert` once six rows are waiting or 0.9s
+  has passed, and a last one marked `done`. A hundred-row fill wakes the room's Durable Object a
+  couple of dozen times, and not at all when nobody has the database open (`isRoomOccupied`).
+  Describing rows (`ai_describe_rows`, `src/server/ai/describe-records-job.ts`) drafts (or takes
+  the reviewed draft), creates the rows without publishing each, and sends them in one update.
+  Every update carries `meta.ai` with the browser's `requestId` and who asked.
+- **Browser.** `src/database/ai-activity.ts` holds what is in flight: cells waiting (a violet
+  shimmer), values that just arrived (they drop in from above with a brief glow, each row a beat
+  after the one above it), rows just described (they drop into the table the same way), and the
+  "Writing N rows…" state of the describe field. `useAiLive` feeds it from the room, so everyone
+  watching sees the cascade; only the asker gets the toast (and Undo for described rows).
+  Anything that waits 90s without word stops shimmering and the rows are read again.
+- **Queue timing.** The consumer's `max_batch_timeout` is 2s, so a quiet queue starts a fill
+  within a couple of seconds.
+
+A base's described records are still made in the request (a base's writes need the request's
+session); they get the same drop-in entrance once the grid reads them.
 
 ## Understanding a page
 

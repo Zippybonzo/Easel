@@ -147,7 +147,8 @@ export type Job =
   | import("../bases/automations/dispatch").BaseAutomationJob
   | import("../bases/automations/dispatch").BaseSyncJob
   | import("../bases/formula-store").BaseFormulasJob
-  | import("../ai/autofill").AutofillJob;
+  | import("../ai/autofill").AutofillJob
+  | import("../ai/describe-records-job").DescribeRowsJob;
 
 export type JobType = Job["type"];
 

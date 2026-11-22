@@ -252,9 +252,17 @@ describe("what the model reads and writes", () => {
 describe("POST /api/ai/autofill", () => {
   it("fills every AI property of a row with one model call and bills it once", async () => {
     fakeJson([{ f0: "Customer was charged twice.", f1: ["Billing", "Refunds"], f2: "Upset" }]);
-    const res = await call(autofill, { body: { databaseId: db, pageIds: [row] } });
+    env.jobs.length = 0;
+    const res = await call(autofill, {
+      body: { databaseId: db, pageIds: [row], requestId: "req-1" },
+    });
     expect(res.status).toBe(200);
-    expect(res.body).toMatchObject({ filled: 1, failed: 0, queued: 0 });
+    // The request only queues: the fill runs on the queue and reaches views as live updates.
+    expect(res.body).toMatchObject({ queued: 1, requestId: "req-1", pageIds: [row] });
+    expect(sent).toHaveLength(0);
+    const job = env.jobs.map((j) => j.body).find((j) => j.type === "ai_autofill");
+    expect(job).toMatchObject({ requestId: "req-1", force: true, pageIds: [row] });
+    await handleAutofillJob(job);
     expect(sent).toHaveLength(1);
     // The page is wrapped as data, and the reply is constrained to a schema.
     expect(sent[0]!.body.messages[1].content).toContain("<page>");

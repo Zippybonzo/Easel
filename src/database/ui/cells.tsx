@@ -25,6 +25,7 @@ import { useToast } from "@/ui/toast";
 import { Tooltip } from "@/ui/tooltip";
 import { VerificationCell } from "@/ui/wiki/verification-cell";
 import { type ReactNode, useContext, useEffect, useId, useMemo, useRef, useState } from "react";
+import { useCellAi } from "../ai-activity";
 import { type Day, describeDay, parseDayAfter } from "../date-input";
 import { wrapsInPage } from "../lines";
 import {
@@ -62,6 +63,27 @@ export type CellProps = {
  * suggested a change to it (docs/suggestions.md).
  */
 export function PropertyCell(props: CellProps) {
+  const ctx = useContext(DatabaseContext);
+  const ai = useCellAi(ctx?.database.pageId, props.row.id, props.property.id);
+  if (ai === "pending")
+    return (
+      <span className="ai-cell-pending" aria-label="Filling with AI" role="status">
+        <span style={{ width: "62%" }} />
+      </span>
+    );
+  const cell = <PropertyCellSettled {...props} />;
+  if (ai === null) return cell;
+  return (
+    <span
+      className="ai-cell-reveal flex min-w-0 flex-1 items-center"
+      style={{ "--ai-step": ai } as Record<string, number>}
+    >
+      {cell}
+    </span>
+  );
+}
+
+function PropertyCellSettled(props: CellProps) {
   const ctx = useContext(DatabaseContext);
   const restricted = props.row.restricted;
   const locked = !!restricted && !restricted.member && restricted.mode === "comment";

@@ -11,6 +11,7 @@ import { Tooltip } from "@/ui/tooltip";
 import { useSortable } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import { type CSSProperties, memo, useLayoutEffect, useRef } from "react";
+import { useCellAi, useRowArrival } from "../../ai-activity";
 import { formatDateValue } from "../../properties/date";
 import { formatNumber } from "../../properties/number";
 import { QuickAddField, type QuickAddHandle } from "../../quick-add/field";
@@ -136,6 +137,9 @@ export const TableRow = memo(function TableRow({
     disabled: !sortable,
   });
   const { properties, widths, lefts, frozen, win } = layout;
+  const { database } = useDatabase();
+  // A row AI just wrote drops into place, one after another down the table.
+  const arriving = useRowArrival(database.pageId, row.id);
 
   const cell = (i: number) => {
     const property = properties[i]!;
@@ -191,6 +195,7 @@ export const TableRow = memo(function TableRow({
           handlers.measure?.(row.id, node);
         }}
         data-row-id={row.id}
+        data-ai-arrive={arriving !== null ? "" : undefined}
         className={cn(
           "group/row easel-row-in easel-row-hover relative flex items-stretch border-b border-[var(--border)] text-[14px]",
           selected
@@ -204,6 +209,7 @@ export const TableRow = memo(function TableRow({
           background: "var(--row-tint)",
           transform: CSS.Transform.toString(transform),
           transition,
+          ...(arriving !== null ? ({ "--ai-step": arriving } as Record<string, number>) : {}),
         }}
         role="row"
         aria-selected={selected || undefined}
@@ -474,6 +480,36 @@ type CellDisplayProps = {
  * restricted row and the strike of a row someone suggested removing.
  */
 function CellDisplay(props: CellDisplayProps) {
+  const { suggestions, suggesting, currentUserId, database } = useDatabase();
+  const { property, row } = props;
+  const ai = useCellAi(database.pageId, row.id, property.id);
+  if (ai === "pending") return <AiPendingCell rowId={row.id} />;
+  if (ai !== null)
+    return (
+      <span
+        className="ai-cell-reveal flex min-w-0 flex-1 items-center"
+        style={{ "--ai-step": ai } as Record<string, number>}
+      >
+        <CellDisplaySettled {...props} />
+      </span>
+    );
+  return <CellDisplaySettled {...props} />;
+}
+
+/** A cell autofill is writing: a shimmer the length a value might be, until it arrives. */
+function AiPendingCell({ rowId }: { rowId: string }) {
+  // Varied by row, so a column of waiting cells doesn't read as one bar.
+  let hash = 0;
+  for (const ch of rowId) hash = (hash * 31 + ch.charCodeAt(0)) | 0;
+  const width = 42 + (Math.abs(hash) % 46);
+  return (
+    <span className="ai-cell-pending" aria-label="Filling with AI" role="status">
+      <span style={{ width: `${width}%` }} />
+    </span>
+  );
+}
+
+function CellDisplaySettled(props: CellDisplayProps) {
   const { suggestions, suggesting, currentUserId } = useDatabase();
   const { property, row } = props;
   const list = suggestions?.byCell.get(`${row.id}:${property.id}`);

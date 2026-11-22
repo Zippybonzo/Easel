@@ -358,7 +358,10 @@ export async function databaseAdapter(input: {
     return ids.map((id) => byId.get(id) ?? id);
   }
 
-  async function create(records: CheckedRecord[]): Promise<(string | number | null)[]> {
+  async function create(
+    records: CheckedRecord[],
+    options: { quiet?: boolean } = {},
+  ): Promise<(string | number | null)[]> {
     const out: (string | number | null)[] = [];
     let failure: unknown = null;
     for (const record of records) {
@@ -370,6 +373,7 @@ export async function databaseAdapter(input: {
           values: write.values,
           title: write.title,
           notifyAssignees: true,
+          skipPublish: !!options.quiet,
         });
         out.push(row.id);
       } catch (error) {

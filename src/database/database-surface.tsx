@@ -22,6 +22,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { provideLayoutLoader } from "./layout-intent";
 import { type DatabaseStore, type SuggestWrites, useDatabaseData } from "./store";
 import type { RowDTO, ViewDTO } from "./types";
+import { useAiExpiry, useAiLive } from "./ui/ai-live";
 import {
   DatabaseContext,
   type DatabaseContextValue,
@@ -262,7 +263,10 @@ export function DatabaseSurface({
     readOnly: !!forcedReadOnly,
     onError: (message) => toastRef.current(message, { tone: "error" }),
     room,
-    onLiveChange: (changes, actor) => {
+    onLiveChange: (changes, actor, delta) => {
+      // AI's writes have their own entrance (./ai-activity); a collaborator's flash would
+      // paint them in the colour of whoever asked.
+      if ((delta.meta as { ai?: string } | undefined)?.ai) return;
       const color =
         roomRef.current.peers.find(
           (p) => p.user.id === actor?.userId || p.clientId === actor?.clientId,
@@ -322,6 +326,18 @@ export function DatabaseSurface({
     disabled: !!chartOnly,
   });
   suggestWrites.current = suggest.writes;
+  // AI writing into this database (autofill, described rows) arrives as live updates; these
+  // turn them into motion and tell the person who asked how it went.
+  useAiLive({
+    room,
+    me: user.id,
+    order: (rowId) => {
+      const index = [...rowsRef.current.keys()].indexOf(rowId);
+      return index < 0 ? Number.MAX_SAFE_INTEGER : index;
+    },
+    reloadRows,
+  });
+  useAiExpiry(store.database?.pageId, reloadRows);
   const loadedRows = useCallback(() => [...rowsRef.current.values()], []);
   const completeRef = useRef(false);
   completeRef.current = allRowsLoaded({

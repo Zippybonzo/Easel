@@ -132,6 +132,10 @@ export async function handleJob(job: Job): Promise<void> {
       const { handleAutofillJob } = await import("../ai/autofill");
       return handleAutofillJob(job);
     }
+    case "ai_describe_rows": {
+      const { handleDescribeRowsJob } = await import("../ai/describe-records-job");
+      return handleDescribeRowsJob(job);
+    }
     default:
       return;
   }

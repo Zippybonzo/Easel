@@ -15,6 +15,7 @@ import { loadRowsWithProps } from "../db/queries/rows";
 import { enqueue } from "../queue/producer";
 import { generateJson } from "./complete";
 import { type ResolvedAi, modelFor, requireAiForWorkspace } from "./config";
+import { rowBatcher } from "./live-rows";
 
 /**
  * AI autofill for database rows.
@@ -273,6 +274,8 @@ export async function autofillRow(input: {
   force?: boolean;
   autoOnly?: boolean;
   props?: Map<string, PropertyDTO>;
+  /** The caller publishes the write itself, batched with others (./live-rows). */
+  quiet?: boolean;
 }): Promise<AutofillOutcome> {
   const { ai, databaseId, pageId } = input;
   const props = input.props ?? (await propertyMap(databaseId));
@@ -352,7 +355,7 @@ export async function autofillRow(input: {
   // With nobody to attribute the write to, nothing was saved: leave the row looking unfilled so
   // the next change or "Fill all rows" tries again, rather than remembering an answer we dropped.
   if (written && !actor) return { status: "skipped", pageId, reason: "missing" };
-  if (written) await writeValues(databaseId, pageId, values, actor!, props);
+  if (written) await writeValues(databaseId, pageId, values, actor!, props, !!input.quiet);
 
   // Merged into what is already there, in SQL, so two fills of different properties on one row
   // cannot overwrite each other's hashes.
@@ -399,6 +402,7 @@ function writeValues(
   values: Record<string, unknown>,
   actor: string,
   props: Map<string, PropertyDTO>,
+  quiet = false,
 ): Promise<unknown> {
   const task = async () => {
     let creating = false;
@@ -415,7 +419,7 @@ function writeValues(
       };
       resolved[id] = Array.isArray(value) ? value.map(settle) : settle(value);
     }
-    await updateRowValues(pageId, resolved, actor, { props });
+    await updateRowValues(pageId, resolved, actor, { props, quiet });
     if (creating) {
       const latest = await propertyMap(databaseId);
       for (const [id, property] of props) {
@@ -443,6 +447,9 @@ export async function autofillRows(input: {
   propertyIds?: string[] | null;
   force?: boolean;
   autoOnly?: boolean;
+  /** Writes are published by the caller (`onRow`), batched, rather than one update per row. */
+  quiet?: boolean;
+  onRow?: (pageId: string, outcome: "filled" | "skipped" | "failed") => void;
 }): Promise<{ filled: number; skipped: number; failed: number; error: string | null }> {
   const props = await propertyMap(input.databaseId);
   const totals = { filled: 0, skipped: 0, failed: 0, error: null as string | null };
@@ -453,8 +460,10 @@ export async function autofillRows(input: {
         const outcome = await autofillRow({ ...input, pageId, props });
         if (outcome.status === "filled") totals.filled++;
         else totals.skipped++;
+        input.onRow?.(pageId, outcome.status === "filled" ? "filled" : "skipped");
       } catch (error) {
         totals.failed++;
+        input.onRow?.(pageId, "failed");
         totals.error ??= error instanceof AppError ? error.message : "Something went wrong";
         // Out of budget or AI switched off: every remaining row would fail the same way.
         if (
@@ -462,6 +471,7 @@ export async function autofillRows(input: {
           (error.code === "ai_over_budget" || error.code === "ai_unavailable")
         ) {
           totals.failed += queue.length;
+          for (const id of queue) input.onRow?.(id, "failed");
           queue.length = 0;
         } else if (!(error instanceof AppError)) console.error("autofill row failed", error);
       }
@@ -542,6 +552,10 @@ export type AutofillJob = {
   propertyIds?: string[] | null;
   actorId?: string | null;
   force?: boolean;
+  /** The browser's id for this fill, carried on the live updates it sends (./live-rows). */
+  requestId?: string | null;
+  /** Counts so far, carried from chunk to chunk for the last update. */
+  totals?: { filled: number; failed: number; error: string | null };
 };
 
 /** The queue handler. A workspace that has turned AI off or run out of budget is skipped. */
@@ -555,7 +569,19 @@ export async function handleAutofillJob(job: AutofillJob): Promise<void> {
   }
   const chunk = job.pageIds.slice(0, QUEUE_CHUNK);
   const rest = job.pageIds.slice(QUEUE_CHUNK);
-  await autofillRows({
+  const props = await propertyMap(job.databaseId);
+  const live = rowBatcher({
+    databaseId: job.databaseId,
+    actorId: job.actorId ?? null,
+    props,
+    meta: {
+      ai: "autofill",
+      requestId: job.requestId ?? null,
+      userId: job.actorId ?? null,
+      propertyIds: aiProperties(props, job.propertyIds, !!job.auto).map((i) => i.property.id),
+    },
+  });
+  const totals = await autofillRows({
     ai,
     databaseId: job.databaseId,
     pageIds: chunk,
@@ -563,7 +589,18 @@ export async function handleAutofillJob(job: AutofillJob): Promise<void> {
     propertyIds: job.propertyIds,
     force: job.force,
     autoOnly: !!job.auto,
+    quiet: true,
+    onRow: (pageId, outcome) =>
+      outcome === "filled" ? live.written(pageId) : live.settled(pageId),
   });
+  const sum = {
+    filled: (job.totals?.filled ?? 0) + totals.filled,
+    failed: (job.totals?.failed ?? 0) + totals.failed,
+    error: job.totals?.error ?? totals.error,
+  };
   // Bulk fills walk the database a chunk per message, so no message runs long.
-  if (rest.length) await enqueue({ ...job, pageIds: rest });
+  if (rest.length) {
+    await live.flush();
+    await enqueue({ ...job, pageIds: rest, totals: sum });
+  } else await live.flush({ done: true, ...sum });
 }

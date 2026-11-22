@@ -58,7 +58,7 @@ export type DatabaseDataOptions = {
   /** The database's shared room: committed changes from collaborators arrive through it. */
   room?: Room<any>;
   /** Called after a collaborator's change was applied, with the cells it touched. */
-  onLiveChange?: (changes: LiveChange[], actor: RoomDelta["actor"]) => void;
+  onLiveChange?: (changes: LiveChange[], actor: RoomDelta["actor"], delta: RoomDelta) => void;
   /**
    * Suggesting mode (docs/suggestions.md): while `active()` is true, writes go here instead of
    * to the database, as suggestions an editor accepts later.
@@ -767,7 +767,7 @@ export function useDatabaseData(databaseId: string, options: DatabaseDataOptions
         resultRef.current = outcome.result;
         setResult(outcome.result);
       }
-      if (outcome.changes.length) live.current.onLiveChange?.(outcome.changes, delta.actor);
+      if (outcome.changes.length) live.current.onLiveChange?.(outcome.changes, delta.actor, delta);
       if (outcome.reload) scheduleQuietReload();
     });
   }, [onRoomData, scheduleQuietReload, loadSchema, loadRows]);

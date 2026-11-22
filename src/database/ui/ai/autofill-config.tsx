@@ -13,6 +13,7 @@ import { AiMark, AiThinking } from "@/ui/ai";
 import { Select, Switch, Textarea } from "@/ui/inputs";
 import { useToast } from "@/ui/toast";
 import { useEffect, useId, useRef, useState } from "react";
+import { markFilling } from "../../ai-activity";
 import type { DatabaseStore } from "../../store";
 import type { PropertyDTO } from "../../types";
 
@@ -127,31 +128,23 @@ export function AutofillConfigEditor({
     setFilling(true);
     setNote(null);
     try {
-      const result = await apiPost<FillResult>("/api/ai/autofill", {
-        databaseId: property.databaseId,
-        all: true,
-        propertyIds: [property.id],
-      });
-      if (result.queued) {
-        setNote(
-          `Filling ${result.queued.toLocaleString()} rows in the background. They update as they finish.`,
-        );
-      } else {
-        // The fill itself has worked by now: a failed refresh must not read as a failed fill.
-        await store.reloadRows().catch(() => {});
-        const done = `Filled ${result.filled} ${result.filled === 1 ? "row" : "rows"}.`;
-        const why = (result.error ?? "something went wrong").replace(/[.!?]*$/, ".");
-        const problem = `${result.failed} could not be filled: ${why}`;
-        setNote(
-          result.failed
-            ? result.filled
-              ? `${done} ${problem}`
-              : problem
-            : result.filled
-              ? done
-              : "Nothing to fill: these rows have no content yet.",
-        );
-      }
+      const result = await apiPost<FillResult & { pageIds?: string[]; requestId?: string }>(
+        "/api/ai/autofill",
+        {
+          databaseId: property.databaseId,
+          all: true,
+          propertyIds: [property.id],
+          requestId: crypto.randomUUID(),
+        },
+      );
+      // It runs on the queue: the cells shimmer until their values arrive, which cascade in
+      // as each batch is written (../../ai-activity).
+      if (result.pageIds?.length) markFilling(property.databaseId, result.pageIds, [property.id]);
+      setNote(
+        result.queued
+          ? `Writing ${result.queued.toLocaleString()} ${result.queued === 1 ? "row" : "rows"}. Values fill in as they’re ready, for everyone looking.`
+          : "Nothing to fill: these rows have no content yet.",
+      );
     } catch (e) {
       setNote(
         e instanceof ApiError

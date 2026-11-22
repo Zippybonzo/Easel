@@ -105,7 +105,9 @@
       {
         "queue": "easel-jobs",
         "max_batch_size": 25,
-        "max_batch_timeout": 10,
+        // How long a quiet queue waits to fill a batch. AI autofill and described rows run here
+        // and people watch them arrive, so it starts within a couple of seconds, not ten.
+        "max_batch_timeout": 2,
         "max_retries": 5,
         "dead_letter_queue": "easel-jobs-dlq"
       }

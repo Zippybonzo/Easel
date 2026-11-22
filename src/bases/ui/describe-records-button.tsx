@@ -1,6 +1,7 @@
 "use client";
 
 import { useAi } from "@/ai/context";
+import { arriveRows } from "@/database/ai-activity";
 import { DescribeRecords } from "@/ui/ai/describe-records";
 import { AiMark } from "@/ui/ai/mark";
 import { Popover, PopoverContent, PopoverTrigger } from "@/ui/popover";
@@ -53,6 +54,11 @@ export function DescribeRecordsButton({
                 : `Created ${made}`,
             );
             bumpData();
+            // They drop into the grid one after another once it has read them in.
+            arriveRows(
+              `base:${table.id}`,
+              result.ids.map((id) => String(id)),
+            );
           }}
         />
       </PopoverContent>

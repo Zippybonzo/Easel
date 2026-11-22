@@ -1,5 +1,5 @@
 import { badRequest, rateLimited } from "@/lib/errors";
-import { INLINE_ROW_LIMIT, QUEUE_CHUNK, aiProperties, autofillRows } from "@/server/ai/autofill";
+import { INLINE_ROW_LIMIT, QUEUE_CHUNK, aiProperties } from "@/server/ai/autofill";
 import { requireAi } from "@/server/ai/config";
 import { json, parseBody, route } from "@/server/api/handler";
 import { all } from "@/server/db/client";
@@ -34,6 +34,8 @@ export const POST = route(async (request) => {
         all: z.boolean().optional(),
         /** Limit to these AI properties. Leave out for all of them. */
         propertyIds: z.array(z.string().min(1).max(64)).max(50).optional(),
+        /** The browser's id for this fill, carried on the live updates it sends. */
+        requestId: z.string().min(1).max(64).optional(),
       })
       .refine((b) => !!b.pageIds !== !!b.all, "Send pageIds or all, not both"),
   );
@@ -62,23 +64,10 @@ export const POST = route(async (request) => {
   const limit = await rateLimit(`ai-autofill:${ctx.user.id}`, 30, 60);
   if (!limit.ok) throw rateLimited("Autofill is catching up. Try again in a minute.");
 
-  if (pageIds.length <= INLINE_ROW_LIMIT) {
-    const totals = await autofillRows({
-      ai,
-      databaseId: body.databaseId,
-      pageIds,
-      actorId: ctx.user.id,
-      propertyIds: body.propertyIds ?? null,
-      force: true,
-    });
-    const rows = await loadRowsWithProps(
-      pageIds,
-      body.databaseId,
-      await propertyMap(body.databaseId),
-    );
-    return json({ ...totals, queued: 0, rows });
-  }
-
+  // Always on the queue, so the request returns at once and nobody's tab waits on a model:
+  // values reach every open view in a few batched live updates as rows are filled
+  // (../../../../src/server/ai/live-rows.ts), and the view animates them in.
+  const requestId = body.requestId ?? null;
   const jobs: Job[] = [];
   for (let i = 0; i < pageIds.length; i += IDS_PER_JOB)
     jobs.push({
@@ -88,9 +77,11 @@ export const POST = route(async (request) => {
       pageIds: pageIds.slice(i, i + IDS_PER_JOB),
       propertyIds: body.propertyIds ?? null,
       actorId: ctx.user.id,
-      // A bulk fill skips rows that have not changed since they were last filled: asking for
-      // "all 4,000 rows" twice should not cost twice.
-      force: false,
+      requestId,
+      // A handful of rows someone picked are refilled even if unchanged; a bulk fill skips rows
+      // that have not changed since they were last filled: asking for "all 4,000 rows" twice
+      // should not cost twice.
+      force: pageIds.length <= INLINE_ROW_LIMIT,
     });
   await enqueueMany(jobs);
   return json({
@@ -99,6 +90,8 @@ export const POST = route(async (request) => {
     failed: 0,
     queued: pageIds.length,
     chunk: QUEUE_CHUNK,
+    requestId,
+    pageIds,
     rows: [],
   });
 });

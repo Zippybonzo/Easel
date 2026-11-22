@@ -136,6 +136,8 @@ export function DescribeRecords({
         method: "POST",
         json: {
           target,
+          // A database's rows are made on the queue; this id comes back on the live update.
+          requestId: crypto.randomUUID(),
           records: [...selected]
             .sort((a, b) => a - b)
             .flatMap((i) => (records[i]?.title ? [{ values: records[i]!.values }] : [])),

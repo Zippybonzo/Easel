@@ -1,6 +1,7 @@
 import { badRequest, rateLimited } from "@/lib/errors";
 import { requireAi } from "@/server/ai/config";
 import { MAX_RECORDS, checkRecords, readSentRecords } from "@/server/ai/describe-records";
+import { queueDescribeRows } from "@/server/ai/describe-records-job";
 import { resolveTarget, zTarget } from "@/server/ai/describe-records-target";
 import { json, parseBody, route } from "@/server/api/handler";
 import { rateLimit } from "@/server/rate-limit";
@@ -26,6 +27,8 @@ export const POST = route(async (request) => {
         .array(z.object({ values: z.record(z.string().max(80), z.any()) }))
         .min(1)
         .max(MAX_RECORDS, `Create at most ${MAX_RECORDS} at a time.`),
+      /** The browser's id for this, carried on the live update that brings the rows. */
+      requestId: z.string().min(1).max(64).optional(),
     }),
   );
   if (JSON.stringify(body.records).length > 100_000)
@@ -43,6 +46,23 @@ export const POST = route(async (request) => {
     return false;
   });
   if (!usable.length) throw badRequest(skipped[0] ?? "There is nothing to create.");
+
+  // A database's rows are made on the queue and arrive in everyone's view in one live update,
+  // animated in; the request has checked them and returns. A base's are made here.
+  if ("databaseId" in body.target) {
+    const requestId = body.requestId ?? crypto.randomUUID();
+    await queueDescribeRows({
+      workspaceId: ctx.workspace.id,
+      userId: ctx.user.id,
+      target: body.target,
+      requestId,
+      records: usable.map((record) => ({ values: record.values })),
+    });
+    return json(
+      { created: 0, ids: [], skipped, queued: usable.length, requestId },
+      { status: 202 },
+    );
+  }
 
   const made = await adapter.create(usable);
   const ids = made.filter((id): id is string | number => id !== null);

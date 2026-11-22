@@ -29,6 +29,34 @@ const { createAndEmit } = await import("@/server/bases/mutations");
 const { queryRecords } = await import("@/server/bases/records");
 const { POST: draft } = await import("@app/api/ai/records/draft/route");
 const { POST: create } = await import("@app/api/ai/records/create/route");
+const { handleDescribeRowsJob } = await import("@/server/ai/describe-records-job");
+
+/**
+ * A database's rows are made on the queue: this asks, runs what was queued, and reports what
+ * was made, read back from the database (rows that weren't there before, in their order).
+ */
+async function createNow(input: { body: Record<string, any> }) {
+  const databaseId = input.body.target?.databaseId as string;
+  const before = new Set(
+    (
+      await rows<{ id: string }>(env, "SELECT id FROM pages WHERE database_id = ?", [databaseId])
+    ).map((r) => r.id),
+  );
+  const res = await call(create, input);
+  if (res.status !== 202) return res;
+  const jobs = env.jobs.map((j) => j.body).filter((j) => j.type === "ai_describe_rows");
+  for (const job of jobs) await handleDescribeRowsJob(job);
+  const made = (
+    await rows<{ id: string }>(
+      env,
+      "SELECT id FROM pages WHERE database_id = ? AND archived = 0 ORDER BY sort_index",
+      [databaseId],
+    )
+  )
+    .map((r) => r.id)
+    .filter((id) => !before.has(id));
+  return { ...res, body: { ...res.body, created: made.length, ids: made } };
+}
 
 import type { OpenBase } from "@/server/bases/registry";
 
@@ -292,13 +320,13 @@ describe("databases", () => {
           Notes: "Bring the mocks",
         },
       ]);
-      const res = await call(create, {
+      const res = await createNow({
         body: {
           target: target(),
           records: drafted.body.records.map((r: any) => ({ values: r.values })),
         },
       });
-      expect(res.status).toBe(201);
+      expect(res.status).toBe(202);
       expect(res.body.created).toBe(1);
       const row = (await loadRow(res.body.ids[0], databaseId))!;
       expect(row.title).toBe("Design review");
@@ -351,7 +379,7 @@ describe("databases", () => {
     it("never creates an option, whatever the model says", async () => {
       const drafted = await ask([{ Name: "A", Priority: "Critical", Tags: ["Brand new"] }]);
       expect(drafted.body.records[0].values).toEqual({ Name: "A" });
-      const res = await call(create, {
+      const res = await createNow({
         body: {
           target: target(),
           records: [
@@ -359,7 +387,7 @@ describe("databases", () => {
           ],
         },
       });
-      expect(res.status).toBe(201);
+      expect(res.status).toBe(202);
       const after = await loadProperties(databaseId);
       expect(after.find((p) => p.name === "Priority")!.options!.map((o) => o.name)).toEqual([
         "Low",
@@ -551,7 +579,7 @@ describe("databases", () => {
       expect(res.status).toBe(403);
       expect(res.body.error.message).toContain("You can view “Read only” but not edit it");
       expect(sent).toHaveLength(0);
-      const made = await call(create, {
+      const made = await createNow({
         body: { target: { databaseId: readOnly }, records: [{ values: { Name: "x" } }] },
       });
       expect(made.status).toBe(403);
@@ -662,7 +690,7 @@ describe("databases", () => {
 
   describe("creating", () => {
     const make = (records: Record<string, unknown>[]) =>
-      call(create, { body: { target: target(), records: records.map((values) => ({ values })) } });
+      createNow({ body: { target: target(), records: records.map((values) => ({ values })) } });
     const titles = async () =>
       (
         await rows<{ title: string }>(
@@ -687,7 +715,7 @@ describe("databases", () => {
           Priority: ["High", "Low"],
         },
       ]);
-      expect(res.status).toBe(201);
+      expect(res.status).toBe(202);
       const row = (await loadRow(res.body.ids[0], databaseId))!;
       expect(row.title).toBe("Tampered");
       expect(row.values[prop("Status").id] ?? null).toBeNull();
@@ -705,14 +733,14 @@ describe("databases", () => {
 
     it("skips records with no title, and refuses to create nothing", async () => {
       const res = await make([{ Name: "Real" }, { Priority: "High" }, { Name: "   " }]);
-      expect(res.status).toBe(201);
+      expect(res.status).toBe(202);
       expect(res.body.created).toBe(1);
       expect(res.body.skipped).toEqual(["No “Name” given.", "No “Name” given."].slice(0, 1));
       expect(await titles()).toEqual(["Real"]);
       const nothing = await make([{ Priority: "High" }]);
       expect(nothing.status).toBe(400);
       expect(nothing.body.error.message).toBe("No “Name” given.");
-      const empty = await call(create, { body: { target: target(), records: [] } });
+      const empty = await createNow({ body: { target: target(), records: [] } });
       expect(empty.status).toBe(400);
     });
 
@@ -721,7 +749,7 @@ describe("databases", () => {
       expect(res.status).toBe(400);
       expect(await titles()).toEqual([]);
       const ok = await make(Array.from({ length: 25 }, (_, i) => ({ Name: `T${i}` })));
-      expect(ok.status).toBe(201);
+      expect(ok.status).toBe(202);
       expect(ok.body.created).toBe(25);
       expect(ok.body.ids).toHaveLength(25);
     });
@@ -763,6 +791,22 @@ describe("databases", () => {
         (j) => j.body.type === "notify" && j.body.kind === "assigned",
       );
       expect(notified.map((j) => j.body.userId).sort()).toEqual(["ada", "sam"]);
+    });
+
+    it("describes and adds rows on the queue, the request only checking and returning", async () => {
+      const { POST: describe } = await import("@app/api/ai/records/describe/route");
+      fakeAnswers([answer({ Name: "Book venue" }, { Name: "Send invites" })]);
+      env.jobs.splice(0, env.jobs.length);
+      const res = await call(describe, {
+        body: { target: target(), description: "two tasks for the party", requestId: "r-9" },
+      });
+      expect(res.status).toBe(202);
+      expect(sent).toHaveLength(0);
+      const job = env.jobs.map((j) => j.body).find((j) => j.type === "ai_describe_rows");
+      expect(job).toMatchObject({ requestId: "r-9", description: "two tasks for the party" });
+      await handleDescribeRowsJob(job);
+      expect(sent).toHaveLength(1);
+      expect(await titles()).toEqual(["Book venue", "Send invites"]);
     });
 
     it("rate-limits", async () => {
@@ -1113,7 +1157,7 @@ describe("bases", () => {
 
   describe("creating", () => {
     const make = (records: Record<string, unknown>[]) =>
-      call(create, { body: { target: target(), records: records.map((values) => ({ values })) } });
+      createNow({ body: { target: target(), records: records.map((values) => ({ values })) } });
     const count = async () =>
       (await queryRecords(open, { tableId: deals.tableId, limit: 1 })).total;
 

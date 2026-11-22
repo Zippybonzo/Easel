@@ -2,6 +2,7 @@
 
 import { clearCursor, patchCursor } from "@/collab/cursor";
 import { PointerCursors } from "@/collab/pointer-cursors";
+import { useRowArrival } from "@/database/ai-activity";
 import { cn } from "@/lib/cn";
 import { chipVar } from "@/lib/colors";
 import { Button } from "@/ui/button";
@@ -1295,6 +1296,8 @@ type RowProps = {
 
 const Row = memo(function Row(p: RowProps) {
   const { record, fields, index } = p;
+  // A record AI just wrote drops into place (src/database/ai-activity.ts).
+  const arriving = useRowArrival(`base:${p.tableId}`, record ? String(record.id) : "");
   const rowBg = p.selected ? "bg-[rgba(35,131,226,0.07)]" : "group-hover/row:bg-[var(--bg-hover)]";
   const cell = (col: number) => {
     const field = fields[col]!;
@@ -1392,11 +1395,17 @@ const Row = memo(function Row(p: RowProps) {
     <div
       role="row"
       aria-rowindex={index + 2}
+      data-ai-arrive={arriving !== null ? "" : undefined}
       className={cn(
         "group/row easel-row-hover absolute left-0 flex",
         p.selected ? "bg-[rgba(35,131,226,0.07)]" : "hover:bg-[var(--bg-hover)]",
       )}
-      style={{ top: p.top, height: p.height, width: "100%" }}
+      style={{
+        top: p.top,
+        height: p.height,
+        width: "100%",
+        ...(arriving !== null ? ({ "--ai-step": arriving } as Record<string, number>) : {}),
+      }}
       onContextMenu={(e) => p.onContext(e, index)}
     >
       <div

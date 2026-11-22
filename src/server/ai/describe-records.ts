@@ -51,8 +51,14 @@ export type TargetAdapter = {
   refusal: (name: string) => string | null;
   /** Checks one record whose keys are exact field names. Never throws for bad values. */
   check: (input: RecordInput) => Promise<CheckedRecord>;
-  /** Creates records that checked clean enough; one entry per record, null where it failed. */
-  create: (records: CheckedRecord[]) => Promise<(string | number | null)[]>;
+  /**
+   * Creates records that checked clean enough; one entry per record, null where it failed.
+   * `quiet`: the caller publishes the new rows itself, in one batch (./live-rows).
+   */
+  create: (
+    records: CheckedRecord[],
+    options?: { quiet?: boolean },
+  ) => Promise<(string | number | null)[]>;
 };
 
 // ---------------------------------------------------------------------------------------------
