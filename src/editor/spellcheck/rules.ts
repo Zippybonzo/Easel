@@ -307,7 +307,122 @@ const wordy: Rule = (text, push) => {
   }
 };
 
-const RULES: Rule[] = [repeatedWord, articles, confused, capitals, wordy];
+const INTRO =
+  "however|therefore|moreover|furthermore|meanwhile|nevertheless|nonetheless|otherwise|additionally|consequently|unfortunately|fortunately|finally|firstly|secondly|thirdly|honestly|overall|anyway|instead|for example|for instance|in addition|in conclusion|in fact|in short|as a result|on the other hand|of course|by the way|that said";
+
+/** Verbs that take a clause ("they said we should go"), where a comma before it would be wrong. */
+const CLAUSE_TAKERS =
+  /\b(said|says|say|think|thought|know|knew|believe|hope|guess|told|asked|wonder|realized|realised|noticed|mean|means|feel|felt|that|whether|why|how)\b/i;
+
+/**
+ * Commas: the ones missing after an opener or an opening clause, stray ones, and spacing around
+ * them. Rule-based on purpose: there is no dictionary for punctuation, so each check only fires
+ * on a shape that's almost always wrong.
+ */
+const commas: Rule = (text, push) => {
+  const insertAfter = (end: number, from: number, message: string) =>
+    push({
+      kind: "grammar",
+      from,
+      to: end,
+      message,
+      fixes: [
+        { label: `${text.slice(from, end)},`, from, to: end, text: `${text.slice(from, end)},` },
+      ],
+    });
+
+  // "However we left" -> "However, we left", at a sentence start or after a semicolon.
+  const intro = new RegExp(
+    `(^|[.!?;]\\s+)(${INTRO.replace(/ /g, "\\s+")})(?=\\s+(?!of\\b)[A-Za-z])`,
+    "gi",
+  );
+  for (let m = intro.exec(text); m; m = intro.exec(text)) {
+    const from = m.index + m[1].length;
+    const end = from + m[2].length;
+    if (/^instead$/i.test(m[2]) && /^\s+of\b/i.test(text.slice(end))) continue;
+    insertAfter(end, from, `Add a comma after “${m[2]}”.`);
+  }
+
+  // "If you want to go we can leave" -> comma before "we".
+  const clause =
+    /(^|[.!?]\s+)(if|when|whenever|although|though|while|unless|once|after|before|because|since)\s+((?:[A-Za-z'\u2019]+\s+){1,7}?)(?=(?:we|you|i|they|he|she|it|there)\s+(?:will|can|could|should|would|may|might|must|need|have|had|are|were|do|did|am|is|was|[a-z]+['\u2019](?:ll|d|re)|can['\u2019]t|won['\u2019]t)\b)/gi;
+  for (let m = clause.exec(text); m; m = clause.exec(text)) {
+    const between = m[3];
+    if (CLAUSE_TAKERS.test(between)) continue;
+    const at = m.index + m[0].length;
+    // The word before the gap gets the comma.
+    const prev = text.slice(0, at).match(/([A-Za-z'\u2019]+)\s+$/);
+    if (!prev || prev.index === undefined) continue;
+    const from = prev.index;
+    const end = from + prev[1].length;
+    push({
+      kind: "grammar",
+      from,
+      to: end,
+      message: "Add a comma after an opening clause.",
+      fixes: [{ label: `${prev[1]},`, from, to: end, text: `${prev[1]},` }],
+    });
+  }
+
+  // Comma after words that shouldn't take one.
+  const stray = /\b(such as|because|including),(?=\s)/gi;
+  for (let m = stray.exec(text); m; m = stray.exec(text)) {
+    const end = m.index + m[0].length;
+    push({
+      kind: "grammar",
+      from: end - 1,
+      to: end,
+      message: `No comma needed after “${m[1].toLowerCase()}”.`,
+      fixes: [{ label: "Remove", from: end - 1, to: end, text: "" }],
+    });
+  }
+
+  // ",," and a comma straight before the full stop.
+  const doubled = /,{2,}|,(?=\.(?!\.))/g;
+  for (let m = doubled.exec(text); m; m = doubled.exec(text)) {
+    const to = m.index + m[0].length;
+    push({
+      kind: "grammar",
+      from: m.index,
+      to,
+      message: "Extra comma.",
+      fixes: [
+        {
+          label: "Remove",
+          from: m.index,
+          to: to,
+          text: m[0].length > 1 && m[0][1] === "," ? "," : "",
+        },
+      ],
+    });
+  }
+
+  // "word , word": the space belongs after the comma, not before it.
+  const spaceBefore = /(?<=[A-Za-z0-9\u00C0-\u024F)”"'])( +)(?=,(?:\s|$))/g;
+  for (let m = spaceBefore.exec(text); m; m = spaceBefore.exec(text)) {
+    push({
+      kind: "grammar",
+      from: m.index,
+      to: m.index + m[1].length + 1,
+      message: "No space before a comma.",
+      fixes: [{ label: "Close the gap", from: m.index, to: m.index + m[1].length, text: "" }],
+    });
+  }
+
+  // "word,word": a space after the comma. Digits either side are a number ("1,000").
+  const noSpace = /(?<=[A-Za-z\u00C0-\u024F]),(?=[A-Za-z\u00C0-\u024F])/g;
+  for (let m = noSpace.exec(text); m; m = noSpace.exec(text)) {
+    push({
+      kind: "grammar",
+      from: m.index,
+      to: m.index + 1,
+      message: "Add a space after the comma.",
+      fixes: [{ label: ", ", from: m.index, to: m.index + 1, text: ", " }],
+    });
+  }
+};
+
+const RULES: Rule[] = [repeatedWord, articles, confused, capitals, commas, wordy];
 
 /** Every grammar and clarity issue in one block of text, in order, without overlaps. */
 export function checkWriting(text: string): TextIssue[] {

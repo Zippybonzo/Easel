@@ -25,7 +25,9 @@ export type PageIssue = TextIssue & {
   word?: string;
 };
 
-export const spellcheckKey = new PluginKey<{ decorations: DecorationSet }>("easel-spellcheck");
+type SpellState = { decorations: DecorationSet; flash: DecorationSet };
+export const spellcheckKey = new PluginKey<SpellState>("easel-spellcheck");
+const flashKey = new PluginKey("easel-spellcheck-flash");
 
 const listeners = new Set<() => void>();
 
@@ -95,19 +97,37 @@ function spellcheckPlugin() {
     return issues;
   };
 
-  return new Plugin<{ decorations: DecorationSet }>({
+  return new Plugin<SpellState>({
     key: spellcheckKey,
     state: {
-      init: () => ({ decorations: DecorationSet.empty }),
+      init: () => ({ decorations: DecorationSet.empty, flash: DecorationSet.empty }),
       apply(tr, value) {
         const next = tr.getMeta(spellcheckKey) as DecorationSet | undefined;
-        if (next) return { decorations: next };
+        const flash = tr.getMeta(flashKey) as { from: number; to: number } | null | undefined;
+        let { decorations, flash: glow } = value;
         // Until the next pass, underlines ride along with the text they're on.
-        return tr.docChanged ? { decorations: value.decorations.map(tr.mapping, tr.doc) } : value;
+        if (tr.docChanged) {
+          decorations = decorations.map(tr.mapping, tr.doc);
+          glow = glow.map(tr.mapping, tr.doc);
+        }
+        if (next) decorations = next;
+        if (flash === null) glow = DecorationSet.empty;
+        else if (flash)
+          glow = DecorationSet.create(tr.doc, [
+            Decoration.inline(flash.from, flash.to, { class: "easel-spell-fixed" }),
+          ]);
+        return decorations === value.decorations && glow === value.flash
+          ? value
+          : { decorations, flash: glow };
       },
     },
     props: {
-      decorations: (state) => spellcheckKey.getState(state)?.decorations,
+      decorations: (state) => {
+        const s = spellcheckKey.getState(state);
+        if (!s) return undefined;
+        const glow = s.flash.find();
+        return glow.length ? s.decorations.add(state.doc, glow) : s.decorations;
+      },
       // The browser's own squiggles would sit under ours. This replaces them.
       attributes: () => ({ spellcheck: "false" }),
     },
@@ -122,6 +142,14 @@ function spellcheckPlugin() {
         ignore: (found) => ignoreIssue(view, found),
         addWord: (word) => addToDictionary(word),
       });
+
+      // Right-clicking an underline puts its fixes in the page's own context menu, and the
+      // caret lands in the word, so the underline is kept for as long as that menu is up.
+      const onContext = () => {
+        holdUntil = Date.now() + 10000;
+        card.hide(true);
+      };
+      view.dom.addEventListener("contextmenu", onContext, true);
 
       const clear = () => {
         card.hide(true);
@@ -141,7 +169,8 @@ function spellcheckPlugin() {
           return !node.isTextblock;
         });
         const decorations: Decoration[] = [];
-        const caret = selection.empty && view.hasFocus() ? selection.head : -1;
+        const caret =
+          selection.empty && view.hasFocus() && Date.now() > holdUntil ? selection.head : -1;
         let fresh = 0;
         for (const { node, start } of blocks) {
           const known = cache.get(node);
@@ -204,6 +233,7 @@ function spellcheckPlugin() {
           clearTimeout(timer);
           offDictionary();
           offToggle();
+          view.dom.removeEventListener("contextmenu", onContext, true);
           card.destroy();
         },
       };
@@ -213,6 +243,43 @@ function spellcheckPlugin() {
 
 /** Issues someone chose to dismiss: kept for this session, per word. */
 const ignored = new Set<string>();
+let holdUntil = 0;
+
+/**
+ * What the page's context menu offers for the underline under a right-click, or null when the
+ * click wasn't on one. The editor renders these as ordinary menu items.
+ */
+export type SpellMenu = {
+  kind: PageIssue["kind"];
+  message: string;
+  word: string;
+  options: FixOption[];
+  apply(option: FixOption): void;
+  ignore(): void;
+  addWord(): void;
+};
+
+export function spellMenuAt(view: EditorView | null, target: Element | null): SpellMenu | null {
+  const el = target?.closest<HTMLElement>(".easel-spell");
+  if (!view || !el || !view.dom.contains(el)) return null;
+  let found: FoundIssue | null;
+  try {
+    found = findIssue(view.state, view.posAtDOM(el, 0));
+  } catch {
+    return null;
+  }
+  if (!found) return null;
+  const hit = found;
+  return {
+    kind: hit.issue.kind,
+    message: hit.issue.message,
+    word: view.state.doc.textBetween(hit.from, hit.to),
+    options: fixOptions(hit),
+    apply: (option) => applyFix(view, option),
+    ignore: () => ignoreIssue(view, hit),
+    addWord: () => addToDictionary(hit.issue.word ?? view.state.doc.textBetween(hit.from, hit.to)),
+  };
+}
 
 export type FoundIssue = { from: number; to: number; issue: PageIssue };
 export type FixOption = { label: string; from: number; to: number; text: string };
@@ -242,8 +309,17 @@ function fixOptions(found: FoundIssue): FixOption[] {
 }
 
 function applyFix(view: EditorView, option: FixOption) {
-  view.dispatch(view.state.tr.insertText(option.text, option.from, option.to).scrollIntoView());
+  const tr = view.state.tr.insertText(option.text, option.from, option.to);
+  // The corrected words glow for a moment, so the eye finds what just changed.
+  if (option.text)
+    tr.setMeta(flashKey, { from: option.from, to: option.from + option.text.length });
+  view.dispatch(tr.scrollIntoView());
   view.focus();
+  if (!option.text) return;
+  setTimeout(() => {
+    if (!view.isDestroyed)
+      view.dispatch(view.state.tr.setMeta(flashKey, null).setMeta("addToHistory", false));
+  }, 1100);
 }
 
 function ignoreIssue(view: EditorView, found: FoundIssue) {

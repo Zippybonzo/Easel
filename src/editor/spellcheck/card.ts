@@ -119,21 +119,23 @@ export class SpellCard {
     const card = this.el;
     card.replaceChildren();
     card.dataset.kind = issue.kind;
+    const original = this.view.state.doc.textBetween(found.from, found.to);
 
     const head = document.createElement("div");
     head.className = "easel-spell-head";
+    const pill = document.createElement("span");
+    pill.className = "easel-spell-pill";
     const dot = document.createElement("span");
     dot.className = "easel-spell-dot";
-    const label = document.createElement("span");
-    label.textContent = LABEL[issue.kind];
-    put(head, dot, label);
+    put(pill, dot, LABEL[issue.kind]);
+    put(head, pill);
     put(card, head);
 
     const note = document.createElement("div");
     note.className = "easel-spell-note";
     if (issue.kind === "spelling") {
       const word = document.createElement("strong");
-      word.textContent = this.view.state.doc.textBetween(found.from, found.to);
+      word.textContent = original;
       put(note, word, " isn’t in the dictionary.");
     } else {
       note.textContent = issue.message;
@@ -148,8 +150,17 @@ export class SpellCard {
         const row = document.createElement("button");
         row.type = "button";
         row.className = "easel-spell-option";
-        row.textContent = option.text === "" ? "Remove" : option.label;
-        if (option.text === "") row.dataset.remove = "true";
+        const was = document.createElement("span");
+        was.className = "easel-spell-was";
+        was.textContent = this.view.state.doc.textBetween(option.from, option.to) || "\u00A0";
+        const arrow = document.createElement("span");
+        arrow.className = "easel-spell-arrow";
+        arrow.textContent = "→";
+        const now = document.createElement("span");
+        now.className = "easel-spell-now";
+        now.textContent = option.text === "" ? "Remove" : option.label;
+        if (option.text === "") now.dataset.remove = "true";
+        put(row, was, arrow, now);
         row.addEventListener("click", () => {
           this.hide(true);
           this.h.apply(option);
@@ -196,6 +207,7 @@ export class SpellCard {
     const left = Math.max(8, Math.min(rect.left, window.innerWidth - width - 8));
     const below = rect.bottom + gap;
     const top = below + height > window.innerHeight - 8 ? rect.top - gap - height : below;
+    card.dataset.side = top < rect.top ? "above" : "below";
     card.style.left = `${left}px`;
     card.style.top = `${Math.max(8, top)}px`;
   }

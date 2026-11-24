@@ -57,6 +57,7 @@ import {
   ContextMenu,
   ContextMenuContent,
   ContextMenuItem,
+  ContextMenuLabel,
   ContextMenuSeparator,
   ContextMenuSub,
   ContextMenuSubContent,
@@ -103,8 +104,10 @@ import { PasteUrlMenu, type PastedUrl, mentionPastedPage } from "./paste-url-men
 import { easelSchemaWithColumns, multiColumnDropCursor } from "./schema";
 import { type SlashItem, buildSlashItems, filterSlashItems } from "./slash-menu";
 import {
+  type SpellMenu,
   onSpellcheckToggle,
   setSpellcheckEnabled,
+  spellMenuAt,
   spellcheckEnabled,
   spellcheckExtension,
 } from "./spellcheck/plugin";
@@ -875,6 +878,7 @@ function CollaborativeEditor({
     [user.id, user.name, user.avatarUrl],
   );
 
+  const [spellMenu, setSpellMenu] = useState<SpellMenu | null>(null);
   const [spellOn, setSpellOn] = useState(true);
   useEffect(() => {
     const sync = () => setSpellOn(spellcheckEnabled());
@@ -1152,7 +1156,10 @@ function CollaborativeEditor({
 
           <ContextMenu
             onOpenChange={(open) => {
-              if (!open) contextBlockId.current = null;
+              if (!open) {
+                contextBlockId.current = null;
+                setSpellMenu(null);
+              }
             }}
           >
             <ContextMenuTrigger
@@ -1162,6 +1169,7 @@ function CollaborativeEditor({
                 contextBlockId.current =
                   target?.closest?.('[data-node-type="blockContainer"]')?.getAttribute("data-id") ??
                   null;
+                setSpellMenu(spellMenuAt(liveView(editor), target));
               }}
             >
               <div>
@@ -1271,6 +1279,37 @@ function CollaborativeEditor({
               </div>
             </ContextMenuTrigger>
             <ContextMenuContent>
+              {spellMenu && !readOnly ? (
+                <>
+                  <ContextMenuLabel>
+                    {spellMenu.kind === "spelling"
+                      ? `“${spellMenu.word}” may be misspelled`
+                      : spellMenu.message}
+                  </ContextMenuLabel>
+                  {spellMenu.options.map((option) => (
+                    <ContextMenuItem
+                      key={`${option.label}-${option.text}`}
+                      onSelect={() => spellMenu.apply(option)}
+                    >
+                      <span className="font-medium">
+                        {option.text === "" ? "Remove" : option.label}
+                      </span>
+                    </ContextMenuItem>
+                  ))}
+                  {!spellMenu.options.length ? (
+                    <ContextMenuItem disabled onSelect={() => {}}>
+                      No suggestions
+                    </ContextMenuItem>
+                  ) : null}
+                  <ContextMenuItem onSelect={() => spellMenu.ignore()}>Ignore</ContextMenuItem>
+                  {spellMenu.kind === "spelling" ? (
+                    <ContextMenuItem onSelect={() => spellMenu.addWord()}>
+                      Add to dictionary
+                    </ContextMenuItem>
+                  ) : null}
+                  <ContextMenuSeparator />
+                </>
+              ) : null}
               <ContextMenuItem
                 icon={<Copy size={15} />}
                 shortcut="Mod+C"

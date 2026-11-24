@@ -35,3 +35,28 @@ describe("checkWriting", () => {
     expect(fixed("This is very good")?.result).toBe("This is good");
   });
 });
+
+describe("comma rules", () => {
+  it("adds a comma after openers", () => {
+    expect(fixed("However we left early")?.result).toBe("However, we left early");
+    expect(fixed("It rained. For example it poured.")?.result).toBe(
+      "It rained. For example, it poured.",
+    );
+    expect(checkWriting("However, we left. Instead of that we stayed.")).toEqual([]);
+  });
+  it("adds a comma after an opening clause", () => {
+    expect(fixed("If you want to go we can leave")?.result).toBe("If you want to go, we can leave");
+    expect(fixed("When the bell rang they will come")?.result).toBe(
+      "When the bell rang, they will come",
+    );
+    expect(checkWriting("When they said we should go I agreed")).toEqual([]);
+    expect(checkWriting("If you want to go, we can leave")).toEqual([]);
+  });
+  it("removes stray commas and fixes spacing", () => {
+    expect(fixed("Pick one because, it is cheap")?.result).toBe("Pick one because it is cheap");
+    expect(fixed("Left,, then right")?.result).toBe("Left, then right");
+    expect(fixed("Red , green")?.result).toBe("Red, green");
+    expect(fixed("Red,green")?.result).toBe("Red, green");
+    expect(checkWriting("It cost 1,000 dollars")).toEqual([]);
+  });
+});
