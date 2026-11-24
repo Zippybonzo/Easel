@@ -2,6 +2,7 @@
 @import "../src/ui/tokens.css";
 @import "../src/editor/theme/notion.css";
 @import "../src/editor/theme/page-themes.css";
+@import "../src/editor/theme/spellcheck.css";
 @import "../src/ui/print.css";
 @import "../src/ui/styles/settings.css";
 @import "../src/ui/styles/sidebar.css";

@@ -3,6 +3,7 @@
 import {
   ArrowLeftToLine,
   ArrowRightToLine,
+  Check,
   Copy,
   CopyPlus,
   Database,
@@ -69,6 +70,7 @@ import { renderCollabCursor } from "./ai/cursors";
 import { AiLayer } from "./ai/layer";
 import { aiExtension } from "./ai/plugin";
 import { AskAiButton, EditImageButton } from "./ai/toolbar";
+import { AlignButton } from "./align-button";
 import { blockMarqueeExtension, marqueeBlocks, selectCaretBlocks } from "./block-marquee";
 import { BlockMarqueeLayer } from "./block-marquee-layer";
 import { copyBlockLink } from "./block-menu";
@@ -100,6 +102,12 @@ import { pageToMention } from "./paste-url";
 import { PasteUrlMenu, type PastedUrl, mentionPastedPage } from "./paste-url-menu";
 import { easelSchemaWithColumns, multiColumnDropCursor } from "./schema";
 import { type SlashItem, buildSlashItems, filterSlashItems } from "./slash-menu";
+import {
+  onSpellcheckToggle,
+  setSpellcheckEnabled,
+  spellcheckEnabled,
+  spellcheckExtension,
+} from "./spellcheck/plugin";
 import { SuggestLayer } from "./suggest/layer";
 import { suggestExtension } from "./suggest/plugin";
 import { type SuggestSession, useSuggestSession } from "./suggest/session";
@@ -702,6 +710,7 @@ function CollaborativeEditor({
         tableEditingExtension(),
         aiExtension(provider.awareness),
         suggestExtension(),
+        spellcheckExtension(),
       ],
     },
     // A suggesting copy (and each fresh one) gets its own editor, bound to it.
@@ -865,6 +874,13 @@ function CollaborativeEditor({
     () => createFloatingComposer({ id: user.id, name: user.name, avatarUrl: user.avatarUrl }),
     [user.id, user.name, user.avatarUrl],
   );
+
+  const [spellOn, setSpellOn] = useState(true);
+  useEffect(() => {
+    const sync = () => setSpellOn(spellcheckEnabled());
+    sync();
+    return onSpellcheckToggle(sync);
+  }, []);
 
   const suggesting = !!session;
   const readOnly = suggesting ? false : !editable || status === "readonly" || viewing;
@@ -1233,6 +1249,7 @@ function CollaborativeEditor({
                         <BasicTextStyleButton basicTextStyle="strike" key="strikeStyleButton" />
                         <BasicTextStyleButton basicTextStyle="code" key="codeStyleButton" />
                         <TextColorButton key="colorStyleButton" />
+                        <AlignButton key="alignButton" />
                         <TableCellMergeButton key="tableCellMergeButton" />
                       </FormattingToolbar>
                     )}
@@ -1341,6 +1358,12 @@ function CollaborativeEditor({
                   })}
                   <BlockColorContextItem editor={editor} getTargets={getTargetBlocks} />
                   <ContextMenuSeparator />
+                  <ContextMenuItem
+                    icon={<Check size={15} />}
+                    onSelect={() => setSpellcheckEnabled(!spellOn)}
+                  >
+                    {spellOn ? "Turn off spell check" : "Turn on spell check"}
+                  </ContextMenuItem>
                   <ContextMenuItem
                     icon={<Trash2 size={15} />}
                     destructive

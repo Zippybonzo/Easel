@@ -33,6 +33,7 @@ import {
 } from "@blocknote/react";
 import { blocksTarget } from "./ai/context";
 import { aiController } from "./ai/controller";
+import { ALIGNMENTS, alignmentOf, canAlign, setAlignment } from "./align";
 import { useEaselEditorContext } from "./blocks/editor-context";
 import { BlockColorMenuItem, isColorable } from "./color-menu";
 import { HandleSubItem, HandleSubMenu } from "./handle-submenu";
@@ -48,6 +49,8 @@ import {
 import { canTurnIntoDatabase, turnIntoDatabase } from "./turn-into-database";
 
 export { TEXT_TYPES, TURN_INTO, TURN_INTO_SPECIAL, isTurnIntoActive };
+
+const alignIndex = (block: any) => ALIGNMENTS.findIndex((a) => a.value === alignmentOf(block));
 
 export const icon = (Icon: LucideIcon) => <Icon size={15} className="shrink-0" />;
 
@@ -293,6 +296,20 @@ export function BlockHandleMenu(props: DragHandleMenuProps) {
       ) : null}
       {hasViewGroup ? <Components.Generic.Menu.Divider className="bn-menu-divider" /> : null}
       <BlockColorMenuItem {...props} icon={icon(Palette)} />
+      {canAlign(block) && editor.isEditable ? (
+        <HandleSubMenu label="Align" icon={icon(ALIGNMENTS[alignIndex(block)].Icon)}>
+          {ALIGNMENTS.map(({ value, label, Icon }) => (
+            <HandleSubItem
+              key={value}
+              icon={icon(Icon)}
+              checked={alignmentOf(block) === value}
+              onSelect={() => setAlignment(editor, [block], value)}
+            >
+              {label.replace("Align ", "")}
+            </HandleSubItem>
+          ))}
+        </HandleSubMenu>
+      ) : null}
       {block.type === "tabs" && editor.isEditable ? <TabsOptions block={block} /> : null}
       <TableRowHeaderItem {...(props as any)}>Header row</TableRowHeaderItem>
       <TableColumnHeaderItem {...(props as any)}>Header column</TableColumnHeaderItem>

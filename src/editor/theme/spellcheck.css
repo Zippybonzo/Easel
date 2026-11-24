@@ -1,0 +1,177 @@
+/*
+ * Spelling, grammar and clarity underlines and the card that opens over them. Colour carries the
+ * kind, and the line style backs it up (wavy for mistakes, dotted for suggestions) so the
+ * difference survives colour blindness.
+ */
+:root {
+  --spell-spelling: #e5484d;
+  --spell-grammar: #e08a1e;
+  --spell-clarity: #3b82f6;
+}
+
+:root[data-theme="dark"],
+:root[data-theme="amoled"] {
+  --spell-spelling: #ff6369;
+  --spell-grammar: #f0a742;
+  --spell-clarity: #5aa2ff;
+}
+
+.easel-spell {
+  text-decoration-line: underline;
+  text-decoration-thickness: 1.5px;
+  text-underline-offset: 3px;
+  text-decoration-skip-ink: none;
+  cursor: text;
+}
+
+.easel-spell-spelling {
+  text-decoration-style: wavy;
+  text-decoration-color: var(--spell-spelling);
+}
+
+.easel-spell-grammar {
+  text-decoration-style: wavy;
+  text-decoration-color: var(--spell-grammar);
+}
+
+.easel-spell-clarity {
+  text-decoration-style: dotted;
+  text-decoration-color: var(--spell-clarity);
+}
+
+.easel-spell-card {
+  --kind: var(--spell-spelling);
+  position: fixed;
+  z-index: 2000;
+  min-width: 200px;
+  max-width: 300px;
+  padding: 6px;
+  border-radius: 10px;
+  background: var(--bg-primary);
+  color: var(--text-primary);
+  box-shadow: var(--shadow-popover);
+  font-family: var(--font-sans);
+  font-size: 13px;
+  line-height: 1.4;
+  animation: easel-spell-in 120ms ease-out;
+}
+
+.easel-spell-card[hidden] {
+  display: none;
+}
+
+.easel-spell-card[data-kind="grammar"] {
+  --kind: var(--spell-grammar);
+}
+
+.easel-spell-card[data-kind="clarity"] {
+  --kind: var(--spell-clarity);
+}
+
+@keyframes easel-spell-in {
+  from {
+    opacity: 0;
+    transform: translateY(-2px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .easel-spell-card {
+    animation: none;
+  }
+}
+
+.easel-spell-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 8px 0;
+  color: var(--text-tertiary);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.easel-spell-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--kind);
+}
+
+.easel-spell-note {
+  padding: 2px 8px 6px;
+  color: var(--text-secondary);
+  text-wrap: pretty;
+}
+
+.easel-spell-note strong {
+  color: var(--text-primary);
+  font-weight: 600;
+}
+
+.easel-spell-options {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.easel-spell-option,
+.easel-spell-foot button {
+  display: block;
+  width: 100%;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 80ms;
+}
+
+.easel-spell-option {
+  padding: 5px 8px;
+  font-weight: 500;
+}
+
+.easel-spell-option[data-remove] {
+  color: var(--text-secondary);
+  font-weight: 400;
+}
+
+.easel-spell-option:hover,
+.easel-spell-option:focus-visible,
+.easel-spell-foot button:hover,
+.easel-spell-foot button:focus-visible {
+  background: var(--bg-hover);
+  outline: none;
+}
+
+.easel-spell-none {
+  padding: 4px 8px;
+  color: var(--text-tertiary);
+}
+
+.easel-spell-foot {
+  display: flex;
+  gap: 2px;
+  margin-top: 4px;
+  padding-top: 4px;
+  border-top: 1px solid var(--border);
+}
+
+.easel-spell-foot button {
+  width: auto;
+  padding: 4px 8px;
+  color: var(--text-secondary);
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+@media print {
+  .easel-spell {
+    text-decoration: none;
+  }
+}
