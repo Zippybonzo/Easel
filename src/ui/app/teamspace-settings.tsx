@@ -35,6 +35,7 @@ import {
   SettingsSkeleton,
   rowDangerActionClass,
 } from "./settings/primitives";
+import { TeamspaceDiscordRoles } from "./settings/teamspace-discord-roles";
 import { updateSidebarPrefs } from "./sidebar-prefs";
 import {
   AccessPicker,
@@ -832,26 +833,15 @@ function PermissionsTab({
             />
           }
         />
-        {admin ? (
-          <SettingsRow
-            label="Discord roles"
-            description="Grant this teamspace to people with a Discord role. Synced on sign in."
-            control={
-              <Button
-                size="sm"
-                variant="outline"
-                onClick={() =>
-                  window.dispatchEvent(
-                    new CustomEvent("easel:open-settings", { detail: "teamspaces" }),
-                  )
-                }
-              >
-                Open settings
-              </Button>
-            }
-          />
-        ) : null}
       </SettingsSection>
+      {admin && editable ? (
+        <SettingsSection
+          title="Discord roles"
+          description="Give everyone with a Discord role a place in this teamspace."
+        >
+          <TeamspaceDiscordRoles teamspaceId={ts.id} />
+        </SettingsSection>
+      ) : null}
     </>
   );
 }

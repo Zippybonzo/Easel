@@ -31,7 +31,7 @@ export const PUT = route(async (request, { params }) => {
   const body = await parseBody(
     request,
     z.object({
-      discordRoleId: z.string(),
+      discordRoleId: z.string().regex(/^\d{5,25}$/),
       grantedRole: z.enum(["owner", "editor", "commenter", "viewer"]),
     }),
   );

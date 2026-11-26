@@ -47,6 +47,7 @@ import {
   rowActionClass,
   rowDangerActionClass,
 } from "./primitives";
+import { TeamspaceDiscordRoles } from "./teamspace-discord-roles";
 import { usePolicy } from "./use-policy";
 
 const MEMBER_ROLES = [
@@ -92,6 +93,7 @@ export function TeamspaceEditor({
 }) {
   const { toast } = useToast();
   const confirm = useConfirm();
+  const { user } = useWorkspace();
   const list: TeamspaceMember[] = ts.members ?? [];
 
   const patch = async (body: Record<string, unknown>) => {
@@ -288,6 +290,14 @@ export function TeamspaceEditor({
             options={available}
           />
         </div>
+      ) : null}
+      {canManage && (user.role === "owner" || user.role === "admin") ? (
+        <>
+          <div className="flex h-8 items-center gap-1.5 pt-4 text-[12px] font-medium text-[var(--text-tertiary)]">
+            Discord roles
+          </div>
+          <TeamspaceDiscordRoles teamspaceId={ts.id} />
+        </>
       ) : null}
     </div>
   );
