@@ -54,6 +54,7 @@ export default async function AdminLayout({ children }: { children: React.ReactN
         iconFileId: ctx.workspace.iconFileId,
         guildIcon: ctx.workspace.discordGuildIcon,
         startWeekOn: ctx.workspace.settingsJson.startWeekOn,
+        spellcheck: ctx.workspace.settingsJson.spellcheckEnabled !== false,
       }}
       initialUnread={unread}
     >

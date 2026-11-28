@@ -13,6 +13,8 @@ export type WorkspaceSettings = {
   startWeekOn: 0 | 1;
   allowAnonymousForms: boolean;
   pageAnalyticsEnabled?: boolean;
+  /** Spelling, grammar and clarity underlines in the editor. On unless explicitly false. */
+  spellcheckEnabled?: boolean;
   publishing?: "members" | "admins" | "off";
   allowSearchIndexing?: boolean;
   guestInvites?: "members" | "admins" | "off";

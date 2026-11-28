@@ -54,6 +54,7 @@ export function WorkspaceSettingsForm({
           name: res.workspace.name ?? prev.name,
           iconFileId: res.workspace.iconFileId ?? null,
           startWeekOn: res.workspace.settingsJson?.startWeekOn ?? prev.startWeekOn,
+          spellcheck: res.workspace.settingsJson?.spellcheckEnabled !== false,
         }));
         if (body.iconFileId !== undefined) setIconFileId(res.workspace.iconFileId ?? null);
       }
@@ -199,6 +200,19 @@ export function WorkspaceSettingsForm({
               checked={settings.pageAnalyticsEnabled !== false}
               disabled={!canManage}
               onCheckedChange={(v) => setFlag("pageAnalyticsEnabled", v)}
+            />
+          }
+        />
+        <SettingsRow
+          label="Spell check"
+          htmlFor="settings-spellcheck"
+          description="Underline spelling, grammar and clarity suggestions while people write. Turning it off hides them for everyone in this workspace."
+          control={
+            <Switch
+              id="settings-spellcheck"
+              checked={settings.spellcheckEnabled !== false}
+              disabled={!canManage}
+              onCheckedChange={(v) => setFlag("spellcheckEnabled", v)}
             />
           }
         />

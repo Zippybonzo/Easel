@@ -48,7 +48,7 @@ import {
   useEditMode,
   useSuggestionsOf,
 } from "@/suggestions/client";
-import { useTheme } from "@/ui/app/providers";
+import { useOptionalWorkspace, useTheme } from "@/ui/app/providers";
 import { useShell } from "@/ui/app/shell";
 import { Button } from "@/ui/button";
 import { requestComment } from "@/ui/comments/compose-request";
@@ -106,9 +106,10 @@ import { type SlashItem, buildSlashItems, filterSlashItems } from "./slash-menu"
 import {
   type SpellMenu,
   onSpellcheckToggle,
+  personalSpellcheck,
   setSpellcheckEnabled,
+  setWorkspaceSpellcheck,
   spellMenuAt,
-  spellcheckEnabled,
   spellcheckExtension,
 } from "./spellcheck/plugin";
 import { SuggestLayer } from "./suggest/layer";
@@ -880,8 +881,12 @@ function CollaborativeEditor({
 
   const [spellMenu, setSpellMenu] = useState<SpellMenu | null>(null);
   const [spellOn, setSpellOn] = useState(true);
+  const workspaceSpell = useOptionalWorkspace()?.workspace.spellcheck !== false;
   useEffect(() => {
-    const sync = () => setSpellOn(spellcheckEnabled());
+    setWorkspaceSpellcheck(workspaceSpell);
+  }, [workspaceSpell]);
+  useEffect(() => {
+    const sync = () => setSpellOn(personalSpellcheck());
     sync();
     return onSpellcheckToggle(sync);
   }, []);
@@ -1397,12 +1402,14 @@ function CollaborativeEditor({
                   })}
                   <BlockColorContextItem editor={editor} getTargets={getTargetBlocks} />
                   <ContextMenuSeparator />
-                  <ContextMenuItem
-                    icon={<Check size={15} />}
-                    onSelect={() => setSpellcheckEnabled(!spellOn)}
-                  >
-                    {spellOn ? "Turn off spell check" : "Turn on spell check"}
-                  </ContextMenuItem>
+                  {workspaceSpell ? (
+                    <ContextMenuItem
+                      icon={<Check size={15} />}
+                      onSelect={() => setSpellcheckEnabled(!spellOn)}
+                    >
+                      {spellOn ? "Turn off spell check" : "Turn on spell check"}
+                    </ContextMenuItem>
+                  ) : null}
                   <ContextMenuItem
                     icon={<Trash2 size={15} />}
                     destructive

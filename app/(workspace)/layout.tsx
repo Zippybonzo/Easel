@@ -52,6 +52,7 @@ export default async function WorkspaceLayout({ children }: { children: React.Re
         guildIcon: ctx.workspace.discordGuildIcon,
         // The week as this person sees it: their setting, or (Automatic) their browser's.
         startWeekOn: viewer.format.weekStart,
+        spellcheck: ctx.workspace.settingsJson.spellcheckEnabled !== false,
       }}
       format={viewer.format}
       formatPrefs={viewer.prefs}

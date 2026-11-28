@@ -33,6 +33,7 @@ export const PATCH = route(async (request) => {
           startWeekOn: z.union([z.literal(0), z.literal(1)]).optional(),
           allowAnonymousForms: z.boolean().optional(),
           pageAnalyticsEnabled: z.boolean().optional(),
+          spellcheckEnabled: z.boolean().optional(),
           discordInviteUrl: z.string().url().max(300).optional(),
           versionRetention: z
             .object({

@@ -31,13 +31,28 @@ const flashKey = new PluginKey("easel-spellcheck-flash");
 
 const listeners = new Set<() => void>();
 
-export function spellcheckEnabled(): boolean {
+/** Whether the workspace allows spell check at all (a General setting that admins control). */
+let workspaceAllows = true;
+
+export function setWorkspaceSpellcheck(on: boolean) {
+  if (workspaceAllows === on) return;
+  workspaceAllows = on;
+  for (const fn of listeners) fn();
+}
+
+export const workspaceSpellcheck = () => workspaceAllows;
+
+/** This person's own switch, from the right-click menu. Kept per browser. */
+export function personalSpellcheck(): boolean {
   try {
     return localStorage.getItem(ENABLED_KEY) !== "off";
   } catch {
     return true;
   }
 }
+
+/** Both have to be on: the workspace allows it and this person hasn't turned it off. */
+export const spellcheckEnabled = () => workspaceAllows && personalSpellcheck();
 
 export function setSpellcheckEnabled(on: boolean) {
   try {
