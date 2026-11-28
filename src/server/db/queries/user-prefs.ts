@@ -1,7 +1,8 @@
 import { nowIso } from "@/lib/time";
 import { first, raw } from "../client";
 
-const MAX_BYTES = 32_000;
+// Room for a sidebar layout per workspace (sidebar-prefs.ts) beside the other keys.
+const MAX_BYTES = 96_000;
 
 export async function readUserPrefs(userId: string): Promise<Record<string, unknown>> {
   const row = await first<{ prefs_json: string | null }>(

@@ -1,11 +1,12 @@
 import { type OnboardingPrefs, onboardingForWorkspace } from "@/lib/onboarding";
-import { MAX_RECENTS, type SidebarPrefs, normalizeSidebarPrefs } from "@/lib/sidebar-prefs";
+import { MAX_RECENTS, type SidebarPrefs } from "@/lib/sidebar-prefs";
 import type { TeamspaceColor, TeamspaceSettings, TeamspaceSort } from "@/lib/teamspace-settings";
 import { filterVisiblePageIds, visibleTeamspaceIds } from "../../permissions/resolve";
 import { canManageTeamspace } from "../../permissions/teamspace-rules";
 import type { WorkspaceContext } from "../../tenancy/context";
 import { all } from "../client";
 import { favoritePages, recentPages } from "./pages";
+import { sidebarPrefsFor } from "./sidebar-prefs";
 import { listTeamspaces, teamspaceMembership } from "./teamspaces";
 import { readUserPrefs } from "./user-prefs";
 
@@ -190,7 +191,7 @@ export async function sidebarTree(ctx: WorkspaceContext): Promise<SidebarTree> {
     private: privatePages,
     shared,
     recents,
-    prefs: stored ? normalizeSidebarPrefs(stored.sidebar) : undefined,
+    prefs: stored ? sidebarPrefsFor(stored, ctx.workspace.id) : undefined,
     onboarding: stored ? onboardingForWorkspace(stored.onboarding, ctx.workspace.id) : undefined,
   };
   return tree;

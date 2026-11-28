@@ -2,9 +2,11 @@ import { ONBOARDING_STEPS, normalizeOnboarding } from "@/lib/onboarding";
 import { DATE_ORDERS, normalizeFormatPrefs, validTimeZone } from "@/lib/personal-format";
 import { normalizeSidebarPrefs } from "@/lib/sidebar-prefs";
 import { json, parseBody, requireAuthContext, route } from "@/server/api/handler";
+import { sidebarPrefsFor, writeSidebarPrefs } from "@/server/db/queries/sidebar-prefs";
 import { readUserPrefs, writeUserPrefs } from "@/server/db/queries/user-prefs";
 import { savePrefs } from "@/server/notifications/prefs";
 import { saveOnboardingPatch } from "@/server/onboarding/prefs";
+import { requireWorkspaceContext } from "@/server/tenancy/context";
 import { viewerFormat } from "@/server/user-format";
 import { z } from "zod";
 
@@ -18,8 +20,9 @@ const onboardingPatch = z.object({
   updatedAt: z.number().finite().nonnegative().optional(),
 });
 
-const shape = (prefs: Record<string, unknown>) => ({
-  sidebar: normalizeSidebarPrefs(prefs.sidebar),
+/** `workspaceId` picks whose layout `sidebar` is: layouts and tabs belong to one workspace each. */
+const shape = (prefs: Record<string, unknown>, workspaceId: string | null) => ({
+  sidebar: workspaceId ? sidebarPrefsFor(prefs, workspaceId) : normalizeSidebarPrefs(prefs.sidebar),
   onboarding: normalizeOnboarding(prefs.onboarding),
   format: normalizeFormatPrefs(prefs.format),
 });
@@ -37,7 +40,8 @@ const formatPatch = z.object({
 
 export const GET = route(async () => {
   const { user } = await requireAuthContext();
-  return json(shape(await readUserPrefs(user.id)));
+  const workspace = await requireWorkspaceContext().catch(() => null);
+  return json(shape(await readUserPrefs(user.id), workspace?.workspace.id ?? null));
 });
 
 export const PATCH = route(async (request) => {
@@ -46,12 +50,22 @@ export const PATCH = route(async (request) => {
     request,
     z.object({
       sidebar: z.unknown().optional(),
+      /** Which workspace `sidebar` belongs to; the request's own workspace when left out. */
+      workspaceId: z.string().min(1).max(64).optional(),
       onboarding: onboardingPatch.optional(),
       format: formatPatch.optional(),
     }),
   );
-  if (body.sidebar !== undefined)
-    await writeUserPrefs(user.id, { sidebar: normalizeSidebarPrefs(body.sidebar) });
+  // Resolved through the usual membership check, so nobody saves a layout for a workspace
+  // they're not in.
+  // Without a sidebar to save, the reply still carries this workspace's layout when there is one.
+  const workspace =
+    body.sidebar !== undefined
+      ? (await requireWorkspaceContext({ workspaceId: body.workspaceId })).workspace.id
+      : ((await requireWorkspaceContext({ workspaceId: body.workspaceId }).catch(() => null))
+          ?.workspace.id ?? null);
+  if (body.sidebar !== undefined && workspace)
+    await writeSidebarPrefs(user.id, workspace, normalizeSidebarPrefs(body.sidebar));
   if (body.onboarding) await saveOnboardingPatch(user.id, body.onboarding);
   if (body.format) {
     const format = normalizeFormatPrefs(body.format);
@@ -61,5 +75,5 @@ export const PATCH = route(async (request) => {
     const zone = format.timeZone ?? (await viewerFormat(user.id)).format.timeZone;
     if (zone !== "UTC" || format.timeZone) await savePrefs(user.id, { timezone: zone });
   }
-  return json(shape(await readUserPrefs(user.id)));
+  return json(shape(await readUserPrefs(user.id), workspace));
 });

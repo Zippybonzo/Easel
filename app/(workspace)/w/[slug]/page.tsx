@@ -11,6 +11,7 @@ import {
   teammateEdits,
   upcomingPages,
 } from "@/server/db/queries/pages";
+import { startPageRedirect } from "@/server/start-page";
 import { requireShellContext } from "@/server/tenancy/shell";
 import { viewerFormat } from "@/server/user-format";
 import { HomeStarter } from "@/ui/app/home/home-starter";
@@ -37,6 +38,7 @@ import { PageIcon } from "@/ui/page-icon";
 import { PageTitle } from "@/ui/page-title";
 import { cookies } from "next/headers";
 import Link from "next/link";
+import { redirect } from "next/navigation";
 import { Fragment } from "react";
 import { HomeGreeting } from "./home-greeting";
 import { RecentRail } from "./recent-rail";
@@ -100,6 +102,9 @@ const UPCOMING_LIMIT = 8;
 
 export default async function HomePage() {
   const auth = await requireShellContext();
+  // Opening the workspace lands on whatever they chose as their start page (Home by default).
+  const start = await startPageRedirect(auth, auth.workspace);
+  if (start) redirect(start);
   // The person's own time zone, or (Automatic) the one their browser reported.
   const viewer = await viewerFormat(auth.user.id);
   const zone = viewer.zoneKnown

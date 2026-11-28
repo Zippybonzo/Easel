@@ -55,7 +55,10 @@ async function createNow(input: { body: Record<string, any> }) {
   const from = env.jobs.length;
   const res = await call(create, input);
   if (res.status !== 202) return res;
-  const jobs = env.jobs.slice(from).map((j) => j.body).filter((j) => j.type === "ai_describe_rows");
+  const jobs = env.jobs
+    .slice(from)
+    .map((j) => j.body)
+    .filter((j) => j.type === "ai_describe_rows");
   for (const job of jobs) await handleDescribeRowsJob(job);
   const made: (string | number)[] = (await known()).filter((id) => !before.has(id));
   return {

@@ -606,7 +606,6 @@ function AddMenu({
               },
               builtIn("home"),
               builtIn("chat"),
-              builtIn("search"),
               builtIn("inbox"),
               builtIn("calendar"),
               builtIn("updates"),

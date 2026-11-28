@@ -39,6 +39,22 @@ export function SidebarSettings() {
   const agentMode = useAgentWindowMode();
   const [selectedId, setSelectedId] = useState(prefs.activePresetId);
   const selected = prefs.presets.find((p) => p.id === selectedId) ?? prefs.presets[0]!;
+  // The page open behind the dialog can be made the start page; one chosen earlier stays listed.
+  const openPage = /^\/([0-9A-HJKMNP-TV-Z]{26})(?:\/|$)/.exec(
+    typeof window === "undefined" ? "" : window.location.pathname,
+  )?.[1];
+  const startOptions = [
+    { value: "home", label: "Home" },
+    { value: "last", label: "Last page I visited" },
+    { value: "chat", label: "Chat" },
+    { value: "calendar", label: "Calendar" },
+    { value: "inbox", label: "Inbox" },
+    { value: "updates", label: "Updates" },
+    ...(openPage ? [{ value: `page:${openPage}`, label: "The page I have open" }] : []),
+    ...(prefs.startPage.startsWith("page:") && prefs.startPage !== `page:${openPage}`
+      ? [{ value: prefs.startPage, label: "A page I chose earlier" }]
+      : []),
+  ];
 
   const setPreset = (id: string, patch: Partial<SidebarPreset>) =>
     updateSidebarPrefs((prev) => ({
@@ -83,8 +99,25 @@ export function SidebarSettings() {
   return (
     <SettingsPage
       title="Sidebar"
-      description="Choose what appears in the sidebar and how it behaves. Changes apply right away."
+      description="Choose what appears in the sidebar and how it behaves. Changes apply right away, and are kept for you in each workspace separately."
     >
+      <SettingsSection
+        title="Start page"
+        description="Where this workspace opens when you launch it, instead of Home. Moving around inside Easel is unaffected."
+      >
+        <SettingsRow
+          label="Open on launch"
+          description="Pick a screen, the page you were last on, or the page you have open now."
+          control={
+            <Select
+              value={prefs.startPage}
+              onValueChange={(startPage) => updateSidebarPrefs({ startPage })}
+              options={startOptions}
+            />
+          }
+        />
+      </SettingsSection>
+
       <SettingsSection
         title="Layouts"
         description="Each layout is its own arrangement of the sidebar. With more than one, switch between them from the workspace menu, under Appearance."

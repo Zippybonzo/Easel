@@ -89,8 +89,26 @@ export type SidebarPrefs = {
   collapsedByDefault: SidebarSectionId[];
   hiddenTeamspaces: string[];
   teamspaceOrder: string[];
+  /**
+   * Where a fresh load of the workspace opens: "home", "last" (the page you were last on), one of
+   * the screens (`START_SCREENS`), or `page:<id>`. Kept with the layout because both belong to
+   * one person in one workspace.
+   */
+  startPage: string;
   updatedAt: number;
 };
+
+export const START_SCREENS = ["chat", "calendar", "inbox", "updates", "templates"] as const;
+const START_PAGE = /^page:[0-9A-HJKMNP-TV-Z]{26}$/;
+
+/** A start page this version knows how to open; anything else falls back to Home. */
+export const validStartPage = (value: unknown): string =>
+  typeof value === "string" &&
+  (value === "last" ||
+    (START_SCREENS as readonly string[]).includes(value) ||
+    START_PAGE.test(value))
+    ? value
+    : "home";
 
 export const DEFAULT_PRESET_ID = "home";
 /**
@@ -131,6 +149,7 @@ export const defaultSidebarPrefs = (): SidebarPrefs => ({
   collapsedByDefault: [],
   hiddenTeamspaces: [],
   teamspaceOrder: [],
+  startPage: "home",
   updatedAt: 0,
 });
 
@@ -324,6 +343,7 @@ export function normalizeSidebarPrefs(value: unknown): SidebarPrefs {
       : [],
     hiddenTeamspaces: idList(value.hiddenTeamspaces),
     teamspaceOrder: idList(value.teamspaceOrder),
+    startPage: validStartPage(value.startPage),
     updatedAt:
       typeof value.updatedAt === "number" && Number.isFinite(value.updatedAt) ? value.updatedAt : 0,
   };

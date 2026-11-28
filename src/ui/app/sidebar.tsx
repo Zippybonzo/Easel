@@ -564,7 +564,7 @@ export const Sidebar = memo(function Sidebar({
   const [resizing, setResizing] = useState(false);
   const [animate, setAnimate] = useState(false);
   const [data, setData] = useState(tree);
-  const [prefs, updatePrefs] = useSidebarPrefs(data.prefs);
+  const [prefs, updatePrefs] = useSidebarPrefs(data.prefs, workspace.id);
   const preset = activePreset(prefs);
   const items = useMemo(() => visibleItems(prefs), [prefs]);
   const [inboxOpen, setInboxOpen] = useState(false);
@@ -978,34 +978,6 @@ export const Sidebar = memo(function Sidebar({
   ];
 
   const privateHome: Container = { parentType: "workspace_private", parentId: null };
-  const newEntries: MenuInput[] = [
-    {
-      type: "item",
-      label: "New page",
-      icon: <FileText size={15} />,
-      shortcut: NEW_PAGE_COMBO,
-      onSelect: () => createPage(privateHome),
-    },
-    {
-      type: "item",
-      label: "New database",
-      icon: <Database size={15} />,
-      onSelect: () => createDatabase(privateHome),
-    },
-    {
-      type: "item",
-      label: "New base",
-      icon: <Grid3X3 size={15} />,
-      onSelect: () => createBase(privateHome),
-    },
-    {
-      type: "item",
-      label: "New from template",
-      icon: <LayoutTemplate size={15} />,
-      onSelect: () => openTemplates({ parentType: "workspace_private", parentId: null }),
-    },
-  ];
-
   const openSettings = () =>
     window.dispatchEvent(new CustomEvent("easel:open-settings", { detail: "" }));
   const settingsPath = workspacePath(workspace.slug, "settings");
@@ -1095,16 +1067,8 @@ export const Sidebar = memo(function Sidebar({
     }
     switch (id) {
       case "search":
-        return (
-          <span key={id} className="contents" data-tour="search">
-            <NavButton
-              icon={<Search size={16} />}
-              label="Search"
-              hint={formatCombo("mod+k")}
-              onClick={onOpenSearch}
-            />
-          </span>
-        );
+        // Search lives at the top of the sidebar now; layouts saved with it just skip it.
+        return null;
       case "home":
         return (
           <NavLink
@@ -1358,7 +1322,7 @@ export const Sidebar = memo(function Sidebar({
   const available = useAvailable({ canChat, aiHub, guest });
   // The active layout's items, as runs of shortcuts and single sections, in its own order. The
   // shortcuts after the last section are the quieter ones (Updates, Trash…) and sit at the foot.
-  const shownItems = items.filter((id) => !isBuiltIn(id) || available(id));
+  const shownItems = items.filter((id) => id !== "search" && (!isBuiltIn(id) || available(id)));
   const groups: { kind: "nav" | "section"; ids: SidebarItemId[] }[] = [];
   for (const id of shownItems) {
     const kind = itemKind(id);
@@ -1367,6 +1331,14 @@ export const Sidebar = memo(function Sidebar({
     else groups.push({ kind, ids: [id] });
   }
   const lastSection = groups.map((g) => g.kind).lastIndexOf("section");
+  // The quieter rows after the last section are pinned to the foot rather than scrolling away.
+  const footGroup =
+    lastSection !== -1 &&
+    groups.length - 1 > lastSection &&
+    groups[groups.length - 1]!.kind === "nav"
+      ? groups[groups.length - 1]!
+      : null;
+  const bodyGroups = footGroup ? groups.slice(0, -1) : groups;
   const known = useCallback((id: string) => findNode(data, id), [data]);
 
   // Editing a layout in place (the tabs' "Edit layout", a new layout, Settings > Sidebar).
@@ -1425,6 +1397,68 @@ export const Sidebar = memo(function Sidebar({
     else openAgent({ fresh: true });
     if (mobile) onMobileClose?.();
   };
+
+  // The header's New button: what to make, as Notion's does. Chat only where there is an agent.
+  const createEntries: MenuInput[] = [
+    {
+      type: "item",
+      label: "Page",
+      icon: <FileText size={15} />,
+      shortcut: NEW_PAGE_COMBO,
+      onSelect: () => createPage(privateHome),
+    },
+    ...(canChat
+      ? [
+          {
+            type: "item" as const,
+            label: "Chat",
+            icon: <MessageSquarePlus size={15} />,
+            onSelect: startChat,
+          },
+        ]
+      : []),
+    {
+      type: "item",
+      label: "Database",
+      icon: <Database size={15} />,
+      onSelect: () => createDatabase(privateHome),
+    },
+    {
+      type: "item",
+      label: "Base",
+      icon: <Grid3X3 size={15} />,
+      onSelect: () => createBase(privateHome),
+    },
+    { type: "separator" },
+    {
+      type: "item",
+      label: "From template",
+      icon: <LayoutTemplate size={15} />,
+      onSelect: () => openTemplates({ parentType: "workspace_private", parentId: null }),
+    },
+  ];
+  const newButton = (
+    <Menu>
+      <Tooltip label="New" shortcut={NEW_PAGE_COMBO}>
+        <MenuTrigger asChild>
+          <button
+            type="button"
+            aria-label="New"
+            data-tour="page"
+            className={cn(
+              headerButtonClass({ size: mobile ? "touch" : "default" }),
+              "data-[state=open]:bg-[var(--sidebar-active)] data-[state=open]:text-[var(--text-primary)]",
+            )}
+          >
+            <SquarePen size={16} />
+          </button>
+        </MenuTrigger>
+      </Tooltip>
+      <MenuContent align="start" className="w-[200px]">
+        <MenuEntries entries={createEntries} />
+      </MenuContent>
+    </Menu>
+  );
 
   const peekable = collapsed && !mobile && prefs.peekOnHover;
   // The floating look, kept when the sidebar is pinned open (it always has it while peeking).
@@ -1500,9 +1534,12 @@ export const Sidebar = memo(function Sidebar({
                 </div>
               </WorkspaceContextMenu>
               {mobile ? (
-                <HeaderButton label="Close navigation" onClick={onMobileClose} size="touch">
-                  <X size={16} />
-                </HeaderButton>
+                <>
+                  {newButton}
+                  <HeaderButton label="Close navigation" onClick={onMobileClose} size="touch">
+                    <X size={16} />
+                  </HeaderButton>
+                </>
               ) : collapsed ? (
                 <HeaderButton
                   label="Keep sidebar open"
@@ -1566,8 +1603,20 @@ export const Sidebar = memo(function Sidebar({
                   >
                     <PanelLeft size={16} />
                   </HeaderButton>
+                  {newButton}
                 </>
               )}
+            </div>
+            <div className="px-2 pb-1.5" data-tour="search">
+              <button
+                type="button"
+                onClick={onOpenSearch}
+                className="easel-sidebar-search easel-press"
+              >
+                <Search size={15} className="shrink-0" />
+                <span className="min-w-0 flex-1 truncate text-left">Search</span>
+                {mobile ? null : <kbd>{formatCombo("mod+k")}</kbd>}
+              </button>
             </div>
             <LayoutTabs
               presets={prefs.presets}
@@ -1596,17 +1645,11 @@ export const Sidebar = memo(function Sidebar({
               />
             ) : (
               <>
-                {groups.map((group, index) =>
+                {bodyGroups.map((group) =>
                   group.kind === "nav" ? (
                     <div
                       key={group.ids.join()}
-                      className={cn(
-                        "easel-sidebar-navgroup flex flex-col gap-px",
-                        lastSection !== -1 &&
-                          index > lastSection &&
-                          index === groups.length - 1 &&
-                          "easel-sidebar-bottom",
-                      )}
+                      className="easel-sidebar-navgroup flex flex-col gap-px"
                     >
                       {group.ids.map(renderItem)}
                     </div>
@@ -1641,38 +1684,11 @@ export const Sidebar = memo(function Sidebar({
                   initial={tree.onboarding}
                   onCloseDrawer={mobile ? onMobileClose : undefined}
                 />
-                <div className="flex items-center gap-1.5">
-                  {canChat ? (
-                    <button
-                      type="button"
-                      onClick={startChat}
-                      className="easel-sidebar-float easel-press flex min-w-0 flex-1 items-center gap-2 rounded-full pl-3 pr-4 text-[14px] font-medium"
-                    >
-                      <MessageSquarePlus
-                        size={16}
-                        className="shrink-0 text-[var(--text-secondary)]"
-                      />
-                      <span className="truncate">New chat</span>
-                    </button>
-                  ) : (
-                    <span className="flex-1" />
-                  )}
-                  <EntriesContextMenu entries={newEntries}>
-                    <span className="contents" data-tour="page">
-                      <Tooltip label="New page" shortcut={NEW_PAGE_COMBO} side="top">
-                        <button
-                          type="button"
-                          aria-label="New page"
-                          onClick={() => createPage(privateHome)}
-                          className="easel-sidebar-float easel-press flex shrink-0 items-center justify-center rounded-full"
-                          data-round
-                        >
-                          <SquarePen size={16} />
-                        </button>
-                      </Tooltip>
-                    </span>
-                  </EntriesContextMenu>
-                </div>
+                {footGroup ? (
+                  <div className="easel-sidebar-foot flex flex-col gap-px">
+                    {footGroup.ids.map(renderItem)}
+                  </div>
+                ) : null}
               </>
             )}
           </div>
