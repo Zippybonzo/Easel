@@ -63,3 +63,19 @@ describe("isFreshLoad", () => {
     );
   });
 });
+
+describe("foot rows", () => {
+  it("default to the ⋯ menu, keep only known ids, and remember what moved out", () => {
+    expect(defaultSidebarPrefs().footMenu).toEqual(["updates", "templates", "trash", "settings"]);
+    expect(normalizeSidebarPrefs({}).footMenu).toEqual([
+      "updates",
+      "templates",
+      "trash",
+      "settings",
+    ]);
+    expect(normalizeSidebarPrefs({ footMenu: ["trash", "home", "trash"] }).footMenu).toEqual([
+      "trash",
+    ]);
+    expect(normalizeSidebarPrefs({ footMenu: [] }).footMenu).toEqual([]);
+  });
+});

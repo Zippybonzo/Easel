@@ -62,6 +62,7 @@ import {
   Settings,
   Settings2,
   SquarePen,
+  Trash2,
   UserPlus,
   X,
 } from "@/ui/icons";
@@ -1460,6 +1461,86 @@ export const Sidebar = memo(function Sidebar({
     </Menu>
   );
 
+  // The quieter rows either sit under the list or tuck into the ⋯ menu beside the workspace
+  // switcher (Settings > Sidebar). The menu always has the way to the sidebar's settings.
+  const footIds = footGroup?.ids ?? [];
+  const footRows = footIds.filter((id) => !prefs.footMenu.includes(id as never));
+  const footMenuIds = footIds.filter((id) => prefs.footMenu.includes(id as never));
+  const moreEntries: MenuInput[] = [
+    ...footMenuIds.flatMap((id): MenuInput[] => {
+      switch (id) {
+        case "updates":
+          return [
+            {
+              type: "item",
+              label: "Updates",
+              icon: <Clock3 size={15} />,
+              onSelect: () => router.push(screenPath("updates")),
+            },
+          ];
+        case "templates":
+          return [
+            {
+              type: "item",
+              label: "Templates",
+              icon: <LayoutTemplate size={15} />,
+              onSelect: () => router.push(screenPath("templates")),
+            },
+          ];
+        case "trash":
+          return [
+            {
+              type: "item",
+              label: "Trash",
+              icon: <Trash2 size={15} />,
+              onSelect: () => router.push(workspacePath(workspace.slug, "trash")),
+            },
+          ];
+        case "settings":
+          return [
+            {
+              type: "item",
+              label: "Settings",
+              icon: <Settings size={15} />,
+              shortcut: "mod+,",
+              onSelect: openSettings,
+            },
+          ];
+        default:
+          return [];
+      }
+    }),
+    ...(footMenuIds.length ? [{ type: "separator" } as MenuInput] : []),
+    {
+      type: "item",
+      label: "Sidebar settings",
+      icon: <Settings2 size={15} />,
+      onSelect: () =>
+        window.dispatchEvent(new CustomEvent("easel:open-settings", { detail: "sidebar" })),
+    },
+  ];
+  const moreButton = (
+    <Menu>
+      <Tooltip label="More" side="top">
+        <MenuTrigger asChild>
+          <button
+            type="button"
+            aria-label="More"
+            className={cn(
+              headerButtonClass({ size: mobile ? "touch" : "default" }),
+              "data-[state=open]:bg-[var(--sidebar-active)] data-[state=open]:text-[var(--text-primary)]",
+            )}
+          >
+            <MoreHorizontal size={16} />
+          </button>
+        </MenuTrigger>
+      </Tooltip>
+      <MenuContent side="top" align="end" className="w-[210px]">
+        <MenuEntries entries={moreEntries} />
+      </MenuContent>
+    </Menu>
+  );
+
   const peekable = collapsed && !mobile && prefs.peekOnHover;
   // The floating look, kept when the sidebar is pinned open (it always has it while peeking).
   const floating = !mobile && prefs.floating;
@@ -1528,81 +1609,24 @@ export const Sidebar = memo(function Sidebar({
         >
           <div className="easel-sidebar-header shrink-0">
             <div className="flex h-[var(--topbar-height)] items-center gap-1 px-2">
-              <WorkspaceContextMenu>
-                <div className="flex min-w-0 flex-1">
-                  <AccountMenu mobile={mobile} side="bottom" />
-                </div>
-              </WorkspaceContextMenu>
               {mobile ? (
                 <>
+                  <span className="flex-1" />
                   {newButton}
                   <HeaderButton label="Close navigation" onClick={onMobileClose} size="touch">
                     <X size={16} />
                   </HeaderButton>
                 </>
-              ) : collapsed ? (
-                <HeaderButton
-                  label="Keep sidebar open"
-                  shortcut="mod+\"
-                  onClick={() => onCollapsedChange(false)}
-                >
-                  <ChevronsRight size={16} />
-                </HeaderButton>
               ) : (
                 <>
-                  <Menu>
-                    <Tooltip label="Sidebar appearance">
-                      <MenuTrigger asChild>
-                        <button
-                          type="button"
-                          aria-label="Sidebar appearance"
-                          className={cn(
-                            headerButtonClass({}),
-                            "data-[state=open]:bg-[var(--sidebar-active)]",
-                          )}
-                        >
-                          <MoreHorizontal size={16} />
-                        </button>
-                      </MenuTrigger>
-                    </Tooltip>
-                    <MenuContent align="end" className="w-[230px]">
-                      <MenuLabel>Appearance</MenuLabel>
-                      <MenuCheckboxItem
-                        checked={prefs.floating}
-                        onCheckedChange={(floating) => updatePrefs({ floating })}
-                        description="Inset and rounded, like when you peek at it"
-                      >
-                        Floating sidebar
-                      </MenuCheckboxItem>
-                      <MenuCheckboxItem
-                        checked={prefs.density === "compact"}
-                        onCheckedChange={(on) =>
-                          updatePrefs({ density: on ? "compact" : "comfortable" })
-                        }
-                      >
-                        Compact rows
-                      </MenuCheckboxItem>
-                      <MenuCheckboxItem
-                        checked={prefs.indentGuides}
-                        onCheckedChange={(indentGuides) => updatePrefs({ indentGuides })}
-                      >
-                        Indent guides
-                      </MenuCheckboxItem>
-                      <MenuCheckboxItem
-                        checked={prefs.showCounts}
-                        onCheckedChange={(showCounts) => updatePrefs({ showCounts })}
-                      >
-                        Page counts
-                      </MenuCheckboxItem>
-                    </MenuContent>
-                  </Menu>
                   <HeaderButton
-                    label="Close sidebar"
-                    shortcut="mod+\"
-                    onClick={() => onCollapsedChange(true)}
+                    label={collapsed ? "Keep sidebar open" : "Close sidebar"}
+                    shortcut="mod+\\"
+                    onClick={() => onCollapsedChange(!collapsed)}
                   >
-                    <PanelLeft size={16} />
+                    {collapsed ? <ChevronsRight size={16} /> : <PanelLeft size={16} />}
                   </HeaderButton>
+                  <span className="flex-1" />
                   {newButton}
                 </>
               )}
@@ -1684,11 +1708,17 @@ export const Sidebar = memo(function Sidebar({
                   initial={tree.onboarding}
                   onCloseDrawer={mobile ? onMobileClose : undefined}
                 />
-                {footGroup ? (
-                  <div className="easel-sidebar-foot flex flex-col gap-px">
-                    {footGroup.ids.map(renderItem)}
+                <div className="easel-sidebar-foot flex flex-col gap-px">
+                  {footRows.map(renderItem)}
+                  <div className="flex items-center gap-1 pt-1">
+                    <WorkspaceContextMenu>
+                      <div className="flex min-w-0 flex-1">
+                        <AccountMenu mobile={mobile} side="top" />
+                      </div>
+                    </WorkspaceContextMenu>
+                    {moreButton}
                   </div>
-                ) : null}
+                </div>
               </>
             )}
           </div>

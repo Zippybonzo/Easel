@@ -5,6 +5,7 @@ import { cn } from "@/lib/cn";
 import { apiGet } from "@/lib/fetcher";
 import {
   DEFAULT_PRESET_ID,
+  FOOT_IDS,
   MAX_PRESETS,
   RECENTS_LIMITS,
   SIDEBAR_ITEMS,
@@ -187,6 +188,35 @@ export function SidebarSettings() {
         </div>
       </SettingsSection>
 
+      <SettingsSection
+        title="Bottom of the sidebar"
+        description="Updates, Templates, Trash and Settings can sit under the list or tuck into the ⋯ menu at the bottom. A layout can still hide any of them."
+      >
+        {FOOT_IDS.map((id) => (
+          <SettingsRow
+            key={id}
+            label={SIDEBAR_ITEMS[id].label}
+            control={
+              <Select
+                value={prefs.footMenu.includes(id) ? "menu" : "sidebar"}
+                onValueChange={(where) =>
+                  updateSidebarPrefs((prev) => ({
+                    footMenu:
+                      where === "menu"
+                        ? [...prev.footMenu.filter((f) => f !== id), id]
+                        : prev.footMenu.filter((f) => f !== id),
+                  }))
+                }
+                options={[
+                  { value: "sidebar", label: "In the sidebar" },
+                  { value: "menu", label: "In the ⋯ menu" },
+                ]}
+              />
+            }
+          />
+        ))}
+      </SettingsSection>
+
       <SettingsSection title="Behaviour">
         <SettingsRow
           label="Density"
@@ -201,6 +231,18 @@ export function SidebarSettings() {
                 { value: "comfortable", label: "Comfortable" },
                 { value: "compact", label: "Compact" },
               ]}
+            />
+          }
+        />
+        <SettingsRow
+          label="Floating sidebar"
+          description="Inset and rounded, like when you peek at it."
+          htmlFor="sbs-floating"
+          control={
+            <Switch
+              id="sbs-floating"
+              checked={prefs.floating}
+              onCheckedChange={(floating) => updateSidebarPrefs({ floating })}
             />
           }
         />

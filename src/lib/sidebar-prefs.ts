@@ -59,7 +59,7 @@ const HIDDEN_BY_DEFAULT = new Set<SidebarBuiltInId>([
   "new-database",
 ]);
 /** The quieter rows that sit at the foot of the sidebar. */
-const FOOT_IDS: SidebarBuiltInId[] = ["updates", "templates", "trash", "settings"];
+export const FOOT_IDS: SidebarBuiltInId[] = ["updates", "templates", "trash", "settings"];
 /** What the tab row once held (layout 2), in the order it showed them. */
 const TOP_IDS: SidebarBuiltInId[] = ["search", "home", "chat", "calendar", "inbox"];
 
@@ -95,6 +95,11 @@ export type SidebarPrefs = {
    * one person in one workspace.
    */
   startPage: string;
+  /**
+   * Which of the foot rows (`FOOT_IDS`) live in the "⋯" menu at the bottom instead of as rows
+   * in the sidebar. A row a layout hides stays hidden either way.
+   */
+  footMenu: SidebarBuiltInId[];
   updatedAt: number;
 };
 
@@ -150,6 +155,7 @@ export const defaultSidebarPrefs = (): SidebarPrefs => ({
   hiddenTeamspaces: [],
   teamspaceOrder: [],
   startPage: "home",
+  footMenu: [...FOOT_IDS],
   updatedAt: 0,
 });
 
@@ -344,6 +350,9 @@ export function normalizeSidebarPrefs(value: unknown): SidebarPrefs {
     hiddenTeamspaces: idList(value.hiddenTeamspaces),
     teamspaceOrder: idList(value.teamspaceOrder),
     startPage: validStartPage(value.startPage),
+    footMenu: Array.isArray(value.footMenu)
+      ? FOOT_IDS.filter((id) => (value.footMenu as unknown[]).includes(id))
+      : base.footMenu,
     updatedAt:
       typeof value.updatedAt === "number" && Number.isFinite(value.updatedAt) ? value.updatedAt : 0,
   };
