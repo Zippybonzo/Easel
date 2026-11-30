@@ -24,6 +24,7 @@ const { duplicatePage } = await import("@/server/db/queries/pages");
 const databaseRoute = await import("@app/api/databases/[databaseId]/route");
 const sourcesRoute = await import("@app/api/databases/[databaseId]/sources/route");
 const sourceRoute = await import("@app/api/databases/[databaseId]/sources/[sourceId]/route");
+const propsRoute = await import("@app/api/databases/[databaseId]/properties/route");
 const viewsRoute = await import("@app/api/databases/[databaseId]/views/route");
 const viewRoute = await import("@app/api/views/[viewId]/route");
 const queryRoute = await import("@app/api/databases/[databaseId]/query/route");
@@ -303,6 +304,94 @@ describe("data sources", () => {
       copiedChild!.id,
     ]);
     expect(copiedPage.parent_type).toBe("page");
+  });
+});
+
+describe("duplicating a container with related sources", () => {
+  it("points relations and rollups between its sources at the copies", async () => {
+    const crm = await newDatabase("CRM");
+    const contacts = (await addSource(crm, { mode: "new", title: "Contacts" })).body.sourceId;
+    const seats = await createProperty({
+      databaseId: crm,
+      name: "Seats",
+      type: "number",
+      actorId: "ann",
+    });
+    const company = (
+      await call(propsRoute.POST, {
+        params: { databaseId: contacts },
+        body: {
+          name: "Company",
+          type: "relation",
+          config: { targetDatabaseId: crm, twoWay: true, limit: "multiple" },
+        },
+      })
+    ).body.property;
+    const total = (
+      await call(propsRoute.POST, {
+        params: { databaseId: contacts },
+        body: {
+          name: "Seats",
+          type: "rollup",
+          config: {
+            relationPropertyId: company.id,
+            targetPropertyId: seats.id,
+            function: "sum",
+          },
+        },
+      })
+    ).body.property;
+    const outside = await newDatabase("Outside");
+    const external = (
+      await call(propsRoute.POST, {
+        params: { databaseId: contacts },
+        body: {
+          name: "Partner",
+          type: "relation",
+          config: { targetDatabaseId: outside, twoWay: true, limit: "multiple" },
+        },
+      })
+    ).body.property;
+
+    const copy = await duplicatePage(crm, "ann");
+    const dto = await load(copy.id);
+    const [copiedSelf, copiedContacts] = dto.sources!;
+    const find = (source: typeof copiedSelf, name: string) =>
+      source!.properties.find((p) => p.name === name)!;
+
+    const toSelf = find(copiedContacts, "Company");
+    const mirror = find(copiedSelf, "Contacts");
+    expect(toSelf.config).toMatchObject({
+      targetDatabaseId: copiedSelf!.id,
+      twoWay: true,
+      syncedPropertyId: mirror.id,
+    });
+    expect(mirror.config).toMatchObject({
+      targetDatabaseId: copiedContacts!.id,
+      twoWay: true,
+      syncedPropertyId: toSelf.id,
+    });
+    expect(find(copiedContacts, "Seats").config).toMatchObject({
+      relationPropertyId: toSelf.id,
+      targetPropertyId: find(copiedSelf, "Seats").id,
+    });
+    // A relation to a database outside the copy stays on it, but its mirror isn't the copy's.
+    expect(find(copiedContacts, "Partner").config).toMatchObject({
+      targetDatabaseId: outside,
+      twoWay: false,
+      syncedPropertyId: null,
+    });
+
+    // The original is untouched.
+    const original = await load(crm);
+    expect(original.sources![1]!.properties.find((p) => p.id === company.id)!.config).toMatchObject(
+      { targetDatabaseId: crm, syncedPropertyId: expect.any(String) },
+    );
+    expect(original.sources![1]!.properties.find((p) => p.id === total.id)!.config).toMatchObject({
+      relationPropertyId: company.id,
+      targetPropertyId: seats.id,
+    });
+    expect(external.config.twoWay).toBe(true);
   });
 });
 

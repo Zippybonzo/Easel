@@ -54,6 +54,7 @@ import {
 } from "../schema";
 import { recordActivity } from "./activity";
 import { openThreadCount } from "./comments";
+import { rebuildDependencyGraph } from "./recompute";
 
 export type PageRow = typeof pages.$inferSelect;
 
@@ -531,7 +532,62 @@ export async function duplicatePage(
       source.workspaceId,
       options.withChildren === false ? 1 : await copyableCount(pageId),
     );
-  return copyPage(source, actorId, options);
+  const copied: CopiedSchemas = new Map();
+  const copy = await copyPage(source, actorId, options, copied);
+  await rewireCopiedProperties(copied);
+  return copy;
+}
+
+/**
+ * A copied property keeps its config verbatim, so a relation still pointed at the original
+ * database (and its two-way mirror) and a rollup still read the original's relation. Once every
+ * schema in the copied tree exists, point them at the copies. A relation to a database outside
+ * the tree keeps its target but becomes one-way: its mirror belongs to the original.
+ */
+async function rewireCopiedProperties(copied: CopiedSchemas): Promise<void> {
+  if (!copied.size) return;
+  const databaseIds = new Map([...copied].map(([from, c]) => [from, c.id]));
+  const propertyIds = new Map<string, string>();
+  for (const c of copied.values()) for (const [from, to] of c.ids) propertyIds.set(from, to);
+
+  const now = nowIso();
+  for (const { id: databaseId } of copied.values()) {
+    const wired = await db()
+      .select()
+      .from(properties)
+      .where(
+        and(
+          eq(properties.databaseId, databaseId),
+          inArray(properties.type, ["relation", "rollup"]),
+        ),
+      );
+    const updates = wired.flatMap((p) => {
+      const config = { ...(p.configJson ?? {}) } as Record<string, any>;
+      if (p.type === "relation") {
+        const target = config.targetDatabaseId as string | null | undefined;
+        const inTree = !!target && databaseIds.has(target);
+        if (inTree) config.targetDatabaseId = databaseIds.get(target)!;
+        if (config.syncedPropertyId) {
+          if (inTree) config.syncedPropertyId = propertyIds.get(config.syncedPropertyId) ?? null;
+          else config.syncedPropertyId = null;
+        }
+        if (!config.syncedPropertyId) config.twoWay = false;
+      } else {
+        for (const key of ["relationPropertyId", "targetPropertyId"])
+          if (config[key]) config[key] = propertyIds.get(config[key]) ?? config[key];
+      }
+      return JSON.stringify(config) === JSON.stringify(p.configJson ?? {})
+        ? []
+        : [
+            db()
+              .update(properties)
+              .set({ configJson: config, updatedAt: now })
+              .where(eq(properties.id, p.id)),
+          ];
+    });
+    if (updates.length) await db().batch(updates as [any, ...any[]]);
+    await rebuildDependencyGraph(databaseId);
+  }
 }
 
 async function copyableCount(rootId: string): Promise<number> {
