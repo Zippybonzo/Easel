@@ -19,8 +19,7 @@ export async function GET(request: Request) {
 
   const ctx = await requireMail({ workspaceId }).catch(() => null);
   if (!ctx) return Response.redirect(`${origin}/login`, 302);
-  const back = (query: string) =>
-    Response.redirect(`${origin}/w/${ctx.ws.workspace.slug}/mail?${query}`, 302);
+  const back = (query: string) => Response.redirect(`${origin}/mail?${query}`, 302);
 
   const code = url.searchParams.get("code");
   if (url.searchParams.get("error")) return back("error=outlook_denied");

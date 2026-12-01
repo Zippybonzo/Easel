@@ -286,6 +286,10 @@ const MAX_TEXT = 400_000;
 const snippetFor = (m: IncomingMessage): string =>
   snippetOf(m.text?.trim() || (m.html ? htmlToText(m.html) : ""));
 
+/** "Re: x", "Fwd: x", "AW: x"… */
+export const looksLikeReply = (subject: string | null | undefined): boolean =>
+  /^\s*(re|fwd?|aw|sv|vs|antw)\s*(\[\d+\])?\s*:/i.test(subject ?? "");
+
 /** Where a worker message belongs: the thread it replies to, else a recent one on the subject. */
 async function findThread(
   account: MailAccountRow,
@@ -299,8 +303,11 @@ async function findThread(
     );
     if (hit) return { id: hit.thread_id };
   }
-  // No reply headers (some clients drop them): the same subject with the same other party,
-  // within two weeks, is still the same conversation.
+  // No reply headers we know (some clients drop them): a message that *says* it is a reply
+  // ("Re: …", "Fwd: …") joins a recent conversation on the same subject with the same other
+  // party. A fresh message never does: receipts, alerts and newsletters reuse subjects, and
+  // joining on the sender alone merged unrelated mail into one conversation.
+  if (!looksLikeReply(m.subject)) return null;
   const key = subjectKey(m.subject);
   if (!key) return null;
   const other = (m.outgoing ? m.to[0]?.address : m.from.address)?.toLowerCase();
@@ -531,4 +538,140 @@ export async function ownedThread(ctx: MailCtx, id: string) {
       ),
     )
     .get();
+}
+
+// ── Repair: conversations joined by subject alone ──────────────────────────────────────────────
+
+type SplitMsg = {
+  id: string;
+  thread_id: string;
+  header_id: string | null;
+  in_reply_to: string | null;
+  references_json: string | null;
+  subject: string;
+  from_address: string;
+  to_json: string;
+  outgoing: number;
+  sent_at: string;
+};
+
+const FORTNIGHT_MS = 14 * 86_400_000;
+
+/**
+ * Splits worker and IMAP conversations that the old subject-and-sender rule joined although
+ * nothing linked them: each message stays with the messages it replies to (by Message-ID), or,
+ * when it says it is a reply and has no headers we know, with a recent one on its subject and
+ * correspondent. Everything else starts its own conversation, keeping the thread's folder,
+ * star and labels. Idempotent: threads that are already right are left alone.
+ * Returns the ids of every thread touched (old and new), for mirroring.
+ */
+export async function splitMisjoinedThreads(userId: string, limit = 400): Promise<string[]> {
+  const threads = await all<{
+    id: string;
+    workspace_id: string;
+    account_id: string;
+    in_inbox: number;
+    trashed: number;
+    spam: number;
+    starred: number;
+  }>(
+    `SELECT t.id, t.workspace_id, t.account_id, t.in_inbox, t.trashed, t.spam, t.starred
+       FROM mail_threads t JOIN mail_accounts a ON a.id = t.account_id
+      WHERE t.user_id = ? AND t.message_count > 1 AND t.external_id IS NULL
+        AND a.kind IN ('worker', 'imap', 'retired')
+      ORDER BY t.last_message_at DESC LIMIT ?`,
+    [userId, limit],
+  );
+  const touched: string[] = [];
+  for (const t of threads) {
+    const msgs = await all<SplitMsg>(
+      `SELECT id, thread_id, header_id, in_reply_to, references_json, subject, from_address, to_json,
+              outgoing, sent_at FROM mail_messages WHERE thread_id = ? ORDER BY sent_at ASC`,
+      [t.id],
+    );
+    const groups: {
+      headers: Set<string>;
+      key: string;
+      others: Set<string>;
+      lastAt: number;
+      ids: string[];
+    }[] = [];
+    for (const msg of msgs) {
+      const refs = [
+        ...((): string[] => {
+          try {
+            return JSON.parse(msg.references_json || "[]");
+          } catch {
+            return [];
+          }
+        })(),
+        ...(msg.in_reply_to ? [msg.in_reply_to] : []),
+      ];
+      let other = msg.from_address.toLowerCase();
+      if (msg.outgoing) {
+        try {
+          other = String(JSON.parse(msg.to_json || "[]")[0]?.address ?? "").toLowerCase();
+        } catch {
+          other = "";
+        }
+      }
+      const at = Date.parse(msg.sent_at);
+      const key = subjectKey(msg.subject);
+      let group = groups.find((g) => refs.some((r) => g.headers.has(r)));
+      if (!group && looksLikeReply(msg.subject))
+        group = groups.find(
+          (g) => g.key === key && !!other && g.others.has(other) && at - g.lastAt <= FORTNIGHT_MS,
+        );
+      if (!group) {
+        group = { headers: new Set(), key, others: new Set(), lastAt: at, ids: [] };
+        groups.push(group);
+      }
+      if (msg.header_id) group.headers.add(msg.header_id);
+      if (other) group.others.add(other);
+      group.lastAt = Math.max(group.lastAt, at);
+      group.ids.push(msg.id);
+    }
+    if (groups.length < 2) continue;
+    const labels = await all<{ label_id: string; auto: number; created_at: string }>(
+      "SELECT label_id, auto, created_at FROM mail_thread_labels WHERE thread_id = ?",
+      [t.id],
+    );
+    touched.push(t.id);
+    const now = nowIso();
+    for (const group of groups.slice(1)) {
+      const first_ = msgs.find((m) => m.id === group.ids[0])!;
+      const id = newId();
+      await db()
+        .insert(mailThreads)
+        .values({
+          id,
+          workspaceId: t.workspace_id,
+          userId,
+          accountId: t.account_id,
+          subject: first_.subject || "(no subject)",
+          subjectKey: group.key,
+          lastMessageAt: first_.sent_at,
+          inInbox: t.in_inbox,
+          trashed: t.trashed,
+          spam: t.spam,
+          starred: t.starred,
+          createdAt: now,
+          updatedAt: now,
+        });
+      for (const slice of chunked(group.ids, 80))
+        await run(`UPDATE mail_messages SET thread_id = ? WHERE id IN (${placeholders(slice)})`, [
+          id,
+          ...slice,
+        ]);
+      for (const l of labels)
+        await run(
+          "INSERT OR IGNORE INTO mail_thread_labels (thread_id, label_id, auto, created_at) VALUES (?, ?, ?, ?)",
+          [id, l.label_id, l.auto, l.created_at],
+        );
+      await refreshThread(id);
+      touched.push(id);
+    }
+    await refreshThread(t.id);
+  }
+  return touched;
 }

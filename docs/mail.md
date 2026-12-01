@@ -6,7 +6,37 @@ Worker, and write with the block editor. Every email is a page; everything Easel
 works on it.
 
 Mail is personal and **follows the person**: one mailbox per member, the same in every workspace
-they open it from. Nobody else sees it, and guests have no mailbox.
+they open it from. Nobody else sees it unless they share an email, and guests have no mailbox.
+
+## The Mail app (`/mail`)
+
+Mail is its own app at `/mail`, like the admin console: no workspace sidebar, the same mail from
+any workspace (`/w/<slug>/mail` redirects there). It looks like Notion Mail
+(`src/ui/mail/app/`):
+
+- **Sidebar** — who you are (the menu switches between *All inboxes* and one inbox, adds one,
+  opens settings, goes back to the workspace) and the pen to write; Search; **Views** (the Mail
+  database's own views, Inbox first; ⋯ renames, re-icons, duplicates, deletes; + adds one);
+  **Mail** (All mail, Sent, Drafts, Spam, Trash: views marked `options.mailFolder`, made by
+  `ensureMailFolders` when missing); **Labels** (a quick filter on the open view); Settings.
+- **The list** — the open view's rows drawn as a mailbox (`mail-list.tsx`): a grid without
+  rules, unread dot, sender (with the conversation's count), subject with label chips and any
+  extra properties the view shows, date. A conversation's emails fold into one line (by the
+  hidden *Thread ID* property). Ungrouped date-sorted views split into Today / Yesterday /
+  Last 7 days / Last 30 days / months; a view grouped by Labels gets a section per label with the
+  chip as its heading. Hover shows archive, trash, read/unread, star and labels; ⇧/⌘-click and
+  `x` select, with a bulk bar. Board and calendar views still draw as the database draws them.
+- **The header** — the view's name (its menu), Auto label, search (`/`), the database's own
+  filter and sort editors, display settings, and ⋯ (fold conversations, sections by date,
+  preview text, which inbox).
+- **The reader** — an email opens in a slide-over (`mail-reader.tsx`): subject, labels, the AI
+  summary, the conversation (earlier messages fold to a line), Reply / Reply all / Forward,
+  then **Comments**. *Share* gives a workspace member comment access to that one email's page:
+  they're notified, read the email (just that message, read-only, through
+  `GET /api/mail/rows/:pageId`) and join the discussion. The database properties sit under
+  *Details*.
+- **No page body.** An email's page has no editor anywhere (the reader, the database peek, the
+  full page): the email is the content and comments are for notes.
 
 ## The Mail database
 
@@ -45,14 +75,9 @@ sync or delivery, inline for actions taken in Easel) and turns page edits back i
 actions (`onMailRowEdited`, called from `setPropertyValues`). Mail pages don't count towards
 the workspace's page quota.
 
-An email's page shows the email above its properties (`src/ui/mail/email-panel.tsx`): sender,
-recipients, Reply / Reply all / Forward, archive, delete, star, unread, an AI summary, the
-sanitised message in a sandboxed frame, attachments and the conversation it belongs to. What
-you type in the page body is your own notes on it.
-
-The Mail screen (`/w/<home>/mail`) is a frame around that database: a rail with **New email**,
-the database's views, **Sources** and **Labels** (each a quick filter on the open view, shown and
-reset in the database toolbar), and accounts; the database itself fills the rest.
+Opened as a page (`/<rowId>`), an email shows `src/ui/mail/email-panel.tsx`: its actions, labels,
+the AI summary and the conversation, built from the same pieces as the reader
+(`src/ui/mail/email-view.tsx`).
 
 Auto labels: describe what belongs ("Recruiting: candidates, interviews, offers") and the AI files
 new mail under it, then catches up on the last 25 inbox threads when the label is created or its
@@ -73,6 +98,19 @@ feature on for the workspace. Thread summaries use the Writing tools feature.
 
 Tokens are sealed with `SESSION_SECRET` (AES-GCM, `src/server/ai/secrets.ts`) before they reach D1.
 Rotating the secret means reconnecting accounts.
+
+The guided version of these steps, with this deployment's own redirect URI ready to copy, is in
+Mail → Settings → **Connecting Google**.
+
+**The whole mailbox.** Connecting runs one ordinary pass (the newest inbox and sent mail) and then
+queues `mail_backfill`: page after page of `threads.list` over everything except Spam and Trash,
+50 conversations a job, fetching only what Easel doesn't hold. Progress shows under Settings →
+Inboxes; an inbox connected before this has an **Import everything** button. Backfilled mail is
+filed quietly (no toasts, no Auto labels).
+
+**Send mail as.** Addresses set up in Gmail → Settings → Accounts → "Send mail as" (verified
+ones) are read every few hours (`settings/sendAs`) and offered in compose's From menu under the
+account; sending as one sets `From` to it and Gmail sends it.
 
 Sync is pull-based: the open tab calls `POST /api/mail/accounts/:id/sync` every minute and the
 `*/10 * * * *` cron queues a `mail_sync` job per account. A pass lists the newest 60 inbox + 20
@@ -170,8 +208,27 @@ the new owner). Every decision is in the admin audit log.
 
 Outbound: the `send_email` binding `EMAIL` (Cloudflare Email Service).
 
-1. `npx wrangler email sending enable zippee.me` (adds the SPF/DKIM records).
+1. `npx wrangler email sending enable zippee.me` (or Dashboard → Compute & AI → Email Service →
+   Onboard domain). This adds Email Sending's own records, separate from Routing's:
+   `TXT cf-bounce.<domain> "v=spf1 include:_spf.mx.cloudflare.net ~all"` and the DKIM key at
+   `cf-bounce._domainkey.<domain>`. Check them with
+   `npx wrangler email sending dns get zippee.me`.
 2. Deploy. Replies keep `In-Reply-To` / `References` so they thread at the recipient.
+
+**Checking DNS.** Mail → Settings → **Domains & sending** looks up every `MAIL_DOMAINS` domain
+over DNS-over-HTTPS (`GET /api/mail/domains`, `src/server/mail/dns-health.ts`): MX to
+`route*.mx.cloudflare.net`, SPF on the root including `_spf.mx.cloudflare.net`, Routing's DKIM
+(`cf2024-1._domainkey`), Sending's SPF and DKIM (`cf-bounce`, `cf-bounce._domainkey`) and DMARC,
+with the record to add for anything missing. One SPF record per name: if Gmail also sends as the
+domain, add `include:_spf.google.com` to the same record. Start DMARC at `p=none`, move to
+`p=quarantine` once SPF and DKIM pass.
+
+Threading: a message joins the conversation it replies to by `In-Reply-To` / `References`. Only a
+message that *says* it is a reply (`Re:`, `Fwd:`, `AW:` …) and carries no headers we know falls
+back to a recent conversation on the same subject with the same correspondent; a fresh message
+never joins by subject (receipts and alerts reuse subjects, which used to merge unrelated mail by
+sender). `mail_rethread` runs once per member to split conversations the old rule merged
+(`splitMisjoinedThreads`) and to give rows their Thread ID.
 
 Received mail is parsed with `postal-mime`; the raw `.eml` and each attachment are kept in R2 under
 `mail/<workspace>/<account>/…` and deleted when the address is removed. Messages up to 25 MB are
@@ -189,9 +246,10 @@ alternative. Pasted images are attached as inline `cid:` parts at send time. Sen
 
 ## Shortcuts
 
-`c` new email · `g i` / `g s` / `g d` / `g a` go to Inbox / Starred or Sent / Drafts / All mail ·
-`⌘/Ctrl+Enter` send · `?` help. Inside a table the database's own keys apply (arrows, Enter to
-open, Space to peek).
+`c` new email · `/` search · `j`/`k` next/previous · `Enter` open · `x` select · `e` archive ·
+`#` trash · `s` star · `⇧U`/`⇧I` unread/read · `r`/`a`/`f` reply/all/forward in the reader ·
+`g i` / `g s` / `g d` / `g a` / `g t` Inbox / Sent / Drafts / All mail / Trash · `⌘/Ctrl+Enter`
+send · `?` help.
 
 ## Where things live
 

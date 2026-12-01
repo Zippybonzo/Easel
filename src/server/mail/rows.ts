@@ -35,6 +35,7 @@ export async function rowDetail(ctx: MailCtx, pageId: string): Promise<MailRowDe
       thread,
       account: account ? toAccountDTO(account) : null,
       chain,
+      messages,
     };
   }
   const draft = await db().query.mailDrafts.findFirst({

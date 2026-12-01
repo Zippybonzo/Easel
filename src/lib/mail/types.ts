@@ -56,6 +56,13 @@ export type AccountDTO = {
   syncError: string | null;
   lastSyncedAt: string | null;
   unread: number;
+  /**
+   * Other addresses this account can send as (Gmail's "Send mail as", e.g. a custom-domain
+   * address set up in Gmail settings). Verified ones only.
+   */
+  aliases?: { address: string; name: string | null }[];
+  /** Bringing in the whole mailbox after connecting (Gmail). */
+  backfill?: { state: "running" | "done" | "error"; imported: number; error?: string | null } | null;
 };
 
 export type LabelDTO = {
@@ -234,6 +241,8 @@ export type SendInput = {
   /** The draft this send finishes; it is deleted once the mail is out. */
   draftId?: string | null;
   accountId: string;
+  /** Send as one of the account's aliases instead of its own address. */
+  fromAddress?: string | null;
   to: Recipient[];
   cc?: Recipient[];
   bcc?: Recipient[];
@@ -323,7 +332,8 @@ export type MailDatabaseInfo = {
     | "attachments"
     | "preview"
     | "summary"
-    | "conversation",
+    | "conversation"
+    | "thread",
     string
   >;
   /** State option ids by name (Inbox, Unread, Starred, Sent, Draft, Scheduled, Archived, Spam, Deleted). */
@@ -378,5 +388,36 @@ export type MailRowDetail =
       account: AccountDTO | null;
       /** The whole conversation, oldest first, with this email in it. */
       chain: ChainItem[];
+      /** Every message of the conversation in full, oldest first (the owner only). */
+      messages?: MessageDTO[];
+      /**
+       * Someone else's email, shared with the viewer: read-only, just this message (no
+       * conversation, no mail actions). Teammates discuss it in the page's comments.
+       */
+      shared?: boolean;
+      /** Who it was shared by (the mailbox's owner), for a shared email. */
+      owner?: { id: string; name: string } | null;
     }
   | { kind: "draft"; draft: DraftDTO };
+
+/** One DNS check on a mail domain (GET /api/mail/domains). */
+export type DomainCheck = {
+  id: string;
+  area: "receive" | "send" | "both";
+  label: string;
+  /** "unknown": the lookup itself failed. */
+  status: "ok" | "warn" | "missing" | "unknown";
+  found: string[];
+  expected: string[];
+  fix: string;
+};
+
+export type DomainHealth = {
+  domain: string;
+  /** Mail to the domain reaches Easel (MX, SPF, DKIM for routing). */
+  receive: boolean;
+  /** Mail from the domain is signed and authorised (Email Sending's SPF and DKIM). */
+  send: boolean;
+  checks: DomainCheck[];
+  checkedAt: string;
+};

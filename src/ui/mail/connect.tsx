@@ -32,8 +32,8 @@ export function GmailCard({ boot, hasAccounts }: { boot: MailBootstrap; hasAccou
             Connect with Google
           </Button>
           <p className="mt-2 text-[12px] text-[var(--text-tertiary)]">
-            Google sign-in isn’t set up for this deployment yet. An admin can add the OAuth
-            credentials (see docs/mail.md).
+            Google sign-in isn’t set up for this deployment yet. Mail settings → Connecting Google
+            walks through it.
           </p>
         </>
       )}
@@ -123,8 +123,8 @@ export function AddressCard({
         </form>
       ) : (
         <p className="mt-3 text-[12px] text-[var(--text-tertiary)]">
-          No mail domain is set up for this deployment yet. See docs/mail.md to route a domain into
-          the Worker.
+          No mail domain is set up for this deployment yet. Mail settings → Domains & sending shows
+          what to add, and docs/mail.md how to route a domain into the Worker.
         </p>
       )}
       {ready && !boot.workerSending ? (

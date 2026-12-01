@@ -255,7 +255,17 @@ export type ViewOptions = Partial<
     MapOptions &
     FeedOptions &
     FormOptions
-> & { ownerBlock?: string; sidebar?: boolean; dashboard?: DashboardOptions };
+> & {
+  ownerBlock?: string;
+  sidebar?: boolean;
+  dashboard?: DashboardOptions;
+  /** Mail: this view is one of the mailbox's fixed folders (inbox, sent, trash…). */
+  mailFolder?: string;
+  /** Mail: fold a conversation's emails into one line (default on). */
+  mailThreads?: boolean;
+  /** Mail: split an ungrouped, date-sorted list into Today, Yesterday, months… (default on). */
+  mailSections?: boolean;
+};
 
 export type PropertyDTO = {
   id: string;

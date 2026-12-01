@@ -12,10 +12,7 @@ export async function GET(request: Request) {
   const ctx = await requireMail().catch(() => null);
   if (!ctx) return Response.redirect(`${origin}/login`, 302);
   if (!googleConfigured())
-    return Response.redirect(
-      `${origin}/w/${ctx.ws.workspace.slug}/mail?error=google_unconfigured`,
-      302,
-    );
+    return Response.redirect(`${origin}/mail?error=google_unconfigured`, 302);
   const state = generateState();
   const verifier = generateCodeVerifier();
   const store = await cookies();
@@ -28,6 +25,6 @@ export async function GET(request: Request) {
   };
   store.set(OAUTH_STATE_COOKIE, state, options);
   store.set(OAUTH_VERIFIER_COOKIE, verifier, options);
-  store.set(MAIL_OAUTH_WORKSPACE_COOKIE, ctx.workspaceId, options);
+  store.set(MAIL_OAUTH_WORKSPACE_COOKIE, ctx.ws.workspace.id, options);
   return Response.redirect(authorizationUrl(origin, state, verifier).toString(), 302);
 }

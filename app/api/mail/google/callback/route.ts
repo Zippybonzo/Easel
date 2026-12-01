@@ -3,7 +3,7 @@ import { publicOrigin } from "@/server/auth/origin";
 import { connectGmail } from "@/server/mail/accounts";
 import { requireMail } from "@/server/mail/context";
 import { exchangeCode } from "@/server/mail/google";
-import { syncAccount } from "@/server/mail/sync";
+import { startBackfill, syncAccount } from "@/server/mail/sync";
 import { cookies } from "next/headers";
 
 const WORKSPACE_COOKIE = "easel_mail_ws";
@@ -20,8 +20,7 @@ export async function GET(request: Request) {
 
   const ctx = await requireMail({ workspaceId }).catch(() => null);
   if (!ctx) return Response.redirect(`${origin}/login`, 302);
-  const back = (query: string) =>
-    Response.redirect(`${origin}/w/${ctx.ws.workspace.slug}/mail?${query}`, 302);
+  const back = (query: string) => Response.redirect(`${origin}/mail?${query}`, 302);
 
   const code = url.searchParams.get("code");
   if (url.searchParams.get("error")) return back("error=google_denied");
@@ -39,6 +38,8 @@ export async function GET(request: Request) {
     });
     // The first pass runs now so the inbox is full by the time the page loads.
     await syncAccount(account).catch(() => 0);
+    // Then the rest of the mailbox, page by page in the background.
+    await startBackfill(account).catch(() => false);
     return back(`connected=${encodeURIComponent(account.address)}`);
   } catch (e) {
     console.error("gmail connect failed", (e as Error)?.message);

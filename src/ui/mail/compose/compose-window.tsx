@@ -124,11 +124,17 @@ export function ComposeWindowView({
     [accounts],
   );
   const firstAccount = useMemo(() => {
-    const wanted = init.accountId ?? readLastFrom();
+    const wanted = init.accountId ?? readLastFrom()?.split("|")[0];
     return senders.find((a) => a.id === wanted) ?? senders[0] ?? null;
   }, [senders, init.accountId]);
 
   const [accountId, setAccountId] = useState<string | null>(firstAccount?.id ?? null);
+  // Sending as one of the account's "send mail as" aliases (Gmail), rather than its own address.
+  const [fromAlias, setFromAlias] = useState<string | null>(() => {
+    const last = readLastFrom();
+    const alias = last?.includes("|") ? last.split("|")[1]! : null;
+    return alias && firstAccount?.aliases?.some((a) => a.address === alias) ? alias : null;
+  });
   const [to, setTo] = useState<Recipient[]>(init.to ?? []);
   const [cc, setCc] = useState<Recipient[]>(init.cc ?? []);
   const [bcc, setBcc] = useState<Recipient[]>(init.bcc ?? []);
@@ -179,8 +185,8 @@ export function ComposeWindowView({
     (message) => toast(message, { tone: "error" }),
   );
 
-  const stateRef = useRef({ to, cc, bcc, subject, accountId });
-  stateRef.current = { to, cc, bcc, subject, accountId };
+  const stateRef = useRef({ to, cc, bcc, subject, accountId, fromAlias });
+  stateRef.current = { to, cc, bcc, subject, accountId, fromAlias };
 
   const snapshot = useCallback(() => {
     const s = stateRef.current;
@@ -259,12 +265,13 @@ export function ComposeWindowView({
   }, [win.minimised]);
 
   // ── Actions ──
-  const changeAccount = (next: AccountDTO) => {
+  const changeAccount = (next: AccountDTO, alias: string | null = null) => {
+    setFromAlias(alias);
+    writeLastFrom(alias ? `${next.id}|${alias}` : next.id);
     if (next.id === accountId) return;
     editorRef.current?.swapSignature(signatureOf.current, next.signature ?? null);
     signatureOf.current = next.signature ?? null;
     setAccountId(next.id);
-    writeLastFrom(next.id);
   };
 
   const close = async () => {
@@ -357,6 +364,7 @@ export function ComposeWindowView({
     return {
       draftId: win.id,
       accountId: s.accountId,
+      fromAddress: s.fromAlias,
       to: s.to,
       cc: s.cc,
       bcc: s.bcc,
@@ -607,7 +615,12 @@ export function ComposeWindowView({
 
         <div className="easel-compose-fields shrink-0 px-1">
           <FieldRow label="From">
-            <FromPicker accounts={senders} value={account} onChange={changeAccount} />
+            <FromPicker
+              accounts={senders}
+              value={account}
+              alias={fromAlias}
+              onChange={changeAccount}
+            />
           </FieldRow>
           <RecipientField
             label="To"
@@ -974,11 +987,14 @@ function SchedulePicker({
 function FromPicker({
   accounts,
   value,
+  alias,
   onChange,
 }: {
   accounts: AccountDTO[];
   value: AccountDTO | null;
-  onChange: (a: AccountDTO) => void;
+  /** One of `value`'s send-as aliases, when sending as that instead. */
+  alias: string | null;
+  onChange: (a: AccountDTO, alias: string | null) => void;
 }) {
   const [open, setOpen] = useState(false);
   const groups = [
@@ -991,14 +1007,17 @@ function FromPicker({
     return (
       <span className="text-[14px] text-[var(--text-tertiary)]">No address to send from yet</span>
     );
-  const single = accounts.length === 1;
+  const single = accounts.length === 1 && !value.aliases?.length;
+  const shownAlias = alias ? value.aliases?.find((x) => x.address === alias) : null;
+  const shownName = shownAlias ? shownAlias.name || value.name : value.name;
+  const shownAddress = shownAlias?.address ?? value.address;
   const pill = (
     <span className="flex h-[26px] min-w-0 items-center gap-1.5 rounded-full border border-[var(--border)] bg-[var(--bg-secondary)] pl-2 pr-2 text-[13px] text-[var(--text-primary)]">
       <Dot color={value.color} />
-      {value.name && value.name !== value.address ? (
-        <span className="shrink-0 font-medium">{value.name}</span>
+      {shownName && shownName !== shownAddress ? (
+        <span className="shrink-0 font-medium">{shownName}</span>
       ) : null}
-      <span className="truncate text-[var(--text-secondary)]">{value.address}</span>
+      <span className="truncate text-[var(--text-secondary)]">{shownAddress}</span>
       {!single ? <ChevronDown size={12} className="shrink-0 text-[var(--text-tertiary)]" /> : null}
     </span>
   );
@@ -1008,7 +1027,7 @@ function FromPicker({
       <PopoverTrigger asChild>
         <button
           type="button"
-          aria-label={`From ${value.address}. Change`}
+          aria-label={`From ${shownAddress}. Change`}
           className="min-w-0 rounded-full focus-visible:outline-none focus-visible:shadow-[var(--shadow-focus)] [&>span]:hover:bg-[var(--bg-hover)]"
         >
           {pill}
@@ -1026,10 +1045,10 @@ function FromPicker({
                 type="button"
                 className={cn(
                   "flex w-full items-center gap-2.5 rounded-[6px] px-2 py-1.5 text-left text-[14px] hover:bg-[var(--bg-hover)]",
-                  a.id === value.id ? "bg-[var(--bg-hover)]" : "",
+                  a.id === value.id && !alias ? "bg-[var(--bg-hover)]" : "",
                 )}
                 onClick={() => {
-                  onChange(a);
+                  onChange(a, null);
                   setOpen(false);
                 }}
               >
@@ -1044,6 +1063,29 @@ function FromPicker({
                 </span>
               </button>
             ))}
+            {g.list.flatMap((a) =>
+              (a.aliases ?? []).map((x) => (
+                <button
+                  key={`${a.id}|${x.address}`}
+                  type="button"
+                  className={cn(
+                    "flex w-full items-center gap-2.5 rounded-[6px] py-1.5 pl-6 pr-2 text-left text-[14px] hover:bg-[var(--bg-hover)]",
+                    a.id === value.id && alias === x.address ? "bg-[var(--bg-hover)]" : "",
+                  )}
+                  onClick={() => {
+                    onChange(a, x.address);
+                    setOpen(false);
+                  }}
+                >
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate text-[var(--text-primary)]">{x.address}</span>
+                    <span className="block truncate text-[12px] text-[var(--text-tertiary)]">
+                      Send as, through {a.address}
+                    </span>
+                  </span>
+                </button>
+              )),
+            )}
           </div>
         ))}
       </PopoverContent>

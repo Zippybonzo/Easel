@@ -20,6 +20,7 @@ import { loadRow } from "@/server/db/queries/rows";
 import { noAccessState } from "@/server/db/queries/shares";
 import { pageDocuments } from "@/server/db/schema";
 import { syncPageFileRefs } from "@/server/files";
+import { isMailDatabase } from "@/server/mail/database";
 import { atLeast, resolvePagePermission } from "@/server/permissions";
 import { resolveShellWorkspace } from "@/server/tenancy/shell";
 import { pageExtrasOf } from "@/server/wiki/verification";
@@ -209,6 +210,9 @@ export default async function PageRoute({
           locked: !!page.locked,
           databaseId: page.databaseId,
           teamspaceId: page.teamspaceId,
+          mailRow: page.databaseId
+            ? await isMailDatabase(page.databaseId).catch(() => false)
+            : false,
           wiki: !!(page.pageSettingsJson as { wiki?: boolean } | null)?.wiki,
           firstLine: page.firstLine,
           // Leaving might discard it as unused; the server decides when asked (./discard.ts).

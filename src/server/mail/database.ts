@@ -62,7 +62,8 @@ type Role =
   | "attachments"
   | "preview"
   | "summary"
-  | "conversation";
+  | "conversation"
+  | "thread";
 
 type RoleSpec = {
   role: Exclude<Role, "subject" | "replies">;
@@ -88,6 +89,8 @@ const ROLES: RoleSpec[] = [
   { role: "attachments", name: "Attachments", type: "checkbox", hidden: true },
   { role: "summary", name: "Summary", type: "text", hidden: true },
   { role: "conversation", name: "Conversation", type: "text", hidden: true },
+  /** The conversation's id: what the Mail app collapses a conversation's emails by. */
+  { role: "thread", name: "Thread ID", type: "text", hidden: true },
   {
     role: "inReplyTo",
     name: "In reply to",
@@ -106,6 +109,8 @@ export type MailDb = {
   state: Record<MailState, string>;
   /** Source option per account id. */
   source: Record<string, string>;
+  /** Bookkeeping that rides along with the mapping (one-off repairs done…). */
+  meta?: Record<string, string>;
 };
 
 const CACHE_MS = 5 * 60_000;
@@ -128,6 +133,7 @@ function readMapping(home: MailHome): MailDb | null {
     prop: pick("prop:") as MailDb["prop"],
     state: pick("state:") as MailDb["state"],
     source: pick("source:"),
+    meta: pick("meta:"),
   };
 }
 
@@ -136,6 +142,7 @@ async function saveMapping(m: MailDb): Promise<void> {
   for (const [k, v] of Object.entries(m.prop)) flat[`prop:${k}`] = v;
   for (const [k, v] of Object.entries(m.state)) flat[`state:${k}`] = v;
   for (const [k, v] of Object.entries(m.source)) flat[`source:${k}`] = v;
+  for (const [k, v] of Object.entries(m.meta ?? {})) flat[`meta:${k}`] = v;
   await db()
     .update(mailUsers)
     .set({ databaseId: m.databaseId, propsJson: flat, updatedAt: nowIso() })
@@ -200,19 +207,15 @@ function starterViews(m: MailDb) {
       options: { openAs: "side" as const, hideFilterBar: true },
     },
     {
+      // Notion Mail's grouped inbox: a section per label, its chip as the heading.
       name: "By label",
       icon: "🏷️",
-      layout: "board" as const,
-      filter: and(...live),
+      layout: "table" as const,
+      filter: and(...containsAll(p.state, s.Inbox), ...live),
       sorts: newest,
-      visible: [p.subject, p.from, p.date],
-      group: { propertyId: p.labels },
-      options: {
-        cardSize: "medium" as const,
-        colorColumns: true,
-        openAs: "side" as const,
-        hideFilterBar: true,
-      },
+      visible: listed,
+      group: { propertyId: p.labels, hideEmpty: true },
+      options: { openAs: "side" as const, hideFilterBar: true },
     },
     {
       name: "Starred",
@@ -381,6 +384,7 @@ async function provision(home: MailHome, existing: MailDb | null): Promise<MailD
     prop,
     state,
     source: known?.source ?? {},
+    meta: known?.meta ?? {},
   };
 
   if (fresh) {
@@ -418,6 +422,133 @@ async function provision(home: MailHome, existing: MailDb | null): Promise<MailD
   return mapping;
 }
 
+// ── Folders ─────────────────────────────────────────────────────────────────────────────────
+
+/**
+ * The fixed places every mailbox has, shown in the Mail app's "Mail" section rather than among
+ * the member's own views. Each is an ordinary view of the Mail database marked with
+ * `options.mailFolder`; members can still change its filter, sort or layout.
+ */
+export const MAIL_FOLDER_KEYS = ["inbox", "all", "sent", "drafts", "spam", "trash"] as const;
+export type MailFolderKey = (typeof MAIL_FOLDER_KEYS)[number];
+
+const FOLDER_NAMES: Record<MailFolderKey, RegExp> = {
+  inbox: /^inbox$/i,
+  all: /^all mail$/i,
+  sent: /^sent$/i,
+  drafts: /^drafts$/i,
+  spam: /^(spam|junk)$/i,
+  trash: /^(trash|deleted|bin)$/i,
+};
+
+const foldersKey = (databaseId: string) => `mailfolders:${databaseId}`;
+
+/**
+ * Marks the folder views (by name, for databases made before folders were marked) and makes
+ * the ones that are missing. Idempotent; cheap after the first call per isolate.
+ */
+export async function ensureMailFolders(m: MailDb): Promise<void> {
+  if (localGet<boolean>(foldersKey(m.databaseId))) return;
+  const rows = await all<{ id: string; name: string; options_json: string | null }>(
+    "SELECT id, name, options_json FROM views WHERE database_id = ? AND container_id IS NULL AND owner_block_id IS NULL ORDER BY sort_index",
+    [m.databaseId],
+  );
+  const parsed = rows.map((r) => ({
+    ...r,
+    options: (r.options_json ? JSON.parse(r.options_json) : {}) as Record<string, unknown>,
+  }));
+  const s = m.state;
+  const p = m.prop;
+  const and = (...conditions: FilterGroup["conditions"]): FilterGroup => ({
+    op: "and",
+    conditions,
+  });
+  const make: Partial<Record<MailFolderKey, { name: string; icon: string; filter: FilterGroup }>> =
+    {
+      all: { name: "All mail", icon: "🗂️", filter: and(...lacks(p.state, s.Deleted, s.Spam)) },
+      sent: {
+        name: "Sent",
+        icon: "📤",
+        filter: and(...containsAll(p.state, s.Sent), ...lacks(p.state, s.Deleted)),
+      },
+      drafts: {
+        name: "Drafts",
+        icon: "📝",
+        filter: {
+          op: "or",
+          conditions: [...containsAll(p.state, s.Draft), ...containsAll(p.state, s.Scheduled)],
+        },
+      },
+      spam: {
+        name: "Spam",
+        icon: "⚠️",
+        filter: and(...containsAll(p.state, s.Spam), ...lacks(p.state, s.Deleted)),
+      },
+      trash: { name: "Trash", icon: "🗑️", filter: and(...containsAll(p.state, s.Deleted)) },
+    };
+  for (const key of MAIL_FOLDER_KEYS) {
+    if (parsed.some((v) => v.options.mailFolder === key)) continue;
+    const byName = parsed.find((v) => !v.options.mailFolder && FOLDER_NAMES[key].test(v.name));
+    if (byName) {
+      byName.options = { ...byName.options, mailFolder: key };
+      await db()
+        .update(views)
+        .set({
+          optionsJson: byName.options as never,
+          ...(key === "trash" && byName.name === "Deleted" ? { name: "Trash" } : {}),
+          updatedAt: nowIso(),
+        })
+        .where(eq(views.id, byName.id));
+      continue;
+    }
+    const spec = make[key];
+    if (!spec) continue;
+    const options = { openAs: "side" as const, hideFilterBar: true, mailFolder: key };
+    const created = await createView({
+      databaseId: m.databaseId,
+      name: spec.name,
+      layout: "table",
+      actorId: m.userId,
+      options: options as never,
+    });
+    await db()
+      .update(views)
+      .set({
+        name: spec.name,
+        icon: spec.icon,
+        filterJson: spec.filter as never,
+        sortsJson: [{ property: p.date, direction: "desc" }],
+        visiblePropertiesJson: [p.subject, p.from, p.labels, p.date],
+        optionsJson: options as never,
+        updatedAt: nowIso(),
+      })
+      .where(eq(views.id, created.id));
+  }
+  // The starter "By label" board becomes Notion Mail's grouped list, unless it was changed.
+  const byLabel = await first<{ id: string; layout: string; options_json: string | null }>(
+    "SELECT id, layout, options_json FROM views WHERE database_id = ? AND name = 'By label' AND layout = 'board' LIMIT 1",
+    [m.databaseId],
+  );
+  const boardOptions = byLabel?.options_json ? JSON.parse(byLabel.options_json) : null;
+  if (byLabel && boardOptions?.colorColumns && boardOptions?.cardSize === "medium") {
+    await db()
+      .update(views)
+      .set({
+        layout: "table",
+        filterJson: and(
+          ...containsAll(p.state, s.Inbox),
+          ...lacks(p.state, s.Deleted, s.Spam),
+        ) as never,
+        visiblePropertiesJson: [p.subject, p.from, p.labels, p.date],
+        groupJson: { propertyId: p.labels, hideEmpty: true } as never,
+        optionsJson: { openAs: "side", hideFilterBar: true } as never,
+        updatedAt: nowIso(),
+      })
+      .where(eq(views.id, byLabel.id));
+  }
+  localSet(foldersKey(m.databaseId), true, CACHE_MS);
+}
+
 /** The member's Mail database if it has been set up; never creates one. */
 export async function existingMailDatabase(userId: string): Promise<MailDb | null> {
   const cached = localGet<MailDb>(cacheKey(userId));
@@ -449,6 +580,7 @@ export async function ensureMailDatabase(userId: string): Promise<MailDb | null>
       page &&
       !page.archived_at &&
       page.workspace_id === home.workspaceId &&
+      ROLES.every((r) => !!mapping.prop[r.role]) &&
       Object.values(mapping.prop).every((id) => props.has(id));
     if (intact) {
       localSet(cacheKey(userId), mapping, CACHE_MS);
@@ -493,7 +625,7 @@ async function requeueBackfill(userId: string): Promise<void> {
 }
 
 /** Which member's Mail database this is, if it is one. Cheap: cached per isolate. */
-async function mailDbOwner(databaseId: string): Promise<string | null> {
+export async function mailDbOwner(databaseId: string): Promise<string | null> {
   const hit = localGet<string | false>(isMailDbKey(databaseId));
   if (hit !== undefined) return hit || null;
   const row = await first<{ user_id: string }>(
@@ -655,6 +787,7 @@ export async function mirrorThread(threadId: string): Promise<void> {
       ),
       [m.prop.summary]: rich(t.summary ?? ""),
       [m.prop.conversation]: rich(t.subject),
+      ...(m.prop.thread ? { [m.prop.thread]: rich(t.id) } : {}),
       [m.prop.inReplyTo]: parentRow ? [parentRow] : [],
     };
     let rowId = msg.row_id;
@@ -948,4 +1081,42 @@ export async function onMailRowEdited(
     patch,
     { actorId: actorId ?? owner },
   );
+}
+
+/**
+ * One-off repair, once per member: splits conversations the old subject-and-sender rule merged
+ * (`splitMisjoinedThreads`) and re-mirrors recent conversations so every row carries its
+ * conversation's id. Runs in slices of 40 threads.
+ */
+export async function rethreadMail(userId: string, offset = 0): Promise<void> {
+  const m = await ensureMailDatabase(userId);
+  if (!m) return;
+  if (offset === 0) {
+    const { splitMisjoinedThreads } = await import("./store");
+    const touched = await splitMisjoinedThreads(userId);
+    await mirrorThreads(touched);
+  }
+  const slice = await all<{ id: string }>(
+    "SELECT id FROM mail_threads WHERE user_id = ? ORDER BY last_message_at DESC LIMIT 40 OFFSET ?",
+    [userId, offset],
+  );
+  await mirrorThreads(slice.map((t) => t.id));
+  if (slice.length === 40 && offset < 400) {
+    await enqueue({ type: "mail_rethread", userId, offset: offset + 40 });
+    return;
+  }
+  const fresh = await ensureMailDatabase(userId);
+  if (fresh) {
+    fresh.meta = { ...(fresh.meta ?? {}), rethread: "1" };
+    await saveMapping(fresh);
+  }
+}
+
+/** Queues the repair above when this member hasn't had it yet. */
+export async function maybeRethread(m: MailDb): Promise<void> {
+  if (m.meta?.rethread) return;
+  const key = `mailrethread:${m.userId}`;
+  if (localGet<boolean>(key)) return;
+  localSet(key, true, 30 * 60_000);
+  await enqueue({ type: "mail_rethread", userId: m.userId, offset: 0 });
 }

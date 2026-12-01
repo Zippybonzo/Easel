@@ -8,6 +8,7 @@ import { PageDiscussion } from "@/ui/comments/page-discussion";
 import { Dialog, DialogContent } from "@/ui/dialog";
 import { ChevronDown, ChevronUp, LayoutTemplate, Maximize2, X } from "@/ui/icons";
 import { MailEmailSlot } from "@/ui/mail/email-slot";
+import { useMailDatabaseId } from "@/ui/mail/unread";
 import { PageIcon } from "@/ui/page-icon";
 import { PageBodySkeleton } from "@/ui/skeleton";
 import { useToast } from "@/ui/toast";
@@ -56,6 +57,9 @@ export function RowPeek({
   const isMobile = useIsMobile();
   const { rows } = store;
   const databaseContext = useDatabase();
+  // An email's page is the email: no body to type into (its comments are for notes).
+  const mailDatabaseId = useMailDatabaseId();
+  const isMail = !!mailDatabaseId && mailDatabaseId === store.database?.pageId;
   const { toast } = useToast();
   const toastRef = useRef(toast);
   toastRef.current = toast;
@@ -332,20 +336,22 @@ export function RowPeek({
               {store.database?.pageId ? (
                 <MailEmailSlot pageId={pageId} databaseId={store.database.pageId} />
               ) : null}
-              <div className="mt-6 border-t border-[var(--border)] pt-4">
-                {document === null ? (
-                  <PageBodySkeleton />
-                ) : canEdit ? (
-                  <PageEditor
-                    pageId={pageId}
-                    user={currentUser}
-                    initialContent={document}
-                    editable
-                  />
-                ) : (
-                  <ReadOnlyEditor content={document} />
-                )}
-              </div>
+              {isMail ? null : (
+                <div className="mt-6 border-t border-[var(--border)] pt-4">
+                  {document === null ? (
+                    <PageBodySkeleton />
+                  ) : canEdit ? (
+                    <PageEditor
+                      pageId={pageId}
+                      user={currentUser}
+                      initialContent={document}
+                      editable
+                    />
+                  ) : (
+                    <ReadOnlyEditor content={document} />
+                  )}
+                </div>
+              )}
             </>
           }
         />

@@ -59,6 +59,21 @@ export async function getAccount(ctx: MailCtx, id: string): Promise<AccountRecor
   return row;
 }
 
+/** The verified send-as addresses kept on the account (Gmail fills them in as it syncs). */
+export function aliasesOf(a: Pick<AccountRecord, "configJson" | "address">) {
+  const list = (a.configJson as { sendAs?: { address: string; name: string | null }[] } | null)
+    ?.sendAs;
+  return Array.isArray(list)
+    ? list.filter((x) => x?.address && x.address.toLowerCase() !== a.address.toLowerCase())
+    : [];
+}
+
+function backfillSummary(a: Pick<AccountRecord, "configJson">): AccountDTO["backfill"] {
+  const b = (a.configJson as { backfill?: AccountDTO["backfill"] & { imported?: number } } | null)
+    ?.backfill;
+  return b ? { state: b.state, imported: b.imported ?? 0, error: b.error ?? null } : null;
+}
+
 export function toAccountDTO(a: AccountRecord, unread = 0): AccountDTO {
   return {
     id: a.id,
@@ -72,6 +87,8 @@ export function toAccountDTO(a: AccountRecord, unread = 0): AccountDTO {
     syncError: a.syncError,
     lastSyncedAt: a.lastSyncedAt,
     unread,
+    aliases: aliasesOf(a),
+    backfill: backfillSummary(a),
   };
 }
 

@@ -182,8 +182,85 @@ async function inChunks<T>(items: T[], size: number, fn: (item: T) => Promise<vo
   for (const group of chunked(items, size)) await Promise.all(group.map(fn));
 }
 
+const BACKFILL_PAGE = 50;
+
+/**
+ * One page of the whole mailbox (everything but Spam and Trash), oldest pages last: the
+ * threads on it Easel doesn't hold yet are fetched and stored. Ordinary sync only ever looks
+ * at the newest inbox and sent mail; this is how the rest arrives after connecting.
+ */
+export async function gmailBackfillPage(
+  account: AccountRecord,
+  pageToken: string | null,
+): Promise<{ next: string | null; stored: number; listed: number }> {
+  try {
+    const res = await gmail<{ threads?: { id: string }[]; nextPageToken?: string }>(
+      account,
+      `/threads?maxResults=${BACKFILL_PAGE}&includeSpamTrash=false${pageToken ? `&pageToken=${encodeURIComponent(pageToken)}` : ""}`,
+    );
+    const ids = (res.threads ?? []).map((t) => t.id);
+    const held = new Set<string>();
+    for (const slice of chunked(ids))
+      for (const r of await all<{ external_id: string }>(
+        `SELECT external_id FROM mail_threads WHERE account_id = ? AND external_id IN (${placeholders(slice)})`,
+        [account.id, ...slice],
+      ))
+        held.add(r.external_id);
+    let stored = 0;
+    await inChunks(
+      ids.filter((id) => !held.has(id)),
+      5,
+      async (id) => {
+        try {
+          if (await fetchAndStore(account, id)) stored++;
+        } catch (e) {
+          if (e instanceof GmailAuthError) throw e;
+          // A thread that vanished between list and get is simply skipped.
+        }
+      },
+    );
+    return { next: res.nextPageToken ?? null, stored, listed: ids.length };
+  } catch (e) {
+    if (e instanceof GmailAuthError)
+      throw new ProviderAuthError("Google needs you to reconnect this account");
+    throw e;
+  }
+}
+
 /** One pass: the newest inbox and sent threads, refetching those whose historyId moved. */
+const SEND_AS_EVERY_MS = 6 * 3_600_000;
+
+/**
+ * Gmail's "Send mail as" addresses (a custom-domain address added in Gmail settings, say),
+ * kept on the account so compose can offer them. Verified ones only; refreshed a few times a day.
+ */
+async function refreshSendAs(account: AccountRecord): Promise<void> {
+  const config = (account.configJson ?? {}) as Record<string, unknown>;
+  const at = typeof config.sendAsAt === "string" ? Date.parse(config.sendAsAt) : 0;
+  if (Date.now() - at < SEND_AS_EVERY_MS) return;
+  const res = await gmail<{
+    sendAs?: {
+      sendAsEmail: string;
+      displayName?: string;
+      isPrimary?: boolean;
+      verificationStatus?: string;
+    }[];
+  }>(account, "/settings/sendAs");
+  const sendAs = (res.sendAs ?? [])
+    .filter((x) => !x.isPrimary && (!x.verificationStatus || x.verificationStatus === "accepted"))
+    .map((x) => ({ address: x.sendAsEmail.toLowerCase(), name: x.displayName?.trim() || null }));
+  const next = { ...config, sendAs, sendAsAt: new Date().toISOString() };
+  await run("UPDATE mail_accounts SET config_json = ? WHERE id = ?", [
+    JSON.stringify(next),
+    account.id,
+  ]);
+  account.configJson = next;
+}
+
 async function gmailSync(account: AccountRecord): Promise<SyncResult> {
+  await refreshSendAs(account).catch((e) =>
+    console.error("gmail sendAs refresh failed", account.id, (e as Error)?.message),
+  );
   try {
     const [inbox, sent] = await Promise.all([
       listIds(account, "INBOX", INBOX_PAGE),
@@ -288,7 +365,7 @@ async function gmailSend(account: AccountRecord, mail: OutgoingMail) {
     html: mail.html,
     text: mail.text,
     attachments: mail.attachments,
-    messageId: `${newId().toLowerCase()}@${account.address.split("@")[1]}`,
+    messageId: `${newId().toLowerCase()}@${mail.from.address.split("@")[1] ?? account.address.split("@")[1]}`,
     inReplyTo: mail.inReplyTo,
     references: mail.references,
   });

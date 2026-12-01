@@ -199,8 +199,26 @@ function warmRowPeek() {
   else setTimeout(warm, 200);
 }
 
-function LayoutView({ view, store, inline, chartEmbed }: LayoutProps) {
-  const Layout = loadedLayouts.get(view.layout);
+/** A host screen's own rendering of a layout (Mail draws its table as a mailbox list). */
+export type LayoutOverrides = Partial<Record<ViewDTO["layout"], LayoutComponent>>;
+
+/** What a host screen's own row peek is handed in place of the standard one. */
+export type PeekRenderProps = {
+  store: DatabaseStore;
+  pageId: string;
+  closing: boolean;
+  onClose: () => void;
+  onNavigate: (pageId: string) => void;
+};
+
+function LayoutView({
+  view,
+  store,
+  inline,
+  chartEmbed,
+  overrides,
+}: LayoutProps & { overrides?: LayoutOverrides }) {
+  const Layout = overrides?.[view.layout] ?? loadedLayouts.get(view.layout);
   if (!Layout) return layoutLoaders[view.layout] ? <ViewSkeleton view={view} rows={4} /> : null;
   return <Layout view={view} store={store} inline={inline} chartEmbed={chartEmbed} />;
 }
@@ -219,6 +237,10 @@ export function DatabaseSurface({
   storeRef,
   onStore,
   rowNoun,
+  toolbar,
+  layouts: layoutOverrides,
+  renderPeek,
+  hideCount,
 }: {
   databaseId: string;
   initialViewId?: string;
@@ -237,6 +259,14 @@ export function DatabaseSurface({
   onStore?: (store: DatabaseStore) => void;
   /** What the row count calls a row ("email", "emails"). */
   rowNoun?: { one: string; many: string };
+  /** Replaces the view tabs and toolbar: a host screen draws its own (inside the context). */
+  toolbar?: (store: DatabaseStore) => React.ReactNode;
+  /** Replaces how some layouts are drawn; the data, filters, sorts and groups stay the same. */
+  layouts?: LayoutOverrides;
+  /** Replaces the row peek. */
+  renderPeek?: (props: PeekRenderProps) => React.ReactNode;
+  /** Leaves out the row count under a table. */
+  hideCount?: boolean;
 }) {
   const router = useRouter();
   const { user } = useWorkspace();
@@ -434,7 +464,8 @@ export function DatabaseSurface({
     !!view &&
     !store.queryError &&
     store.sourceAccessible &&
-    (store.resultViewId !== view.id || !layoutReady(view.layout));
+    (store.resultViewId !== view.id ||
+      (!layoutOverrides?.[view.layout] && !layoutReady(view.layout)));
   const lastShown = useRef<{ view: ViewDTO; store: DatabaseStore } | null>(null);
   if (view && !awaitingRows) lastShown.current = { view, store };
   const previous =
@@ -656,7 +687,9 @@ export function DatabaseSurface({
   // Filtered down to nothing: say which filter did it and offer the way back out.
   const activeFilter = store.localState.filter ?? view.filter;
   const filterCount = countConditions(activeFilter);
+  // A host's own layout draws its own empty state (Mail: "Nothing sent yet").
   const filteredOut =
+    !layoutOverrides?.[view.layout] &&
     filterCount > 0 &&
     !searchQuery &&
     FILTERABLE_LAYOUTS.has(view.layout) &&
@@ -765,6 +798,7 @@ export function DatabaseSurface({
         store={store}
         inline={inline}
         chartEmbed={chartOnly ? chartEmbed : undefined}
+        overrides={layoutOverrides}
       />
     </ErrorBoundary>
   );
@@ -786,7 +820,9 @@ export function DatabaseSurface({
             readOnly={!!forcedReadOnly || store.container.locked}
           />
         ) : null}
-        {!chartOnly ? (
+        {toolbar ? (
+          toolbar(store)
+        ) : !chartOnly ? (
           <DatabaseToolbar
             store={store}
             inline={inline}
@@ -827,7 +863,12 @@ export function DatabaseSurface({
               inert
             >
               <ErrorBoundary resetKey={previous.view.id} label="This view">
-                <LayoutView view={previous.view} store={previous.store} inline={inline} />
+                <LayoutView
+                  view={previous.view}
+                  store={previous.store}
+                  inline={inline}
+                  overrides={layoutOverrides}
+                />
               </ErrorBoundary>
             </div>
           ) : null}
@@ -853,7 +894,7 @@ export function DatabaseSurface({
           </div>
         </div>
 
-        {!inline && view.layout === "table" ? (
+        {!inline && !hideCount && view.layout === "table" ? (
           <div
             className="mt-2 px-1 text-[12px] tabular-nums text-[var(--text-tertiary)]"
             style={{ visibility: awaitingRows ? "hidden" : undefined }}
@@ -864,7 +905,15 @@ export function DatabaseSurface({
         ) : null}
       </div>
 
-      {peek ? (
+      {peek && renderPeek ? (
+        renderPeek({
+          store,
+          pageId: peek.pageId,
+          closing: !!peek.closing,
+          onClose: closePeek,
+          onNavigate: (id) => setPeek((prev) => (prev ? { ...prev, pageId: id } : prev)),
+        })
+      ) : peek ? (
         <RowPeek
           store={store}
           pageId={peek.pageId}

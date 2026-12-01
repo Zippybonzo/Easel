@@ -81,6 +81,8 @@ export type Job =
   | { type: "mail_mirror"; threadId: string; force?: boolean }
   | { type: "mail_send_scheduled"; draftId: string; sendAt: string }
   | { type: "mail_rows_backfill"; userId: string; force?: boolean }
+  | { type: "mail_rethread"; userId: string; offset: number }
+  | { type: "mail_backfill"; accountId: string; pageToken: string | null }
   | {
       type: "agent_run";
       agentId: string;

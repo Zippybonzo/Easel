@@ -138,6 +138,8 @@ export type PageViewProps = {
     locked: boolean;
     databaseId: string | null;
     teamspaceId: string | null;
+    /** An email in someone's Mail database: shown as the email, with no body to write in. */
+    mailRow?: boolean;
     wiki?: boolean;
     /** The body's first line as last stored: the tab title of an untitled page. */
     firstLine?: string;
@@ -312,42 +314,44 @@ const PageBody = memo(function PageBody({
 
   const content = (
     <>
-      {page.databaseId ? <MailEmailSlot pageId={page.id} databaseId={page.databaseId} /> : null}
+      {page.databaseId ? (
+        <MailEmailSlot pageId={page.id} databaseId={page.databaseId} mailRow={page.mailRow} />
+      ) : null}
       {showStarter ? <EmptyPageStarter pageId={page.id} title={page.title} /> : null}
       {(() => {
-        const body =
-          page.kind !== "database" || page.wiki ? (
-            liveEditor ? (
-              <div ref={editorRef} data-tour="slash">
-                <RevealOnReady
-                  key={page.id}
-                  ready={readyPage === page.id}
-                  skeleton={<PageBodySkeleton />}
-                  maxCoverMs={6000}
-                >
-                  <PageEditor
-                    key={page.id}
-                    pageId={page.id}
-                    user={editorUser}
-                    initialContent={initialDocument}
-                    editable={canEdit}
-                    font={page.font}
-                    smallText={page.smallText}
-                    teamspaceId={page.teamspaceId}
-                    onShown={onEditorReady}
-                    edited={{ at: page.lastEditedAt ?? null, by: page.lastEditedBy ?? null }}
-                  />
-                </RevealOnReady>
-              </div>
-            ) : (
-              <ReadOnlyEditor
+        // An email's page is the email: no body to type notes into (comments are for that).
+        const body = page.mailRow ? null : page.kind !== "database" || page.wiki ? (
+          liveEditor ? (
+            <div ref={editorRef} data-tour="slash">
+              <RevealOnReady
                 key={page.id}
-                content={initialDocument}
-                font={page.font}
-                smallText={page.smallText}
-              />
-            )
-          ) : null;
+                ready={readyPage === page.id}
+                skeleton={<PageBodySkeleton />}
+                maxCoverMs={6000}
+              >
+                <PageEditor
+                  key={page.id}
+                  pageId={page.id}
+                  user={editorUser}
+                  initialContent={initialDocument}
+                  editable={canEdit}
+                  font={page.font}
+                  smallText={page.smallText}
+                  teamspaceId={page.teamspaceId}
+                  onShown={onEditorReady}
+                  edited={{ at: page.lastEditedAt ?? null, by: page.lastEditedBy ?? null }}
+                />
+              </RevealOnReady>
+            </div>
+          ) : (
+            <ReadOnlyEditor
+              key={page.id}
+              content={initialDocument}
+              font={page.font}
+              smallText={page.smallText}
+            />
+          )
+        ) : null;
         // A wiki's home: its notes beside the list of its pages, with no table under them.
         if (wikiHome)
           return (

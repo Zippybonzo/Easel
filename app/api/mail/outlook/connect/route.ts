@@ -12,10 +12,7 @@ export async function GET(request: Request) {
   const ctx = await requireMail().catch(() => null);
   if (!ctx) return Response.redirect(`${origin}/login`, 302);
   if (!outlookConfigured())
-    return Response.redirect(
-      `${origin}/w/${ctx.ws.workspace.slug}/mail?error=outlook_unconfigured`,
-      302,
-    );
+    return Response.redirect(`${origin}/mail?error=outlook_unconfigured`, 302);
   const state = generateState();
   const verifier = generateCodeVerifier();
   const store = await cookies();

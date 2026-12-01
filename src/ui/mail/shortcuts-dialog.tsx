@@ -7,22 +7,27 @@ const GROUPS: { title: string; rows: [string[], string][] }[] = [
   {
     title: "Move around",
     rows: [
-      [["G", "I"], "Go to Inbox"],
-      [["G", "S"], "Go to Starred"],
-      [["G", "D"], "Go to Drafts"],
-      [["G", "A"], "Go to All mail"],
-      [["↑", "↓"], "Move between emails (in a table)"],
+      [["J"], "Next email"],
+      [["K"], "Previous email"],
       [["Enter"], "Open an email"],
       [["Esc"], "Close it"],
+      [["/"], "Search this view"],
+      [["G", "I"], "Go to Inbox"],
+      [["G", "S"], "Go to Sent"],
+      [["G", "D"], "Go to Drafts"],
+      [["G", "A"], "Go to All mail"],
+      [["G", "T"], "Go to Trash"],
     ],
   },
   {
-    title: "With an email open",
+    title: "Act on emails",
     rows: [
+      [["X"], "Select (⇧ for a range)"],
       [["E"], "Archive"],
-      [["#"], "Delete"],
+      [["#"], "Move to Trash"],
       [["S"], "Star"],
       [["⇧", "U"], "Mark unread"],
+      [["⇧", "I"], "Mark read"],
       [["R"], "Reply"],
       [["A"], "Reply all"],
       [["F"], "Forward"],
@@ -33,7 +38,7 @@ const GROUPS: { title: string; rows: [string[], string][] }[] = [
     rows: [
       [["C"], "New email"],
       [["⌘", "Enter"], "Send"],
-      [["/"], "Blocks and snippets"],
+      [["/"], "Blocks and snippets (in the editor)"],
     ],
   },
 ];

@@ -6,7 +6,7 @@ import { nowIso } from "@/lib/time";
 import { eq } from "drizzle-orm";
 import { db, run } from "../db/client";
 import { mailDrafts, mailMessages } from "../db/schema";
-import { getAccount } from "./accounts";
+import { aliasesOf, getAccount } from "./accounts";
 import {
   MAX_ATTACHMENT_TOTAL,
   attachmentLimitMessage,
@@ -72,7 +72,22 @@ export async function sendMail(
     original = (await ownedMessage(ctx, input.replyToMessageId)) ?? undefined;
     if (!original) throw badRequest("The message you’re replying to is gone");
   }
-  const from: Recipient = { address: account.address, name: account.name };
+  // An alias must be one the provider has verified for this account; anything else is refused
+  // rather than sent with a From the provider would rewrite or reject.
+  const alias = input.fromAddress?.trim().toLowerCase()
+    ? aliasesOf(account).find(
+        (a) => a.address.toLowerCase() === input.fromAddress!.trim().toLowerCase(),
+      )
+    : null;
+  if (
+    input.fromAddress?.trim() &&
+    !alias &&
+    input.fromAddress.trim().toLowerCase() !== account.address.toLowerCase()
+  )
+    throw badRequest("That address isn’t set up to send from this account");
+  const from: Recipient = alias
+    ? { address: alias.address, name: alias.name || account.name }
+    : { address: account.address, name: account.name };
   const subject =
     (input.subject ?? "").trim() ||
     (original ? withPrefix("Re", original.subject) : "(no subject)");

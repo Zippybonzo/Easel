@@ -156,6 +156,14 @@ export async function handleJob(job: Job): Promise<void> {
       const { backfillRows } = await import("../mail/database");
       return backfillRows(job.userId);
     }
+    case "mail_backfill": {
+      const { backfillAccount } = await import("../mail/sync");
+      return backfillAccount(job.accountId, job.pageToken);
+    }
+    case "mail_rethread": {
+      const { rethreadMail } = await import("../mail/database");
+      return rethreadMail(job.userId, job.offset);
+    }
     case "mail_autolabel": {
       const { autolabelThread } = await import("../mail/ai");
       return void (await autolabelThread(job.threadId, job.force));

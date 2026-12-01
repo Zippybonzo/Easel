@@ -26,10 +26,13 @@ export function LabelDialog({
   onClose,
   onSaved,
   onDeleted,
+  startAuto,
 }: {
   open: boolean;
   label: LabelDTO | null;
   ai: boolean;
+  /** A new label starts as an Auto label (the "Auto label" button). */
+  startAuto?: boolean;
   onClose: () => void;
   onSaved: (label: LabelDTO) => void;
   onDeleted: (id: string) => void;
@@ -46,9 +49,9 @@ export function LabelDialog({
     if (!open) return;
     setName(label?.name ?? "");
     setColor(label?.color ?? LABEL_COLORS[Math.floor(Math.random() * LABEL_COLORS.length)]!);
-    setAuto(label?.auto ?? false);
+    setAuto(label?.auto ?? (!!startAuto && ai));
     setDescription(label?.description ?? "");
-  }, [open, label]);
+  }, [open, label, startAuto, ai]);
 
   const valid = name.trim().length > 0 && (!auto || description.trim().length > 0);
 

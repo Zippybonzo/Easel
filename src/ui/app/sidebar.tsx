@@ -1110,8 +1110,8 @@ export const Sidebar = memo(function Sidebar({
             key={id}
             icon={<Mail size={16} />}
             label="Mail"
-            href={screenPath("mail")}
-            active={isWorkspaceScreen(pathname, workspace.slug, "mail")}
+            href="/mail"
+            active={pathname === "/mail" || pathname.startsWith("/mail/")}
             badge={mailUnread}
           />
         );

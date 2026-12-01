@@ -11,6 +11,7 @@ export const POST = route(async (request) => {
     z.object({
       draftId: z.string().max(40).nullish(),
       accountId: z.string().min(1).max(40),
+      fromAddress: z.string().max(254).nullish(),
       to: z.array(personSchema).max(50),
       cc: z.array(personSchema).max(50).optional(),
       bcc: z.array(personSchema).max(50).optional(),

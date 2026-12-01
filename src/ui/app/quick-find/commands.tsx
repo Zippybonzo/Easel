@@ -127,7 +127,7 @@ export function buildCommands({
       title: "Go to Mail",
       keywords: ["mail", "email", "gmail", "inbox", "compose", "messages"],
       icon: <Mail size={15} />,
-      run: () => go(workspacePath(slug, "mail")),
+      run: () => go("/mail"),
     },
     {
       id: "bases",

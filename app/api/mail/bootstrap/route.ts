@@ -4,7 +4,12 @@ import { json, route } from "@/server/api/handler";
 import { env } from "@/server/cf";
 import { listAccounts, mailDomains } from "@/server/mail/accounts";
 import { requireMail } from "@/server/mail/context";
-import { ensureMailDatabase, existingMailDatabase } from "@/server/mail/database";
+import {
+  ensureMailDatabase,
+  ensureMailFolders,
+  existingMailDatabase,
+  maybeRethread,
+} from "@/server/mail/database";
 import { googleConfigured } from "@/server/mail/google";
 import { mailHome } from "@/server/mail/home";
 import { countDrafts, listLabels, listSnippets, listViews } from "@/server/mail/labels";
@@ -38,6 +43,10 @@ export const GET = route(async (request) => {
       ? await ensureMailDatabase(ctx.userId)
       : await existingMailDatabase(ctx.userId)
     : null;
+  if (mailDb && setup) {
+    await ensureMailFolders(mailDb).catch(() => {});
+    await maybeRethread(mailDb).catch(() => {});
+  }
   const homeWs = mailDb ? await getWorkspaceById(mailDb.workspaceId) : null;
   const body: MailBootstrap = {
     accounts,

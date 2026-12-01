@@ -95,3 +95,87 @@ export async function maintainAccounts(): Promise<void> {
       .catch((e) => console.error("mail upkeep failed", account.id, (e as Error)?.message));
   }
 }
+
+export type BackfillState = {
+  state: "running" | "done" | "error";
+  /** Conversations brought in so far. */
+  imported: number;
+  /** Conversations looked at so far (held already, or brought in). */
+  scanned: number;
+  pageToken: string | null;
+  error?: string | null;
+  updatedAt: string;
+};
+
+const backfillOf = (account: AccountRecord): BackfillState | null =>
+  ((account.configJson ?? {}) as { backfill?: BackfillState }).backfill ?? null;
+
+async function saveBackfill(account: AccountRecord, backfill: BackfillState): Promise<void> {
+  const fresh = await db().query.mailAccounts.findFirst({
+    where: (a, { eq: is }) => is(a.id, account.id),
+  });
+  const config = { ...((fresh?.configJson ?? {}) as Record<string, unknown>), backfill };
+  await run("UPDATE mail_accounts SET config_json = ? WHERE id = ?", [
+    JSON.stringify(config),
+    account.id,
+  ]);
+}
+
+/** Starts (or restarts) bringing in an account's whole mailbox. Gmail only, for now. */
+export async function startBackfill(account: AccountRecord, options: { force?: boolean } = {}) {
+  if (account.kind !== "gmail" || account.status !== "active") return false;
+  const current = backfillOf(account);
+  if (current?.state === "running" && Date.now() - Date.parse(current.updatedAt) < 10 * 60_000)
+    return true;
+  if (current?.state === "done" && !options.force) return false;
+  await saveBackfill(account, {
+    state: "running",
+    imported: 0,
+    scanned: 0,
+    pageToken: null,
+    updatedAt: nowIso(),
+  });
+  await enqueue({ type: "mail_backfill", accountId: account.id, pageToken: null });
+  return true;
+}
+
+/**
+ * Queue: one page of an account's mailbox, then the next one queued. New conversations are
+ * filed quietly: no "new mail" toasts and no Auto labels for years-old mail.
+ */
+export async function backfillAccount(accountId: string, pageToken: string | null): Promise<void> {
+  const account = await db().query.mailAccounts.findFirst({
+    where: (a, { eq: is }) => is(a.id, accountId),
+  });
+  if (!account || account.kind !== "gmail" || account.status !== "active") return;
+  const before = backfillOf(account);
+  if (before && before.state !== "running") return;
+  const { gmailBackfillPage } = await import("./providers/gmail");
+  try {
+    const page = await gmailBackfillPage(account, pageToken);
+    const next: BackfillState = {
+      state: page.next ? "running" : "done",
+      imported: (before?.imported ?? 0) + page.stored,
+      scanned: (before?.scanned ?? 0) + page.listed,
+      pageToken: page.next,
+      updatedAt: nowIso(),
+    };
+    await saveBackfill(account, next);
+    if (page.stored) publishMail(account.workspaceId, account.userId, { kind: "changed" });
+    if (page.next) await enqueue({ type: "mail_backfill", accountId, pageToken: page.next }, 2);
+  } catch (e) {
+    await saveBackfill(account, {
+      state: "error",
+      imported: before?.imported ?? 0,
+      scanned: before?.scanned ?? 0,
+      pageToken,
+      error: ((e as Error)?.message ?? "Import stopped").slice(0, 200),
+      updatedAt: nowIso(),
+    });
+    if (e instanceof ProviderAuthError)
+      await run(
+        "UPDATE mail_accounts SET sync_state = 'needs_reauth', sync_error = ? WHERE id = ?",
+        [(e as Error).message, accountId],
+      );
+  }
+}
