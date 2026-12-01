@@ -105,6 +105,29 @@ tried before it files anything:
 admins), used for filing, previews, rewrites and summaries. Unset, or no longer granted, it falls
 back to the Fast model. The editor shows which model is sorting.
 
+## Finding things, and Easel Agent
+
+- **Search** (`/`, `src/ui/mail/app/search-field.tsx`) suggests people (with faces), labels and
+  flags as you type; `from:`, `to:`, `label:`, `has:attachment` and `is:unread|read|starred`
+  autocomplete and become chips. Chips are filter conditions on the Mail database, ANDed with the
+  open view's filter; free text is the database's search. *Search all mail* keeps them.
+- **⌘K** (or the sidebar's Search) is Mail's switcher: emails (open in the reader), people
+  (search mail from them), views, folders, labels and actions.
+- **Easel Agent** has a launcher in Mail, and *Ask Easel Agent* in the reader's ⋯ menu starts
+  from the open email. In a chat with someone who has Mail, Easel Agent (never a custom agent or a
+  scheduled run) gets `search_mail`, `read_email` and, with page-making allowed, `draft_email`
+  (`src/server/ai/agent/tools/mail.ts`). They only ever see that person's mailbox, quote email as
+  untrusted `<email>` text, and never send: a draft waits in Drafts.
+
+## Writing, faster
+
+- **To / Cc / Bcc** suggest the people you write to most first (`mail_contacts.sent`), with
+  workspace members' pictures; workspace members can be addressed before any mail has passed.
+- **@** in the body: a person (named in bold and copied in on Cc), an Easel page (a link), a date.
+- **AI writing** (⌘J or ✨ in the footer, `POST /api/mail/ai/write`): improve, fix, shorter,
+  longer, tone, translate, ask, and *Draft a reply* from the conversation; on the selection or the
+  whole email, one ⌘Z-able step. Runs on the workspace's Mail model.
+
 ## Accounts
 
 ### Gmail

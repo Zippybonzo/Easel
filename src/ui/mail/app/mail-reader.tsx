@@ -1,11 +1,14 @@
 "use client";
 
+import { useAi } from "@/ai/context";
+import { openAgent } from "@/ai/open";
 import type { PeekRenderProps } from "@/database/database-surface";
 import type { RowDTO } from "@/database/types";
 import { PropertiesStrip } from "@/database/ui/properties-strip";
 import { cn } from "@/lib/cn";
 import { ApiError, apiDelete, apiGet, apiPut } from "@/lib/fetcher";
 import { useIsMobile } from "@/lib/use-media-query";
+import { AiMark } from "@/ui/ai";
 import { useWorkspace } from "@/ui/app/providers";
 import { Avatar, AvatarStack } from "@/ui/avatar";
 import { PageDiscussion } from "@/ui/comments/page-discussion";
@@ -57,6 +60,7 @@ export function MailReader({ store, pageId, closing, onClose }: PeekRenderProps)
   const actions = useEmailActions(message, reload);
   useEmailKeys(!!message, message, actions);
   const [detailsOpen, setDetailsOpen] = useState(false);
+  const ai = useAi();
   const { toast } = useToast();
   const row: RowDTO | undefined = useMemo(
     () =>
@@ -161,6 +165,20 @@ export function MailReader({ store, pageId, closing, onClose }: PeekRenderProps)
               </MenuTrigger>
             </Tooltip>
             <MenuContent align="end" className="w-[220px]">
+              {ai.can("agent") && message && !message.shared ? (
+                <MenuItem
+                  icon={<AiMark size={15} />}
+                  onSelect={() =>
+                    openAgent({
+                      pageId,
+                      fresh: true,
+                      prompt: `About the email “${subject}” (thread ${message.thread.id}): `,
+                    })
+                  }
+                >
+                  Ask Easel Agent
+                </MenuItem>
+              ) : null}
               <MenuItem icon={<Link size={15} />} onSelect={() => void copyLink()}>
                 Copy link
               </MenuItem>

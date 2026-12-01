@@ -5,6 +5,7 @@ import type { AgentActor, AgentTool } from "../types";
 import { baseTools } from "./bases";
 import { capabilityTools } from "./capabilities";
 import { addCommentTool } from "./comments";
+import { draftEmailTool, readEmailTool, searchMailTool } from "./mail";
 import { followUpTool, forgetTool, rememberTool } from "./memory";
 import { searchMessagesTool } from "./messages";
 import { generateImageTool, notifyTool, useSkillTool } from "./misc";
@@ -49,6 +50,8 @@ export function builtinTools(input: {
   personal?: boolean;
   /** The run has a page of its own it may write notes to (see `agents/page-run.ts`). */
   memory?: boolean;
+  /** The person has Mail set up: a personal run can read (and draft in) their mailbox. */
+  mail?: boolean;
 }): { tools: AgentTool[]; webSearch: boolean } {
   const { ai, actor } = input;
   // Guests never get the agent; a run on their behalf can do nothing.
@@ -111,6 +114,12 @@ export function builtinTools(input: {
   if (input.personal && ai.features.customAgents && want.has("read")) {
     if (ai.canBuild) tools.push(watchTool);
     tools.push(listWatchesTool, stopWatchingTool);
+  }
+  // The person's own mail: Easel Agent answering them in chat only (never a custom or
+  // scheduled run), reading with "search"/"read", drafting (never sending) with "write_pages".
+  if (input.personal && input.mail && (want.has("search") || want.has("read"))) {
+    tools.push(searchMailTool, readEmailTool);
+    if (want.has("write_pages") && p.createPages) tools.push(draftEmailTool);
   }
   // Memory comes last of all: the agent's own notes on its own page, wherever its toolsets end.
   if (input.memory && p.editPages) tools.push(rememberTool, followUpTool, forgetTool);

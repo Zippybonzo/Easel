@@ -43,6 +43,7 @@ const GROUP_ORDER = [
   "Bases",
   "Pages",
   "People and messages",
+  "Mail",
   "Memory",
   "Watching",
   "Other agents",

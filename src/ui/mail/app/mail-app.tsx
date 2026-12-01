@@ -43,6 +43,11 @@ const MailComposeRoot = dynamic(() => import("../compose-root").then((m) => m.Ma
 });
 
 // What a click opens loads on that click (or while idle), not with the first paint of the list.
+// Easel Agent lives in Mail too, with the person's mail to work from (search_mail, read_email,
+// draft_email on the server). The open email is the page it starts from.
+const AgentHost = dynamic(() => import("@/ui/ai/agent/panel").then((m) => m.AgentHost), {
+  ssr: false,
+});
 const MailReader = dynamic(() => import("./mail-reader").then((m) => m.MailReader), {
   ssr: false,
 });
@@ -638,6 +643,13 @@ export function MailApp() {
       )}
       <ErrorBoundary label="Compose" compact>
         <MailComposeRoot />
+      </ErrorBoundary>
+      <ErrorBoundary label="Easel Agent" fallback={() => null}>
+        <AgentHost
+          page={openId ? { id: openId, title: "This email" } : null}
+          mobile={false}
+          besidePanel={!!openId}
+        />
       </ErrorBoundary>
     </Frame>
   );

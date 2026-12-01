@@ -160,6 +160,28 @@ describe("what step one sends", () => {
     expect(system(body).split("More tools, not loaded yet:")).toHaveLength(2);
   });
 
+  it("offers the mail tools only to Easel Agent in a chat with someone who has Mail", async () => {
+    const ai = await grant({});
+    const names = (options: { personal?: boolean; mail?: boolean; toolsets?: string[] }) =>
+      builtinTools({
+        ai,
+        actor: owner,
+        toolsets: (options.toolsets ?? ALL_TOOLSETS) as never,
+        personal: options.personal,
+        mail: options.mail,
+      }).tools.map((t) => t.name);
+    const mailTools = ["search_mail", "read_email", "draft_email"];
+    expect(names({ personal: true, mail: true })).toEqual(expect.arrayContaining(mailTools));
+    for (const name of mailTools) {
+      expect(names({ personal: true, mail: false })).not.toContain(name);
+      expect(names({ personal: false, mail: true })).not.toContain(name);
+    }
+    // Reading only: no drafting without the right to make pages.
+    const readOnly = names({ personal: true, mail: true, toolsets: ["search", "read"] });
+    expect(readOnly).toEqual(expect.arrayContaining(["search_mail", "read_email"]));
+    expect(readOnly).not.toContain("draft_email");
+  });
+
   it("gives every deferred built-in tool a short summary and a known heading", async () => {
     const ai = await grant({ permissions: { trash: true } });
     const { tools } = builtinTools({

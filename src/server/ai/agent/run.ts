@@ -6,6 +6,7 @@ import { nowIso } from "@/lib/time";
 import { eq } from "drizzle-orm";
 import { db } from "../../db/client";
 import { aiActions, aiRuns } from "../../db/schema";
+import { mailHome } from "../../mail/home";
 import { resolvePagePermission } from "../../permissions";
 import { getWorkspaceById } from "../../tenancy/workspaces";
 import { COLLECT_TOOL, Delegations, combineResults } from "../agents/delegate";
@@ -350,6 +351,12 @@ export async function* runAgent(input: RunAgentInput): AsyncGenerator<AiStreamEv
       vision: ai.grant.models.find((m) => m.id === input.model)?.vision === true,
       // Easel Agent in a chat, where a person is asking: the only place a watch can be set up.
       personal: !input.agentId && input.kind === "agent" && input.trigger === "chat",
+      // Mail tools only for someone with a mailbox: nobody else pays for them in the menu.
+      mail:
+        !input.agentId &&
+        input.kind === "agent" &&
+        input.trigger === "chat" &&
+        !!(await mailHome(actor.user.id).catch(() => null))?.databaseId,
     });
     const tools = new Map<string, AgentTool>();
     const omitted = new Set(input.omitTools ?? []);
