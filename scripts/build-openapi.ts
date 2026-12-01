@@ -209,6 +209,15 @@ const document = createDocument({
         responses: { 200: jsonBody(z.object({ archived: z.boolean() })) },
       },
     },
+    "/databases/{databaseId}/sub-items": {
+      post: {
+        summary:
+          "Set up the Parent item / Sub-item relation pair on a database, or return the existing one",
+        responses: {
+          201: jsonBody(z.object({ subItemPropertyId: z.string(), parentPropertyId: z.string() })),
+        },
+      },
+    },
     "/databases/from-template": {
       post: {
         summary: "Create a database from a template, an empty layout, or a linked data source",

@@ -26,7 +26,7 @@ import type { DatabaseDTO, FilterGroup, PropertyDTO } from "../../types";
 import { DatabaseContext, useDatabase } from "../context";
 import { RunOperationAction } from "../data-ops/automation-action";
 import { ConditionRow, OperandInput, defaultOperand } from "../filter-editor";
-import { propertyIcons } from "../layout-meta";
+import { propertyIconOf, propertyIcons } from "../layout-meta";
 import {
   type AutomationDraft,
   type DraftAction,
@@ -148,7 +148,7 @@ function TriggerRow({
               options={options.map((p) => ({
                 value: p.id,
                 label: p.name,
-                icon: <Icon name={propertyIcons[p.type] ?? "Square"} size={14} />,
+                icon: <Icon name={propertyIconOf(p)} size={14} />,
               }))}
             />
           ) : null}

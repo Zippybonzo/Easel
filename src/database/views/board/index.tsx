@@ -71,7 +71,7 @@ import type { DatabaseStore } from "../../store";
 import type { AggregationId, GroupResult, PropertyDTO, RowDTO } from "../../types";
 import { hasCardValue } from "../../ui/cells";
 import { useDatabase } from "../../ui/context";
-import { propertyIcons } from "../../ui/layout-meta";
+import { propertyIconOf, propertyIcons } from "../../ui/layout-meta";
 import { LoadMore } from "../../ui/load-more";
 import { RowContextMenu } from "../../ui/row-context-menu";
 import type { RowAction } from "../../ui/row-operations";
@@ -277,7 +277,7 @@ export function BoardView({ store }: { store: DatabaseStore }) {
                 {groupable.map((p) => (
                   <MenuItem
                     key={p.id}
-                    icon={<Icon name={propertyIcons[p.type] ?? "Square"} size={15} />}
+                    icon={<Icon name={propertyIconOf(p)} size={15} />}
                     onSelect={() => updateView({ group: { propertyId: p.id } })}
                   >
                     {p.name}
@@ -654,7 +654,7 @@ function BoardColumn({
             (p): MenuInput => ({
               type: "sub",
               label: p.name,
-              icon: <Icon name={propertyIcons[p.type] ?? "Square"} size={15} />,
+              icon: <Icon name={propertyIconOf(p)} size={15} />,
               entries: propertyType(p.type)
                 .aggregations.filter((a) => a !== "none" && a !== "percent_per_group")
                 .map(

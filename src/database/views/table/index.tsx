@@ -30,11 +30,26 @@ import { restrictToVerticalAxis } from "@dnd-kit/modifiers";
 import { SortableContext, verticalListSortingStrategy } from "@dnd-kit/sortable";
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { aggregateRows, aggregationShortLabel, formatAggregation } from "../../aggregate";
+import { type RowColors, rowColors } from "../../color-rules";
 import { wrapsInTable } from "../../lines";
 import { localeDateOrder, viewerTimezone } from "../../properties/date";
 import { propertyType } from "../../properties/registry";
 import type { DatabaseStore } from "../../store";
-import type { AggregationId, GroupResult, PropertyDTO, RowDTO, ViewDTO } from "../../types";
+import type {
+  AggregationId,
+  ColorRule,
+  GroupResult,
+  PropertyDTO,
+  RowDTO,
+  ViewDTO,
+} from "../../types";
+import { type SubMeta, type SubNew, nestRows, parentPropertyOf } from "./sub-items";
+
+/** Conditional colours per row object, so an unchanged row is not re-evaluated on every render. */
+const colorCache = new WeakMap<
+  RowDTO,
+  { rules: ColorRule[]; props: PropertyDTO[]; colors: RowColors | null }
+>();
 import { recentAutofillRequest } from "../../ui/autofill-request";
 import { BulkActionBar } from "../../ui/bulk-actions";
 import type { CellPatch } from "../../ui/bulk-values";
@@ -312,9 +327,36 @@ export function TableView({ store, hang }: { store: DatabaseStore; hang?: boolea
     ],
   );
 
+  const subSettings = view?.options.subItems ?? null;
+  const subNested = (subSettings?.mode ?? "nested") === "nested";
+  const parentProperty = useMemo(
+    () => (subSettings && database ? parentPropertyOf(database.properties, subSettings) : null),
+    [subSettings, database],
+  );
+  const [expandedSubs, setExpandedSubs] = useState<ReadonlySet<string>>(new Set());
+  const toggleSub = (rowId: string) =>
+    setExpandedSubs((prev) => {
+      const next = new Set(prev);
+      if (!next.delete(rowId)) next.add(rowId);
+      return next;
+    });
+  const nested = useMemo(() => {
+    const empty = { meta: new Map<string, SubMeta>(), after: new Map<string, SubNew[]>() };
+    if (!subSettings || !subNested) return { sections: null, ...empty };
+    const base = buildSections(rows, groups, store.hasMore);
+    let meta = empty.meta;
+    let after = empty.after;
+    const out = base.map((section) => {
+      const result = nestRows(section.rows, subSettings, parentProperty?.id ?? null, expandedSubs);
+      meta = new Map([...meta, ...result.meta]);
+      after = new Map([...after, ...result.after]);
+      return { ...section, rows: result.rows };
+    });
+    return { sections: out, meta, after };
+  }, [subSettings, subNested, rows, groups, store.hasMore, parentProperty, expandedSubs]);
   const sections = useMemo(
-    () => buildSections(rows, groups, store.hasMore),
-    [rows, groups, store.hasMore],
+    () => nested.sections ?? buildSections(rows, groups, store.hasMore),
+    [nested.sections, rows, groups, store.hasMore],
   );
   const sectionMap = useMemo(() => new Map(sections.map((s) => [s.key, s])), [sections]);
   const rowIndex = useMemo(() => {
@@ -332,8 +374,15 @@ export function TableView({ store, hang }: { store: DatabaseStore; hang?: boolea
     sections.find((s) => rowIndex.get(s.key)?.has(rowId))?.rows ?? [];
 
   const items = useMemo(
-    () => buildItems({ sections, groups, collapsed, canCreate: !readOnly }),
-    [sections, groups, collapsed, readOnly],
+    () =>
+      buildItems({
+        sections,
+        groups,
+        collapsed,
+        canCreate: !readOnly,
+        subNew: readOnly ? undefined : nested.after,
+      }),
+    [sections, groups, collapsed, readOnly, nested.after],
   );
   const itemIndex = useMemo(() => new Map(items.map((item, i) => [item.key, i])), [items]);
   const allIds = useMemo(() => items.flatMap((i) => (i.kind === "row" ? [i.key] : [])), [items]);
@@ -895,7 +944,11 @@ export function TableView({ store, hang }: { store: DatabaseStore; hang?: boolea
    * (the group it was added to, the values the filter asks for), lands where the view puts
    * it, and its title takes the caret as soon as it is on screen.
    */
-  const createAndEdit = async (section: string, index?: number) => {
+  const createAndEdit = async (
+    section: string,
+    index?: number,
+    extra?: Record<string, unknown>,
+  ) => {
     if (readOnly || !database) return;
     const values = {
       ...valuesForFilter(
@@ -904,12 +957,19 @@ export function TableView({ store, hang }: { store: DatabaseStore; hang?: boolea
         currentUserId,
       ),
       ...groupValues(section),
+      ...extra,
     };
     const row = await store.createRow(values, groups ? undefined : index);
     if (!row) return;
     quickAddRow.current = row.id;
     pendingNew.current = { id: row.id, section };
     setPendingTick((n) => n + 1);
+  };
+
+  const addSubItem = (parentId: string, section: string) => {
+    if (!parentProperty) return;
+    setExpandedSubs((prev) => new Set(prev).add(parentId));
+    void createAndEdit(section, undefined, { [parentProperty.id]: [parentId] });
   };
 
   const addBelow = (row: RowDTO, section: string) => {
@@ -958,6 +1018,7 @@ export function TableView({ store, hang }: { store: DatabaseStore; hang?: boolea
     commitValues: (_rowId: string, _values: Record<string, unknown>) => {},
     endEdit: () => {},
     toggleRow,
+    toggleSub,
     addBelow,
     openRow,
     selection: () => [] as string[],
@@ -992,6 +1053,7 @@ export function TableView({ store, hang }: { store: DatabaseStore; hang?: boolea
       }, 0);
     },
     toggleRow,
+    toggleSub,
     addBelow,
     openRow,
     selection: () => [...selected],
@@ -1031,6 +1093,7 @@ export function TableView({ store, hang }: { store: DatabaseStore; hang?: boolea
       quickAdd: (rowId) => !readOnly && rowId === quickAddRow.current,
       endEdit: () => latest.current.endEdit(),
       toggleRow: (rowId, shift) => latest.current.toggleRow(rowId, shift),
+      toggleSub: (rowId) => latest.current.toggleSub(rowId),
       addBelow: readOnly ? undefined : (row, section) => latest.current.addBelow(row, section),
       openRow: (rowId) => latest.current.openRow(rowId),
       selection: () => latest.current.selection(),
@@ -1544,7 +1607,13 @@ export function TableView({ store, hang }: { store: DatabaseStore; hang?: boolea
     setEditing(null);
   };
 
-  const sortable = !structureReadOnly && !suggesting && !(view?.sorts.length ?? 0) && !editing;
+  const sortable =
+    !structureReadOnly &&
+    !suggesting &&
+    !(view?.sorts.length ?? 0) &&
+    !editing &&
+    // Nested rows can't be dragged into a manual order of their own.
+    !(subSettings && subNested);
 
   /** Moves `activeId` to where `overId` is, in the manual order of its group or table. */
   const reorder = async (activeId: string, overId: string) => {
@@ -1598,12 +1667,26 @@ export function TableView({ store, hang }: { store: DatabaseStore; hang?: boolea
     };
   };
 
+  const colorRules = view.options.colorRules;
+  const colorProps = new Map(database.properties.map((p) => [p.id, p]));
+  const colorsOf = (row: RowDTO) => {
+    if (!colorRules?.length) return null;
+    const hit = colorCache.get(row);
+    if (hit && hit.rules === colorRules && hit.props === database.properties) return hit.colors;
+    const colors = rowColors(row, colorRules, colorProps);
+    colorCache.set(row, { rules: colorRules, props: database.properties, colors });
+    return colors;
+  };
+
   const renderItem = (item: GridItem) => {
     switch (item.kind) {
       case "row":
         return (
           <TableRow
             key={item.key}
+            colors={colorsOf(item.row)}
+            nest={nested.meta.get(item.row.id)}
+            toggleOnTitle={subSettings?.toggleOnTitle}
             row={item.row}
             section={item.section}
             layout={layout}
@@ -1632,6 +1715,27 @@ export function TableView({ store, hang }: { store: DatabaseStore; hang?: boolea
             }}
             onCreate={() => void createAndEdit(item.group.key)}
           />
+        );
+      case "subnew":
+        return (
+          <div
+            key={item.key}
+            className="flex h-[33px] border-b border-[var(--border)] [--row-tint:transparent]"
+          >
+            <div className={gutterClass} style={gutterStyle} />
+            <div
+              className="sticky flex h-full min-w-0 items-center"
+              style={{ left: "var(--table-gutter, 64px)", paddingLeft: item.depth * 24 + 8 }}
+            >
+              <button
+                type="button"
+                className={cn(newRowClass, "h-full shrink-0 gap-2 pr-3")}
+                onClick={() => addSubItem(item.parentId, item.section)}
+              >
+                <Plus size={14} aria-hidden /> New sub-item
+              </button>
+            </div>
+          </div>
         );
       case "load":
         return (

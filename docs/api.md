@@ -58,6 +58,7 @@ GET/POST /api/databases/:id/properties      GET/POST /api/databases/:id/views
 GET/POST /api/databases/:id/templates
 POST   /api/databases/:id/import            GET    /api/databases/:id/export.csv
 GET/POST/PATCH /api/databases/:id/sources   PATCH/DELETE /api/databases/:id/sources/:sourceId
+POST   /api/databases/:id/sub-items
 POST   /api/databases/from-template
 GET/POST /api/databases/:id/operations    PATCH/DELETE /api/databases/:id/operations/:operationId
 POST   /api/databases/:id/operations/preview

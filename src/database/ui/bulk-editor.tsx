@@ -7,7 +7,7 @@ import { type CSSProperties, useEffect, useLayoutEffect, useRef } from "react";
 import type { PropertyDTO, RowDTO } from "../types";
 import { type CellPatch, bulkEditorOf, bulkPatches, commonValue } from "./bulk-values";
 import { PropertyCell } from "./cells";
-import { propertyIcons } from "./layout-meta";
+import { propertyIconOf, propertyIcons } from "./layout-meta";
 import { rowCountLabel } from "./row-operations";
 
 export type BulkEditorProps = {
@@ -100,7 +100,7 @@ function FieldEditor({ property, rows, onApply, onClose, className, style }: Bul
         }}
       >
         <div className="mb-1.5 flex items-center gap-1.5 px-0.5 text-[12px] font-medium text-[var(--text-secondary)]">
-          <Icon name={propertyIcons[property.type] ?? "Square"} size={14} className="shrink-0" />
+          <Icon name={propertyIconOf(property)} size={14} className="shrink-0" />
           <span className="min-w-0 truncate">{property.name}</span>
           <span className="ml-auto shrink-0 font-normal tabular-nums text-[var(--text-tertiary)]">
             {rowCountLabel(rows.length)}

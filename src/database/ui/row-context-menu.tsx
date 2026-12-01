@@ -33,7 +33,7 @@ import type { PropertyDTO, RowDTO } from "../types";
 import { BulkPropertyEditor } from "./bulk-editor";
 import { bulkEditable } from "./bulk-values";
 import { useDatabase } from "./context";
-import { propertyIcons } from "./layout-meta";
+import { propertyIconOf, propertyIcons } from "./layout-meta";
 import { RestrictRowsDialog } from "./restrict-rows";
 import { type RowAction, menuTargets, wantsNativeMenu } from "./row-operations";
 import { useRowActions } from "./use-row-actions";
@@ -283,7 +283,7 @@ function RowMenuItems({
             {editable.map((property) => (
               <ContextMenuItem
                 key={property.id}
-                icon={<Icon name={propertyIcons[property.type] ?? "Square"} size={15} />}
+                icon={<Icon name={propertyIconOf(property)} size={15} />}
                 onSelect={() => onEdit(property, ids)}
               >
                 {property.name}

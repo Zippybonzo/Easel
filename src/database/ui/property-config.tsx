@@ -31,11 +31,12 @@ import { rollupFunctions } from "../properties/rollup";
 import type { DatabaseStore } from "../store";
 import { aggregationLabels, statusGroupsOf } from "../types";
 import type { PropertyDTO, SelectOptionDTO, StatusGroup } from "../types";
+import { NumberDisplayFields } from "./number-display";
 
 const FormulaEditor = dynamic(() => import("./formula-editor").then((m) => m.FormulaEditor), {
   ssr: false,
   loading: () => (
-    <div className="w-[420px] p-2">
+    <div className="w-[560px] max-w-[calc(100vw-24px)] p-2">
       <Skeleton className="h-[80px] w-full" />
     </div>
   ),
@@ -100,60 +101,7 @@ function PropertyTypeConfig({
   if (property.type === "number")
     return (
       <div className="flex w-[240px] flex-col gap-2 p-2">
-        <ConfigField label="Number format">
-          <Select
-            className={fieldSelectClass}
-            value={config.format ?? "number"}
-            onValueChange={(format) => patch({ format })}
-            options={[
-              { value: "number", label: "Number" },
-              { value: "number_with_commas", label: "Number with commas" },
-              { value: "percent", label: "Percent" },
-              { value: "currency_gbp", label: "Pound (GBP)" },
-              { value: "currency_usd", label: "Dollar (USD)" },
-              { value: "currency_eur", label: "Euro (EUR)" },
-              { value: "currency_jpy", label: "Yen (JPY)" },
-              { value: "ratio", label: "Ratio" },
-            ]}
-          />
-        </ConfigField>
-        <ConfigField label="Show as">
-          <Select
-            className={fieldSelectClass}
-            value={config.showAs ?? "number"}
-            onValueChange={(showAs) => patch({ showAs })}
-            options={[
-              { value: "number", label: "Number" },
-              { value: "bar", label: "Bar" },
-              { value: "ring", label: "Ring" },
-            ]}
-          />
-        </ConfigField>
-        <ConfigField label="Decimal places">
-          <Select
-            className={fieldSelectClass}
-            value={config.precision == null ? "auto" : String(config.precision)}
-            onValueChange={(v) => patch({ precision: v === "auto" ? null : Number(v) })}
-            options={[
-              { value: "auto", label: "Automatic" },
-              ...[0, 1, 2, 3, 4].map((n) => ({
-                value: String(n),
-                label: n === 0 ? "No decimals" : `${n} decimal${n === 1 ? "" : "s"}`,
-              })),
-            ]}
-          />
-        </ConfigField>
-        {(config.showAs ?? "number") !== "number" ? (
-          <ConfigField label="Divide by">
-            <Input
-              type="number"
-              aria-label="Divide by"
-              placeholder="100"
-              defaultValue={config.divideBy ?? 100}
-              onBlur={(e) => patch({ divideBy: Number(e.target.value) })}
-            />
-          </ConfigField>
-        ) : null}
+        <NumberDisplayFields config={config} formatKey="format" onPatch={patch} />
       </div>
     );
 
@@ -880,6 +828,19 @@ function RollupConfig({
           }))}
         />
       </ConfigField>
+      {numericRollup(config.function) ? (
+        <NumberDisplayFields config={config} formatKey="numberFormat" onPatch={onPatch} />
+      ) : null}
     </div>
   );
 }
+
+const NON_NUMERIC_ROLLUPS = new Set([
+  "show_original",
+  "earliest_date",
+  "latest_date",
+  "date_range",
+]);
+
+/** A rollup that yields one number can be formatted and drawn as a bar or ring. */
+const numericRollup = (fn: string | undefined) => !NON_NUMERIC_ROLLUPS.has(fn ?? "count_all");

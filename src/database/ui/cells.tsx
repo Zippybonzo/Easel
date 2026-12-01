@@ -586,7 +586,7 @@ function SimpleTextCell({
   );
 }
 
-function NumberMeter({
+export function NumberMeter({
   value,
   config,
 }: {
@@ -1693,7 +1693,13 @@ function ComputedCell({ property, value, variant, wrapAll }: CellProps) {
   if (typeof value === "number" && (config?.showAs === "bar" || config?.showAs === "ring"))
     return (
       <span className={cn(cellBase, "gap-2")}>
-        <NumberMeter value={value} config={{ ...config, divideBy: config.divideBy ?? 100 }} />
+        <NumberMeter
+          value={value}
+          config={{
+            ...config,
+            divideBy: config.divideBy ?? (config.numberFormat === "percent" ? 1 : 100),
+          }}
+        />
         <span className="shrink-0 text-[12px] tabular-nums text-[var(--text-secondary)]">
           {text}
         </span>

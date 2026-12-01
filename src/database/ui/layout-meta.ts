@@ -68,3 +68,12 @@ export const propertyIcons: Record<string, string> = {
   place: "prop.place",
   verification: "prop.verification",
 };
+
+/** The icon a property shows: the one picked for it (always monochrome), else its type's. */
+export const propertyIconOf = (property: {
+  type: string;
+  config?: Record<string, any> | null;
+}): string => {
+  const picked = property.config?.icon;
+  return typeof picked === "string" && picked ? picked : (propertyIcons[property.type] ?? "Square");
+};

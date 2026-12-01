@@ -1,10 +1,11 @@
 "use client";
 
 import { cn } from "@/lib/cn";
+import { chipVar } from "@/lib/colors";
 import { inlineToPlain, plainToInline } from "@/lib/rich-text";
 import { Avatar } from "@/ui/avatar";
 import { Chip } from "@/ui/chip";
-import { GripVertical, Lock, Maximize2, Plus } from "@/ui/icons";
+import { ChevronRight, GripVertical, Lock, Maximize2, Plus } from "@/ui/icons";
 import { Checkbox } from "@/ui/inputs";
 import { PageIcon } from "@/ui/page-icon";
 import { Tooltip } from "@/ui/tooltip";
@@ -12,6 +13,7 @@ import { useSortable } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import { type CSSProperties, memo, useLayoutEffect, useRef } from "react";
 import { useCellAi, useRowArrival } from "../../ai-activity";
+import type { RowColors } from "../../color-rules";
 import { formatDateValue } from "../../properties/date";
 import { formatNumber } from "../../properties/number";
 import { QuickAddField, type QuickAddHandle } from "../../quick-add/field";
@@ -31,6 +33,7 @@ import {
   setFieldValue,
 } from "./dom";
 import { ADD_COLUMN_WIDTH, GUTTER_WIDTH } from "./layout";
+import type { SubMeta } from "./sub-items";
 import type { ColumnWindow } from "./virtual";
 
 export type ColumnLayout = {
@@ -59,6 +62,8 @@ export type GridHandlers = {
   quickAdd?: (rowId: string) => boolean;
   endEdit: () => void;
   toggleRow: (rowId: string, shift: boolean) => void;
+  /** Opens or closes a row's sub-items. */
+  toggleSub: (rowId: string) => void;
   addBelow?: (row: RowDTO, section: string) => void;
   openRow: (rowId: string) => void;
   /** Ids of the rows ticked in the gutter, read when a row's context menu opens. */
@@ -95,7 +100,8 @@ const INTERACTIVE = new Set(["checkbox", "button"]);
 // Row controls show on hover, on focus inside the row, while their menu is open and always on touch.
 const rowReveal =
   "opacity-0 transition-[opacity,color,background-color] group-hover/row:opacity-100 group-focus-within/row:opacity-100 focus-visible:opacity-100 data-[state=open]:opacity-100 [@media(pointer:coarse)]:opacity-100";
-const tinted = "linear-gradient(var(--row-tint), var(--row-tint))";
+const tinted =
+  "linear-gradient(var(--row-tint), var(--row-tint)), linear-gradient(var(--row-color, transparent), var(--row-color, transparent))";
 
 export const stickyStyle = (left: number): CSSProperties => ({
   position: "sticky",
@@ -104,7 +110,7 @@ export const stickyStyle = (left: number): CSSProperties => ({
 });
 
 export const gutterClass =
-  "z-[6] shrink-0 bg-[var(--bg-primary)] [background-image:linear-gradient(var(--row-tint),var(--row-tint))] lg:group-data-[hang]/table:mb-[-1px] lg:group-data-[hang]/table:[background-image:none]";
+  "z-[6] shrink-0 bg-[var(--bg-primary)] [background-image:linear-gradient(var(--row-tint),var(--row-tint)),linear-gradient(var(--row-color,transparent),var(--row-color,transparent))] lg:group-data-[hang]/table:mb-[-1px] lg:group-data-[hang]/table:[background-image:none]";
 
 // Phones have no hover, so the gutter of row controls folds away there (see useGutterWidth).
 export const gutterStyle: CSSProperties = {
@@ -122,6 +128,9 @@ export const TableRow = memo(function TableRow({
   sortable,
   readOnly,
   handlers,
+  colors,
+  nest,
+  toggleOnTitle,
 }: {
   row: RowDTO;
   section: string;
@@ -131,6 +140,12 @@ export const TableRow = memo(function TableRow({
   sortable: boolean;
   readOnly: boolean;
   handlers: GridHandlers;
+  /** What the view's conditional colours make of this row. */
+  colors?: RowColors | null;
+  /** Where the row sits among sub-items, when the view nests them. */
+  nest?: SubMeta;
+  /** The nesting toggle sits beside the title text rather than at the cell's edge. */
+  toggleOnTitle?: boolean;
 }) {
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
     id: row.id,
@@ -162,6 +177,9 @@ export const TableRow = memo(function TableRow({
         initial={state.editingCol === i ? state.editInitial : null}
         readOnly={readOnly}
         handlers={handlers}
+        color={colors?.cells?.[property.id]}
+        nest={property.type === "title" ? nest : undefined}
+        toggleOnTitle={toggleOnTitle}
       />
     );
   };
@@ -206,7 +224,9 @@ export const TableRow = memo(function TableRow({
         style={{
           height: layout.measured ? undefined : layout.rowHeight,
           minHeight: layout.rowHeight,
-          background: "var(--row-tint)",
+          background:
+            "linear-gradient(var(--row-tint), var(--row-tint)), linear-gradient(var(--row-color, transparent), var(--row-color, transparent))",
+          ...(colors?.row ? ({ "--row-color": chipVar(colors.row) } as CSSProperties) : {}),
           transform: CSS.Transform.toString(transform),
           transition,
           ...(arriving !== null ? ({ "--ai-step": arriving } as Record<string, number>) : {}),
@@ -301,6 +321,9 @@ function GridCell({
   initial,
   readOnly,
   handlers,
+  color,
+  nest,
+  toggleOnTitle,
 }: {
   row: RowDTO;
   section: string;
@@ -318,6 +341,10 @@ function GridCell({
   initial: string | null;
   readOnly: boolean;
   handlers: GridHandlers;
+  /** A conditional colour for this cell alone. */
+  color?: string;
+  nest?: SubMeta;
+  toggleOnTitle?: boolean;
 }) {
   const ref = useRef<HTMLDivElement | null>(null);
   const quick = useRef<QuickAddHandle>(null);
@@ -385,6 +412,14 @@ function GridCell({
       role="gridcell"
       aria-selected={active || inRange || undefined}
     >
+      {nest ? (
+        <SubToggle
+          row={row}
+          nest={nest}
+          inline={!!toggleOnTitle}
+          onToggle={() => handlers.toggleSub(row.id)}
+        />
+      ) : null}
       <div
         data-cell-content=""
         className={cn(
@@ -451,6 +486,13 @@ function GridCell({
           <Maximize2 size={14} aria-hidden /> Open
         </button>
       ) : null}
+      {color ? (
+        <span
+          aria-hidden
+          className="pointer-events-none absolute inset-0 opacity-80"
+          style={{ background: chipVar(color) }}
+        />
+      ) : null}
       {inRange ? (
         <span className="pointer-events-none absolute inset-0 bg-[var(--accent-bg)]" />
       ) : null}
@@ -458,6 +500,53 @@ function GridCell({
         <span className="pointer-events-none absolute inset-0 z-[1] rounded-[2px] shadow-[inset_0_0_0_2px_var(--accent)]" />
       ) : null}
     </div>
+  );
+}
+
+/**
+ * The nesting toggle. By default it sits in a slot at the cell's edge, so toggles line up in a
+ * column and only the title moves in with depth; with `inline` it follows the indent, beside the
+ * title. A row with no sub-items shows it faintly, since opening it offers "New sub-item".
+ */
+function SubToggle({
+  row,
+  nest,
+  inline,
+  onToggle,
+}: {
+  row: RowDTO;
+  nest: SubMeta;
+  inline: boolean;
+  onToggle: () => void;
+}) {
+  const indent = nest.depth * 24;
+  return (
+    <span
+      className="flex shrink-0 items-center"
+      style={{ paddingLeft: inline ? indent : 0, marginRight: inline ? 0 : undefined }}
+    >
+      <button
+        type="button"
+        tabIndex={-1}
+        aria-label={`${nest.expanded ? "Collapse" : "Expand"} sub-items of ${row.title || "Untitled"}`}
+        aria-expanded={nest.expanded}
+        onMouseDown={(e) => e.stopPropagation()}
+        onClick={(e) => {
+          e.stopPropagation();
+          onToggle();
+        }}
+        className={cn(
+          "easel-hover flex h-5 w-5 shrink-0 items-center justify-center rounded-[4px] text-[var(--text-tertiary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-secondary)]",
+          nest.children === 0 && !nest.expanded && "opacity-30 hover:opacity-100",
+        )}
+      >
+        <ChevronRight
+          size={14}
+          className={cn("transition-transform", nest.expanded && "rotate-90")}
+        />
+      </button>
+      {inline ? null : <span aria-hidden className="shrink-0" style={{ width: indent }} />}
+    </span>
   );
 }
 

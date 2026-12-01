@@ -8,6 +8,7 @@ import { inlineToPlain } from "@/lib/rich-text";
 import { AiMark } from "@/ui/ai";
 import { useConfirm } from "@/ui/confirm";
 import { ContextMenu, ContextMenuContent, ContextMenuTrigger } from "@/ui/context-menu";
+import { IconPicker } from "@/ui/emoji-picker";
 import { Icon } from "@/ui/icon";
 import {
   ArrowLeft,
@@ -43,7 +44,7 @@ import type { DatabaseStore } from "../store";
 import type { PropertyDTO } from "../types";
 import { onAutofillRequest, takeAutofillRequest } from "./autofill-request";
 import { dataOpsEntries } from "./data-ops/entries";
-import { propertyIcons } from "./layout-meta";
+import { propertyIconOf, propertyIcons } from "./layout-meta";
 import { PropertyConfigEditor } from "./property-config";
 import { NUMBER_FORMAT_NAMES, allRowsLoaded, fittingType } from "./suggest";
 
@@ -159,7 +160,7 @@ export function usePropertyEntries(property: PropertyDTO, store: DatabaseStore) 
   const type: MenuInput = {
     type: "sub",
     label: `Type: ${propertyRegistry[property.type].label}`,
-    icon: <Icon name={propertyIcons[property.type] ?? "Square"} size={15} />,
+    icon: <Icon name={propertyIconOf(property)} size={15} />,
     entries: [
       fit && {
         type: "item",
@@ -360,6 +361,15 @@ export function PropertyMenu({
     });
   }, [autofill, property.id]);
 
+  const setIcon = async (icon: string | null) => {
+    try {
+      await apiPatch(`/api/properties/${property.id}`, { config: { icon } });
+      refresh();
+    } catch (e) {
+      toast((e as Error).message || "Could not change the icon", { tone: "error" });
+    }
+  };
+
   const rename = async () => {
     const next = name.trim();
     if (!next || next === property.name) {
@@ -433,6 +443,28 @@ export function PropertyMenu({
         ) : (
           <>
             <MenuEntries entries={[entries.type]} />
+            <MenuSub>
+              <MenuSubTrigger icon={<Icon name={propertyIconOf(property)} size={15} />}>
+                <span className="flex items-baseline justify-between gap-3">
+                  <span>Icon</span>
+                  {property.config?.icon ? (
+                    <span className="text-[12px] text-[var(--text-secondary)]">Custom</span>
+                  ) : null}
+                </span>
+              </MenuSubTrigger>
+              <MenuSubContent className="w-auto p-0">
+                <IconPicker
+                  value={
+                    property.config?.icon ? { type: "lucide", name: property.config.icon } : null
+                  }
+                  allowedTabs={["Icons"]}
+                  onChange={(picked) => {
+                    if (picked?.type === "lucide") void setIcon(picked.name);
+                  }}
+                  onRemove={property.config?.icon ? () => void setIcon(null) : undefined}
+                />
+              </MenuSubContent>
+            </MenuSub>
             <MenuSub>
               <MenuSubTrigger icon={<Settings2 size={15} />}>Configure</MenuSubTrigger>
               <MenuSubContent>

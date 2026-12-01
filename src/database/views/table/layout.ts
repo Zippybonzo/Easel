@@ -11,6 +11,7 @@ export const COLUMN_VIRTUAL_THRESHOLD = 30;
 export type GridItem =
   | { kind: "group"; key: string; group: GroupResult; collapsed: boolean }
   | { kind: "row"; key: string; row: RowDTO; section: string; index: number }
+  | { kind: "subnew"; key: string; section: string; parentId: string; depth: number }
   | { kind: "load"; key: string; section: string }
   | { kind: "new"; key: string; section: string };
 
@@ -30,12 +31,22 @@ export function buildItems(input: {
   groups: GroupResult[] | null;
   collapsed: ReadonlySet<string>;
   canCreate: boolean;
+  /** "New sub-item" rows, by the id of the row each follows. */
+  subNew?: ReadonlyMap<string, readonly { parentId: string; depth: number }[]>;
 }): GridItem[] {
   const items: GridItem[] = [];
   const pushRows = (section: GridSection) => {
-    section.rows.forEach((row, index) =>
-      items.push({ kind: "row", key: row.id, row, section: section.key, index }),
-    );
+    section.rows.forEach((row, index) => {
+      items.push({ kind: "row", key: row.id, row, section: section.key, index });
+      for (const next of input.subNew?.get(row.id) ?? [])
+        items.push({
+          kind: "subnew",
+          key: `subnew:${next.parentId}`,
+          section: section.key,
+          parentId: next.parentId,
+          depth: next.depth,
+        });
+    });
     if (section.hasMore)
       items.push({ kind: "load", key: `load:${section.key}`, section: section.key });
     if (input.canCreate)

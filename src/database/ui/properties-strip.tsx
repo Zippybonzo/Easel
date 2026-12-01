@@ -9,7 +9,7 @@ import type { DatabaseStore } from "../store";
 import type { RowDTO } from "../types";
 import { PropertyCell } from "./cells";
 import { useDatabase } from "./context";
-import { propertyIcons } from "./layout-meta";
+import { propertyIconOf, propertyIcons } from "./layout-meta";
 import { NewPropertyMenu } from "./new-property-menu";
 import { PropertyMenu } from "./property-menu";
 import { useShowInFull } from "./show-in-full";
@@ -53,11 +53,7 @@ export function PropertiesStrip({
               className="easel-hover flex h-7 w-[180px] shrink-0 items-center gap-1.5 rounded-[6px] px-1.5 text-left text-[14px] text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] data-[state=open]:bg-[var(--bg-hover)] max-sm:w-[132px]"
             >
               {showIcons ? (
-                <Icon
-                  name={propertyIcons[property.type] ?? "Square"}
-                  size={15}
-                  className="shrink-0"
-                />
+                <Icon name={propertyIconOf(property)} size={15} className="shrink-0" />
               ) : null}
               <span className="truncate">{property.name}</span>
             </button>

@@ -14,7 +14,7 @@ import { countConditions } from "../../filters";
 import { propertyType } from "../../properties/registry";
 import type { FilterGroup, PropertyDTO } from "../../types";
 import { ConditionRow, defaultOperand } from "../filter-editor";
-import { propertyIcons } from "../layout-meta";
+import { propertyIconOf, propertyIcons } from "../layout-meta";
 import { SourcePicker } from "../source-picker";
 import type { KeyRef, MatchMode } from "./api";
 
@@ -56,11 +56,7 @@ const propertyOption = (p: PropertyDTO) => ({
   value: p.id,
   label: p.name || "Untitled",
   icon: (
-    <Icon
-      name={propertyIcons[p.type] ?? "Square"}
-      size={15}
-      className="shrink-0 text-[var(--text-tertiary)]"
-    />
+    <Icon name={propertyIconOf(p)} size={15} className="shrink-0 text-[var(--text-tertiary)]" />
   ),
 });
 

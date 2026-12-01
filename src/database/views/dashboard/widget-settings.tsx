@@ -32,7 +32,7 @@ import {
   aggregationLabels,
 } from "../../types";
 import { FilterEditor } from "../../ui/filter-editor";
-import { propertyIcons } from "../../ui/layout-meta";
+import { propertyIconOf, propertyIcons } from "../../ui/layout-meta";
 import {
   ChoiceRow,
   Divider,
@@ -413,7 +413,7 @@ function NumberSettings({ widget, database }: { widget: DashboardWidget; databas
           ...candidates.map((p) => ({
             value: p.id,
             label: p.name,
-            icon: <Icon name={propertyIcons[p.type] ?? "Square"} size={15} />,
+            icon: <Icon name={propertyIconOf(p)} size={15} />,
           })),
         ]}
         onChange={(id) => {
@@ -464,7 +464,7 @@ function ViewSettings({ widget, database }: { widget: DashboardWidget; database:
     .map((p) => ({
       value: p.id,
       label: p.name,
-      icon: <Icon name={propertyIcons[p.type] ?? "Square"} size={15} />,
+      icon: <Icon name={propertyIconOf(p)} size={15} />,
     }));
   const dateChoices = database.properties
     .filter((p) => ["date", "created_time", "last_edited_time"].includes(p.type))

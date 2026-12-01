@@ -2,7 +2,7 @@
 
 import type { DatabaseStore } from "@/database/store";
 import type { PropertyDTO } from "@/database/types";
-import { propertyIcons } from "@/database/ui/layout-meta";
+import { propertyIconOf, propertyIcons } from "@/database/ui/layout-meta";
 import { suggestPropertyType } from "@/database/ui/suggest";
 import { createFilePanel } from "@/editor/file-panel";
 import { pasteFiles, shouldPasteAsFiles } from "@/editor/paste-files";
@@ -578,7 +578,7 @@ function BuilderCanvas({
                       }}
                     >
                       <Icon
-                        name={propertyIcons[p.type] ?? "Square"}
+                        name={propertyIconOf(p)}
                         size={15}
                         className="shrink-0 text-[var(--text-secondary)]"
                       />

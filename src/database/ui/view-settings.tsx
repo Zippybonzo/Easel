@@ -18,9 +18,11 @@ import {
   Filter,
   Layers,
   Link2,
+  ListTree,
   Loader2,
   Lock,
   MoreHorizontal,
+  Palette,
   Pencil,
   Plus,
   Search,
@@ -50,10 +52,11 @@ import {
   widgetCount,
 } from "../views/dashboard/config";
 import { LinkSource, NewSource } from "./add-view";
+import { ColorRulePanel, ColorRulesPanel } from "./color-rules-panel";
 import { useDatabase } from "./context";
 import { openDataOps } from "./data-ops/api";
 import { LayoutGrid } from "./layout-grid";
-import { layoutIcons, layoutLabels, propertyIcons } from "./layout-meta";
+import { layoutIcons, layoutLabels, propertyIconOf, propertyIcons } from "./layout-meta";
 import {
   ChoiceRow,
   Divider,
@@ -64,6 +67,7 @@ import {
   rowClass,
 } from "./settings-rows";
 import { changeViewSource, removeDataSource, renameDataSource } from "./source-actions";
+import { SubItemsAdvancedPanel, SubItemsPanel } from "./sub-items-panel";
 import { ViewIcon, viewIconString, viewIconValue } from "./view-icon";
 import { viewUrl } from "./view-menu";
 
@@ -75,6 +79,10 @@ type Panel =
   | "properties"
   | "group"
   | "subGroup"
+  | "colors"
+  | "color-rule"
+  | "sub-items"
+  | "sub-items-advanced"
   | "sources"
   | "new-source"
   | "link-source";
@@ -127,6 +135,7 @@ export function ViewSettingsButton({
     onOpenChange?.(next);
   };
   const [panel, setPanel] = useState<Panel>("main");
+  const [ruleId, setRuleId] = useState<string | null>(null);
   const handoff = useRef<(() => void) | null>(null);
   const contentRef = useRef<HTMLDivElement | null>(null);
   const lastPanel = useRef<Panel>("main");
@@ -180,7 +189,11 @@ export function ViewSettingsButton({
       </Tooltip>
       <PopoverContent
         align="end"
-        className="w-[316px] overscroll-contain p-1"
+        className={cn(
+          "overscroll-contain p-1",
+          // A rule edits its conditions in place, which need room for the value.
+          panel === "color-rule" ? "w-[420px]" : "w-[316px]",
+        )}
         // Focus the panel itself rather than the name field, so nothing gets typed into the
         // name by accident and Tab goes straight to the first control.
         onOpenAutoFocus={(e) => {
@@ -220,6 +233,36 @@ export function ViewSettingsButton({
               store={store}
               field={panel}
               onBack={() => setPanel("main")}
+              onClose={close}
+            />
+          ) : panel === "colors" ? (
+            <ColorRulesPanel
+              store={store}
+              onBack={() => setPanel("main")}
+              onClose={close}
+              onOpenRule={(id) => {
+                setRuleId(id);
+                setPanel("color-rule");
+              }}
+            />
+          ) : panel === "color-rule" && ruleId ? (
+            <ColorRulePanel
+              store={store}
+              ruleId={ruleId}
+              onBack={() => setPanel("colors")}
+              onClose={close}
+            />
+          ) : panel === "sub-items" ? (
+            <SubItemsPanel
+              store={store}
+              onBack={() => setPanel("main")}
+              onClose={close}
+              onAdvanced={() => setPanel("sub-items-advanced")}
+            />
+          ) : panel === "sub-items-advanced" ? (
+            <SubItemsAdvancedPanel
+              store={store}
+              onBack={() => setPanel("sub-items")}
               onClose={close}
             />
           ) : panel === "sources" ? (
@@ -398,6 +441,24 @@ function MainPanel({
           onClick={() => onPanel("subGroup")}
         />
       ) : null}
+      {view.layout === "table" ? (
+        <SettingRow
+          icon={<ListTree size={15} />}
+          label="Sub-items"
+          value={view.options.subItems ? "On" : "Off"}
+          panel="sub-items"
+          onClick={() => onPanel("sub-items")}
+        />
+      ) : null}
+      {view.layout === "table" ? (
+        <SettingRow
+          icon={<Palette size={15} />}
+          label="Conditional color"
+          value={view.options.colorRules?.length ? `${view.options.colorRules.length}` : "None"}
+          panel="colors"
+          onClick={() => onPanel("colors")}
+        />
+      ) : null}
       <Divider />
       {(!linked || sources.length > 1) && view.layout !== "dashboard" ? (
         <SettingRow
@@ -551,7 +612,7 @@ function LayoutOptions({
     .map((p) => ({
       value: p.id,
       label: p.name,
-      icon: <Icon name={propertyIcons[p.type] ?? "Square"} size={14} />,
+      icon: <Icon name={propertyIconOf(p)} size={14} />,
     }));
   const previewChoices = [
     { value: "none", label: "None" },
@@ -655,7 +716,7 @@ function LayoutOptions({
         .map((p) => ({
           value: p.id,
           label: p.name,
-          icon: <Icon name={propertyIcons[p.type] ?? "Square"} size={14} />,
+          icon: <Icon name={propertyIconOf(p)} size={14} />,
         }));
       rows.push(
         title,
@@ -845,7 +906,7 @@ function PropertiesPanel({
   const row = (p: (typeof database.properties)[number], on: boolean) => (
     <div key={p.id} className={cn(rowClass, "cursor-default pr-1")}>
       <span className="flex w-4 shrink-0 items-center justify-center text-[var(--text-secondary)]">
-        <Icon name={propertyIcons[p.type] ?? "Square"} size={15} />
+        <Icon name={propertyIconOf(p)} size={15} />
       </span>
       <span className={cn("min-w-0 flex-1 truncate", !on && "text-[var(--text-secondary)]")}>
         {p.name}
@@ -992,7 +1053,7 @@ function GroupPanel({
       {candidates.map((p) => (
         <SettingRow
           key={p.id}
-          icon={<Icon name={propertyIcons[p.type] ?? "Square"} size={15} />}
+          icon={<Icon name={propertyIconOf(p)} size={15} />}
           label={p.name}
           chevron={false}
           disabled={readOnly}

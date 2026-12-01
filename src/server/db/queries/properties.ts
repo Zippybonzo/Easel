@@ -171,6 +171,8 @@ export async function createProperty(input: {
   actorId: string;
   options?: { name: string; color?: string; group?: "todo" | "in_progress" | "complete" }[];
   sortIndex?: number;
+  /** For a two-way relation: what to call the property made on the other side. */
+  mirrorName?: string;
 }): Promise<PropertyDTO> {
   const core = strictPropertyType(input.type);
   const id = newId();
@@ -233,6 +235,7 @@ export async function createProperty(input: {
       input.config.targetDatabaseId,
       name,
       input.actorId,
+      input.mirrorName,
     );
   }
 
@@ -265,12 +268,47 @@ export async function createProperty(input: {
   return map.get(id)!;
 }
 
+export type SubItemProperties = { subItemPropertyId: string; parentPropertyId: string };
+
+/**
+ * Sub-items are a two-way relation from a database to itself: "Sub-item" lists a row's
+ * children, "Parent item" (one at most) names its parent. The pair is marked in the config, so
+ * enabling them again finds them instead of making more.
+ */
+export async function enableSubItems(
+  databaseId: string,
+  actorId: string,
+): Promise<SubItemProperties> {
+  const existing = await loadProperties(databaseId);
+  const children = existing.find((p) => p.type === "relation" && p.config?.subItems === "children");
+  const parent = children
+    ? existing.find((p) => p.id === children.config?.syncedPropertyId)
+    : undefined;
+  if (children && parent) return { subItemPropertyId: children.id, parentPropertyId: parent.id };
+
+  const created = await createProperty({
+    databaseId,
+    name: "Sub-item",
+    type: "relation",
+    config: { targetDatabaseId: databaseId, twoWay: true, limit: "multiple", subItems: "children" },
+    mirrorName: "Parent item",
+    actorId,
+  });
+  const mirrorId = (await propertyMap(databaseId)).get(created.id)?.config?.syncedPropertyId as
+    | string
+    | undefined;
+  if (!mirrorId) throw badRequest("Sub-items could not be set up");
+  await updateProperty(mirrorId, { config: { limit: "single", subItems: "parent" } }, actorId);
+  return { subItemPropertyId: created.id, parentPropertyId: mirrorId };
+}
+
 async function createSyncedRelation(
   sourcePropertyId: string,
   sourceDatabaseId: string,
   targetDatabaseId: string,
   sourceName: string,
   actorId: string,
+  mirrorName?: string,
 ): Promise<void> {
   const now = nowIso();
   const mirrorId = newId();
@@ -286,7 +324,7 @@ async function createSyncedRelation(
         id: mirrorId,
         databaseId: targetDatabaseId,
         name: uniqueName(
-          sourcePage?.title || sourceName,
+          mirrorName || sourcePage?.title || sourceName,
           targetProps.map((p) => p.name),
         ),
         type: "relation",

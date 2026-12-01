@@ -10,7 +10,7 @@ import { sortRows } from "@/database/sorts";
 import type { AggregationId, GroupResult, PropertyDTO, RowDTO, ViewDTO } from "@/database/types";
 import { PropertyCell } from "@/database/ui/cells";
 import { DatabaseContext, type DatabaseContextValue } from "@/database/ui/context";
-import { layoutIcons, propertyIcons } from "@/database/ui/layout-meta";
+import { layoutIcons, propertyIconOf, propertyIcons } from "@/database/ui/layout-meta";
 import { cn } from "@/lib/cn";
 import { chipVar } from "@/lib/colors";
 import { type PreviewSource, buildTemplatePreview } from "@/templates/database-preview";
@@ -220,7 +220,7 @@ function PreviewTable({
               style={{ width: widthOf(property) }}
             >
               <Icon
-                name={propertyIcons[property.type] ?? "Square"}
+                name={propertyIconOf(property)}
                 size={14}
                 className="shrink-0 text-[var(--text-tertiary)]"
               />

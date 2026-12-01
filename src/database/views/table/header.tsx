@@ -32,7 +32,7 @@ import { propertyType } from "../../properties/registry";
 import type { DatabaseStore } from "../../store";
 import type { AggregationId, PropertyDTO } from "../../types";
 import { useDatabase } from "../../ui/context";
-import { propertyIcons } from "../../ui/layout-meta";
+import { propertyIconOf, propertyIcons } from "../../ui/layout-meta";
 import { NewPropertyMenu } from "../../ui/new-property-menu";
 import { PropertyMenu, usePropertyEntries } from "../../ui/property-menu";
 import { type ColumnLayout, gutterClass, gutterStyle, stickyStyle } from "./cell";
@@ -254,7 +254,7 @@ function ColumnHeader({
               className="easel-hover flex h-[26px] min-w-0 flex-1 items-center gap-1.5 rounded-[6px] px-1.5 text-left hover:bg-[var(--bg-hover)] active:bg-[var(--bg-active)] data-[state=open]:bg-[var(--bg-hover)] group-data-[state=open]/col:bg-[var(--bg-hover)]"
             >
               <Icon
-                name={propertyIcons[property.type] ?? "Square"}
+                name={propertyIconOf(property)}
                 size={14}
                 className="shrink-0 text-[var(--text-tertiary)]"
                 aria-hidden

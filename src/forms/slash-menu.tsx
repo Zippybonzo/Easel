@@ -1,7 +1,7 @@
 "use client";
 
 import type { PropertyDTO } from "@/database/types";
-import { propertyIcons } from "@/database/ui/layout-meta";
+import { propertyIconOf, propertyIcons } from "@/database/ui/layout-meta";
 import type { SlashItem } from "@/editor/slash-menu";
 import { Icon } from "@/ui/icon";
 import {
@@ -121,7 +121,7 @@ export function buildFormSlashItems(
       "Ask about",
       `Ask for the ${property.name} property.`,
       [property.name, property.type],
-      <Icon name={propertyIcons[property.type] ?? "Square"} size={ICON_SIZE} />,
+      <Icon name={propertyIconOf(property)} size={ICON_SIZE} />,
       () => insert(editor, newQuestionBlock(property.id, prefersLongAnswer(property))),
     );
 

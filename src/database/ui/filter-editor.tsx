@@ -19,7 +19,7 @@ import type { DatabaseStore } from "../store";
 import type { FilterCondition, FilterGroup, PropertyDTO } from "../types";
 import { AiFilterPrompt } from "./ai/view-filter";
 import { useDatabase } from "./context";
-import { propertyIcons } from "./layout-meta";
+import { propertyIconOf, propertyIcons } from "./layout-meta";
 import { suggestFilterProperty } from "./suggest";
 
 const removeButtonClass = cn(
@@ -275,7 +275,7 @@ function PropertyPicker({
               )}
             >
               <span className="flex w-4 shrink-0 items-center justify-center text-[var(--text-secondary)]">
-                <Icon name={propertyIcons[p.type] ?? "Square"} size={15} />
+                <Icon name={propertyIconOf(p)} size={15} />
               </span>
               <span className="min-w-0 flex-1 truncate">{p.name}</span>
               {!needle && p.id === suggested?.id ? (
@@ -436,7 +436,7 @@ export function ConditionRow({
           options={properties.map((p) => ({
             value: p.id,
             label: p.name,
-            icon: <Icon name={propertyIcons[p.type] ?? "Square"} size={14} />,
+            icon: <Icon name={propertyIconOf(p)} size={14} />,
           }))}
         />
       </Labelled>

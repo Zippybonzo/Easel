@@ -72,7 +72,7 @@ import type { DatabaseStore } from "../store";
 import type { PropertyDTO, RowDTO } from "../types";
 import { PropertyCell } from "./cells";
 import { DatabaseContext } from "./context";
-import { propertyIcons } from "./layout-meta";
+import { propertyIconOf, propertyIcons } from "./layout-meta";
 
 // ---------------------------------------------------------------------------------------------
 // Layout helpers. A "container" is a property group's id or "panel".
@@ -416,11 +416,7 @@ export function RowLayoutDialog({
             )}
           >
             {layout.options.propertyIcons ? (
-              <Icon
-                name={propertyIcons[property.type] ?? "Square"}
-                size={15}
-                className="shrink-0"
-              />
+              <Icon name={propertyIconOf(property)} size={15} className="shrink-0" />
             ) : null}
             <span className="truncate">{property.name}</span>
           </span>
@@ -841,11 +837,7 @@ export function RowLayoutDialog({
                         key={p.id}
                         className="flex min-h-[30px] items-center gap-2 text-[14px] text-[var(--text-secondary)]"
                       >
-                        <Icon
-                          name={propertyIcons[p.type] ?? "Square"}
-                          size={15}
-                          className="shrink-0"
-                        />
+                        <Icon name={propertyIconOf(p)} size={15} className="shrink-0" />
                         <span className="min-w-0 flex-1 truncate">{p.name}</span>
                         <button
                           type="button"
@@ -1188,7 +1180,7 @@ function AddPropertyPicker({
                   className="easel-hover flex w-full items-center gap-2.5 rounded-[6px] px-2 py-1 text-left hover:bg-[var(--bg-hover)]"
                 >
                   <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-[6px] bg-[var(--bg-hover)] text-[var(--text-secondary)]">
-                    <Icon name={propertyIcons[p.type] ?? "Square"} size={16} />
+                    <Icon name={propertyIconOf(p)} size={16} />
                   </span>
                   <span className="min-w-0 flex-1">
                     <span className="block truncate text-[14px] leading-[20px]">{p.name}</span>

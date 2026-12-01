@@ -3,7 +3,7 @@
 import { Icon } from "@/ui/icon";
 import type { ChartOptions, GroupBucket, PropertyDTO } from "../../types";
 import { aggregationLabels } from "../../types";
-import { propertyIcons } from "../../ui/layout-meta";
+import { propertyIconOf, propertyIcons } from "../../ui/layout-meta";
 import { ChoiceRow, Divider, SectionLabel, ToggleRow } from "../../ui/settings-rows";
 
 const NONE = "__none";
@@ -52,7 +52,7 @@ const bucketChoices: { value: GroupBucket; label: string }[] = [
 const propertyChoice = (p: PropertyDTO) => ({
   value: p.id,
   label: p.name,
-  icon: <Icon name={propertyIcons[p.type] ?? "Square"} size={15} />,
+  icon: <Icon name={propertyIconOf(p)} size={15} />,
 });
 
 /**

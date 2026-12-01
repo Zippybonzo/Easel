@@ -30,7 +30,7 @@ import { type CSSProperties, useEffect, useMemo, useRef, useState } from "react"
 import type { PropertyDTO, RowDTO } from "../types";
 import { BulkPropertyEditor } from "./bulk-editor";
 import { type CellPatch, bulkEditable, quickProperties } from "./bulk-values";
-import { propertyIcons } from "./layout-meta";
+import { propertyIconOf, propertyIcons } from "./layout-meta";
 import { RestrictRowsDialog } from "./restrict-rows";
 import { useRowActions } from "./use-row-actions";
 
@@ -203,7 +203,7 @@ function Bar({
                     }}
                   >
                     <Icon
-                      name={propertyIcons[property.type] ?? "Square"}
+                      name={propertyIconOf(property)}
                       size={15}
                       className="shrink-0 text-[var(--text-tertiary)]"
                     />
@@ -260,7 +260,7 @@ function Bar({
                   {editable.map((property) => (
                     <MenuItem
                       key={property.id}
-                      icon={<Icon name={propertyIcons[property.type] ?? "Square"} size={15} />}
+                      icon={<Icon name={propertyIconOf(property)} size={15} />}
                       onSelect={() => {
                         keepMenuFocus.current = true;
                         setTimeout(() => setEditing({ property, slot: "more" }), 0);

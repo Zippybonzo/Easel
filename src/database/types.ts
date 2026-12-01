@@ -78,13 +78,36 @@ export const aggregationLabels: Record<AggregationId, string> = {
   show_original: "Show original",
 };
 
+/**
+ * "Conditional color": rows (or one property's cells) that match the filter take the colour.
+ * The first matching rule wins for the row and for each property.
+ */
+export type ColorRule = {
+  id: string;
+  filter: FilterGroup;
+  color: string;
+  /** Colour just this property's cell; absent or null colours the whole row. */
+  propertyId?: string | null;
+};
+
 export type TableOptions = {
   wrap?: boolean;
+  colorRules?: ColorRule[];
   frozenPropertyId?: string | null;
   showVerticalLines?: boolean;
   aggregations?: Record<string, AggregationId>;
   openAs?: "side" | "center" | "full";
-  subItems?: { relationPropertyId: string } | null;
+  /**
+   * Sub-items: rows nest under the row that lists them in the "Sub-item" relation. `mode` is how
+   * they show, `filterMode` whether a sub-item whose parent is filtered out still shows (on its
+   * own, "all") or goes away with it ("parents"), `toggleOnTitle` where the nesting toggle sits.
+   */
+  subItems?: {
+    relationPropertyId: string;
+    mode?: "nested" | "flat";
+    filterMode?: "parents" | "all";
+    toggleOnTitle?: boolean;
+  } | null;
   rowHeight?: "small" | "medium" | "large";
   showRowNumbers?: boolean;
   manualOrder?: Record<string, string[]>;

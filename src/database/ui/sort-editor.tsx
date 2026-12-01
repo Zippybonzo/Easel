@@ -9,7 +9,7 @@ import { useToast } from "@/ui/toast";
 import { Tooltip } from "@/ui/tooltip";
 import { sortLabel } from "../sorts";
 import type { DatabaseStore } from "../store";
-import { propertyIcons } from "./layout-meta";
+import { propertyIconOf, propertyIcons } from "./layout-meta";
 import { suggestSort } from "./suggest";
 
 export function SortEditor({ store }: { store: DatabaseStore }) {
@@ -39,7 +39,7 @@ export function SortEditor({ store }: { store: DatabaseStore }) {
                     options={database.properties.map((p) => ({
                       value: p.id,
                       label: p.name,
-                      icon: <Icon name={propertyIcons[p.type] ?? "Square"} size={14} />,
+                      icon: <Icon name={propertyIconOf(p)} size={14} />,
                     }))}
                   />
                 </label>
