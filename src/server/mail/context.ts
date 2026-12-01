@@ -2,7 +2,7 @@ import { forbidden } from "@/lib/errors";
 import type { WorkspaceRole } from "../db/schema";
 import { requireWorkspaceContext } from "../tenancy/context";
 import { getMembership } from "../tenancy/workspaces";
-import { ensureMailHome } from "./home";
+import { ensureMailHome, mailHome } from "./home";
 import type { MailCtx } from "./store";
 
 export type MailContext = MailCtx & {
@@ -18,16 +18,28 @@ export type MailContext = MailCtx & {
  * necessarily the one they are in: mail follows the person. Guests have no mailbox.
  */
 export async function requireMail(
-  options: { workspaceId?: string | null } = {},
+  options: { workspaceId?: string | null; create?: boolean } = {},
 ): Promise<MailContext> {
-  const ws = await requireWorkspaceContext(options);
+  const ws = await requireWorkspaceContext({ workspaceId: options.workspaceId });
   if (ws.role === "guest") throw forbidden("Mail isn’t available to guests");
-  const home = await ensureMailHome(ws.user.id, ws.workspace.id);
+  // Glancing at Mail (the sidebar badge, a row page) must not set anyone up: only using it does.
+  const home =
+    options.create === false
+      ? ((await mailHome(ws.user.id)) ?? {
+          userId: ws.user.id,
+          workspaceId: ws.workspace.id,
+          databaseId: null,
+          propsJson: null,
+          manageAddresses: 0,
+          createdAt: "",
+          updatedAt: "",
+        })
+      : await ensureMailHome(ws.user.id, ws.workspace.id);
   // A home workspace the member has since left can't hold their mail: move it here.
   let homeId = home.workspaceId;
   if (homeId !== ws.workspace.id) {
     const membership = await getMembership(homeId, ws.user.id).catch(() => null);
-    if (!membership || membership.status !== "active") {
+    if ((!membership || membership.status !== "active") && options.create !== false) {
       const { moveMailHome } = await import("./database");
       homeId = await moveMailHome(ws.user.id, ws.workspace.id);
     }

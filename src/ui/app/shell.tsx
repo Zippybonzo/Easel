@@ -64,6 +64,10 @@ const AgentHost = dynamic(() => import("../ai/agent/panel").then((m) => m.AgentH
   ssr: false,
 });
 
+const MailComposeRoot = dynamic(
+  () => import("../mail/compose-root").then((m) => m.MailComposeRoot),
+  { ssr: false },
+);
 const QuickFind = dynamic(() => import("./quick-find").then((m) => m.QuickFind), { ssr: false });
 
 const SettingsDialog = dynamic(() => import("./settings/dialog").then((m) => m.SettingsDialog), {
@@ -605,6 +609,7 @@ export function Shell({
           fallback={() => <OverlayCrash label="Quick find" onClose={closeQuickFind} />}
         >
           <QuickFind open={quickFind} onOpenChange={setQuickFind} />
+          <MailComposeRoot />
         </ErrorBoundary>
       ) : null}
       {settingsMounted ? (

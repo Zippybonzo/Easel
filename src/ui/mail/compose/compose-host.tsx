@@ -45,7 +45,7 @@ export function ComposeHost({
   let folded = 0;
   return (
     <div
-      className="pointer-events-none fixed bottom-0 right-4 z-40 flex flex-row-reverse items-end gap-3 max-md:right-0"
+      className="pointer-events-none fixed bottom-4 right-4 z-40 flex flex-row-reverse items-end gap-3 max-md:bottom-0 max-md:right-0"
       data-compose-host
     >
       {windows.map((w) => (

@@ -261,8 +261,11 @@ export async function sendDueReminders(): Promise<number> {
 export const MAIL_SYNC_CRON = "*/10 * * * *";
 
 export async function runScheduled(cron: string): Promise<void> {
-  if (cron === MAIL_SYNC_CRON) await (await import("../mail/sync")).queueDueSyncs();
-  else if (cron === "0 3 * * *") await runDailyCron();
+  if (cron === MAIL_SYNC_CRON) {
+    await (await import("../mail/sync")).queueDueSyncs();
+    // Scheduled mail whose queue message went missing still goes out (within ten minutes).
+    await (await import("../mail/schedule")).sweepScheduledSends();
+  } else if (cron === "0 3 * * *") await runDailyCron();
   else await runHourlyCron();
 }
 

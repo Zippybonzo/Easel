@@ -30,6 +30,7 @@ import {
   defaultInlineContentSpecs,
   defaultStyleSpecs,
 } from "@blocknote/core";
+import { en } from "@blocknote/core/locales";
 import { useCreateBlockNote } from "@blocknote/react";
 import { SuggestionMenuController } from "@blocknote/react";
 import { BlockNoteView } from "@blocknote/shadcn";
@@ -165,6 +166,14 @@ export function MailEditor({
       initialContent: initialBlocks?.length ? (stripIds(initialBlocks) as any) : undefined,
       uploadFile: async (file: File) => `/api/files/${await uploadFile(file)}`,
       trailingBlock: true,
+      dictionary: {
+        ...en,
+        placeholders: {
+          ...en.placeholders,
+          default: "Write something, or press ‘/’ for blocks",
+          emptyDocument: "Write something, or press ‘/’ for blocks",
+        },
+      },
     },
     [],
   );
@@ -330,7 +339,7 @@ export function MailEditor({
     <div
       className={cn("easel-editor easel-mail-editor", className)}
       data-font="default"
-      data-small-text="true"
+      data-small-text="false"
     >
       <BlockNoteView
         editor={editor}

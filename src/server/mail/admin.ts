@@ -37,9 +37,9 @@ export async function listAddresses(status: "pending" | "active" | "all", q?: st
     args.push(status);
   }
   if (q?.trim()) {
-    where.push("(a.address LIKE ? OR u.name LIKE ? OR u.email LIKE ?)");
+    where.push("(a.address LIKE ? OR u.global_name LIKE ? OR u.username LIKE ? OR u.email LIKE ?)");
     const like = `%${q.trim()}%`;
-    args.push(like, like, like);
+    args.push(like, like, like, like);
   }
   const rows = await all<{
     id: string;
@@ -56,7 +56,7 @@ export async function listAddresses(status: "pending" | "active" | "all", q?: st
     manage_addresses: number | null;
     messages: number;
   }>(
-    `SELECT a.id, a.address, a.name, a.status, a.user_id, u.name AS user_name, u.email AS user_email,
+    `SELECT a.id, a.address, a.name, a.status, a.user_id, COALESCE(u.global_name, u.username) AS user_name, u.email AS user_email,
             a.workspace_id, a.requested_at, a.decided_at, a.decided_by, mu.manage_addresses,
             (SELECT COUNT(*) FROM mail_messages m WHERE m.account_id = a.id) AS messages
      FROM mail_accounts a

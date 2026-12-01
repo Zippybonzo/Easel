@@ -16,7 +16,7 @@ export function useMailStream(
   handler.current = onEvent;
 
   useEffect(() => {
-    if (typeof EventSource === "undefined") return;
+    if (typeof EventSource === "undefined" || !workspaceId) return;
     const source = new EventSource(`/api/mail/stream?ws=${encodeURIComponent(workspaceId)}`);
     let opened = false;
     source.onopen = () => {

@@ -3,13 +3,14 @@ import { decodeMimeWords, htmlToText, parseAddressList, snippetOf } from "@/lib/
 import type { Recipient, ThreadPatch } from "@/lib/mail/types";
 import { nowIso } from "@/lib/time";
 import { and, eq } from "drizzle-orm";
+import { env } from "../../cf";
 import { all, db, first, run } from "../../db/client";
 import { chunked, placeholders } from "../../db/in-list";
 import { mailMessages, mailThreads } from "../../db/schema";
 import { GmailAuthError, type GmailThread, gmail, header, parseBody, revokeGrant } from "../google";
 import { base64Url, buildMime } from "../mime";
 import { type MailAccountRow, type MailCtx, noteContacts, refreshThread } from "../store";
-import type { MessageRecord, OutgoingMail } from "./types";
+import type { LabelRef, MessageRecord, OutgoingMail } from "./types";
 import { type AccountRecord, type MailProvider, ProviderAuthError, type SyncResult } from "./types";
 
 /**
@@ -147,6 +148,13 @@ export async function storeGmailThread(
   const live = new Set(messages.map((m) => m.id));
   for (const [external, id] of have)
     if (!live.has(external)) await run("DELETE FROM mail_messages WHERE id = ?", [id]);
+
+  // Easel labels mirrored to Gmail ("Easel/…") and set there come back as labels here.
+  await adoptGmailLabels(
+    account.id,
+    threadId,
+    messages.flatMap((m) => m.labelIds ?? []),
+  );
 
   const every = (label: string) => messages.every((m) => m.labelIds?.includes(label));
   const some = (label: string) => messages.some((m) => m.labelIds?.includes(label));
@@ -320,11 +328,108 @@ async function gmailAttachment(
   return Uint8Array.from(bin, (c) => c.charCodeAt(0));
 }
 
+// ── Labels ──────────────────────────────────────────────────────────────────────────────────
+
+/** Our labels live under one parent in Gmail, so they don't mix with the member's own. */
+const remoteName = (label: LabelRef) => `Easel/${label.name.replace(/\//g, "-")}`;
+
+async function adoptGmailLabels(accountId: string, threadId: string, remoteIds: string[]) {
+  const ids = [...new Set(remoteIds)].filter((id) => id.startsWith("Label_"));
+  if (!ids.length) return;
+  const mapped = await all<{ label_id: string }>(
+    `SELECT label_id FROM mail_label_remote WHERE account_id = ? AND remote_id IN (${placeholders(ids)})`,
+    [accountId, ...ids],
+  );
+  const now = nowIso();
+  for (const r of mapped)
+    await run(
+      "INSERT INTO mail_thread_labels (thread_id, label_id, auto, created_at) VALUES (?, ?, 0, ?) ON CONFLICT (thread_id, label_id) DO NOTHING",
+      [threadId, r.label_id, now],
+    );
+}
+
+/** The Gmail label for one of ours: remembered, found by name, or made. */
+async function gmailLabelFor(account: AccountRecord, label: LabelRef): Promise<string | null> {
+  const mapped = await first<{ remote_id: string }>(
+    "SELECT remote_id FROM mail_label_remote WHERE account_id = ? AND label_id = ?",
+    [account.id, label.id],
+  );
+  if (mapped) return mapped.remote_id;
+  const name = remoteName(label);
+  const existing = await gmail<{ labels?: { id: string; name: string }[] }>(account, "/labels");
+  let id = existing.labels?.find((l) => l.name.toLowerCase() === name.toLowerCase())?.id ?? null;
+  if (!id) {
+    const created = await gmail<{ id: string }>(account, "/labels", {
+      method: "POST",
+      json: { name, labelListVisibility: "labelShow", messageListVisibility: "show" },
+    });
+    id = created.id;
+  }
+  await run(
+    "INSERT INTO mail_label_remote (account_id, label_id, remote_id, created_at) VALUES (?, ?, ?, ?) ON CONFLICT DO NOTHING",
+    [account.id, label.id, id, nowIso()],
+  );
+  return id;
+}
+
+async function gmailPushLabels(
+  account: AccountRecord,
+  externalThreadId: string,
+  add: LabelRef[],
+  remove: LabelRef[],
+): Promise<void> {
+  const addLabelIds = (await Promise.all(add.map((l) => gmailLabelFor(account, l)))).filter(
+    (id): id is string => !!id,
+  );
+  const removeLabelIds: string[] = [];
+  for (const l of remove) {
+    const mapped = await first<{ remote_id: string }>(
+      "SELECT remote_id FROM mail_label_remote WHERE account_id = ? AND label_id = ?",
+      [account.id, l.id],
+    );
+    if (mapped) removeLabelIds.push(mapped.remote_id);
+  }
+  if (!addLabelIds.length && !removeLabelIds.length) return;
+  await gmail(account, `/threads/${externalThreadId}/modify`, {
+    method: "POST",
+    json: { addLabelIds, removeLabelIds },
+  });
+}
+
+// ── Push (Pub/Sub) ──────────────────────────────────────────────────────────────────────────
+
+/**
+ * Keeps a Gmail push subscription (users.watch) alive. Gmail lets one lapse after seven days,
+ * so the cron renews any within a day of it. Without GOOGLE_PUBSUB_TOPIC this does nothing and
+ * the account is polled as before.
+ */
+async function gmailMaintain(account: AccountRecord): Promise<void> {
+  const topic = env().GOOGLE_PUBSUB_TOPIC;
+  if (!topic) return;
+  if (account.pushExpiresAt && Date.parse(account.pushExpiresAt) - Date.now() > 86_400_000) return;
+  const res = await gmail<{ historyId: string; expiration: string }>(account, "/watch", {
+    method: "POST",
+    json: { topicName: topic, labelIds: ["INBOX"], labelFilterBehavior: "include" },
+  });
+  await run("UPDATE mail_accounts SET push_expires_at = ? WHERE id = ?", [
+    new Date(Number(res.expiration)).toISOString(),
+    account.id,
+  ]);
+}
+
+async function gmailDisconnect(account: AccountRecord): Promise<void> {
+  if (account.pushExpiresAt)
+    await gmail(account, "/stop", { method: "POST" }).catch(() => undefined);
+  await revokeGrant(account);
+}
+
 export const gmailProvider: MailProvider = {
   kind: "gmail",
   sync: gmailSync,
   send: gmailSend,
   pushPatch: gmailPushPatch,
+  pushLabels: gmailPushLabels,
   attachment: gmailAttachment,
-  disconnect: (account) => revokeGrant(account),
+  disconnect: gmailDisconnect,
+  maintain: gmailMaintain,
 };

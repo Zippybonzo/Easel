@@ -4,15 +4,21 @@ import { json, route } from "@/server/api/handler";
 import { env } from "@/server/cf";
 import { listAccounts, mailDomains } from "@/server/mail/accounts";
 import { requireMail } from "@/server/mail/context";
-import { ensureMailDatabase } from "@/server/mail/database";
+import { ensureMailDatabase, existingMailDatabase } from "@/server/mail/database";
 import { googleConfigured } from "@/server/mail/google";
 import { mailHome } from "@/server/mail/home";
 import { countDrafts, listLabels, listSnippets, listViews } from "@/server/mail/labels";
+import { outlookConfigured } from "@/server/mail/providers/outlook";
 import { folderCounts } from "@/server/mail/store";
 import { getWorkspaceById } from "@/server/tenancy/workspaces";
 
-export const GET = route(async () => {
-  const ctx = await requireMail();
+/**
+ * Everything the Mail screen starts from. `?setup=1` (the Mail screen itself) sets Mail up on
+ * first use; without it (the sidebar badge, email pages) nothing is created.
+ */
+export const GET = route(async (request) => {
+  const setup = new URL(request.url).searchParams.get("setup") === "1";
+  const ctx = await requireMail({ create: setup });
   const [accounts, labels, views, snippets, folders, draftCount, ai] = await Promise.all([
     listAccounts(ctx),
     listLabels(ctx),
@@ -26,7 +32,12 @@ export const GET = route(async () => {
     ),
   ]);
   folders.drafts = { count: draftCount, unread: 0 };
-  const [mailDb, home] = await Promise.all([ensureMailDatabase(ctx.userId), mailHome(ctx.userId)]);
+  const home = await mailHome(ctx.userId);
+  const mailDb = home
+    ? setup
+      ? await ensureMailDatabase(ctx.userId)
+      : await existingMailDatabase(ctx.userId)
+    : null;
   const homeWs = mailDb ? await getWorkspaceById(mailDb.workspaceId) : null;
   const body: MailBootstrap = {
     accounts,
@@ -37,6 +48,8 @@ export const GET = route(async () => {
     draftCount,
     mailDomains: mailDomains(),
     googleConfigured: googleConfigured(),
+    outlookConfigured: outlookConfigured(),
+    gmailPush: !!env().GOOGLE_PUBSUB_TOPIC && !!env().GOOGLE_PUBSUB_TOKEN,
     workerSending: !!env().EMAIL,
     ai,
     database:

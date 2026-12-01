@@ -6,13 +6,24 @@ import { shortDate } from "@/lib/mail/ui";
 import { Button } from "@/ui/button";
 import { useConfirm } from "@/ui/confirm";
 import { Dialog, DialogBody, DialogContent, DialogHeader } from "@/ui/dialog";
-import { Loader2, RefreshCw } from "@/ui/icons";
+import { Loader2, Lock, RefreshCw } from "@/ui/icons";
 import { useToast } from "@/ui/toast";
 import { useState } from "react";
 import { ColorDot } from "./bits";
 import { AddressCard, GmailCard } from "./connect";
+import { ConnectOutlookButton, ImapAccountForm } from "./connect-providers";
+
+const KIND_LABEL: Record<AccountDTO["kind"], string> = {
+  gmail: "Gmail",
+  outlook: "Outlook",
+  imap: "IMAP",
+  worker: "Easel address",
+  retired: "Handed over",
+};
 
 function statusText(a: AccountDTO): string {
+  if (a.status === "pending") return "Waiting for a platform admin to approve it";
+  if (a.kind === "retired") return "Now someone else’s. Old mail stays here, read-only.";
   if (a.syncState === "syncing") return "Syncing…";
   if (a.syncState === "needs_reauth") return "Needs to be reconnected";
   if (a.syncState === "error") return a.syncError ?? "Couldn’t sync";
@@ -32,6 +43,7 @@ export function AccountsDialog({
   onChanged: () => void;
 }) {
   const [busy, setBusy] = useState<string | null>(null);
+  const [imapOpen, setImapOpen] = useState(false);
   const { toast } = useToast();
   const confirm = useConfirm();
 
@@ -48,20 +60,24 @@ export function AccountsDialog({
   };
 
   const disconnect = async (a: AccountDTO) => {
+    const pending = a.status === "pending";
     const ok = await confirm({
-      title: `Disconnect ${a.address}?`,
-      description:
-        a.kind === "gmail"
-          ? "Its mail is removed from Easel. Nothing changes in Gmail itself."
-          : "Mail sent to this address stops arriving, and what’s already here is removed.",
-      confirmLabel: "Disconnect",
+      title: pending ? `Withdraw ${a.address}?` : `Disconnect ${a.address}?`,
+      description: pending
+        ? "The request is cancelled. You can ask for it again later, if nobody else has."
+        : a.kind === "worker"
+          ? "The address is released for good: mail sent to it stops arriving, what’s here is deleted, and someone else can claim it."
+          : `Its mail is removed from Easel. Nothing changes in ${KIND_LABEL[a.kind]} itself.`,
+      confirmLabel: pending ? "Withdraw" : a.kind === "worker" ? "Release address" : "Disconnect",
     });
     if (!ok) return;
     try {
       await apiDelete(`/api/mail/accounts/${a.id}`);
       onChanged();
-    } catch {
-      toast("Couldn’t disconnect that account", { tone: "error" });
+    } catch (e) {
+      toast(e instanceof ApiError ? e.message : "Couldn’t disconnect that account", {
+        tone: "error",
+      });
     }
   };
 
@@ -82,7 +98,7 @@ export function AccountsDialog({
                     <p className="truncate text-[14px] font-medium">
                       {a.address}
                       <span className="ml-2 rounded-[4px] bg-[var(--bg-hover)] px-1.5 py-px text-[11px] font-normal text-[var(--text-secondary)]">
-                        {a.kind === "gmail" ? "Gmail" : "Inbound"}
+                        {KIND_LABEL[a.kind]}
                       </span>
                     </p>
                     <p className="truncate text-[12px] text-[var(--text-tertiary)]">
@@ -91,9 +107,11 @@ export function AccountsDialog({
                   </div>
                   {a.syncState === "needs_reauth" ? (
                     <Button asChild size="sm" variant="softPrimary">
-                      <a href="/api/mail/google/connect">Reconnect</a>
+                      <a href={`/api/mail/${a.kind === "outlook" ? "outlook" : "google"}/connect`}>
+                        Reconnect
+                      </a>
                     </Button>
-                  ) : a.kind === "gmail" ? (
+                  ) : a.kind !== "worker" && a.kind !== "retired" && a.status === "active" ? (
                     <Button
                       size="sm"
                       variant="subtle"
@@ -108,9 +126,22 @@ export function AccountsDialog({
                       Sync now
                     </Button>
                   ) : null}
-                  <Button size="sm" variant="danger" onClick={() => disconnect(a)}>
-                    Disconnect
-                  </Button>
+                  {a.kind === "worker" && a.status === "active" && !boot.manageAddresses ? (
+                    <span
+                      className="inline-flex items-center gap-1 text-[12px] text-[var(--text-tertiary)]"
+                      title="Addresses are permanent. A platform admin can release one."
+                    >
+                      <Lock size={12} /> Permanent
+                    </span>
+                  ) : a.kind === "retired" ? null : (
+                    <Button size="sm" variant="danger" onClick={() => disconnect(a)}>
+                      {a.status === "pending"
+                        ? "Withdraw"
+                        : a.kind === "worker"
+                          ? "Release"
+                          : "Disconnect"}
+                    </Button>
+                  )}
                 </li>
               ))}
             </ul>
@@ -119,6 +150,22 @@ export function AccountsDialog({
             <GmailCard boot={boot} hasAccounts={boot.accounts.length > 0} />
             <AddressCard boot={boot} onAdded={onChanged} />
           </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <ConnectOutlookButton configured={boot.outlookConfigured} />
+            <Button size="sm" variant="outline" onClick={() => setImapOpen((v) => !v)}>
+              {imapOpen ? "Hide IMAP" : "Other mailbox (IMAP)…"}
+            </Button>
+          </div>
+          {imapOpen ? (
+            <div className="rounded-[12px] border border-[var(--border)] p-5">
+              <ImapAccountForm
+                onAdded={() => {
+                  setImapOpen(false);
+                  onChanged();
+                }}
+              />
+            </div>
+          ) : null}
         </DialogBody>
       </DialogContent>
     </Dialog>

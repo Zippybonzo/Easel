@@ -45,6 +45,7 @@ import { CoverPicker, type CoverValue, gradientCss } from "../cover-picker";
 import { IconPicker } from "../emoji-picker";
 import { ErrorBoundary } from "../error-boundary";
 import { type CoverCredit, GRADIENTS } from "../gradients";
+import { MailEmailSlot } from "../mail/email-slot";
 import { ContextMenuEntries } from "../menu-entries";
 import { markOnboardingStep } from "../onboarding/use-onboarding";
 import { PageIcon, type PageIconValue } from "../page-icon";
@@ -311,6 +312,7 @@ const PageBody = memo(function PageBody({
 
   const content = (
     <>
+      {page.databaseId ? <MailEmailSlot pageId={page.id} databaseId={page.databaseId} /> : null}
       {showStarter ? <EmptyPageStarter pageId={page.id} title={page.title} /> : null}
       {(() => {
         const body =

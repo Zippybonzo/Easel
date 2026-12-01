@@ -72,7 +72,7 @@ export function RecipientField({
 
   return (
     <div
-      className="relative flex min-h-[34px] items-start gap-2 border-b border-[var(--border-default)] px-3 py-1"
+      className="relative flex min-h-[38px] items-start gap-2 px-3 py-[5px]"
       onMouseDown={(e) => {
         if (e.target === e.currentTarget) {
           e.preventDefault();
@@ -80,7 +80,9 @@ export function RecipientField({
         }
       }}
     >
-      <span className="w-7 shrink-0 pt-[5px] text-[13px] text-[var(--text-tertiary)]">{label}</span>
+      <span className="w-[56px] shrink-0 select-none pt-[5px] text-[13px] text-[var(--text-tertiary)]">
+        {label}
+      </span>
       <div className="flex min-w-0 flex-1 flex-wrap items-center gap-1 py-[1px]">
         {value.map((r) => {
           const valid = isValidAddress(r.address);
@@ -89,18 +91,25 @@ export function RecipientField({
               key={r.address}
               title={valid ? r.address : `${r.address} isn’t a valid address`}
               className={cn(
-                "group/chip inline-flex h-[24px] max-w-full items-center gap-1 rounded-full pl-2 pr-1 text-[13px]",
+                "group/chip inline-flex h-[26px] max-w-full items-center gap-1.5 rounded-full border pl-[3px] pr-1 text-[13px]",
                 valid
-                  ? "bg-[var(--bg-hover)] text-[var(--text-primary)]"
-                  : "bg-[var(--danger-bg,rgba(235,87,87,0.12))] text-[var(--danger-text)]",
+                  ? "border-[var(--border)] bg-[var(--bg-secondary)] text-[var(--text-primary)]"
+                  : "border-transparent bg-[var(--danger-bg,rgba(235,87,87,0.12))] text-[var(--danger-text)]",
               )}
             >
+              <span
+                aria-hidden
+                className="flex h-[19px] w-[19px] shrink-0 items-center justify-center rounded-full text-[10px] font-semibold uppercase text-white"
+                style={{ backgroundColor: valid ? avatarColour(r.address) : "var(--danger-text)" }}
+              >
+                {(r.name?.trim() || r.address).charAt(0)}
+              </span>
               <span className="truncate">{recipientLabel(r)}</span>
               <button
                 type="button"
                 tabIndex={-1}
                 aria-label={`Remove ${r.address}`}
-                className="flex h-4 w-4 items-center justify-center rounded-full text-[var(--text-tertiary)] hover:bg-[var(--bg-active)] hover:text-[var(--text-primary)]"
+                className="flex h-4 w-4 items-center justify-center rounded-full text-[var(--text-tertiary)] opacity-50 hover:bg-[var(--bg-active)] hover:text-[var(--text-primary)] group-hover/chip:opacity-100 max-md:opacity-100"
                 onClick={() => onChange(value.filter((x) => x !== r))}
               >
                 <X size={11} />
@@ -124,7 +133,7 @@ export function RecipientField({
           aria-autocomplete="list"
           autoComplete="off"
           spellCheck={false}
-          className="h-[24px] min-w-[80px] flex-1 bg-transparent text-[14px] outline-none placeholder:text-[var(--text-tertiary)]"
+          className="h-[26px] min-w-[80px] flex-1 bg-transparent text-[14px] text-[var(--text-primary)] outline-none placeholder:text-[var(--text-tertiary)]"
           onChange={(e) => {
             const next = e.target.value;
             // A separator typed at the end commits what came before it.
@@ -175,7 +184,7 @@ export function RecipientField({
         <div
           id={listId}
           role="listbox"
-          className="easel-popper absolute left-10 top-full z-20 mt-1 max-h-[240px] w-[min(340px,calc(100%-48px))] overflow-y-auto rounded-[8px] bg-[var(--bg-primary)] p-1 text-[14px]"
+          className="easel-popper absolute left-[72px] top-full z-20 mt-1 max-h-[240px] w-[min(340px,calc(100%-48px))] overflow-y-auto rounded-[8px] bg-[var(--bg-primary)] p-1 text-[14px]"
           style={{ boxShadow: "var(--shadow-popover)" }}
         >
           {suggestions.map((c, i) => (
@@ -203,4 +212,21 @@ export function RecipientField({
       ) : null}
     </div>
   );
+}
+
+/** A steady colour per address for the initial on a chip (the app's avatar palette). */
+const AVATAR_COLOURS = [
+  "#e16259",
+  "#d9730d",
+  "#cb912f",
+  "#448361",
+  "#337ea9",
+  "#9065b0",
+  "#c14c8a",
+  "#787774",
+];
+export function avatarColour(address: string): string {
+  let h = 0;
+  for (const ch of address.toLowerCase()) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
+  return AVATAR_COLOURS[h % AVATAR_COLOURS.length]!;
 }

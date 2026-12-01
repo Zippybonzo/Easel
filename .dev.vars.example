@@ -67,3 +67,10 @@ EASEL_PERF_LOG=
 # Mail (docs/mail.md): connecting Gmail accounts
 GOOGLE_CLIENT_ID=
 GOOGLE_CLIENT_SECRET=
+# Gmail push (optional): the Pub/Sub topic and the secret in the push endpoint's ?token=
+GOOGLE_PUBSUB_TOPIC=
+GOOGLE_PUBSUB_TOKEN=
+GOOGLE_PUBSUB_AUDIENCE=
+# Mail: connecting Outlook / Microsoft 365 mailboxes (Microsoft Entra app)
+MICROSOFT_CLIENT_ID=
+MICROSOFT_CLIENT_SECRET=

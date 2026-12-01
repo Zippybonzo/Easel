@@ -7,12 +7,10 @@ import { Inbox, Mail, PenLine, Search, Star, Trash2 } from "@/ui/icons";
 import { Archive } from "@/ui/icons";
 import { openCompose } from "./compose/compose-store";
 import { AddressCard, GmailCard } from "./connect";
+import { ConnectOutlookButton, ImapAccountForm } from "./connect-providers";
 
 /** First run: nothing is connected, so the whole screen is an invitation. */
-export function Onboarding({
-  boot,
-  onAdded,
-}: { boot: MailBootstrap; onAdded: (account: AccountDTO) => void }) {
+export function Onboarding({ boot, onAdded }: { boot: MailBootstrap; onAdded: () => void }) {
   return (
     <div className="easel-fade mx-auto flex h-full w-full max-w-[760px] flex-col justify-center px-6 py-10">
       <span className="flex h-12 w-12 items-center justify-center rounded-[12px] bg-[var(--accent-bg)] text-[var(--accent-text)]">
@@ -23,11 +21,25 @@ export function Onboarding({
       </h1>
       <p className="mt-2 max-w-[520px] text-[15px] leading-relaxed text-[var(--text-secondary)]">
         Connect an inbox and Mail sorts itself: Auto labels file what matters, Views split your day
-        into focus areas, and every conversation is a row you can filter, group and shape.
+        into focus areas, and every email is a page in your own Mail database: filter it, group it,
+        colour it, relate it to anything else in Easel.
       </p>
       <div className="mt-8 grid gap-3 sm:grid-cols-2">
         <GmailCard boot={boot} hasAccounts={false} />
-        <AddressCard boot={boot} onAdded={onAdded} />
+        <AddressCard boot={boot} onAdded={() => onAdded()} />
+      </div>
+      <div className="mt-3 flex flex-wrap items-center gap-2 text-[13px] text-[var(--text-secondary)]">
+        <span>Or connect</span>
+        <ConnectOutlookButton configured={boot.outlookConfigured} />
+        <span>·</span>
+        <details className="group">
+          <summary className="cursor-pointer select-none text-[var(--text-secondary)] underline decoration-[var(--border-strong)] underline-offset-2 hover:text-[var(--text-primary)]">
+            any other mailbox (IMAP)
+          </summary>
+          <div className="mt-3 rounded-[12px] border border-[var(--border)] p-5">
+            <ImapAccountForm onAdded={onAdded} />
+          </div>
+        </details>
       </div>
     </div>
   );

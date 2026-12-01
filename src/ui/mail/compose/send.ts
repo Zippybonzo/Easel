@@ -3,6 +3,7 @@
 import { ApiError, apiDelete, apiPost, apiPut } from "@/lib/fetcher";
 import type { DraftInput, SendInput } from "@/lib/mail/types";
 import { type ComposeInit, openCompose } from "./compose-store";
+import { formatSendAt } from "./schedule";
 
 /** How long "Undo" is on offer. The mail leaves only when this runs out. */
 export const UNDO_SEND_MS = 8000;
@@ -32,6 +33,7 @@ export const draftFromSend = (input: SendInput): DraftInput => ({
   bcc: input.bcc ?? [],
   subject: input.subject,
   blocks: input.blocks,
+  attachments: input.attachments ?? [],
 });
 
 export const initFromSend = (input: SendInput): ComposeInit => ({
@@ -44,6 +46,7 @@ export const initFromSend = (input: SendInput): ComposeInit => ({
   threadId: input.threadId,
   replyToMessageId: input.replyToMessageId,
   draftId: input.draftId,
+  attachments: input.attachments,
 });
 
 /**
@@ -100,6 +103,55 @@ export function sendWithUndo(
       },
     },
   });
+}
+
+/**
+ * Send later: the draft is saved with its time and the server sends it then. Undo turns it
+ * back into the draft it was and reopens it; so does a failure, with the reason.
+ */
+export async function scheduleWithUndo(
+  draftId: string,
+  sendAt: Date,
+  input: SendInput,
+  { toast, dismiss }: Toaster,
+  hooks: { onScheduled?: () => void } = {},
+): Promise<void> {
+  const reopen = (extra: Partial<ComposeInit> = {}) =>
+    openCompose({ ...initFromSend({ ...input, draftId }), ...extra });
+  try {
+    await apiPost(`/api/mail/drafts/${draftId}/schedule`, {
+      sendAt: sendAt.toISOString(),
+      draft: draftFromSend(input),
+    });
+  } catch (e) {
+    reopen();
+    toast(e instanceof ApiError ? e.message : "Couldn’t schedule that. Try again.", {
+      tone: "error",
+    });
+    return;
+  }
+  hooks.onScheduled?.();
+  const id = toast(`Scheduled for ${formatSendAt(sendAt)}`, {
+    action: {
+      label: "Undo",
+      onClick: () => {
+        dismiss(id);
+        void apiDelete(`/api/mail/drafts/${draftId}/schedule`)
+          .then(() => {
+            hooks.onScheduled?.();
+            reopen();
+          })
+          .catch((e) =>
+            toast(e instanceof ApiError ? e.message : "Couldn’t cancel it", { tone: "error" }),
+          );
+      },
+    },
+  });
+}
+
+/** Turns a scheduled draft back into an ordinary one (the compose window's "Don't send"). */
+export async function unschedule(draftId: string): Promise<void> {
+  await apiDelete(`/api/mail/drafts/${draftId}/schedule`);
 }
 
 export async function saveDraft(id: string, draft: DraftInput): Promise<void> {

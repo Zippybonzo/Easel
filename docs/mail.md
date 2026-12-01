@@ -1,21 +1,58 @@
 # Mail
 
-A Notion Mail–style inbox inside the workspace: connect Gmail accounts, receive mail on addresses
-at your own domain (e.g. `thomas@zippee.me`) through the Worker, write with the block editor and
-send from any of them. It is personal to each member — nobody else in the workspace sees your
-mail — and guests have no mailbox.
+A Notion Mail–style inbox where **mail is a database**. Connect Gmail, Outlook or any IMAP
+mailbox, receive mail on an address at your own domain (e.g. `thomas@zippee.me`) through the
+Worker, and write with the block editor. Every email is a page; everything Easel databases do
+works on it.
 
-## The model
+Mail is personal and **follows the person**: one mailbox per member, the same in every workspace
+they open it from. Nobody else sees it, and guests have no mailbox.
 
-| Mail           | Like a database…                                                        |
-| -------------- | ----------------------------------------------------------------------- |
-| a **thread**   | a row. From, Subject, Labels, Account, Received, Status are properties. |
-| a **view**     | a saved filter + sort + group + layout (**List** or **Table**).         |
-| a **label**    | a multi-select option. **Auto labels** carry a description.             |
-| built-in folders | views with a fixed filter (Inbox, Starred, Sent, Archive, Spam, Trash). |
+## The Mail database
 
-Table layout shows the properties as columns, lets you group by label / account / sender / day,
-and edit labels in place. "Save as view" keeps the current filter chips as a sidebar entry.
+The first time someone opens Mail, Easel makes them a database called **Mail** in the Private
+section of their *home workspace* (the workspace they first opened Mail in; it moves if they
+leave that workspace). From any other workspace, Mail links across to it.
+
+Every email (and every draft) is a page in it:
+
+| Property        | Type                     | What it holds                                                  |
+| --------------- | ------------------------ | -------------------------------------------------------------- |
+| Subject         | title                    |                                                                |
+| From            | text                     | `Ada Lovelace <ada@x.com>`, or `Me (…)` for mail you sent       |
+| To, Cc          | text                     | the recipients                                                 |
+| Date            | date (with time)         | when it was sent or received; a scheduled email's send time    |
+| Labels          | multi-select             | categories. Its options *are* the labels; Auto labels file here |
+| State           | multi-select             | Inbox, Unread, Starred, Sent, Draft, Scheduled, Archived, Spam, Deleted |
+| Source          | select                   | which mailbox it came through (one option per account)         |
+| In reply to ⇄ Replies | relation (two-way, to itself) | the reply chain                                  |
+| Preview, Summary, Conversation, From address, Attachments | (hidden) | snippet, AI summary, thread, sender's address, has files |
+
+It starts with views: **Inbox** (unread rows tinted by a colour rule), Unread, **By label**
+(a board grouped by Labels), Starred, Sent, Drafts, **Calendar** (by Date), All mail and Deleted.
+Members change, add and delete views, filters, sorts, groups and colour rules exactly as on any
+database, add their own properties (a relation to a CRM, a formula, an AI autofill property…),
+and open the database itself as a page.
+
+Edits on a page are actions on the email: removing **Inbox** from State archives it, adding
+**Deleted** trashes it, ticking **Starred** stars it, changing **Labels** relabels the
+conversation, and deleting the page deletes the email. Those changes go back to the provider
+(Gmail, Outlook, IMAP) like any other. Mail never writes the properties a member added.
+
+How it stays in step: the mail tables (`mail_threads`, `mail_messages`) are what providers
+know; `src/server/mail/database.ts` mirrors them onto pages (`mirrorThread`, queued after each
+sync or delivery, inline for actions taken in Easel) and turns page edits back into mail
+actions (`onMailRowEdited`, called from `setPropertyValues`). Mail pages don't count towards
+the workspace's page quota.
+
+An email's page shows the email above its properties (`src/ui/mail/email-panel.tsx`): sender,
+recipients, Reply / Reply all / Forward, archive, delete, star, unread, an AI summary, the
+sanitised message in a sandboxed frame, attachments and the conversation it belongs to. What
+you type in the page body is your own notes on it.
+
+The Mail screen (`/w/<home>/mail`) is a frame around that database: a rail with **New email**,
+the database's views, **Sources** and **Labels** (each a quick filter on the open view, shown and
+reset in the database toolbar), and accounts; the database itself fills the rest.
 
 Auto labels: describe what belongs ("Recruiting: candidates, interviews, offers") and the AI files
 new mail under it, then catches up on the last 25 inbox threads when the label is created or its
@@ -41,7 +78,64 @@ Sync is pull-based: the open tab calls `POST /api/mail/accounts/:id/sync` every 
 `*/10 * * * *` cron queues a `mail_sync` job per account. A pass lists the newest 60 inbox + 20
 sent threads and refetches only those whose `historyId` moved. Actions taken in Easel (read,
 star, archive, trash, spam) are applied locally first and mirrored to Gmail in the background.
-Labels are Easel-side and are not written to Gmail.
+
+**Labels** are mirrored to Gmail as `Easel/<label>` (created on first use; ids kept in
+`mail_label_remote`). Adding one of those `Easel/…` labels in Gmail brings the label back to the
+thread here on the next sync. Gmail's own labels are left alone.
+
+#### Gmail push (optional)
+
+Without this, Gmail is polled. With it, Gmail tells Easel the moment a mailbox changes and a
+`mail_sync` job runs straight away.
+
+1. In the same Google Cloud project: create a Pub/Sub topic, e.g. `projects/<id>/topics/easel-mail`,
+   and grant `gmail-api-push@system.gserviceaccount.com` the **Pub/Sub Publisher** role on it.
+2. Create a **push** subscription on the topic with endpoint
+   `https://<APP_URL host>/api/mail/google/push?token=<a long random secret>`.
+   Optionally turn on authentication (an OIDC token) with an audience of your choice.
+3. Set `GOOGLE_PUBSUB_TOPIC` (the full topic name) and `GOOGLE_PUBSUB_TOKEN` (the same secret)
+   with `wrangler secret put`; if the subscription sends an OIDC token, also set
+   `GOOGLE_PUBSUB_AUDIENCE` and the token is verified (RS256, issuer, audience, expiry).
+
+The cron (`*/10`) calls `users.watch` for each Gmail account whose subscription is missing or
+lapses within a day (Gmail's last seven days), and disconnecting calls `users.stop`. Polling
+carries on as a safety net either way.
+
+### Outlook and Microsoft 365
+
+1. In Microsoft Entra (portal.azure.com → App registrations) register an app for "Accounts in any
+   organizational directory and personal Microsoft accounts". Redirect URI (Web):
+   `https://<APP_URL host>/api/mail/outlook/callback`.
+2. API permissions (Microsoft Graph, delegated): `offline_access`, `User.Read`,
+   `Mail.ReadWrite`, `Mail.Send`, `openid`, `email`, `profile`. Create a client secret.
+3. `wrangler secret put MICROSOFT_CLIENT_ID` and `wrangler secret put MICROSOFT_CLIENT_SECRET`.
+
+Sync uses Graph with immutable ids, so a message keeps its id when it moves. Each pass lists the
+newest 40 inbox and 20 sent messages (ids, read state, flag, folder, categories only), fetches
+new ones in full (30 per pass at most), and checks where recent inbox mail went when it drops
+out of the list. Conversations are threads. Read, flag, archive, delete and junk go back as
+Graph updates and moves to the well-known folders; labels become Outlook categories, and a
+category set in Outlook that Easel made comes back as the label. Replies are created with
+Outlook's `createReply`, so they stay in the conversation; attachments over 3 MB go up through an
+upload session.
+
+### Other mailboxes (IMAP + SMTP)
+
+Anything that speaks IMAP and SMTP: Fastmail, iCloud, Yahoo, Gmail or Outlook with an app
+password, a company server. Mail → Add account → Other mailbox; presets fill in the servers.
+Easel logs in to both servers before saving anything, the password is sealed like OAuth tokens,
+and only TLS is used (implicit TLS or STARTTLS, never plain text) through Workers TCP sockets.
+
+- Each pass takes mail that arrived in INBOX and the Sent folder since the last UID it saw (at
+  most 25 per folder per pass; the first pass looks back 14 days), then re-reads the flags of the
+  last 100 inbox messages, so reads, stars and moves made elsewhere show here.
+- Messages over 15 MB are filed from their headers only, with a note to open them in the mail app.
+- Actions go back as flags (`\Seen`, `\Flagged`) and moves between the special-use folders
+  (Archive, Trash, Junk), using `MOVE` where the server has it and `COPY` + `EXPUNGE` otherwise.
+- Sent mail is copied into the Sent folder unless the server does that itself (Gmail, Office 365).
+- Server names must be public host names on mail ports (143, 993, 25, 465, 587, 2525).
+- Protocol parsing lives in `src/server/mail/imap/protocol.ts` and `smtp-protocol.ts` (unit
+  tested); `client.ts` is the thin socket layer.
 
 ### Live updates
 
@@ -52,8 +146,8 @@ update the member's others; Auto labels arrive as they are applied. The screen r
 and the list on each event and toasts "Ada · Subject" with an **Open** action for new inbox mail.
 `EventSource` reconnects on its own and catches up on reconnect.
 
-Gmail itself is still polled (open tab every minute, cron every 10): true push needs Gmail
-`watch` with a Pub/Sub topic, which is not set up. Worker addresses are instant.
+Gmail is polled (open tab every minute, cron every 10) unless Gmail push is set up (above), when
+a change arrives within seconds. Outlook and IMAP are polled. Worker addresses are instant.
 
 ### Worker addresses (`@zippee.me`)
 
@@ -63,8 +157,16 @@ Inbound: Cloudflare Email Routing delivers to the Worker's `email()` handler
 1. Put the domain on Cloudflare and enable **Email Routing** (Dashboard → Email).
 2. Add a routing rule: custom address or *catch-all* → **Send to a Worker** → `easel`.
    Unknown recipients are rejected with `550 5.1.1`, so catch-all is safe.
-3. Set `MAIL_DOMAINS` in `wrangler.jsonc` (comma separated). Members claim `name@domain`
-   in Mail → Add address; an address has exactly one owner on the whole platform.
+3. Set `MAIL_DOMAINS` in `wrangler.jsonc` (comma separated). Members *request*
+   `name@domain` in Mail → Accounts; an address has exactly one owner on the whole platform.
+
+**Addresses are approved and permanent.** A request waits (it receives nothing and cannot
+send) until a platform admin approves it in **Admin → Mail**. From then on it is that person's:
+they can't release it themselves unless a platform admin has given them the per-person
+"Can release their own mail addresses" authorisation (Admin → Users → the person). Admins can
+approve, decline, release (its mail and pages are deleted, the name is free again) or give an
+address to someone else (old mail stays with the previous owner, read-only; new mail goes to
+the new owner). Every decision is in the admin audit log.
 
 Outbound: the `send_email` binding `EMAIL` (Cloudflare Email Service).
 
@@ -87,9 +189,9 @@ alternative. Pasted images are attached as inline `cid:` parts at send time. Sen
 
 ## Shortcuts
 
-`j` / `k` move · `Enter` open · `e` archive · `#` trash · `s` star · `Shift+U` unread ·
-`c` compose · `r` / `a` / `f` reply / reply all / forward · `l` label · `/` search ·
-`g i` / `g s` / `g t` / `g d` go to Inbox / Starred / Sent / Drafts · `⌘/Ctrl+Enter` send · `?` help.
+`c` new email · `g i` / `g s` / `g d` / `g a` go to Inbox / Starred or Sent / Drafts / All mail ·
+`⌘/Ctrl+Enter` send · `?` help. Inside a table the database's own keys apply (arrows, Enter to
+open, Space to peek).
 
 ## Where things live
 
@@ -99,9 +201,11 @@ alternative. Pasted images are attached as inline `cid:` parts at send time. Sen
   contacts), `ai` (Auto labels, summaries).
 - `app/api/mail/**` — routes, listed at the top of `src/lib/mail/types.ts`.
 - `src/ui/mail/**` — the screen; `src/ui/mail/compose/**` — the compose window.
-- Migration `drizzle/0030_mail.sql`.
+- `src/server/mail/database.ts` — the Mail database: provisioning, mirroring, page edits → mail.
+- `src/server/mail/providers/` — one file per kind of account behind `MailProvider`.
+- `src/server/mail/admin.ts`, `app/api/admin/mail/**`, `app/(admin)/admin/mail` — approvals.
+- Migrations `drizzle/0030_mail.sql` … `0033_mail_compose.sql`.
 
 ## Not (yet) here
 
-Attachments on outgoing mail (inline images only), scheduled send, Gmail push (Pub/Sub) instead of
-polling (worker addresses already push), mirroring labels to Gmail, other providers (IMAP / Outlook).
+Microsoft Graph change notifications (Outlook is polled), IMAP IDLE (IMAP is polled), JMAP.

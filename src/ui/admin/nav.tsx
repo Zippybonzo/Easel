@@ -8,6 +8,7 @@ import {
   Building2,
   Inbox,
   LayoutDashboard,
+  Mail,
   ScrollText,
   ShieldCheck,
   Users,
@@ -23,7 +24,8 @@ const AiIcon = ({ size, className }: { size?: number; className?: string }) => (
 
 const ITEMS = [
   { href: "/admin", label: "Overview", icon: LayoutDashboard, exact: true },
-  { href: "/admin/requests", label: "Requests", icon: Inbox, badge: true },
+  { href: "/admin/requests", label: "Requests", icon: Inbox, badge: "requests" as const },
+  { href: "/admin/mail", label: "Mail", icon: Mail, badge: "mail" as const },
   { href: "/admin/workspaces", label: "Workspaces", icon: Building2 },
   { href: "/admin/users", label: "Users", icon: Users },
   { href: "/admin/admins", label: "Admins", icon: ShieldCheck },
@@ -33,7 +35,7 @@ const ITEMS = [
 ];
 
 /** The console's sections, as a row of tabs that scrolls sideways on a phone. */
-export function AdminNav({ pending }: { pending: number }) {
+export function AdminNav({ pending, mailPending = 0 }: { pending: number; mailPending?: number }) {
   const pathname = usePathname();
   const activeRef = useRef<HTMLAnchorElement | null>(null);
   const navRef = useRef<HTMLElement | null>(null);
@@ -41,7 +43,7 @@ export function AdminNav({ pending }: { pending: number }) {
   useEffect(() => {
     activeRef.current?.scrollIntoView({ block: "nearest", inline: "center" });
   }, [pathname]);
-  useScrollEdges(navRef, [pathname, pending]);
+  useScrollEdges(navRef, [pathname, pending, mailPending]);
   return (
     <nav
       ref={navRef}
@@ -53,6 +55,7 @@ export function AdminNav({ pending }: { pending: number }) {
           ? pathname === item.href
           : pathname === item.href || pathname.startsWith(`${item.href}/`);
         const Icon = item.icon;
+        const count = "badge" in item ? (item.badge === "mail" ? mailPending : pending) : 0;
         return (
           <Link
             key={item.href}
@@ -68,9 +71,9 @@ export function AdminNav({ pending }: { pending: number }) {
           >
             <Icon size={15} aria-hidden className="shrink-0" />
             <span className="whitespace-nowrap">{item.label}</span>
-            {item.badge && pending > 0 ? (
+            {count > 0 ? (
               <span className="flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-[var(--accent-fill)] px-1.5 text-[11px] font-semibold tabular-nums text-white">
-                {pending}
+                {count}
                 <span className="sr-only"> pending</span>
               </span>
             ) : null}

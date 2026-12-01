@@ -1,5 +1,7 @@
 import { nowIso } from "@/lib/time";
-import { all, run } from "../db/client";
+import { and, eq, isNull, lt, ne, notInArray, or } from "drizzle-orm";
+import { all, db, run } from "../db/client";
+import { mailAccounts } from "../db/schema";
 import { enqueue } from "../queue/producer";
 import { providerFor } from "./providers";
 import { type AccountRecord, ProviderAuthError } from "./providers/types";
@@ -57,5 +59,39 @@ export async function queueDueSyncs(): Promise<number> {
     "SELECT id FROM mail_accounts WHERE kind != 'worker' AND status = 'active' AND sync_state != 'needs_reauth'",
   );
   for (const r of rows) await enqueue({ type: "mail_sync", accountId: r.id });
+  await maintainAccounts();
   return rows.length;
+}
+
+/**
+ * Provider upkeep (renewing Gmail push subscriptions): accounts whose subscription is missing
+ * or lapses within a day. Each provider decides whether there is anything to do.
+ */
+export async function maintainAccounts(): Promise<void> {
+  const soon = new Date(Date.now() + 86_400_000).toISOString();
+  const due = await db()
+    .select()
+    .from(mailAccounts)
+    .where(
+      and(
+        eq(mailAccounts.status, "active"),
+        notInArray(mailAccounts.kind, ["worker", "retired"]),
+        ne(mailAccounts.syncState, "needs_reauth"),
+        or(isNull(mailAccounts.pushExpiresAt), lt(mailAccounts.pushExpiresAt, soon)),
+      ),
+    )
+    .limit(50);
+  for (const account of due) {
+    const provider = (() => {
+      try {
+        return providerFor(account);
+      } catch {
+        return null;
+      }
+    })();
+    if (!provider?.maintain) continue;
+    await provider
+      .maintain(account)
+      .catch((e) => console.error("mail upkeep failed", account.id, (e as Error)?.message));
+  }
 }

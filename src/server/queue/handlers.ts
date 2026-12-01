@@ -144,6 +144,10 @@ export async function handleJob(job: Job): Promise<void> {
       const { syncAccount } = await import("../mail/sync");
       return void (await syncAccount(account));
     }
+    case "mail_send_scheduled": {
+      const { runScheduledSend } = await import("../mail/schedule");
+      return runScheduledSend(job.draftId, job.sendAt);
+    }
     case "mail_mirror": {
       const { mirrorThread } = await import("../mail/database");
       return mirrorThread(job.threadId);

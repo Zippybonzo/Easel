@@ -125,6 +125,9 @@ export const CornerUpRight = /* @__PURE__ */ icon(
   ph.ArrowBendUpRight_regular,
   "line",
 );
+export const Hourglass = /* @__PURE__ */ icon("Hourglass", ph.HourglassMedium_regular, "line");
+export const Reply = /* @__PURE__ */ icon("Reply", ph.ArrowBendUpLeft_regular, "line");
+export const ReplyAll = /* @__PURE__ */ icon("ReplyAll", ph.ArrowBendDoubleUpLeft_regular, "line");
 export const Database = /* @__PURE__ */ icon("Database", ph.Database_regular, "line");
 export const Download = /* @__PURE__ */ icon("Download", ph.DownloadSimple_regular, "line");
 export const ExternalLink = /* @__PURE__ */ icon("ExternalLink", ph.ArrowSquareOut_regular, "line");

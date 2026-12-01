@@ -3,7 +3,7 @@ import { getAdminUser } from "@/server/admin/users";
 import { Badge, PageHeader, Section, When, userLabel } from "@/ui/admin/common";
 import { AdminChrome } from "@/ui/admin/shell";
 import { Table, Td, Th, Tr, linkClass } from "@/ui/admin/table";
-import { UserControls } from "@/ui/admin/user-controls";
+import { MailAddressPermission, UserControls } from "@/ui/admin/user-controls";
 import { EmptyState } from "@/ui/empty-state";
 import { Building2 } from "@/ui/icons";
 import Link from "next/link";
@@ -13,7 +13,15 @@ export const metadata = { title: "User" };
 export default async function UserDetailPage({ params }: { params: Promise<{ id: string }> }) {
   const admin = await adminOrNotFound();
   const { id } = await params;
-  const { user, memberships, sessionCount, credential, requests } = await getAdminUser(id);
+  const {
+    user,
+    memberships,
+    sessionCount,
+    credential,
+    requests,
+    manageMailAddresses,
+    mailAddresses,
+  } = await getAdminUser(id);
   return (
     <>
       <AdminChrome
@@ -76,6 +84,29 @@ export default async function UserDetailPage({ params }: { params: Promise<{ id:
             </>
           ) : (
             "No password sign-in."
+          )}
+        </p>
+      </Section>
+      <Section title="Mail">
+        <MailAddressPermission id={user.id} allowed={manageMailAddresses} />
+        <p className="mt-3 text-[13px] text-[var(--text-secondary)] [text-wrap:pretty]">
+          {mailAddresses.length ? (
+            <>
+              {mailAddresses.map((a, i) => (
+                <span key={a.id}>
+                  {i ? ", " : ""}
+                  <Link
+                    href={`/admin/mail?status=all&q=${encodeURIComponent(a.address)}`}
+                    className={linkClass}
+                  >
+                    {a.address}
+                  </Link>
+                  {a.status === "pending" ? " (waiting for approval)" : ""}
+                </span>
+              ))}
+            </>
+          ) : (
+            "No addresses on your mail domain."
           )}
         </p>
       </Section>

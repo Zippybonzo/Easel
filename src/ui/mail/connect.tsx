@@ -64,9 +64,14 @@ export function AddressCard({
       });
       setLocal("");
       onAdded(res.account);
-      toast(`${res.account.address} is yours. Mail sent to it lands here.`, { tone: "success" });
+      toast(
+        `Requested ${res.account.address}. It’s yours as soon as a platform admin approves it.`,
+        {
+          tone: "success",
+        },
+      );
     } catch (e) {
-      toast(e instanceof ApiError ? e.message : "Couldn’t claim that address", { tone: "error" });
+      toast(e instanceof ApiError ? e.message : "Couldn’t request that address", { tone: "error" });
     } finally {
       setBusy(false);
     }
@@ -81,7 +86,8 @@ export function AddressCard({
         {ready ? `Get an address @${domains[0]}` : "Get your own address"}
       </h3>
       <p className="mt-1 text-[13px] leading-relaxed text-[var(--text-secondary)]">
-        Mail sent to it arrives here, and you can write from it. No other inbox needed.
+        Mail sent to it arrives here, and you can write from it. Addresses are approved by a
+        platform admin and stay yours for good.
       </p>
       {ready ? (
         <form
@@ -112,7 +118,7 @@ export function AddressCard({
             )}
           </div>
           <Button type="submit" variant="primary" disabled={!local} loading={busy}>
-            Claim
+            Request
           </Button>
         </form>
       ) : (

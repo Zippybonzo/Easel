@@ -21,6 +21,9 @@
  *   GET    /drafts                         → { drafts: DraftDTO[] }
  *   PUT    /drafts/:id                     ← DraftInput                 → { draft: DraftDTO }
  *   DELETE /drafts/:id
+ *   POST   /drafts/:id/schedule           ← ScheduleInput              → { draft: DraftDTO }
+ *   DELETE /drafts/:id/schedule           (back to an ordinary draft)  → { draft: DraftDTO }
+ *   GET    /messages/:id/quote            → QuoteDTO
  *   GET    /accounts                       → { accounts: AccountDTO[] }
  *   POST   /accounts                       ← { kind: "worker", localPart, domain, name? } → { account: AccountDTO }
  *   PATCH  /accounts/:id                   ← { name?, color?, signature? }
@@ -199,6 +202,11 @@ export type ThreadQuery = {
   limit?: number;
 };
 
+/** A file the member uploaded to Easel, attached to outgoing mail. */
+export type MailAttachmentRef = { fileId: string; name: string; size: number; type: string };
+
+export type DraftSendState = "scheduled" | "sending" | "failed";
+
 export type DraftDTO = {
   id: string;
   accountId: string | null;
@@ -209,10 +217,18 @@ export type DraftDTO = {
   bcc: Recipient[];
   subject: string;
   blocks: unknown[];
+  attachments: MailAttachmentRef[];
+  /** Send later: when it goes out (scheduled), or when it was due (failed). */
+  sendAt: string | null;
+  sendState: DraftSendState | null;
+  sendError: string | null;
   updatedAt: string;
 };
 
-export type DraftInput = Omit<DraftDTO, "id" | "updatedAt">;
+export type DraftInput = Omit<
+  DraftDTO,
+  "id" | "updatedAt" | "attachments" | "sendAt" | "sendState" | "sendError"
+> & { attachments?: MailAttachmentRef[] };
 
 export type SendInput = {
   /** The draft this send finishes; it is deleted once the mail is out. */
@@ -223,10 +239,18 @@ export type SendInput = {
   bcc?: Recipient[];
   subject: string;
   blocks: unknown[];
+  /** Files to attach: the member's own Easel uploads. */
+  attachments?: MailAttachmentRef[];
   /** Set when replying: keeps the message in the thread and threads it for the recipient. */
   threadId?: string | null;
   replyToMessageId?: string | null;
 };
+
+/** POST /drafts/:id/schedule: the draft as it stands, and when to send it. */
+export type ScheduleInput = { sendAt: string; draft: DraftInput };
+
+/** GET /messages/:id/quote: what a reply quotes, for showing under the reply. */
+export type QuoteDTO = { attribution: string; text: string };
 
 export type LabelInput = {
   name: string;
@@ -259,6 +283,10 @@ export type MailBootstrap = {
   mailDomains: string[];
   /** Whether "Connect Gmail" can work (Google OAuth credentials are configured). */
   googleConfigured: boolean;
+  /** Whether "Connect Outlook" can work (a Microsoft Entra app is configured). */
+  outlookConfigured: boolean;
+  /** Whether Gmail accounts get push (Pub/Sub) instead of only polling. */
+  gmailPush: boolean;
   /** Whether this deployment can send from worker addresses (the send_email binding exists). */
   workerSending: boolean;
   /** AI is on for this member: Auto labels and drafting suggestions are available. */
@@ -327,3 +355,28 @@ export const FOLDER_LABELS: Record<MailFolder, string> = {
   trash: "Trash",
   all: "All mail",
 };
+
+/** One email in its reply chain, as the chain strip on an email's page lists it. */
+export type ChainItem = {
+  messageId: string;
+  rowId: string | null;
+  from: Recipient;
+  sentAt: string;
+  outgoing: boolean;
+  snippet: string;
+};
+
+/**
+ * What an email's page in the Mail database shows above its properties: the email itself, or
+ * a draft to carry on with. GET /api/mail/rows/:pageId.
+ */
+export type MailRowDetail =
+  | {
+      kind: "message";
+      message: MessageDTO;
+      thread: ThreadRow;
+      account: AccountDTO | null;
+      /** The whole conversation, oldest first, with this email in it. */
+      chain: ChainItem[];
+    }
+  | { kind: "draft"; draft: DraftDTO };

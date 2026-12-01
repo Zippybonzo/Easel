@@ -402,6 +402,14 @@ async function provision(home: MailHome, existing: MailDb | null): Promise<MailD
   return mapping;
 }
 
+/** The member's Mail database if it has been set up; never creates one. */
+export async function existingMailDatabase(userId: string): Promise<MailDb | null> {
+  const cached = localGet<MailDb>(cacheKey(userId));
+  if (cached) return cached;
+  const home = await mailHome(userId);
+  return home ? readMapping(home) : null;
+}
+
 /** The member's Mail database, created (or repaired) on first use. */
 export async function ensureMailDatabase(userId: string): Promise<MailDb | null> {
   const cached = localGet<MailDb>(cacheKey(userId));
@@ -518,7 +526,11 @@ type ThreadFlags = {
   summary: string | null;
 };
 
-function statesFor(m: MailDb, t: ThreadFlags, msg: MsgRow): string[] {
+export function statesFor(
+  m: Pick<MailDb, "state">,
+  t: Pick<ThreadFlags, "in_inbox" | "trashed" | "spam" | "starred">,
+  msg: Pick<MsgRow, "outgoing" | "unread">,
+): string[] {
   const s = m.state;
   const out: string[] = [];
   const live = !t.trashed && !t.spam;
@@ -773,7 +785,7 @@ export async function moveMailHome(userId: string, workspaceId: string): Promise
 
 /** Keeps `mail_labels` (descriptions, Auto) in step with the Labels options, which are the truth. */
 export async function reconcileLabels(userId: string, workspaceId: string): Promise<void> {
-  const m = await ensureMailDatabase(userId);
+  const m = await existingMailDatabase(userId);
   if (!m) return;
   const options = await all<{ id: string; name: string; color: string; sort_index: number }>(
     "SELECT id, name, color, sort_index FROM select_options WHERE property_id = ? ORDER BY sort_index",
@@ -888,10 +900,10 @@ export async function onMailRowEdited(
     );
     // A label typed straight into the cell is a new option: make it a label.
     await reconcileLabels(owner, thread.workspace_id);
-    patch.addLabelIds = [...now].filter((id) => !before.has(id));
-    patch.removeLabelIds = [...before].filter((id) => !now.has(id));
-    if (!patch.addLabelIds.length) delete patch.addLabelIds;
-    if (!patch.removeLabelIds.length) delete patch.removeLabelIds;
+    const add = [...now].filter((id) => !before.has(id));
+    const remove = [...before].filter((id) => !now.has(id));
+    if (add.length) patch.addLabelIds = add;
+    if (remove.length) patch.removeLabelIds = remove;
   }
   if (!Object.keys(patch).length) return;
   const { patchThreads } = await import("./threads");

@@ -84,12 +84,23 @@ export async function getAdminUser(id: string) {
      FROM workspace_requests WHERE requested_by = ? ORDER BY created_at DESC LIMIT 20`,
     [id],
   );
+  // Mail: their addresses and whether they may release them themselves.
+  const mail = await first<{ manage_addresses: number }>(
+    "SELECT manage_addresses FROM mail_users WHERE user_id = ?",
+    [id],
+  ).catch(() => null);
+  const mailAddresses = await all<{ id: string; address: string; status: string }>(
+    "SELECT id, address, status FROM mail_accounts WHERE user_id = ? AND kind = 'worker' ORDER BY created_at",
+    [id],
+  ).catch(() => []);
   return {
     user,
     memberships,
     sessionCount: sessions?.n ?? 0,
     credential: credential ?? null,
     requests,
+    manageMailAddresses: !!mail?.manage_addresses,
+    mailAddresses,
   };
 }
 

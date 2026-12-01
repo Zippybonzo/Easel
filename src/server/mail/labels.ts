@@ -311,7 +311,7 @@ export async function deleteSnippet(ctx: MailCtx, id: string): Promise<void> {
 
 // ── Drafts ──────────────────────────────────────────────────────────────────
 
-const toDraft = (d: typeof mailDrafts.$inferSelect): DraftDTO => ({
+export const toDraft = (d: typeof mailDrafts.$inferSelect): DraftDTO => ({
   id: d.id,
   accountId: d.accountId,
   threadId: d.threadId,
@@ -321,6 +321,10 @@ const toDraft = (d: typeof mailDrafts.$inferSelect): DraftDTO => ({
   bcc: d.bccJson as DraftDTO["bcc"],
   subject: d.subject,
   blocks: d.blocksJson,
+  attachments: d.attachmentsJson ?? [],
+  sendAt: d.sendAt,
+  sendState: (d.sendState as DraftDTO["sendState"]) ?? null,
+  sendError: d.sendError,
   updatedAt: d.updatedAt,
 });
 
@@ -353,6 +357,16 @@ export async function saveDraft(ctx: MailCtx, id: string, input: DraftInput): Pr
     bccJson: (input.bcc ?? []).slice(0, 50),
     subject: (input.subject ?? "").slice(0, 300),
     blocksJson: Array.isArray(input.blocks) ? input.blocks : [],
+    ...(input.attachments !== undefined
+      ? {
+          attachmentsJson: input.attachments.slice(0, 20).map((a) => ({
+            fileId: String(a.fileId),
+            name: String(a.name).slice(0, 200),
+            size: Number(a.size) || 0,
+            type: String(a.type || "application/octet-stream").slice(0, 120),
+          })),
+        }
+      : {}),
     updatedAt: now,
   };
   if (existing) await db().update(mailDrafts).set(values).where(eq(mailDrafts.id, id));
@@ -371,6 +385,7 @@ export async function saveDraft(ctx: MailCtx, id: string, input: DraftInput): Pr
       sendAt: null,
       sendState: null,
       sendError: null,
+      attachmentsJson: null,
     }),
     ...values,
   });

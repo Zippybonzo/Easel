@@ -79,6 +79,7 @@ export type Job =
   | { type: "mail_sync"; accountId: string }
   | { type: "mail_autolabel"; threadId: string; force?: boolean }
   | { type: "mail_mirror"; threadId: string; force?: boolean }
+  | { type: "mail_send_scheduled"; draftId: string; sendAt: string }
   | { type: "mail_rows_backfill"; userId: string; force?: boolean }
   | {
       type: "agent_run";

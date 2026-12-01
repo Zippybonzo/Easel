@@ -216,6 +216,9 @@ export function DatabaseSurface({
   ownerPageId,
   readOnly: forcedReadOnly,
   onViewChange,
+  storeRef,
+  onStore,
+  rowNoun,
 }: {
   databaseId: string;
   initialViewId?: string;
@@ -228,6 +231,12 @@ export function DatabaseSurface({
   ownerPageId?: string | null;
   readOnly?: boolean;
   onViewChange?: (viewId: string) => void;
+  /** A host screen that drives the database from outside (Mail's rail) gets the store here. */
+  storeRef?: { current: DatabaseStore | null };
+  /** Told when what a host screen shows about the database changes (views, the open view…). */
+  onStore?: (store: DatabaseStore) => void;
+  /** What the row count calls a row ("email", "emails"). */
+  rowNoun?: { one: string; many: string };
 }) {
   const router = useRouter();
   const { user } = useWorkspace();
@@ -283,6 +292,12 @@ export function DatabaseSurface({
       setTimeout(() => setFlashes((prev) => prev.filter((f) => !made.includes(f))), 1500);
     },
   });
+  if (storeRef) storeRef.current = store;
+  const onStoreRef = useRef(onStore);
+  onStoreRef.current = onStore;
+  useEffect(() => {
+    onStoreRef.current?.(store);
+  }, [store.container, store.viewId, store.localState, store.total, store.loading]);
   const [peek, setPeek] = useState<{
     pageId: string;
     mode: "side" | "center";
@@ -843,7 +858,8 @@ export function DatabaseSurface({
             className="mt-2 px-1 text-[12px] tabular-nums text-[var(--text-tertiary)]"
             style={{ visibility: awaitingRows ? "hidden" : undefined }}
           >
-            {store.total.toLocaleString()} {store.total === 1 ? "row" : "rows"}
+            {store.total.toLocaleString()}{" "}
+            {store.total === 1 ? (rowNoun?.one ?? "row") : (rowNoun?.many ?? "rows")}
           </div>
         ) : null}
       </div>

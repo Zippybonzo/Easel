@@ -1,0 +1,50 @@
+/* The compose window (compose-window.tsx). Tokens only: light and dark come for free. */
+
+.easel-compose {
+  --shadow-compose: rgba(15, 15, 15, 0.04) 0 0 0 1px, rgba(15, 15, 15, 0.03) 0 3px 6px,
+    rgba(15, 15, 15, 0.12) 0 16px 40px -8px;
+  animation: easel-fade-up-in 180ms cubic-bezier(0.2, 0, 0, 1) both;
+}
+:root[data-theme="dark"] .easel-compose,
+.dark .easel-compose {
+  --shadow-compose: rgba(255, 255, 255, 0.07) 0 0 0 1px, rgba(0, 0, 0, 0.3) 0 3px 6px,
+    rgba(0, 0, 0, 0.5) 0 16px 40px -8px;
+}
+.easel-compose[data-expanded] {
+  animation: easel-modal-in 200ms cubic-bezier(0.2, 0, 0, 1) both;
+}
+.easel-compose-bar {
+  animation: easel-fade-up-in 160ms cubic-bezier(0.2, 0, 0, 1) both;
+}
+.easel-compose-backdrop {
+  animation: easel-fade-in 160ms ease-out both;
+}
+.easel-compose-drop {
+  animation: easel-fade-in 120ms ease-out both;
+}
+
+/* Field rows read like a page's properties: hairlines between, none around. */
+.easel-compose-fields > * + * {
+  box-shadow: inset 0 1px 0 var(--border);
+}
+.easel-compose-fields {
+  box-shadow: inset 0 1px 0 var(--border), inset 0 -1px 0 var(--border);
+}
+
+/* The body in the page's own type, with a little more air than a page's dense default. */
+.easel-compose-body .easel-mail-editor {
+  font-size: 15px;
+  line-height: 1.6;
+}
+.easel-compose-body .bn-editor {
+  padding-inline: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .easel-compose,
+  .easel-compose-bar,
+  .easel-compose-backdrop,
+  .easel-compose-drop {
+    animation: none;
+  }
+}

@@ -135,6 +135,10 @@ export const mailMessages = sqliteTable(
     rawKey: text("raw_key"),
     /** This email's page in the member's Mail database. */
     rowId: text("row_id"),
+    /** Where the provider keeps it (Outlook's well-known folder name), when that matters. */
+    folder: text("folder"),
+    /** Flagged / starred on this message at the provider (Outlook flags messages, not threads). */
+    flagged: bool("flagged").notNull().default(0),
     createdAt: text("created_at").notNull(),
   },
   (t) => [
@@ -224,6 +228,9 @@ export const mailDrafts = sqliteTable(
     bccJson: json<unknown[]>("bcc_json").notNull(),
     subject: text("subject").notNull().default(""),
     blocksJson: json<unknown[]>("blocks_json").notNull(),
+    /** Easel uploads attached to the draft: `{ fileId, name, size, type }`. */
+    attachmentsJson:
+      json<{ fileId: string; name: string; size: number; type: string }[]>("attachments_json"),
     /** The draft's page in the Mail database (tagged Draft, or Scheduled). */
     rowId: text("row_id"),
     /** Send later: when it goes out. Null for an ordinary draft. */

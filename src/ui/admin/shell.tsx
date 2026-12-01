@@ -8,10 +8,14 @@ import { RequestWorkspaceHost } from "../onboarding/request-dialog";
 import { AdminNav } from "./nav";
 
 /** The console's column inside the app shell: its sections as tabs, then the screen. */
-export function AdminFrame({ pending, children }: { pending: number; children: ReactNode }) {
+export function AdminFrame({
+  pending,
+  mailPending,
+  children,
+}: { pending: number; mailPending?: number; children: ReactNode }) {
   return (
     <div className="mx-auto w-full max-w-[1080px] px-4 pb-16 pt-6 sm:px-12 sm:pt-10">
-      <AdminNav pending={pending} />
+      <AdminNav pending={pending} mailPending={mailPending} />
       {children}
     </div>
   );
@@ -36,9 +40,10 @@ export function AdminChrome({ trail }: { trail: { title: string; href?: string }
  */
 export function AdminStandalone({
   pending,
+  mailPending,
   userName,
   children,
-}: { pending: number; userName: string; children: ReactNode }) {
+}: { pending: number; mailPending?: number; userName: string; children: ReactNode }) {
   return (
     <div className="min-h-dvh bg-[var(--bg-primary)] text-[var(--text-primary)]">
       <header className="sticky top-0 z-20 flex h-[var(--topbar-height,44px)] items-center gap-2 border-b border-[var(--border)] bg-[var(--bg-primary)] px-3">
@@ -60,7 +65,9 @@ export function AdminStandalone({
           Your workspaces
         </Link>
       </header>
-      <AdminFrame pending={pending}>{children}</AdminFrame>
+      <AdminFrame pending={pending} mailPending={mailPending}>
+        {children}
+      </AdminFrame>
       <RequestWorkspaceHost />
     </div>
   );

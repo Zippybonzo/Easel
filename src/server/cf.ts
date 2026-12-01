@@ -43,6 +43,15 @@ export type EaselEnv = {
   /** Google OAuth client for connecting Gmail inboxes (Mail). Without it only worker addresses work. */
   GOOGLE_CLIENT_ID?: string;
   GOOGLE_CLIENT_SECRET?: string;
+  /** Gmail push: the Pub/Sub topic Gmail publishes to (projects/…/topics/…). Without it, polling. */
+  GOOGLE_PUBSUB_TOPIC?: string;
+  /** Shared secret in the push subscription's endpoint URL (`?token=`). */
+  GOOGLE_PUBSUB_TOKEN?: string;
+  /** If set, the push request's Google-signed OIDC token must carry this audience too. */
+  GOOGLE_PUBSUB_AUDIENCE?: string;
+  /** Microsoft Entra app for connecting Outlook / Microsoft 365 mailboxes. */
+  MICROSOFT_CLIENT_ID?: string;
+  MICROSOFT_CLIENT_SECRET?: string;
   /** Domains the Worker receives mail for and members can claim addresses on ("zippee.me"). */
   MAIL_DOMAINS?: string;
   /** Cloudflare Email Service binding (`send_email`): sends from worker addresses. */

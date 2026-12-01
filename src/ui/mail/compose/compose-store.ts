@@ -1,7 +1,7 @@
 "use client";
 
 import { newId } from "@/lib/ids";
-import type { Recipient } from "@/lib/mail/types";
+import type { DraftDTO, DraftSendState, MailAttachmentRef, Recipient } from "@/lib/mail/types";
 import { useSyncExternalStore } from "react";
 
 export type ComposeInit = {
@@ -14,7 +14,29 @@ export type ComposeInit = {
   threadId?: string | null;
   replyToMessageId?: string | null;
   draftId?: string | null;
+  attachments?: MailAttachmentRef[];
+  /** A scheduled (or failed) draft: when it goes, and how that went. */
+  sendAt?: string | null;
+  sendState?: DraftSendState | null;
+  sendError?: string | null;
 };
+
+/** What reopening a saved draft (from Drafts, or a Draft page) needs. */
+export const initFromDraft = (d: DraftDTO): ComposeInit => ({
+  draftId: d.id,
+  accountId: d.accountId ?? undefined,
+  to: d.to,
+  cc: d.cc,
+  bcc: d.bcc,
+  subject: d.subject,
+  blocks: d.blocks,
+  threadId: d.threadId,
+  replyToMessageId: d.replyToMessageId,
+  attachments: d.attachments,
+  sendAt: d.sendAt,
+  sendState: d.sendState,
+  sendError: d.sendError,
+});
 
 export type ComposeWindow = {
   /** Identifies the window (and the draft, unless one was resumed). */

@@ -1,5 +1,6 @@
 import { adminOrNotFound } from "@/server/admin/guard";
 import { pendingRequestCount } from "@/server/admin/requests";
+import { first } from "@/server/db/client";
 import { unreadCount } from "@/server/db/queries/notifications";
 import { sidebarTree } from "@/server/db/queries/sidebar";
 import { resolveShellWorkspace } from "@/server/tenancy/shell";
@@ -20,14 +21,19 @@ export const dynamic = "force-dynamic";
  */
 export default async function AdminLayout({ children }: { children: React.ReactNode }) {
   const admin = await adminOrNotFound();
-  const [ctx, pending] = await Promise.all([
+  const [ctx, pending, mailPending] = await Promise.all([
     admin.user.inspect ? Promise.resolve(null) : resolveShellWorkspace(admin),
     pendingRequestCount(),
+    first<{ n: number }>(
+      "SELECT COUNT(*) AS n FROM mail_accounts WHERE kind = 'worker' AND status = 'pending'",
+    )
+      .then((r) => r?.n ?? 0)
+      .catch(() => 0),
   ]);
   const name = admin.user.globalName || admin.user.username;
   if (!ctx)
     return (
-      <AdminStandalone pending={pending} userName={name}>
+      <AdminStandalone pending={pending} mailPending={mailPending} userName={name}>
         {children}
       </AdminStandalone>
     );
@@ -59,7 +65,9 @@ export default async function AdminLayout({ children }: { children: React.ReactN
       initialUnread={unread}
     >
       <Shell tree={tree}>
-        <AdminFrame pending={pending}>{children}</AdminFrame>
+        <AdminFrame pending={pending} mailPending={mailPending}>
+          {children}
+        </AdminFrame>
       </Shell>
     </WorkspaceProvider>
   );

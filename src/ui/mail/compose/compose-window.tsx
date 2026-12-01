@@ -2,31 +2,38 @@
 
 import { cn } from "@/lib/cn";
 import { textColorVar } from "@/lib/colors";
-import { apiGet } from "@/lib/fetcher";
+import { ApiError, apiGet } from "@/lib/fetcher";
 import { blocksPlainText, isEmptyBlocks } from "@/lib/mail/html";
 import type {
   AccountDTO,
-  DraftDTO,
   LabelDTO,
+  MailAttachmentRef,
+  QuoteDTO,
   Recipient,
   SendInput,
   SnippetDTO,
 } from "@/lib/mail/types";
-import { Button } from "@/ui/button";
 import { useConfirm } from "@/ui/confirm";
+import { Calendar, useCalendarMonth } from "@/ui/date-picker";
 import {
+  AlertCircle,
+  CalendarClock,
   ChevronDown,
+  Clock,
   Maximize2,
   Minus,
-  MoreHorizontal,
+  Paperclip,
+  Scissors,
   SendHorizontal,
   Trash2,
   X,
 } from "@/ui/icons";
-import { Popover, PopoverContent, PopoverTrigger } from "@/ui/popover";
+import { Menu, MenuContent, MenuItem, MenuLabel, MenuSeparator, MenuTrigger } from "@/ui/menu";
+import { Popover, PopoverAnchor, PopoverContent, PopoverTrigger } from "@/ui/popover";
 import { useToast } from "@/ui/toast";
 import { Tooltip } from "@/ui/tooltip";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { AttachmentStrip, filesForStrip, useComposeAttachments } from "./attachments";
 import {
   type ComposeWindow,
   closeCompose,
@@ -37,7 +44,16 @@ import {
 import { MailEditor, type MailEditorHandle } from "./mail-editor";
 import { RecipientField } from "./recipient-field";
 import { isValidAddress } from "./recipients";
-import { deleteDraft, draftFromSend, saveDraft, sendWithUndo } from "./send";
+import { formatSendAt, mentionsMissingAttachment, parseClock, schedulePresets } from "./schedule";
+import {
+  deleteDraft,
+  draftFromSend,
+  saveDraft,
+  scheduleWithUndo,
+  sendWithUndo,
+  unschedule,
+} from "./send";
+import "./compose.css";
 
 const FROM_KEY = "easel:mail:from";
 const AUTOSAVE_MS = 800;
@@ -55,22 +71,28 @@ const writeLastFrom = (id: string) => {
   } catch {}
 };
 
-const hasContent = (s: {
+type Snapshot = {
   to: Recipient[];
   cc: Recipient[];
   bcc: Recipient[];
   subject: string;
   blocks: unknown[];
-}) =>
+  attachments?: MailAttachmentRef[];
+};
+
+const hasContent = (s: Snapshot) =>
   s.to.length > 0 ||
   s.cc.length > 0 ||
   s.bcc.length > 0 ||
   s.subject.trim() !== "" ||
-  !isEmptyBlocks(s.blocks);
+  !isEmptyBlocks(s.blocks) ||
+  (s.attachments?.length ?? 0) > 0;
 
 const withoutIds = (blocks: unknown[]): unknown[] => JSON.parse(JSON.stringify(blocks));
 
 type SaveState = "idle" | "saving" | "saved" | "error";
+
+const isMac = () => typeof navigator !== "undefined" && /Mac|iP(hone|ad)/.test(navigator.platform);
 
 export function ComposeWindowView({
   win,
@@ -96,10 +118,15 @@ export function ComposeWindowView({
   const confirm = useConfirm();
 
   const resumed = Boolean(init.draftId);
+  // Only addresses that can send are offered: a request still waiting for approval can't.
+  const senders = useMemo(
+    () => accounts.filter((a) => a.status !== "pending" && a.kind !== "retired"),
+    [accounts],
+  );
   const firstAccount = useMemo(() => {
     const wanted = init.accountId ?? readLastFrom();
-    return accounts.find((a) => a.id === wanted) ?? accounts[0] ?? null;
-  }, [accounts, init.accountId]);
+    return senders.find((a) => a.id === wanted) ?? senders[0] ?? null;
+  }, [senders, init.accountId]);
 
   const [accountId, setAccountId] = useState<string | null>(firstAccount?.id ?? null);
   const [to, setTo] = useState<Recipient[]>(init.to ?? []);
@@ -109,11 +136,18 @@ export function ComposeWindowView({
   const [showBcc, setShowBcc] = useState((init.bcc?.length ?? 0) > 0);
   const [subject, setSubject] = useState(init.subject ?? "");
   const [save, setSave] = useState<SaveState>("idle");
+  const [schedule, setSchedule] = useState({
+    at: init.sendState === "scheduled" ? (init.sendAt ?? null) : null,
+    failed: init.sendState === "failed" ? (init.sendError ?? "It couldn’t be sent") : null,
+  });
+  const [dragging, setDragging] = useState(false);
+  const [picking, setPicking] = useState(false);
   const blocksRef = useRef<unknown[]>(init.blocks ?? []);
   const editorRef = useRef<MailEditorHandle | null>(null);
   const toRef = useRef<HTMLInputElement | null>(null);
   const subjectRef = useRef<HTMLInputElement | null>(null);
-  const account = accounts.find((a) => a.id === accountId) ?? null;
+  const fileRef = useRef<HTMLInputElement | null>(null);
+  const account = senders.find((a) => a.id === accountId) ?? null;
 
   // A signature is part of the body, so it can be edited, moved or deleted like any text. New
   // mail and replies start with the account's; a resumed draft keeps whatever it had.
@@ -128,14 +162,25 @@ export function ComposeWindowView({
   }, []);
   const signatureOf = useRef<unknown[] | null>(!resumed ? (firstAccount?.signature ?? null) : null);
 
-  const stateRef = useRef({ to, cc, bcc, subject, accountId });
-  stateRef.current = { to, cc, bcc, subject, accountId };
-
   // ── Draft autosave ──
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const saved = useRef(resumed);
   const inFlight = useRef<Promise<void>>(Promise.resolve());
   const dead = useRef(false);
+  const attachmentsRef = useRef<MailAttachmentRef[]>(init.attachments ?? []);
+
+  const touchRef = useRef<() => void>(() => {});
+  const attachments = useComposeAttachments(
+    init.attachments,
+    (list) => {
+      attachmentsRef.current = list;
+      touchRef.current();
+    },
+    (message) => toast(message, { tone: "error" }),
+  );
+
+  const stateRef = useRef({ to, cc, bcc, subject, accountId });
+  stateRef.current = { to, cc, bcc, subject, accountId };
 
   const snapshot = useCallback(() => {
     const s = stateRef.current;
@@ -148,6 +193,7 @@ export function ComposeWindowView({
       bcc: s.bcc,
       subject: s.subject,
       blocks: blocksRef.current,
+      attachments: attachmentsRef.current,
     };
   }, [init.threadId, init.replyToMessageId]);
 
@@ -183,6 +229,7 @@ export function ComposeWindowView({
     if (timer.current) clearTimeout(timer.current);
     timer.current = setTimeout(() => void flush(), AUTOSAVE_MS);
   }, [flush]);
+  touchRef.current = touch;
 
   const mounted = useRef(false);
   // Anything the person changes (recipients, subject, sender) schedules a save.
@@ -222,10 +269,9 @@ export function ComposeWindowView({
 
   const close = async () => {
     const draft = snapshot();
-    dead.current = false;
     if (hasContent(draft)) {
       await flush();
-      toast("Draft saved", { duration: 1800 });
+      if (!schedule.at) toast("Draft saved", { duration: 1800 });
     } else if (saved.current) {
       await deleteDraft(win.id);
       onDraftsChanged?.();
@@ -235,6 +281,15 @@ export function ComposeWindowView({
   };
 
   const discard = async () => {
+    if (schedule.at) {
+      const ok = await confirm({
+        title: "Discard this scheduled message?",
+        description: `It was going out ${formatSendAt(schedule.at)}. It won’t be sent.`,
+        confirmLabel: "Discard",
+        destructive: true,
+      });
+      if (!ok) return;
+    }
     dead.current = true;
     if (timer.current) clearTimeout(timer.current);
     await inFlight.current;
@@ -245,19 +300,38 @@ export function ComposeWindowView({
     closeCompose(win.id);
   };
 
-  const send = async () => {
+  /** Checks the message can go; returns what to send, or null (and says why). */
+  const prepare = async (): Promise<SendInput | null> => {
     const s = stateRef.current;
     const everyone = [...s.to, ...s.cc, ...s.bcc];
     const blocks = withoutIds(blocksRef.current);
-    if (!s.accountId) return void toast("Connect an account to send from.", { tone: "error" });
+    if (!s.accountId) {
+      toast("Connect an account to send from.", { tone: "error" });
+      return null;
+    }
     if (!everyone.length) {
       toRef.current?.focus();
-      return void toast("Add someone to send this to.", { tone: "error" });
+      toast("Add someone to send this to.", { tone: "error" });
+      return null;
     }
     const bad = everyone.find((r) => !isValidAddress(r.address));
-    if (bad) return void toast(`“${bad.address}” isn’t a valid email address.`, { tone: "error" });
-    if (isEmptyBlocks(blocks) && !s.subject.trim())
-      return void toast("There’s nothing to send yet.", { tone: "error" });
+    if (bad) {
+      toast(`“${bad.address}” isn’t a valid email address.`, { tone: "error" });
+      return null;
+    }
+    if (attachments.uploading) {
+      toast("Hang on, an attachment is still uploading.", { tone: "error" });
+      return null;
+    }
+    if (attachments.items.some((a) => a.error)) {
+      toast("Remove the attachment that didn’t upload, or attach it again.", { tone: "error" });
+      return null;
+    }
+    const files = attachments.ready;
+    if (isEmptyBlocks(blocks) && !s.subject.trim() && !files.length) {
+      toast("There’s nothing to send yet.", { tone: "error" });
+      return null;
+    }
     if (!s.subject.trim()) {
       const ok = await confirm({
         title: "Send without a subject?",
@@ -265,25 +339,50 @@ export function ComposeWindowView({
         confirmLabel: "Send anyway",
         destructive: false,
       });
-      if (!ok) return void subjectRef.current?.focus();
+      if (!ok) {
+        subjectRef.current?.focus();
+        return null;
+      }
     }
-    const input: SendInput = {
-      draftId: saved.current || hasContent(snapshot()) ? win.id : null,
+    if (mentionsMissingAttachment(s.subject, blocksPlainText(blocks), files.length)) {
+      const ok = await confirm({
+        title: "Did you mean to attach something?",
+        description: "Your message mentions an attachment, but nothing is attached.",
+        confirmLabel: "Send anyway",
+        cancelLabel: "Go back",
+        destructive: false,
+      });
+      if (!ok) return null;
+    }
+    return {
+      draftId: win.id,
       accountId: s.accountId,
       to: s.to,
       cc: s.cc,
       bcc: s.bcc,
       subject: s.subject.trim(),
       blocks,
+      attachments: files,
       threadId: init.threadId ?? null,
       replyToMessageId: init.replyToMessageId ?? null,
     };
-    // The draft is kept on the server until the mail has actually gone: Undo and a failed
-    // send both need it back. Make sure it is current, then let the window go.
+  };
+
+  /** The window goes; the server keeps the draft until the mail is out. */
+  const leave = () => {
     if (timer.current) clearTimeout(timer.current);
-    await saveDraft(win.id, draftFromSend(input)).catch(() => {});
     dead.current = true;
     closeCompose(win.id);
+  };
+
+  const send = async () => {
+    const input = await prepare();
+    if (!input) return;
+    // A scheduled draft sent now stops being scheduled first, so it can't go twice.
+    if (schedule.at) await unschedule(win.id).catch(() => {});
+    // Undo and a failed send both need the draft back: make sure it is current.
+    await saveDraft(win.id, draftFromSend(input)).catch(() => {});
+    leave();
     sendWithUndo(
       input,
       { toast, dismiss },
@@ -296,8 +395,34 @@ export function ComposeWindowView({
     );
   };
 
+  const sendLater = async (at: Date) => {
+    if (at.getTime() < Date.now() + 60_000)
+      return void toast("Pick a time at least a minute from now.", { tone: "error" });
+    const input = await prepare();
+    if (!input) return;
+    setPicking(false);
+    leave();
+    await scheduleWithUndo(win.id, at, input, { toast, dismiss }, { onScheduled: onDraftsChanged });
+  };
+
+  const cancelSchedule = async () => {
+    try {
+      await unschedule(win.id);
+      setSchedule({ at: null, failed: null });
+      onDraftsChanged?.();
+      toast("It won’t be sent. It’s a draft again.", { duration: 2500 });
+    } catch (e) {
+      toast(e instanceof ApiError ? e.message : "Couldn’t cancel it", { tone: "error" });
+    }
+  };
+
+  const attach = (files: File[]) => {
+    if (files.length) attachments.add(files);
+  };
+
   const title = subject.trim() || "New message";
   const hidden = win.minimised;
+  const mod = isMac() ? "⌘" : "Ctrl";
 
   const onKeyDown = (e: React.KeyboardEvent) => {
     if (e.key === "Escape" && !e.defaultPrevented) {
@@ -308,7 +433,8 @@ export function ComposeWindowView({
       )
         return;
       e.preventDefault();
-      if (hasContent(snapshot())) minimiseCompose(win.id);
+      if (win.expanded) toggleExpandCompose(win.id);
+      else if (hasContent(snapshot())) minimiseCompose(win.id);
       else void discard();
     } else if ((e.metaKey || e.ctrlKey) && e.key === "Enter") {
       e.preventDefault();
@@ -316,23 +442,35 @@ export function ComposeWindowView({
     }
   };
 
+  // Files that aren't images go in the strip; images stay with the editor, inline.
+  const intercept = (e: React.ClipboardEvent | React.DragEvent, files: FileList | null) => {
+    const strip = filesForStrip(files);
+    if (!strip.length) return;
+    e.preventDefault();
+    e.stopPropagation();
+    attach(strip);
+  };
+
   const bar = (
     <div
-      className="easel-compose-bar pointer-events-auto flex h-[38px] w-[240px] shrink-0 items-center gap-1 rounded-t-[10px] border border-b-0 border-[var(--border-default)] bg-[var(--bg-primary)] pl-3 pr-1.5 text-[13px] max-md:hidden"
+      className="easel-compose-bar pointer-events-auto flex h-[40px] w-[248px] shrink-0 items-center gap-1 rounded-[10px] border border-[var(--border)] bg-[var(--bg-primary)] pl-3 pr-1.5 text-[13px] max-md:hidden"
       style={{ boxShadow: "var(--shadow-popover)", order: position }}
       data-position={position}
     >
       <button
         type="button"
-        className="min-w-0 flex-1 truncate text-left font-medium text-[var(--text-primary)]"
+        className="flex min-w-0 flex-1 items-center gap-1.5 truncate text-left font-medium text-[var(--text-primary)]"
         onClick={() => restoreCompose(win.id)}
       >
-        {title}
+        {schedule.at ? (
+          <CalendarClock size={13} className="shrink-0 text-[var(--accent-text)]" />
+        ) : null}
+        <span className="truncate">{title}</span>
       </button>
       <button
         type="button"
         aria-label="Close"
-        className="flex h-6 w-6 items-center justify-center rounded-[6px] text-[var(--text-secondary)] hover:bg-[var(--bg-hover)]"
+        className={chromeButton}
         onClick={() => void close()}
       >
         <X size={14} />
@@ -340,12 +478,14 @@ export function ComposeWindowView({
     </div>
   );
 
+  const presets = schedulePresets();
+
   return (
     <>
       {hidden ? bar : null}
       {win.expanded && !mobile && !hidden ? (
         <div
-          className="pointer-events-auto fixed inset-0 z-[-1] bg-black/30"
+          className="easel-compose-backdrop pointer-events-auto fixed inset-0 z-[-1] bg-[var(--bg-overlay)]"
           aria-hidden
           onClick={() => toggleExpandCompose(win.id)}
         />
@@ -353,22 +493,42 @@ export function ComposeWindowView({
       <section
         aria-label={title}
         onKeyDown={onKeyDown}
+        onPasteCapture={(e) => intercept(e, e.clipboardData.files)}
+        onDragOver={(e) => {
+          if (!Array.from(e.dataTransfer.types).includes("Files")) return;
+          e.preventDefault();
+          setDragging(true);
+        }}
+        onDragLeave={(e) => {
+          if (!e.currentTarget.contains(e.relatedTarget as Node)) setDragging(false);
+        }}
+        onDropCapture={(e) => {
+          setDragging(false);
+          intercept(e, e.dataTransfer.files);
+        }}
         hidden={hidden}
+        data-expanded={win.expanded || undefined}
         className={cn(
-          "easel-compose pointer-events-auto flex flex-col overflow-hidden border border-[var(--border-default)] bg-[var(--bg-primary)] [&[hidden]]:hidden",
+          "easel-compose pointer-events-auto relative flex flex-col overflow-hidden bg-[var(--bg-primary)] [&[hidden]]:hidden",
           mobile
-            ? "fixed inset-0 z-[1] rounded-none border-0"
+            ? "fixed inset-0 z-[1] rounded-none"
             : win.expanded
-              ? "fixed left-1/2 top-1/2 h-[min(780px,calc(100vh-64px))] w-[min(860px,calc(100vw-64px))] -translate-x-1/2 -translate-y-1/2 rounded-[12px]"
-              : "h-[min(560px,calc(100vh-96px))] w-[min(560px,calc(100vw-24px))] shrink-0 rounded-t-[10px]",
+              ? "fixed left-1/2 top-1/2 h-[min(820px,calc(100vh-64px))] w-[min(900px,calc(100vw-64px))] -translate-x-1/2 -translate-y-1/2 rounded-[12px]"
+              : "h-[min(620px,calc(100vh-88px))] w-[min(600px,calc(100vw-24px))] shrink-0 rounded-[12px]",
         )}
-        style={{ boxShadow: "var(--shadow-popover)", order: position }}
+        style={{
+          boxShadow: mobile ? undefined : "var(--shadow-compose, var(--shadow-popover))",
+          order: position,
+        }}
       >
-        <header className="flex h-[38px] shrink-0 items-center gap-1 border-b border-[var(--border-default)] pl-3 pr-1.5">
-          <span className="min-w-0 flex-1 truncate text-[13px] font-medium text-[var(--text-primary)]">
+        <header className="flex h-[44px] shrink-0 items-center gap-1 pl-4 pr-2">
+          <span className="min-w-0 flex-1 truncate text-[14px] font-semibold text-[var(--text-primary)]">
             {title}
           </span>
-          <span className="mr-1 text-[12px] text-[var(--text-tertiary)]" aria-live="polite">
+          <span
+            className="mr-1 shrink-0 text-[12px] tabular-nums text-[var(--text-tertiary)]"
+            aria-live="polite"
+          >
             {save === "saving"
               ? "Saving…"
               : save === "saved"
@@ -386,13 +546,13 @@ export function ComposeWindowView({
                   className={chromeButton}
                   onClick={() => minimiseCompose(win.id)}
                 >
-                  <Minus size={14} />
+                  <Minus size={15} />
                 </button>
               </Tooltip>
-              <Tooltip label={win.expanded ? "Shrink" : "Full screen"}>
+              <Tooltip label={win.expanded ? "Exit full screen" : "Full screen"}>
                 <button
                   type="button"
-                  aria-label={win.expanded ? "Shrink" : "Full screen"}
+                  aria-label={win.expanded ? "Exit full screen" : "Full screen"}
                   className={chromeButton}
                   onClick={() => toggleExpandCompose(win.id)}
                 >
@@ -408,16 +568,47 @@ export function ComposeWindowView({
               className={chromeButton}
               onClick={() => void close()}
             >
-              <X size={14} />
+              <X size={15} />
             </button>
           </Tooltip>
         </header>
 
-        <div className="shrink-0">
-          <div className="flex min-h-[34px] items-center gap-2 border-b border-[var(--border-default)] px-3">
-            <span className="w-7 shrink-0 text-[13px] text-[var(--text-tertiary)]">From</span>
-            <FromPicker accounts={accounts} value={account} onChange={changeAccount} />
+        {schedule.at || schedule.failed ? (
+          <div
+            role="status"
+            className={cn(
+              "mx-3 mb-1 flex shrink-0 items-center gap-2 rounded-[8px] px-3 py-2 text-[13px]",
+              schedule.failed
+                ? "bg-[var(--danger-bg,rgba(235,87,87,0.1))] text-[var(--danger-text)]"
+                : "bg-[var(--accent-bg)] text-[var(--accent-text)]",
+            )}
+          >
+            {schedule.failed ? (
+              <AlertCircle size={15} className="shrink-0" />
+            ) : (
+              <CalendarClock size={15} className="shrink-0" />
+            )}
+            <span className="min-w-0 flex-1">
+              {schedule.failed
+                ? `Not sent: ${schedule.failed}`
+                : `Scheduled to send ${formatSendAt(schedule.at!)}`}
+            </span>
+            {schedule.at ? (
+              <button
+                type="button"
+                className="shrink-0 rounded-[4px] px-1.5 font-medium hover:bg-[var(--accent-bg-hover)]"
+                onClick={() => void cancelSchedule()}
+              >
+                Don’t send
+              </button>
+            ) : null}
           </div>
+        ) : null}
+
+        <div className="easel-compose-fields shrink-0 px-1">
+          <FieldRow label="From">
+            <FromPicker accounts={senders} value={account} onChange={changeAccount} />
+          </FieldRow>
           <RecipientField
             label="To"
             value={to}
@@ -436,14 +627,14 @@ export function ComposeWindowView({
           {showBcc ? (
             <RecipientField label="Bcc" value={bcc} onChange={setBcc} autoFocus={!bcc.length} />
           ) : null}
-          <div className="flex min-h-[34px] items-center gap-2 border-b border-[var(--border-default)] px-3">
+          <FieldRow label="Subject" htmlFor={`${win.id}-subject`}>
             <input
+              id={`${win.id}-subject`}
               ref={subjectRef}
               value={subject}
               onChange={(e) => setSubject(e.target.value)}
-              placeholder="Subject"
-              aria-label="Subject"
-              className="h-[32px] min-w-0 flex-1 bg-transparent text-[15px] font-medium outline-none placeholder:font-normal placeholder:text-[var(--text-tertiary)]"
+              placeholder="What’s it about?"
+              className="h-[34px] min-w-0 flex-1 bg-transparent text-[16px] font-semibold text-[var(--text-primary)] outline-none placeholder:font-normal placeholder:text-[var(--text-quaternary)]"
               onKeyDown={(e) => {
                 if (e.key === "Enter") {
                   e.preventDefault();
@@ -451,11 +642,11 @@ export function ComposeWindowView({
                 }
               }}
             />
-          </div>
+          </FieldRow>
         </div>
 
         <div
-          className="easel-scroll min-h-0 flex-1 overflow-y-auto px-4 pb-3 pt-2"
+          className="easel-scroll easel-compose-body min-h-0 flex-1 overflow-y-auto px-5 pb-3 pt-3"
           onClick={(e) => {
             if (e.target === e.currentTarget) editorRef.current?.focus("end");
           }}
@@ -470,57 +661,313 @@ export function ComposeWindowView({
               touch();
             }}
             onSubmit={() => void send()}
-            className="min-h-[160px]"
+            className="min-h-[180px]"
           />
-          {win.reply ? (
-            <div
-              className="mt-2 inline-flex h-[20px] items-center rounded-[4px] bg-[var(--bg-hover)] px-2 text-[13px] leading-none tracking-widest text-[var(--text-secondary)]"
-              title="The message you’re replying to is quoted below your reply"
-              aria-label="The original message is quoted below your reply"
-            >
-              •••
-            </div>
+          {win.reply && init.replyToMessageId ? (
+            <QuotePreview messageId={init.replyToMessageId} />
           ) : null}
         </div>
 
-        <footer className="flex h-[48px] shrink-0 items-center gap-2 border-t border-[var(--border-default)] px-3">
-          <Tooltip label="Send" shortcut="mod+Enter" side="top">
-            <Button variant="primary" size="md" onClick={() => void send()} className="pl-3 pr-3.5">
-              <SendHorizontal size={14} /> Send
-            </Button>
+        <AttachmentStrip items={attachments.items} onRemove={attachments.remove} />
+
+        <footer className="flex h-[56px] shrink-0 items-center gap-1 border-t border-[var(--border)] px-3">
+          <Popover open={picking} onOpenChange={setPicking}>
+            <PopoverAnchor asChild>
+              <div className="flex h-[32px] items-stretch overflow-hidden rounded-[6px] bg-[var(--accent-fill)] text-white shadow-[inset_0_-1px_0_rgba(0,0,0,0.1)]">
+                <Tooltip label="Send" shortcut="mod+Enter" side="top">
+                  <button
+                    type="button"
+                    onClick={() => void send()}
+                    className="flex items-center gap-1.5 pl-3 pr-2.5 text-[14px] font-medium hover:bg-[var(--accent-fill-hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-white/60"
+                  >
+                    <SendHorizontal size={14} />
+                    {schedule.at ? "Send now" : "Send"}
+                  </button>
+                </Tooltip>
+                <span aria-hidden className="w-px bg-white/25" />
+                <Menu>
+                  <MenuTrigger asChild>
+                    <button
+                      type="button"
+                      aria-label="Send later"
+                      className="flex w-[28px] items-center justify-center hover:bg-[var(--accent-fill-hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-white/60"
+                    >
+                      <ChevronDown size={13} />
+                    </button>
+                  </MenuTrigger>
+                  <MenuContent side="top" align="start" className="w-[260px]">
+                    <MenuItem icon={<SendHorizontal size={15} />} onSelect={() => void send()}>
+                      Send now
+                    </MenuItem>
+                    <MenuSeparator />
+                    <MenuLabel>Send later</MenuLabel>
+                    {presets.map((p) => (
+                      <MenuItem
+                        key={p.key}
+                        icon={<Clock size={15} />}
+                        hint={formatSendAt(p.at)}
+                        onSelect={() => void sendLater(p.at)}
+                      >
+                        {p.label}
+                      </MenuItem>
+                    ))}
+                    <MenuItem
+                      icon={<CalendarClock size={15} />}
+                      onSelect={() => setTimeout(() => setPicking(true), 0)}
+                    >
+                      Pick date & time…
+                    </MenuItem>
+                  </MenuContent>
+                </Menu>
+              </div>
+            </PopoverAnchor>
+            <PopoverContent side="top" align="start" className="w-[284px] p-3">
+              <SchedulePicker
+                initial={schedule.at}
+                onPick={(at) => void sendLater(at)}
+                onCancel={() => setPicking(false)}
+              />
+            </PopoverContent>
+          </Popover>
+
+          <Tooltip label="Attach files" side="top">
+            <button
+              type="button"
+              aria-label="Attach files"
+              className={footerButton}
+              onClick={() => fileRef.current?.click()}
+            >
+              <Paperclip size={16} />
+            </button>
           </Tooltip>
-          <span className="hidden text-[12px] text-[var(--text-tertiary)] sm:inline">
-            Type <kbd className="easel-kbd">/</kbd> for blocks
+          <input
+            ref={fileRef}
+            type="file"
+            multiple
+            hidden
+            onChange={(e) => {
+              attach(Array.from(e.target.files ?? []));
+              e.target.value = "";
+            }}
+          />
+          {snippets.length ? (
+            <Menu>
+              <Tooltip label="Insert a snippet" side="top">
+                <MenuTrigger asChild>
+                  <button type="button" aria-label="Insert a snippet" className={footerButton}>
+                    <Scissors size={16} />
+                  </button>
+                </MenuTrigger>
+              </Tooltip>
+              <MenuContent side="top" align="start" className="w-[240px]">
+                <MenuLabel>Snippets</MenuLabel>
+                {snippets.map((s) => (
+                  <MenuItem
+                    key={s.id}
+                    onSelect={() => {
+                      editorRef.current?.insert(s.blocks);
+                      if (s.subject && !stateRef.current.subject.trim()) setSubject(s.subject);
+                    }}
+                  >
+                    {s.name}
+                  </MenuItem>
+                ))}
+              </MenuContent>
+            </Menu>
+          ) : null}
+
+          <span className="ml-1 hidden select-none text-[12px] text-[var(--text-tertiary)] sm:inline">
+            <kbd className="easel-kbd">{mod}</kbd> <kbd className="easel-kbd">↵</kbd> to send ·{" "}
+            <kbd className="easel-kbd">/</kbd> for blocks
           </span>
           <div className="flex-1" />
           <Tooltip label="Discard draft" side="top">
             <button
               type="button"
               aria-label="Discard draft"
-              className={chromeButton}
+              className={footerButton}
               onClick={() => void discard()}
             >
-              <Trash2 size={15} />
+              <Trash2 size={16} />
             </button>
           </Tooltip>
         </footer>
+
+        {dragging ? (
+          <div className="easel-compose-drop pointer-events-none absolute inset-2 z-10 flex flex-col items-center justify-center gap-2 rounded-[10px] border-2 border-dashed border-[var(--accent)] bg-[var(--bg-primary)]/90 text-[14px] font-medium text-[var(--accent-text)]">
+            <Paperclip size={22} />
+            Drop files to attach
+            <span className="text-[12px] font-normal text-[var(--text-tertiary)]">
+              Images go into the message
+            </span>
+          </div>
+        ) : null}
       </section>
     </>
   );
 }
 
 const chromeButton =
-  "flex h-6 w-6 items-center justify-center rounded-[6px] text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]";
+  "flex h-7 w-7 items-center justify-center rounded-[6px] text-[var(--text-tertiary)] transition-colors hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] focus-visible:outline-none focus-visible:shadow-[var(--shadow-focus)]";
+
+const footerButton =
+  "flex h-8 w-8 items-center justify-center rounded-[6px] text-[var(--text-secondary)] transition-colors hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] focus-visible:outline-none focus-visible:shadow-[var(--shadow-focus)]";
+
+/** A borderless field row with a small muted label, like a page's property rows. */
+function FieldRow({
+  label,
+  htmlFor,
+  children,
+}: {
+  label: string;
+  htmlFor?: string;
+  children: React.ReactNode;
+}) {
+  return (
+    <div className="easel-compose-row flex min-h-[38px] items-center gap-2 px-3">
+      <label
+        htmlFor={htmlFor}
+        className="w-[56px] shrink-0 select-none text-[13px] text-[var(--text-tertiary)]"
+      >
+        {label}
+      </label>
+      {children}
+    </div>
+  );
+}
 
 function LinkButton({ children, onClick }: { children: React.ReactNode; onClick: () => void }) {
   return (
     <button
       type="button"
       onClick={onClick}
-      className="rounded-[4px] px-1 text-[13px] text-[var(--text-tertiary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
+      className="rounded-[4px] px-1.5 py-0.5 text-[13px] text-[var(--text-tertiary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
     >
       {children}
     </button>
+  );
+}
+
+/** The message being replied to, folded behind "•••" until asked for. */
+function QuotePreview({ messageId }: { messageId: string }) {
+  const [open, setOpen] = useState(false);
+  const [quote, setQuote] = useState<QuoteDTO | null | "error">(null);
+  const toggle = () => {
+    const next = !open;
+    setOpen(next);
+    if (next && quote === null)
+      apiGet<QuoteDTO>(`/api/mail/messages/${messageId}/quote`)
+        .then(setQuote)
+        .catch(() => setQuote("error"));
+  };
+  return (
+    <div className="mt-3">
+      <Tooltip label={open ? "Hide the quoted message" : "Show the quoted message"}>
+        <button
+          type="button"
+          aria-expanded={open}
+          aria-label={open ? "Hide the quoted message" : "Show the quoted message"}
+          onClick={toggle}
+          className="inline-flex h-[18px] items-center rounded-[4px] bg-[var(--bg-hover)] px-2 text-[13px] leading-none tracking-[0.2em] text-[var(--text-secondary)] hover:bg-[var(--bg-active)]"
+        >
+          •••
+        </button>
+      </Tooltip>
+      {open ? (
+        <blockquote className="easel-compose-quote mt-2 border-l-2 border-[var(--border-strong)] pl-3 text-[13px] leading-[1.55] text-[var(--text-secondary)]">
+          {quote === null ? (
+            <span className="text-[var(--text-tertiary)]">Loading…</span>
+          ) : quote === "error" ? (
+            <span className="text-[var(--text-tertiary)]">
+              The original message couldn’t be loaded. It will still be quoted when you send.
+            </span>
+          ) : (
+            <>
+              <div className="mb-1 text-[var(--text-tertiary)]">{quote.attribution}</div>
+              <div className="max-h-[240px] overflow-y-auto whitespace-pre-wrap break-words">
+                {quote.text || "(no text)"}
+              </div>
+            </>
+          )}
+        </blockquote>
+      ) : null}
+    </div>
+  );
+}
+
+/** "Pick date & time": a calendar and a time, in the member's own time zone. */
+function SchedulePicker({
+  initial,
+  onPick,
+  onCancel,
+}: {
+  initial: string | null;
+  onPick: (at: Date) => void;
+  onCancel: () => void;
+}) {
+  const start = useMemo(() => {
+    const d = initial ? new Date(initial) : new Date(Date.now() + 86_400_000);
+    if (!initial) d.setHours(8, 0, 0, 0);
+    return d;
+  }, [initial]);
+  const [day, setDay] = useState({
+    y: start.getFullYear(),
+    m: start.getMonth() + 1,
+    d: start.getDate(),
+  });
+  const [time, setTime] = useState(
+    `${start.getHours()}:${String(start.getMinutes()).padStart(2, "0")}`,
+  );
+  // The calendar reads its dates in UTC; give it the chosen local day as a UTC date.
+  const selected = new Date(Date.UTC(day.y, day.m - 1, day.d)).toISOString();
+  const [month, setMonth] = useCalendarMonth(selected);
+  const clock = parseClock(time);
+  const at = clock ? new Date(day.y, day.m - 1, day.d, clock.h, clock.m) : null;
+  const past = !!at && at.getTime() < Date.now() + 60_000;
+  return (
+    <div className="flex flex-col gap-3">
+      <div className="text-[12px] font-medium text-[var(--text-secondary)]">Send later</div>
+      <Calendar selected={selected} onSelect={setDay} month={month} onMonthChange={setMonth} />
+      <label className="flex items-center gap-2 text-[13px] text-[var(--text-secondary)]">
+        <Clock size={14} />
+        <span>Time</span>
+        <input
+          value={time}
+          onChange={(e) => setTime(e.target.value)}
+          aria-invalid={!clock}
+          className={cn(
+            "h-[28px] w-[84px] rounded-[6px] bg-[var(--bg-input)] px-2 text-[14px] text-[var(--text-primary)] outline-none focus:shadow-[var(--shadow-focus)]",
+            !clock && "text-[var(--danger-text)]",
+          )}
+          onKeyDown={(e) => {
+            if (e.key === "Enter" && at && !past) {
+              e.preventDefault();
+              onPick(at);
+            }
+          }}
+        />
+      </label>
+      <div className="flex items-center gap-2">
+        <span className="min-w-0 flex-1 truncate text-[12px] text-[var(--text-tertiary)]">
+          {!at ? "Enter a time like 8:30" : past ? "That’s in the past" : formatSendAt(at)}
+        </span>
+        <button
+          type="button"
+          onClick={onCancel}
+          className="h-[28px] rounded-[6px] px-2 text-[13px] text-[var(--text-secondary)] hover:bg-[var(--bg-hover)]"
+        >
+          Cancel
+        </button>
+        <button
+          type="button"
+          disabled={!at || past}
+          onClick={() => at && onPick(at)}
+          className="h-[28px] rounded-[6px] bg-[var(--accent-fill)] px-3 text-[13px] font-medium text-white hover:bg-[var(--accent-fill-hover)] disabled:opacity-40"
+        >
+          Schedule
+        </button>
+      </div>
+    </div>
   );
 }
 
@@ -536,29 +983,41 @@ function FromPicker({
   const [open, setOpen] = useState(false);
   const groups = [
     { title: "Gmail", list: accounts.filter((a) => a.kind === "gmail") },
-    { title: "Addresses", list: accounts.filter((a) => a.kind === "worker") },
+    { title: "Outlook", list: accounts.filter((a) => a.kind === "outlook") },
+    { title: "Other mail", list: accounts.filter((a) => a.kind === "imap") },
+    { title: "Your addresses", list: accounts.filter((a) => a.kind === "worker") },
   ].filter((g) => g.list.length);
   if (!value)
-    return <span className="text-[14px] text-[var(--text-tertiary)]">No account connected</span>;
+    return (
+      <span className="text-[14px] text-[var(--text-tertiary)]">No address to send from yet</span>
+    );
   const single = accounts.length === 1;
+  const pill = (
+    <span className="flex h-[26px] min-w-0 items-center gap-1.5 rounded-full border border-[var(--border)] bg-[var(--bg-secondary)] pl-2 pr-2 text-[13px] text-[var(--text-primary)]">
+      <Dot color={value.color} />
+      {value.name && value.name !== value.address ? (
+        <span className="shrink-0 font-medium">{value.name}</span>
+      ) : null}
+      <span className="truncate text-[var(--text-secondary)]">{value.address}</span>
+      {!single ? <ChevronDown size={12} className="shrink-0 text-[var(--text-tertiary)]" /> : null}
+    </span>
+  );
+  if (single) return pill;
   return (
     <Popover open={open} onOpenChange={setOpen}>
-      <PopoverTrigger asChild disabled={single}>
+      <PopoverTrigger asChild>
         <button
           type="button"
-          className="-ml-1 flex h-[26px] min-w-0 items-center gap-1.5 rounded-[6px] px-1.5 text-[14px] hover:bg-[var(--bg-hover)] disabled:hover:bg-transparent"
+          aria-label={`From ${value.address}. Change`}
+          className="min-w-0 rounded-full focus-visible:outline-none focus-visible:shadow-[var(--shadow-focus)] [&>span]:hover:bg-[var(--bg-hover)]"
         >
-          <Dot color={value.color} />
-          <span className="truncate">{value.address}</span>
-          {!single ? (
-            <ChevronDown size={12} className="shrink-0 text-[var(--text-tertiary)]" />
-          ) : null}
+          {pill}
         </button>
       </PopoverTrigger>
-      <PopoverContent className="w-[300px] p-1">
+      <PopoverContent align="start" className="w-[320px] p-1">
         {groups.map((g) => (
           <div key={g.title}>
-            <div className="flex h-[26px] items-center px-2 text-[12px] font-medium text-[var(--text-secondary)]">
+            <div className="flex h-[28px] items-center px-2 text-[12px] font-medium text-[var(--text-tertiary)]">
               {g.title}
             </div>
             {g.list.map((a) => (
@@ -566,7 +1025,7 @@ function FromPicker({
                 key={a.id}
                 type="button"
                 className={cn(
-                  "flex w-full items-center gap-2 rounded-[6px] px-2 py-1.5 text-left hover:bg-[var(--bg-hover)]",
+                  "flex w-full items-center gap-2.5 rounded-[6px] px-2 py-1.5 text-left text-[14px] hover:bg-[var(--bg-hover)]",
                   a.id === value.id ? "bg-[var(--bg-hover)]" : "",
                 )}
                 onClick={() => {
@@ -576,7 +1035,7 @@ function FromPicker({
               >
                 <Dot color={a.color} />
                 <span className="min-w-0 flex-1">
-                  <span className="block truncate">{a.address}</span>
+                  <span className="block truncate text-[var(--text-primary)]">{a.address}</span>
                   {a.name && a.name !== a.address ? (
                     <span className="block truncate text-[12px] text-[var(--text-tertiary)]">
                       {a.name}

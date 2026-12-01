@@ -1,370 +1,351 @@
 "use client";
 
+import type { ViewDTO } from "@/database/types";
 import { cn } from "@/lib/cn";
-import type { LabelDTO, MailBootstrap, MailFolder, ViewDTO } from "@/lib/mail/types";
-import { FOLDER_LABELS } from "@/lib/mail/types";
-import { MORE_FOLDERS, type MailLocation, PRIMARY_FOLDERS, sameLocation } from "@/lib/mail/ui";
+import { chipTextVar, chipVar } from "@/lib/colors";
+import type { AccountDTO, LabelDTO, MailBootstrap } from "@/lib/mail/types";
 import { Button } from "@/ui/button";
 import {
-  Archive,
-  ChevronDown,
   ChevronRight,
-  Inbox,
-  Layers,
-  Loader2,
-  Mail,
-  MoreHorizontal,
-  PenLine,
+  Database,
+  Hourglass,
+  Keyboard,
   Plus,
-  SendHorizontal,
-  Settings2,
-  ShieldAlert,
+  RefreshCw,
+  Settings,
   Sparkles,
-  Star,
-  Trash2,
+  SquarePen,
 } from "@/ui/icons";
-import { Menu, MenuContent, MenuItem, MenuSeparator, MenuTrigger } from "@/ui/menu";
-import { type ReactNode, useState } from "react";
-import { ColorDot } from "./bits";
-import { openCompose } from "./compose/compose-store";
+import { Tooltip } from "@/ui/tooltip";
+import { useState } from "react";
+import { ColorDot, Kbd } from "./bits";
 
-const FOLDER_ICONS: Record<MailFolder, ReactNode> = {
-  inbox: <Inbox size={16} />,
-  starred: <Star size={16} />,
-  sent: <SendHorizontal size={16} />,
-  drafts: <PenLine size={16} />,
-  archive: <Archive size={16} />,
-  spam: <ShieldAlert size={16} />,
-  trash: <Trash2 size={16} />,
-  all: <Layers size={16} />,
-};
+/**
+ * The left edge of Mail. It reads like the app's own sidebar on purpose: the same rows, the same
+ * section headers. Views are the Mail database's views; Sources and Labels narrow whichever view
+ * is open (a quick filter on Source / Labels, shown and cleared in the database's own toolbar).
+ */
 
-function Row({
-  icon,
-  label,
-  active,
-  count,
-  onClick,
-  trailing,
+const row =
+  "easel-hover relative flex h-[30px] w-full min-w-0 select-none items-center gap-2 rounded-[6px] px-2 text-left text-[14px] text-[var(--sidebar-text)] hover:bg-[var(--sidebar-hover)]";
+const activeRow = "bg-[var(--sidebar-hover)] font-medium text-[var(--text-primary)]";
+
+function SectionHeader({
+  title,
+  open,
+  onToggle,
+  onAdd,
+  addLabel,
 }: {
-  icon: ReactNode;
-  label: string;
-  active?: boolean;
-  count?: number;
-  onClick: () => void;
-  trailing?: ReactNode;
+  title: string;
+  open: boolean;
+  onToggle: () => void;
+  onAdd?: () => void;
+  addLabel?: string;
 }) {
   return (
-    <div
-      className={cn(
-        "group flex h-[30px] items-center rounded-[6px] pr-1 transition-colors duration-(--dur-fade)",
-        active ? "bg-[var(--bg-active)] font-medium" : "hover:bg-[var(--bg-hover)]",
-      )}
-    >
+    <div className="group/section mt-4 flex h-[26px] items-center px-2">
       <button
         type="button"
-        onClick={onClick}
-        aria-current={active ? "page" : undefined}
-        className="flex h-full min-w-0 flex-1 items-center gap-2 pl-2 text-left text-[14px]"
+        onClick={onToggle}
+        aria-expanded={open}
+        className="flex flex-1 items-center gap-1 rounded-[4px] text-left text-[12px] font-medium text-[var(--text-tertiary)] hover:text-[var(--text-secondary)]"
       >
-        <span className="flex w-4 shrink-0 items-center justify-center text-[var(--text-secondary)]">
-          {icon}
-        </span>
-        <span className="truncate">{label}</span>
+        {title}
+        <ChevronRight
+          size={11}
+          className={cn(
+            "opacity-0 transition-transform duration-(--dur-fade) group-hover/section:opacity-100",
+            open && "rotate-90",
+          )}
+        />
       </button>
-      {trailing}
-      {count ? (
-        <span className="ml-1 shrink-0 pr-1 text-[12px] tabular-nums text-[var(--text-secondary)]">
-          {count}
-        </span>
+      {onAdd ? (
+        <Tooltip label={addLabel ?? "Add"}>
+          <button
+            type="button"
+            aria-label={addLabel ?? "Add"}
+            onClick={onAdd}
+            className="flex h-5 w-5 items-center justify-center rounded-[4px] text-[var(--text-tertiary)] opacity-0 hover:bg-[var(--sidebar-hover)] hover:text-[var(--text-secondary)] focus-visible:opacity-100 group-hover/section:opacity-100"
+          >
+            <Plus size={13} />
+          </button>
+        </Tooltip>
       ) : null}
     </div>
   );
 }
 
-function Section({
-  title,
-  action,
-  children,
-  defaultOpen = true,
-}: {
-  title: string;
-  action?: ReactNode;
-  children: ReactNode;
-  defaultOpen?: boolean;
-}) {
-  const [open, setOpen] = useState(defaultOpen);
+function Count({ n, strong }: { n: number; strong?: boolean }) {
+  if (!n) return null;
   return (
-    <div className="mt-4">
-      <div className="group/s flex h-6 items-center px-2">
-        <button
-          type="button"
-          onClick={() => setOpen((v) => !v)}
-          aria-expanded={open}
-          className="flex items-center gap-0.5 text-[12px] font-medium text-[var(--text-tertiary)] hover:text-[var(--text-secondary)]"
-        >
-          {open ? <ChevronDown size={12} /> : <ChevronRight size={12} />}
-          {title}
-        </button>
-        <span className="ml-auto opacity-0 transition-opacity group-hover/s:opacity-100 focus-within:opacity-100">
-          {action}
-        </span>
-      </div>
-      {open ? <div className="mt-0.5 space-y-px">{children}</div> : null}
-    </div>
+    <span
+      className={cn(
+        "ml-auto shrink-0 text-[12px] tabular-nums",
+        strong ? "font-semibold text-[var(--accent-text)]" : "text-[var(--text-tertiary)]",
+      )}
+    >
+      {n > 999 ? "999+" : n}
+    </span>
   );
 }
 
-export function MailRail({
-  boot,
-  loc,
-  account,
-  syncing,
-  onNavigate,
-  onAccount,
-  onNewView,
-  onEditView,
-  onNewLabel,
-  onEditLabel,
-  onAccounts,
-  onShortcuts,
-}: {
+const viewIcon = (v: ViewDTO) =>
+  typeof v.icon === "string" && v.icon ? (
+    <span className="flex h-5 w-5 shrink-0 items-center justify-center text-[14px] leading-none">
+      {v.icon}
+    </span>
+  ) : (
+    <span className="flex h-5 w-5 shrink-0 items-center justify-center text-[var(--text-tertiary)]">
+      <Database size={14} />
+    </span>
+  );
+
+export type RailProps = {
   boot: MailBootstrap;
-  loc: MailLocation;
-  account: string | null;
+  views: ViewDTO[];
+  activeViewId: string | null;
+  activeSource: string | null;
+  activeLabel: string | null;
   syncing: boolean;
-  onNavigate: (loc: MailLocation) => void;
-  onAccount: (id: string | null) => void;
-  onNewView: () => void;
-  onEditView: (view: ViewDTO) => void;
+  onCompose: () => void;
+  onView: (id: string) => void;
+  onSource: (accountId: string | null) => void;
+  onLabel: (labelId: string | null) => void;
+  onAddView: () => void;
   onNewLabel: () => void;
   onEditLabel: (label: LabelDTO) => void;
   onAccounts: () => void;
+  onSync: () => void;
   onShortcuts: () => void;
-}) {
-  const [more, setMore] = useState(false);
-  const folderCount = (f: MailFolder) => {
-    if (f === "drafts") return boot.draftCount;
-    // A count is for the things to deal with: unread in the inbox, the rest are just there.
-    return f === "inbox" || f === "spam" ? (boot.folders[f]?.unread ?? 0) : 0;
-  };
-  const folderRow = (f: MailFolder) => (
-    <Row
-      key={f}
-      icon={FOLDER_ICONS[f]}
-      label={FOLDER_LABELS[f]}
-      active={sameLocation(loc, { kind: "folder", folder: f })}
-      count={folderCount(f)}
-      onClick={() => onNavigate({ kind: "folder", folder: f })}
-    />
-  );
+  databaseHref: string | null;
+};
+
+export function MailRail(props: RailProps) {
+  const { boot, views } = props;
+  const [open, setOpen] = useState({ views: true, sources: true, labels: true });
+  const toggle = (k: keyof typeof open) => setOpen((o) => ({ ...o, [k]: !o[k] }));
+  const unreadInbox = boot.folders.inbox.unread;
 
   return (
-    <nav aria-label="Mail" className="flex h-full min-h-0 flex-col">
-      <div className="flex items-center gap-2 px-3 pb-2 pt-3">
+    <nav
+      aria-label="Mail"
+      className="flex h-full w-[240px] shrink-0 flex-col border-r border-[var(--border)] bg-[var(--sidebar-bg,var(--bg-secondary))] px-2 pb-2 pt-3 max-md:hidden"
+    >
+      <div className="flex items-center gap-1 px-1">
         <Button
           variant="primary"
-          size="md"
-          className="flex-1"
-          onClick={() => openCompose({ accountId: account ?? undefined })}
+          size="sm"
+          className="h-8 flex-1 justify-start gap-2 px-2.5"
+          onClick={props.onCompose}
         >
-          <PenLine size={15} /> Compose
+          <SquarePen size={15} />
+          New email
+          <span className="ml-auto text-[11px] font-normal opacity-70">C</span>
         </Button>
-      </div>
-
-      <div className="easel-scroll min-h-0 flex-1 overflow-y-auto px-2 pb-3">
-        {boot.accounts.length > 1 ? (
-          <div
-            className="mb-2 flex flex-wrap gap-1 px-1 pt-1"
-            role="radiogroup"
-            aria-label="Account"
-          >
-            <button
-              type="button"
-              role="radio"
-              aria-checked={account === null}
-              onClick={() => onAccount(null)}
-              className={cn(
-                "h-6 rounded-full border px-2.5 text-[12px] transition-colors duration-(--dur-fade)",
-                account === null
-                  ? "border-transparent bg-[var(--text-primary)] text-[var(--bg-primary)]"
-                  : "border-[var(--border-strong)] text-[var(--text-secondary)] hover:bg-[var(--bg-hover)]",
-              )}
-            >
-              All
-            </button>
-            {boot.accounts.map((a) => (
-              <button
-                key={a.id}
-                type="button"
-                role="radio"
-                aria-checked={account === a.id}
-                onClick={() => onAccount(account === a.id ? null : a.id)}
-                title={a.address}
-                className={cn(
-                  "flex h-6 max-w-[130px] items-center gap-1.5 rounded-full border px-2 text-[12px] transition-colors duration-(--dur-fade)",
-                  account === a.id
-                    ? "border-transparent bg-[var(--text-primary)] text-[var(--bg-primary)]"
-                    : "border-[var(--border-strong)] text-[var(--text-secondary)] hover:bg-[var(--bg-hover)]",
-                )}
-              >
-                <ColorDot color={a.color} size={7} />
-                <span className="truncate">{a.address.split("@")[0]}</span>
-                {a.unread ? <span className="tabular-nums opacity-70">{a.unread}</span> : null}
-              </button>
-            ))}
-          </div>
-        ) : null}
-
-        <div className="space-y-px">{PRIMARY_FOLDERS.map(folderRow)}</div>
-
-        <Section
-          title="Views"
-          action={
-            <button
-              type="button"
-              aria-label="New view"
-              onClick={onNewView}
-              className="flex h-5 w-5 items-center justify-center rounded-[4px] text-[var(--text-secondary)] hover:bg-[var(--bg-hover)]"
-            >
-              <Plus size={13} />
-            </button>
-          }
-        >
-          {boot.views.map((v) => (
-            <Row
-              key={v.id}
-              icon={
-                v.icon ? (
-                  <span className="text-[14px] leading-none">{v.icon}</span>
-                ) : (
-                  <Layers size={16} />
-                )
-              }
-              label={v.name}
-              active={sameLocation(loc, { kind: "view", id: v.id })}
-              count={v.unread}
-              onClick={() => onNavigate({ kind: "view", id: v.id })}
-              trailing={
-                <button
-                  type="button"
-                  aria-label={`Edit ${v.name}`}
-                  onClick={() => onEditView(v)}
-                  className="hidden h-5 w-5 items-center justify-center rounded-[4px] text-[var(--text-secondary)] hover:bg-[var(--bg-active)] group-hover:flex"
-                >
-                  <MoreHorizontal size={13} />
-                </button>
-              }
-            />
-          ))}
-          {!boot.views.length ? (
-            <button
-              type="button"
-              onClick={onNewView}
-              className="w-full rounded-[6px] px-2 py-1.5 text-left text-[13px] leading-snug text-[var(--text-tertiary)] hover:bg-[var(--bg-hover)]"
-            >
-              Split your inbox into what matters: recruiting, customers, bugs…
-            </button>
-          ) : null}
-        </Section>
-
-        <Section
-          title="Labels"
-          action={
-            <button
-              type="button"
-              aria-label="New label"
-              onClick={onNewLabel}
-              className="flex h-5 w-5 items-center justify-center rounded-[4px] text-[var(--text-secondary)] hover:bg-[var(--bg-hover)]"
-            >
-              <Plus size={13} />
-            </button>
-          }
-        >
-          {boot.labels.map((l) => (
-            <Row
-              key={l.id}
-              icon={<ColorDot color={l.color} size={9} />}
-              label={l.name}
-              active={sameLocation(loc, { kind: "label", id: l.id })}
-              onClick={() => onNavigate({ kind: "label", id: l.id })}
-              trailing={
-                <span className="flex items-center">
-                  {l.auto ? (
-                    <Sparkles
-                      size={12}
-                      className="mr-1 text-[var(--text-tertiary)]"
-                      aria-label="Auto label"
-                    />
-                  ) : null}
-                  <button
-                    type="button"
-                    aria-label={`Edit ${l.name}`}
-                    onClick={() => onEditLabel(l)}
-                    className="hidden h-5 w-5 items-center justify-center rounded-[4px] text-[var(--text-secondary)] hover:bg-[var(--bg-active)] group-hover:flex"
-                  >
-                    <MoreHorizontal size={13} />
-                  </button>
-                </span>
-              }
-            />
-          ))}
-          {!boot.labels.length ? (
-            <button
-              type="button"
-              onClick={onNewLabel}
-              className="w-full rounded-[6px] px-2 py-1.5 text-left text-[13px] leading-snug text-[var(--text-tertiary)] hover:bg-[var(--bg-hover)]"
-            >
-              Make an Auto label and the AI files new mail for you.
-            </button>
-          ) : null}
-        </Section>
-
-        <div className="mt-4">
+        <Tooltip label={props.syncing ? "Syncing…" : "Check for new mail"}>
           <button
             type="button"
-            onClick={() => setMore((v) => !v)}
-            aria-expanded={more}
-            className="flex h-6 items-center gap-0.5 px-2 text-[12px] font-medium text-[var(--text-tertiary)] hover:text-[var(--text-secondary)]"
+            aria-label="Check for new mail"
+            onClick={props.onSync}
+            className="flex h-8 w-8 items-center justify-center rounded-[6px] text-[var(--text-secondary)] hover:bg-[var(--sidebar-hover)]"
           >
-            {more ? <ChevronDown size={12} /> : <ChevronRight size={12} />}More
+            <RefreshCw size={14} className={cn(props.syncing && "easel-spin")} />
           </button>
-          {more ? <div className="mt-0.5 space-y-px">{MORE_FOLDERS.map(folderRow)}</div> : null}
-        </div>
+        </Tooltip>
       </div>
 
-      <div className="flex items-center gap-1 border-t border-[var(--border)] px-2 py-2">
-        <button
-          type="button"
-          onClick={onAccounts}
-          className="easel-hover flex h-8 min-w-0 flex-1 items-center gap-2 rounded-[6px] px-2 text-left text-[13px] text-[var(--text-secondary)] hover:bg-[var(--bg-hover)]"
-        >
-          {syncing ? (
-            <Loader2 size={14} className="easel-spin shrink-0" />
-          ) : (
-            <Settings2 size={14} className="shrink-0" />
-          )}
-          <span className="truncate">{syncing ? "Syncing…" : "Accounts"}</span>
+      <div className="-mx-2 mt-1 min-h-0 flex-1 overflow-y-auto px-2">
+        <SectionHeader
+          title="Views"
+          open={open.views}
+          onToggle={() => toggle("views")}
+          onAdd={props.onAddView}
+          addLabel="Add a view"
+        />
+        {open.views ? (
+          <ul>
+            {views.map((v) => {
+              const active =
+                v.id === props.activeViewId && !props.activeSource && !props.activeLabel;
+              return (
+                <li key={v.id}>
+                  <button
+                    type="button"
+                    onClick={() => props.onView(v.id)}
+                    aria-current={active ? "page" : undefined}
+                    className={cn(row, active && activeRow)}
+                  >
+                    {viewIcon(v)}
+                    <span className="min-w-0 flex-1 truncate">{v.name}</span>
+                    {/^inbox$/i.test(v.name) ? <Count n={unreadInbox} strong /> : null}
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+        ) : null}
+
+        <SectionHeader
+          title="Sources"
+          open={open.sources}
+          onToggle={() => toggle("sources")}
+          onAdd={props.onAccounts}
+          addLabel="Add an account"
+        />
+        {open.sources ? (
+          <ul>
+            {boot.accounts.map((a) => (
+              <SourceRow
+                key={a.id}
+                account={a}
+                active={props.activeSource === a.id}
+                onClick={() => props.onSource(props.activeSource === a.id ? null : a.id)}
+              />
+            ))}
+            {boot.accounts.length === 0 ? (
+              <li>
+                <button
+                  type="button"
+                  onClick={props.onAccounts}
+                  className={cn(row, "text-[var(--text-tertiary)]")}
+                >
+                  <Plus size={14} className="shrink-0" />
+                  Connect an account
+                </button>
+              </li>
+            ) : null}
+          </ul>
+        ) : null}
+
+        <SectionHeader
+          title="Labels"
+          open={open.labels}
+          onToggle={() => toggle("labels")}
+          onAdd={props.onNewLabel}
+          addLabel="New label"
+        />
+        {open.labels ? (
+          <ul>
+            {boot.labels.map((l) => (
+              <li key={l.id} className="group/label relative">
+                <button
+                  type="button"
+                  onClick={() => props.onLabel(props.activeLabel === l.id ? null : l.id)}
+                  onContextMenu={(e) => {
+                    e.preventDefault();
+                    props.onEditLabel(l);
+                  }}
+                  aria-current={props.activeLabel === l.id ? "true" : undefined}
+                  className={cn(row, props.activeLabel === l.id && activeRow)}
+                >
+                  <span
+                    className="inline-flex h-[18px] min-w-0 max-w-[150px] items-center gap-1 truncate rounded-[4px] px-1.5 text-[12.5px] leading-none"
+                    style={{ background: chipVar(l.color), color: chipTextVar(l.color) }}
+                  >
+                    {l.auto ? <Sparkles size={10} className="shrink-0 opacity-75" /> : null}
+                    <span className="truncate">{l.name}</span>
+                  </span>
+                  <Count n={l.count} />
+                </button>
+                <button
+                  type="button"
+                  aria-label={`Edit ${l.name}`}
+                  onClick={() => props.onEditLabel(l)}
+                  className="absolute right-1 top-1/2 hidden h-5 w-5 -translate-y-1/2 items-center justify-center rounded-[4px] bg-[var(--bg-secondary)] text-[var(--text-tertiary)] hover:text-[var(--text-secondary)] group-hover/label:flex"
+                >
+                  <Settings size={12} />
+                </button>
+              </li>
+            ))}
+            {boot.labels.length === 0 ? (
+              <li>
+                <button
+                  type="button"
+                  onClick={props.onNewLabel}
+                  className={cn(row, "text-[var(--text-tertiary)]")}
+                >
+                  <Plus size={14} className="shrink-0" />
+                  {boot.ai ? "Make an Auto label" : "Make a label"}
+                </button>
+              </li>
+            ) : null}
+          </ul>
+        ) : null}
+      </div>
+
+      <div className="mt-2 border-t border-[var(--border)] pt-2">
+        {props.databaseHref ? (
+          <a href={props.databaseHref} className={row}>
+            <Database size={14} className="shrink-0 text-[var(--text-tertiary)]" />
+            Open as a database
+          </a>
+        ) : null}
+        <button type="button" onClick={props.onAccounts} className={row}>
+          <Settings size={14} className="shrink-0 text-[var(--text-tertiary)]" />
+          Accounts
         </button>
-        <Menu>
-          <MenuTrigger asChild>
-            <button
-              type="button"
-              aria-label="More"
-              className="easel-hover flex h-8 w-8 items-center justify-center rounded-[6px] text-[var(--text-secondary)] hover:bg-[var(--bg-hover)]"
-            >
-              <MoreHorizontal size={15} />
-            </button>
-          </MenuTrigger>
-          <MenuContent align="end" side="top">
-            <MenuItem shortcut="?" onSelect={onShortcuts}>
-              Keyboard shortcuts
-            </MenuItem>
-            <MenuSeparator />
-            <MenuItem onSelect={onAccounts}>Manage accounts</MenuItem>
-          </MenuContent>
-        </Menu>
+        <button type="button" onClick={props.onShortcuts} className={row}>
+          <Keyboard size={14} className="shrink-0 text-[var(--text-tertiary)]" />
+          Shortcuts
+          <span className="ml-auto">
+            <Kbd>?</Kbd>
+          </span>
+        </button>
       </div>
     </nav>
+  );
+}
+
+function SourceRow({
+  account,
+  active,
+  onClick,
+}: {
+  account: AccountDTO;
+  active: boolean;
+  onClick: () => void;
+}) {
+  const pending = account.status === "pending";
+  const broken = account.syncState === "needs_reauth" || account.syncState === "error";
+  return (
+    <li>
+      <Tooltip
+        label={
+          pending
+            ? "Waiting for a platform admin to approve this address"
+            : broken
+              ? (account.syncError ?? "This account needs attention")
+              : account.name
+        }
+        side="right"
+      >
+        <button
+          type="button"
+          onClick={onClick}
+          disabled={pending}
+          aria-current={active ? "true" : undefined}
+          className={cn(
+            row,
+            active && activeRow,
+            pending && "cursor-default opacity-60 hover:bg-transparent",
+          )}
+        >
+          <span className="flex h-5 w-5 shrink-0 items-center justify-center">
+            {pending ? (
+              <Hourglass size={13} className="text-[var(--text-tertiary)]" />
+            ) : (
+              <ColorDot color={account.color} size={8} />
+            )}
+          </span>
+          <span className="min-w-0 flex-1 truncate">{account.address}</span>
+          {broken ? (
+            <span className="ml-auto h-1.5 w-1.5 shrink-0 rounded-full bg-[var(--color-text-red,#e03e3e)]" />
+          ) : (
+            <Count n={account.unread} />
+          )}
+        </button>
+      </Tooltip>
+    </li>
   );
 }

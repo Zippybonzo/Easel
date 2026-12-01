@@ -1,4 +1,4 @@
-import { badRequest, forbidden } from "@/lib/errors";
+import { badRequest } from "@/lib/errors";
 import { displayName, isEmail, withPrefix } from "@/lib/mail/addresses";
 import { blocksToEmail } from "@/lib/mail/html";
 import type { Recipient, SendInput } from "@/lib/mail/types";
@@ -7,7 +7,12 @@ import { eq } from "drizzle-orm";
 import { db, run } from "../db/client";
 import { mailDrafts, mailMessages } from "../db/schema";
 import { getAccount } from "./accounts";
-import { inlineUploadedImages } from "./images";
+import {
+  MAX_ATTACHMENT_TOTAL,
+  attachmentLimitMessage,
+  inlineUploadedImages,
+  loadAttachedFiles,
+} from "./attachments";
 import { providerFor } from "./providers";
 import { type MailCtx, noteContacts } from "./store";
 
@@ -32,7 +37,7 @@ const cleanList = (list: Recipient[] | undefined): Recipient[] => {
 };
 
 /** What a reply quotes: the original as plain text, escaped. Never re-sends a sender's HTML. */
-function quotedFrom(original: typeof mailMessages.$inferSelect) {
+export function quotedFrom(original: typeof mailMessages.$inferSelect) {
   const who = displayName({ name: original.fromName, address: original.fromAddress });
   const when = new Date(original.sentAt).toLocaleString("en-GB", {
     dateStyle: "medium",
@@ -64,17 +69,8 @@ export async function sendMail(
 
   let original: typeof mailMessages.$inferSelect | undefined;
   if (input.replyToMessageId) {
-    original = await db()
-      .select()
-      .from(mailMessages)
-      .where(eq(mailMessages.id, input.replyToMessageId))
-      .get();
+    original = (await ownedMessage(ctx, input.replyToMessageId)) ?? undefined;
     if (!original) throw badRequest("The message you’re replying to is gone");
-    const owner = await db().query.mailThreads.findFirst({
-      where: (t, { eq: is }) => is(t.id, original!.threadId),
-    });
-    if (!owner || owner.userId !== ctx.userId || owner.workspaceId !== ctx.workspaceId)
-      throw forbidden();
   }
   const from: Recipient = { address: account.address, name: account.name };
   const subject =
@@ -84,7 +80,14 @@ export async function sendMail(
   // The editor puts the signature in the body itself, so it is not added again here.
   const { blocks, images } = await inlineUploadedImages(ctx, input.blocks ?? []);
   const { html, text } = blocksToEmail(blocks, { quoted });
-  if (!text.trim() && !html.trim()) throw badRequest("Write something first");
+  const inlineBytes = images.reduce((n, i) => n + i.bytes.byteLength, 0);
+  if (inlineBytes > MAX_ATTACHMENT_TOTAL) throw badRequest(attachmentLimitMessage());
+  const files = await loadAttachedFiles(
+    ctx,
+    input.attachments ?? [],
+    MAX_ATTACHMENT_TOTAL - inlineBytes,
+  );
+  if (!text.trim() && !html.trim() && !files.length) throw badRequest("Write something first");
 
   const references = original
     ? [...(original.referencesJson ?? []), ...(original.headerId ? [original.headerId] : [])]
@@ -97,13 +100,16 @@ export async function sendMail(
     subject,
     html,
     text,
-    attachments: images.map((i) => ({
-      filename: i.filename,
-      type: i.type,
-      bytes: i.bytes,
-      inline: true,
-      contentId: i.contentId,
-    })),
+    attachments: [
+      ...images.map((i) => ({
+        filename: i.filename,
+        type: i.type,
+        bytes: i.bytes,
+        inline: true,
+        contentId: i.contentId,
+      })),
+      ...files.map((f) => ({ ...f, inline: false, contentId: null })),
+    ],
     inReplyTo: original?.headerId ?? null,
     references,
     threadId: input.threadId ?? original?.threadId ?? null,
@@ -115,6 +121,25 @@ export async function sendMail(
     await deleteDraft(ctx, input.draftId);
   }
   return { threadId, messageId };
+}
+
+/** A message the member owns (through its thread), or null. */
+export async function ownedMessage(
+  ctx: MailCtx,
+  messageId: string,
+): Promise<typeof mailMessages.$inferSelect | null> {
+  const message = await db()
+    .select()
+    .from(mailMessages)
+    .where(eq(mailMessages.id, messageId))
+    .get();
+  if (!message) return null;
+  const thread = await db().query.mailThreads.findFirst({
+    where: (t, { eq: is }) => is(t.id, message.threadId),
+  });
+  if (!thread || thread.userId !== ctx.userId || thread.workspaceId !== ctx.workspaceId)
+    return null;
+  return message;
 }
 
 export { mailDrafts };

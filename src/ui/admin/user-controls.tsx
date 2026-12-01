@@ -2,6 +2,7 @@
 
 import { api } from "@/lib/fetcher";
 import { Button } from "@/ui/button";
+import { Switch } from "@/ui/inputs";
 import { useState } from "react";
 import { ConfirmDialog, useAdminAction } from "./confirm";
 
@@ -92,5 +93,52 @@ export function UserControls({
         onConfirm={send("remove_password", "Password removed")}
       />
     </>
+  );
+}
+
+/**
+ * The per-person platform authorisation for Mail: addresses are permanent, unless a platform
+ * admin lets this person release their own.
+ */
+export function MailAddressPermission({ id, allowed }: { id: string; allowed: boolean }) {
+  const act = useAdminAction();
+  const [on, setOn] = useState(allowed);
+  const [busy, setBusy] = useState(false);
+  const change = async (next: boolean) => {
+    setBusy(true);
+    setOn(next);
+    try {
+      await act(
+        () =>
+          api(`/api/admin/mail/users/${id}`, {
+            method: "PATCH",
+            json: { manageAddresses: next },
+          }),
+        next ? "They can release their own addresses" : "Their addresses are permanent again",
+      );
+    } catch {
+      setOn(!next);
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <label className="flex items-start gap-3">
+      <span className="mt-[3px]">
+        <Switch
+          checked={on}
+          onCheckedChange={(v) => void change(v)}
+          disabled={busy}
+          aria-label="Can release their own mail addresses"
+        />
+      </span>
+      <span className="min-w-0">
+        <span className="block text-[14px] font-medium">Can release their own mail addresses</span>
+        <span className="block text-[13px] text-[var(--text-secondary)] [text-wrap:pretty]">
+          Off by default: once approved, an address is theirs for good and only a platform admin can
+          let it go.
+        </span>
+      </span>
+    </label>
   );
 }
