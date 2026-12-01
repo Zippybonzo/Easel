@@ -423,7 +423,8 @@ function GridCell({
       <div
         data-cell-content=""
         className={cn(
-          "flex min-w-0 flex-1 items-center",
+          // Above the colour-rule tint and the range highlight, which are drawn after it.
+          "relative z-[1] flex min-w-0 flex-1 items-center",
           !interactive && "pointer-events-none",
           wrap && "whitespace-normal break-words",
           !icons && "[&_[data-title-icon]]:hidden",

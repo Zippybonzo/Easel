@@ -3,7 +3,7 @@ import { newId } from "@/lib/ids";
 import { displayName, formatRecipient } from "@/lib/mail/addresses";
 import type { ThreadPatch } from "@/lib/mail/types";
 import { nowIso } from "@/lib/time";
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { localDelete, localGet, localSet } from "../cache/local";
 import { all, db, first, run } from "../db/client";
 import { chunked, placeholders } from "../db/in-list";
@@ -459,7 +459,26 @@ export async function ensureMailDatabase(userId: string): Promise<MailDb | null>
     if (repaired.databaseId !== mapping.databaseId) await requeueBackfill(userId);
     return repaired;
   }
-  const created = await provision(home, null);
+  // Only one request sets a member up: two tabs opening Mail at once would otherwise make two
+  // databases. The claim lapses after a minute in case the request holding it died.
+  const now = Date.now();
+  const claimed = await db()
+    .update(mailUsers)
+    .set({ propsJson: { provisioning: String(now) }, updatedAt: nowIso() })
+    .where(
+      sql`${mailUsers.userId} = ${userId} AND ${mailUsers.databaseId} IS NULL AND (${mailUsers.propsJson} IS NULL OR CAST(json_extract(${mailUsers.propsJson}, '$.provisioning') AS INTEGER) < ${now - 60_000})`,
+    )
+    .returning({ userId: mailUsers.userId });
+  if (!claimed.length) {
+    for (let i = 0; i < 40; i++) {
+      await new Promise((r) => setTimeout(r, 250));
+      const ready = await mailHome(userId);
+      const mapping = ready ? readMapping(ready) : null;
+      if (mapping) return mapping;
+    }
+    return null;
+  }
+  const created = await provision({ ...home, propsJson: null }, null);
   await requeueBackfill(userId);
   return created;
 }
