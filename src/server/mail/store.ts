@@ -61,8 +61,6 @@ export const FOLDER_SQL: Record<MailFolder, string> = {
   drafts: "1 = 0",
 };
 
-const like = (s: string) => `%${s.replace(/[\\%_]/g, "\\$&")}%`;
-
 /** The WHERE clause and bound values for a view's filter, for one member. */
 export function filterSql(ctx: MailCtx, filter: ViewFilter): { where: string; args: unknown[] } {
   const where = [
@@ -91,15 +89,17 @@ export function filterSql(ctx: MailCtx, filter: ViewFilter): { where: string; ar
   if (filter.starred) where.push("t.starred = 1");
   if (filter.hasAttachment) where.push("t.has_attachment = 1");
   if (filter.from?.trim()) {
-    where.push("t.people_json LIKE ? ESCAPE '\\'");
-    args.push(like(filter.from.trim()));
+    // instr, not LIKE: D1 caps LIKE pattern length, and typed text or an address can exceed it.
+    where.push("instr(lower(t.people_json), ?) > 0");
+    args.push(filter.from.trim().toLowerCase());
   }
   if (filter.q?.trim()) {
     for (const term of filter.q.trim().split(/\s+/).slice(0, 6)) {
       where.push(
-        "(t.subject LIKE ? ESCAPE '\\' OR t.snippet LIKE ? ESCAPE '\\' OR t.people_json LIKE ? ESCAPE '\\')",
+        "(instr(lower(t.subject), ?) > 0 OR instr(lower(t.snippet), ?) > 0 OR instr(lower(t.people_json), ?) > 0)",
       );
-      args.push(like(term), like(term), like(term));
+      const t = term.toLowerCase();
+      args.push(t, t, t);
     }
   }
   return { where: where.join(" AND "), args };
@@ -315,8 +315,8 @@ async function findThread(
   const since = new Date(Date.parse(m.sentAt) - 14 * 86_400_000).toISOString();
   return first<{ id: string }>(
     `SELECT id FROM mail_threads WHERE account_id = ? AND subject_key = ? AND last_message_at >= ?
-       AND people_json LIKE ? ESCAPE '\\' ORDER BY last_message_at DESC LIMIT 1`,
-    [account.id, key, since, like(other)],
+       AND instr(lower(people_json), ?) > 0 ORDER BY last_message_at DESC LIMIT 1`,
+    [account.id, key, since, other],
   );
 }
 

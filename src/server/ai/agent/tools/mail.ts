@@ -66,8 +66,8 @@ export const searchMailTool: AgentTool = {
       mail,
       {
         folder,
-        q: clip(String(args.query ?? ""), 120) || undefined,
-        from: clip(String(args.from ?? ""), 120) || undefined,
+        q: clip(String(args.query ?? ""), 40) || undefined,
+        from: clip(String(args.from ?? ""), 40) || undefined,
         unread: args.unread === true ? true : undefined,
       },
       { limit, sort: "newest" },

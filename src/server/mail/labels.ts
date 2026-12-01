@@ -410,7 +410,11 @@ export async function deleteDraft(ctx: MailCtx, id: string): Promise<void> {
  * With nothing typed, the people written to most.
  */
 export async function searchContacts(ctx: MailCtx, q: string): Promise<ContactDTO[]> {
-  const typed = q.trim().replace(/[\\%_]/g, "\\$&");
+  // D1 caps LIKE patterns (about 50 bytes): a long query is cut, never sent whole.
+  const typed = q
+    .trim()
+    .slice(0, 30)
+    .replace(/[\\%_]/g, "\\$&");
   const term = `%${typed}%`;
   const prefix = `${typed}%`;
   const word = `% ${typed}%`;
