@@ -28,6 +28,7 @@ import { CSS } from "@dnd-kit/utilities";
 import dynamic from "next/dynamic";
 import { type ReactNode, useEffect, useState } from "react";
 import { rollupFunctions } from "../properties/rollup";
+import { sourcesOf } from "../sources";
 import type { DatabaseStore } from "../store";
 import { aggregationLabels, statusGroupsOf } from "../types";
 import type { PropertyDTO, SelectOptionDTO, StatusGroup } from "../types";
@@ -723,6 +724,19 @@ function RelationConfig({
     };
   }, []);
 
+  // This database's own sources come first, named as their tabs name them: a database's first
+  // source is called by its source title, which the page-title list below would get wrong.
+  const own = sourcesOf(store.container)
+    .filter((src) => src.accessible)
+    .map((src) => ({ value: src.id, label: src.title || "Untitled" }));
+  const ownIds = new Set(own.map((o) => o.value));
+  const targets = [
+    ...own,
+    ...(databases ?? [])
+      .filter((d) => !ownIds.has(d.id))
+      .map((d) => ({ value: d.id, label: d.title || "Untitled" })),
+  ];
+
   return (
     <div className="flex w-[260px] flex-col gap-2 p-2">
       <ConfigField label="Related database">
@@ -732,7 +746,7 @@ function RelationConfig({
           onValueChange={(targetDatabaseId) => onPatch({ targetDatabaseId })}
           placeholder={databases ? "Choose a database" : "Loading…"}
           disabled={!databases}
-          options={(databases ?? []).map((d) => ({ value: d.id, label: d.title || "Untitled" }))}
+          options={targets}
         />
       </ConfigField>
       <ConfigField label="Limit">
