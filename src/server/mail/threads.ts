@@ -4,6 +4,7 @@ import { waitUntil } from "../cf";
 import { db } from "../db/client";
 import { mailAccounts } from "../db/schema";
 import { type MailCtx, applyPatch } from "./store";
+import { publishMail } from "./stream";
 import { pushThreadPatch } from "./sync";
 
 export const patchSchema = z.object({
@@ -23,6 +24,8 @@ export async function patchThreads(
   patch: z.infer<typeof patchSchema>,
 ): Promise<number> {
   const changed = await applyPatch(ctx, ids, patch);
+  // Other tabs and devices of the same member follow along.
+  if (changed.length) publishMail(ctx.workspaceId, ctx.userId, { kind: "changed" });
   const remote = changed.filter((c) => c.externalId);
   const { addLabelIds: _a, removeLabelIds: _r, ...provider } = patch;
   if (remote.length && Object.keys(provider).length)

@@ -1,4 +1,5 @@
 export { PageDocument, WorkspacePresence } from "../../src/server/durable-objects";
+export { MailStream } from "../../src/server/durable-objects/mail-stream";
 
 export default {
   async fetch(request: Request, env: any): Promise<Response> {

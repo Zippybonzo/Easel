@@ -1,12 +1,7 @@
 "use client";
 
 import { cn } from "@/lib/cn";
-import type {
-  LabelDTO,
-  MailBootstrap,
-  MailFolder,
-  ViewDTO,
-} from "@/lib/mail/types";
+import type { LabelDTO, MailBootstrap, MailFolder, ViewDTO } from "@/lib/mail/types";
 import { FOLDER_LABELS } from "@/lib/mail/types";
 import { MORE_FOLDERS, type MailLocation, PRIMARY_FOLDERS, sameLocation } from "@/lib/mail/ui";
 import { Button } from "@/ui/button";
@@ -21,12 +16,12 @@ import {
   MoreHorizontal,
   PenLine,
   Plus,
+  SendHorizontal,
   Settings2,
+  ShieldAlert,
   Sparkles,
   Star,
   Trash2,
-  SendHorizontal,
-  ShieldAlert,
 } from "@/ui/icons";
 import { Menu, MenuContent, MenuItem, MenuSeparator, MenuTrigger } from "@/ui/menu";
 import { type ReactNode, useState } from "react";
@@ -72,12 +67,16 @@ function Row({
         aria-current={active ? "page" : undefined}
         className="flex h-full min-w-0 flex-1 items-center gap-2 pl-2 text-left text-[14px]"
       >
-        <span className="flex w-4 shrink-0 items-center justify-center text-[var(--text-secondary)]">{icon}</span>
+        <span className="flex w-4 shrink-0 items-center justify-center text-[var(--text-secondary)]">
+          {icon}
+        </span>
         <span className="truncate">{label}</span>
       </button>
       {trailing}
       {count ? (
-        <span className="ml-1 shrink-0 pr-1 text-[12px] tabular-nums text-[var(--text-secondary)]">{count}</span>
+        <span className="ml-1 shrink-0 pr-1 text-[12px] tabular-nums text-[var(--text-secondary)]">
+          {count}
+        </span>
       ) : null}
     </div>
   );
@@ -163,14 +162,23 @@ export function MailRail({
   return (
     <nav aria-label="Mail" className="flex h-full min-h-0 flex-col">
       <div className="flex items-center gap-2 px-3 pb-2 pt-3">
-        <Button variant="primary" size="md" className="flex-1" onClick={() => openCompose({ accountId: account ?? undefined })}>
+        <Button
+          variant="primary"
+          size="md"
+          className="flex-1"
+          onClick={() => openCompose({ accountId: account ?? undefined })}
+        >
           <PenLine size={15} /> Compose
         </Button>
       </div>
 
       <div className="easel-scroll min-h-0 flex-1 overflow-y-auto px-2 pb-3">
         {boot.accounts.length > 1 ? (
-          <div className="mb-2 flex flex-wrap gap-1 px-1 pt-1" role="radiogroup" aria-label="Account">
+          <div
+            className="mb-2 flex flex-wrap gap-1 px-1 pt-1"
+            role="radiogroup"
+            aria-label="Account"
+          >
             <button
               type="button"
               role="radio"
@@ -226,7 +234,13 @@ export function MailRail({
           {boot.views.map((v) => (
             <Row
               key={v.id}
-              icon={v.icon ? <span className="text-[14px] leading-none">{v.icon}</span> : <Layers size={16} />}
+              icon={
+                v.icon ? (
+                  <span className="text-[14px] leading-none">{v.icon}</span>
+                ) : (
+                  <Layers size={16} />
+                )
+              }
               label={v.name}
               active={sameLocation(loc, { kind: "view", id: v.id })}
               count={v.unread}
@@ -277,7 +291,11 @@ export function MailRail({
               trailing={
                 <span className="flex items-center">
                   {l.auto ? (
-                    <Sparkles size={12} className="mr-1 text-[var(--text-tertiary)]" aria-label="Auto label" />
+                    <Sparkles
+                      size={12}
+                      className="mr-1 text-[var(--text-tertiary)]"
+                      aria-label="Auto label"
+                    />
                   ) : null}
                   <button
                     type="button"
@@ -321,7 +339,11 @@ export function MailRail({
           onClick={onAccounts}
           className="easel-hover flex h-8 min-w-0 flex-1 items-center gap-2 rounded-[6px] px-2 text-left text-[13px] text-[var(--text-secondary)] hover:bg-[var(--bg-hover)]"
         >
-          {syncing ? <Loader2 size={14} className="easel-spin shrink-0" /> : <Settings2 size={14} className="shrink-0" />}
+          {syncing ? (
+            <Loader2 size={14} className="easel-spin shrink-0" />
+          ) : (
+            <Settings2 size={14} className="shrink-0" />
+          )}
           <span className="truncate">{syncing ? "Syncing…" : "Accounts"}</span>
         </button>
         <Menu>

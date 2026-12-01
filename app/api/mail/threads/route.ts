@@ -23,7 +23,11 @@ export const GET = route(async (request) => {
     ...(p.get("unread") === "1" ? { unread: true } : {}),
     ...(p.get("q") ? { q: p.get("q")! } : {}),
   };
-  filter = cleanFilter({ ...filter, ...extra });
+  let given: Partial<ViewFilter> | null = null;
+  try {
+    given = p.get("filter") ? JSON.parse(p.get("filter")!) : null;
+  } catch {}
+  filter = cleanFilter(given ?? { ...filter, ...extra });
   const result = await listThreads(ctx, filter, {
     sort,
     cursor: p.get("cursor") ?? undefined,

@@ -221,7 +221,6 @@ function ListRow({ row, p }: { row: Extract<FlatRow, { kind: "thread" }>; p: Col
     .map((id) => p.labels.find((l) => l.id === id))
     .filter((l): l is LabelDTO => !!l);
   return (
-    // biome-ignore lint/a11y/useKeyWithClickEvents: the list is driven from the keyboard by the screen
     <div
       role="row"
       aria-selected={active}

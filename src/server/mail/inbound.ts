@@ -6,6 +6,7 @@ import { type EaselEnv, env } from "../cf";
 import { first } from "../db/client";
 import { enqueue } from "../queue/producer";
 import { type MailAccountRow, recordMessage } from "./store";
+import { announceNewThread } from "./stream";
 
 /**
  * Mail the Worker receives. A Cloudflare Email Routing rule sends an address (or the whole
@@ -143,6 +144,8 @@ export async function receiveEmail(message: ForwardableEmailMessage): Promise<vo
     await files.delete([rawKey(account, id), ...attachments.map((a) => a.ref)]);
     return;
   }
+  // The member's open tabs hear about it now; labels from the AI follow as a "changed".
+  await announceNewThread(recorded.threadId);
   if (!spamHeader) await enqueue({ type: "mail_autolabel", threadId: recorded.threadId });
 }
 

@@ -59,7 +59,11 @@ export function LayoutToggle({
   onChange,
 }: { layout: ViewState["layout"]; onChange: (l: ViewState["layout"]) => void }) {
   return (
-    <div className="flex rounded-[6px] bg-[var(--bg-hover)] p-0.5" role="radiogroup" aria-label="Layout">
+    <div
+      className="flex rounded-[6px] bg-[var(--bg-hover)] p-0.5"
+      role="radiogroup"
+      aria-label="Layout"
+    >
       {(
         [
           ["list", "List", <List key="l" size={14} />],
@@ -88,10 +92,7 @@ export function LayoutToggle({
   );
 }
 
-export function SortMenu({
-  sort,
-  onChange,
-}: { sort: ViewSort; onChange: (s: ViewSort) => void }) {
+export function SortMenu({ sort, onChange }: { sort: ViewSort; onChange: (s: ViewSort) => void }) {
   return (
     <Menu>
       <Tooltip label="Sort">
@@ -122,7 +123,9 @@ export function GroupMenu({
         <MenuTrigger asChild>
           <button type="button" className={pill} aria-label="Group by">
             <Layers size={14} />
-            <span className="hidden xl:inline">{group === "none" ? "Group" : GROUP_LABELS[group]}</span>
+            <span className="hidden xl:inline">
+              {group === "none" ? "Group" : GROUP_LABELS[group]}
+            </span>
           </button>
         </MenuTrigger>
       </Tooltip>
@@ -162,8 +165,9 @@ export function ColumnsMenu({
             checked={columns.includes(c)}
             // Subject is the row's name: a table without it has nothing to read.
             disabled={c === "subject"}
-            onSelect={(e) => e.preventDefault()}
-            onCheckedChange={(on) => onChange(on ? [...columns, c] : columns.filter((x) => x !== c))}
+            onCheckedChange={(on) =>
+              onChange(on ? [...columns, c] : columns.filter((x) => x !== c))
+            }
           >
             {COLUMN_LABELS[c]}
           </MenuCheckboxItem>
@@ -215,12 +219,38 @@ function AddFilter({
         {step === "root" ? (
           <>
             {item(<Tag size={14} />, "Label", () => setStep("label"))}
-            {accounts.length > 1 ? item(<AtSign size={14} />, "Account", () => setStep("account")) : null}
+            {accounts.length > 1
+              ? item(<AtSign size={14} />, "Account", () => setStep("account"))
+              : null}
             {item(<User size={14} />, "From", () => setStep("from"))}
             <div className="my-1 h-px bg-[var(--border)]" />
-            {item(<Mail size={14} />, "Unread", () => { onChange({ ...filter, unread: !filter.unread || undefined }); close(); }, !!filter.unread)}
-            {item(<Star size={14} />, "Starred", () => { onChange({ ...filter, starred: !filter.starred || undefined }); close(); }, !!filter.starred)}
-            {item(<Paperclip size={14} />, "Has attachment", () => { onChange({ ...filter, hasAttachment: !filter.hasAttachment || undefined }); close(); }, !!filter.hasAttachment)}
+            {item(
+              <Mail size={14} />,
+              "Unread",
+              () => {
+                onChange({ ...filter, unread: !filter.unread || undefined });
+                close();
+              },
+              !!filter.unread,
+            )}
+            {item(
+              <Star size={14} />,
+              "Starred",
+              () => {
+                onChange({ ...filter, starred: !filter.starred || undefined });
+                close();
+              },
+              !!filter.starred,
+            )}
+            {item(
+              <Paperclip size={14} />,
+              "Has attachment",
+              () => {
+                onChange({ ...filter, hasAttachment: !filter.hasAttachment || undefined });
+                close();
+              },
+              !!filter.hasAttachment,
+            )}
           </>
         ) : step === "label" ? (
           <div className="max-h-[260px] overflow-y-auto">
@@ -239,20 +269,29 @@ function AddFilter({
                     className="flex h-8 w-full items-center gap-2 rounded-[6px] px-2 hover:bg-[var(--bg-hover)]"
                   >
                     <LabelChip label={l} auto={l.auto} />
-                    {on ? <Check size={14} className="ml-auto text-[var(--text-secondary)]" /> : null}
+                    {on ? (
+                      <Check size={14} className="ml-auto text-[var(--text-secondary)]" />
+                    ) : null}
                   </button>
                 );
               })
             ) : (
-              <p className="px-2 py-3 text-[13px] text-[var(--text-tertiary)]">No labels to filter by yet.</p>
+              <p className="px-2 py-3 text-[13px] text-[var(--text-tertiary)]">
+                No labels to filter by yet.
+              </p>
             )}
           </div>
         ) : step === "account" ? (
           accounts.map((a) =>
-            item(<ColorDot color={a.color} />, a.address, () => {
-              onChange({ ...filter, accountId: a.id });
-              close();
-            }, filter.accountId === a.id),
+            item(
+              <ColorDot color={a.color} />,
+              a.address,
+              () => {
+                onChange({ ...filter, accountId: a.id });
+                close();
+              },
+              filter.accountId === a.id,
+            ),
           )
         ) : (
           <form
@@ -264,7 +303,6 @@ function AddFilter({
             }}
           >
             <input
-              // biome-ignore lint/a11y/noAutofocus: the only thing to do here is type
               autoFocus
               value={from}
               onChange={(e) => setFrom(e.target.value)}
@@ -349,7 +387,10 @@ export function SearchBox({
 }) {
   return (
     <label className="relative flex h-7 w-[180px] items-center sm:w-[220px]">
-      <Search size={14} className="pointer-events-none absolute left-2 text-[var(--text-tertiary)]" />
+      <Search
+        size={14}
+        className="pointer-events-none absolute left-2 text-[var(--text-tertiary)]"
+      />
       <input
         ref={inputRef}
         value={value}

@@ -188,6 +188,8 @@ export type ThreadQuery = {
   label?: string;
   unread?: boolean;
   q?: string;
+  /** The whole ViewFilter as JSON; wins over the individual fields above. */
+  filter?: string;
   sort?: ViewSort;
   cursor?: string;
   limit?: number;

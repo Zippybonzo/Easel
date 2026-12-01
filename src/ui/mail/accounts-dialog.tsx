@@ -68,7 +68,10 @@ export function AccountsDialog({
   return (
     <Dialog open={open} onOpenChange={(o) => !o && onClose()}>
       <DialogContent maxWidth={720}>
-        <DialogHeader title="Accounts" description="Everything you read and send from, in one place." />
+        <DialogHeader
+          title="Accounts"
+          description="Everything you read and send from, in one place."
+        />
         <DialogBody className="space-y-6">
           {boot.accounts.length ? (
             <ul className="divide-y divide-[var(--border)] rounded-[10px] border border-[var(--border)]">
@@ -82,14 +85,21 @@ export function AccountsDialog({
                         {a.kind === "gmail" ? "Gmail" : "Inbound"}
                       </span>
                     </p>
-                    <p className="truncate text-[12px] text-[var(--text-tertiary)]">{statusText(a)}</p>
+                    <p className="truncate text-[12px] text-[var(--text-tertiary)]">
+                      {statusText(a)}
+                    </p>
                   </div>
                   {a.syncState === "needs_reauth" ? (
                     <Button asChild size="sm" variant="softPrimary">
                       <a href="/api/mail/google/connect">Reconnect</a>
                     </Button>
                   ) : a.kind === "gmail" ? (
-                    <Button size="sm" variant="subtle" onClick={() => sync(a)} disabled={busy === a.id}>
+                    <Button
+                      size="sm"
+                      variant="subtle"
+                      onClick={() => sync(a)}
+                      disabled={busy === a.id}
+                    >
                       {busy === a.id || a.syncState === "syncing" ? (
                         <Loader2 size={13} className="easel-spin" />
                       ) : (

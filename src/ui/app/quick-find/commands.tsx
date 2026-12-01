@@ -10,6 +10,7 @@ import {
   Home,
   Keyboard,
   LayoutTemplate,
+  Mail,
   Moon,
   Plus,
   Search,
@@ -120,6 +121,13 @@ export function buildCommands({
       keywords: ["calendar", "dates", "schedule", "upcoming"],
       icon: <Calendar size={15} />,
       run: () => go(workspacePath(slug, "calendar")),
+    },
+    {
+      id: "mail",
+      title: "Go to Mail",
+      keywords: ["mail", "email", "gmail", "inbox", "compose", "messages"],
+      icon: <Mail size={15} />,
+      run: () => go(workspacePath(slug, "mail")),
     },
     {
       id: "bases",

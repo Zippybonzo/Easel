@@ -172,6 +172,7 @@ export function toQuery(state: ViewState): ThreadQuery {
   if (f.labelIds?.length) query.label = f.labelIds[0];
   if (f.unread) query.unread = true;
   if (f.q?.trim()) query.q = f.q.trim();
+  query.filter = JSON.stringify(f);
   return query;
 }
 

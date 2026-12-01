@@ -2,6 +2,7 @@ import handler from "../.open-next/worker.js";
 import { type EaselEnv, runWithEnv } from "../src/server/cf";
 import { runScheduled } from "../src/server/cron";
 import { AgentRun as AgentRunDO } from "../src/server/durable-objects/agent-run";
+import { MailStream as MailStreamDO } from "../src/server/durable-objects/mail-stream";
 import { PageDocument as PageDocumentDO } from "../src/server/durable-objects/page-document";
 import { RateLimiter as RateLimiterDO } from "../src/server/durable-objects/rate-limiter";
 import { WorkspacePresence as WorkspacePresenceDO } from "../src/server/durable-objects/workspace-presence";
@@ -69,6 +70,14 @@ export class RateLimiter extends RateLimiterDO {
 export class AgentRun extends AgentRunDO {
   constructor(ctx: DurableObjectState, env: EaselEnv) {
     const trace = traceDurableObject("agent", ctx, env);
+    super(ctx, trace.env);
+    trace.attach(this);
+  }
+}
+
+export class MailStream extends MailStreamDO {
+  constructor(ctx: DurableObjectState, env: EaselEnv) {
+    const trace = traceDurableObject("mail", ctx, env);
     super(ctx, trace.env);
     trace.attach(this);
   }

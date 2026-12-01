@@ -10,6 +10,8 @@ export type EaselEnv = {
   PAGE_DOC: DurableObjectNamespace;
   PRESENCE: DurableObjectNamespace;
   RATE_LIMIT?: DurableObjectNamespace;
+  /** Pushes new mail to open tabs as server-sent events (Mail); absent in some test setups. */
+  MAIL_STREAM?: DurableObjectNamespace;
   /** Runs agent replies independently of the browser; absent in some test setups. */
   AGENT_RUN?: DurableObjectNamespace;
   ASSETS: Fetcher;

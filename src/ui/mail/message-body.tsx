@@ -78,7 +78,6 @@ export function MessageBody({ message, dark }: { message: MessageDTO; dark: bool
       el.removeEventListener("load", attach);
       observer?.disconnect();
     };
-    // biome-ignore lint/correctness/useExhaustiveDependencies: re-attach when the document changes
   }, [doc]);
 
   return (

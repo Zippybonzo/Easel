@@ -43,6 +43,18 @@ sent threads and refetches only those whose `historyId` moved. Actions taken in 
 star, archive, trash, spam) are applied locally first and mirrored to Gmail in the background.
 Labels are Easel-side and are not written to Gmail.
 
+### Live updates
+
+`GET /api/mail/stream` is a server-sent-event stream per member, backed by the `MailStream`
+Durable Object (one per `workspace:user`, memory only). Mail to a worker address is announced the
+moment `email()` files it; a Gmail sync announces what it found; actions in one tab or device
+update the member's others; Auto labels arrive as they are applied. The screen refetches counts
+and the list on each event and toasts "Ada · Subject" with an **Open** action for new inbox mail.
+`EventSource` reconnects on its own and catches up on reconnect.
+
+Gmail itself is still polled (open tab every minute, cron every 10): true push needs Gmail
+`watch` with a Pub/Sub topic, which is not set up. Worker addresses are instant.
+
 ### Worker addresses (`@zippee.me`)
 
 Inbound: Cloudflare Email Routing delivers to the Worker's `email()` handler
@@ -92,4 +104,4 @@ alternative. Pasted images are attached as inline `cid:` parts at send time. Sen
 ## Not (yet) here
 
 Attachments on outgoing mail (inline images only), scheduled send, Gmail push (Pub/Sub) instead of
-polling, mirroring labels to Gmail, other providers (IMAP / Outlook).
+polling (worker addresses already push), mirroring labels to Gmail, other providers (IMAP / Outlook).

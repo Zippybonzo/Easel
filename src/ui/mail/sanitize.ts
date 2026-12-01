@@ -81,7 +81,7 @@ export function prepareEmailHtml(
     ALLOW_DATA_ATTR: false,
   }) as DocumentFragment;
   const host = document.createElement("div");
-  host.append(fragment);
+  host.appendChild(fragment);
   const quotes = host.querySelectorAll(
     ".gmail_quote, blockquote[type=cite], .yahoo_quoted, #divRplyFwdMsg",
   );

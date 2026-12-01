@@ -7,8 +7,8 @@ import { LABEL_COLORS, type LabelDTO, type LabelInput } from "@/lib/mail/types";
 import { Button } from "@/ui/button";
 import { useConfirm } from "@/ui/confirm";
 import { Dialog, DialogBody, DialogContent, DialogFooter, DialogHeader } from "@/ui/dialog";
-import { Field, Input, Switch, Textarea } from "@/ui/inputs";
 import { Check, Sparkles } from "@/ui/icons";
+import { Field, Input, Switch, Textarea } from "@/ui/inputs";
 import { useToast } from "@/ui/toast";
 import { useEffect, useState } from "react";
 import { LabelChip } from "./bits";
@@ -111,7 +111,6 @@ export function LabelDialog({
                 placeholder="Label name"
                 aria-label="Label name"
                 maxLength={40}
-                // biome-ignore lint/a11y/noAutofocus: the first thing to do is name it
                 autoFocus
               />
               <LabelChip label={{ name: name.trim() || "Preview", color }} auto={auto} />
@@ -127,7 +126,9 @@ export function LabelDialog({
                   onClick={() => setColor(c)}
                   className={cn(
                     "flex h-6 w-6 items-center justify-center rounded-full transition-shadow duration-(--dur-fade)",
-                    color === c ? "shadow-[0_0_0_2px_var(--bg-primary),0_0_0_4px_var(--accent)]" : "hover:shadow-[0_0_0_2px_var(--border-strong)]",
+                    color === c
+                      ? "shadow-[0_0_0_2px_var(--bg-primary),0_0_0_4px_var(--accent)]"
+                      : "hover:shadow-[0_0_0_2px_var(--border-strong)]",
                   )}
                   style={{ background: chipVar(c) }}
                 >
@@ -148,7 +149,12 @@ export function LabelDialog({
                     : "Turn on AI for this workspace to let it file mail for you."
                 }
               >
-                <Switch checked={auto} onCheckedChange={setAuto} disabled={!ai} aria-label="Auto label" />
+                <Switch
+                  checked={auto}
+                  onCheckedChange={setAuto}
+                  disabled={!ai}
+                  aria-label="Auto label"
+                />
               </Field>
               {auto ? (
                 <div className="pb-3">

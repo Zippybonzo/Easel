@@ -5,8 +5,8 @@ import { Button } from "@/ui/button";
 import { EmptyState } from "@/ui/empty-state";
 import { Inbox, Mail, PenLine, Search, Star, Trash2 } from "@/ui/icons";
 import { Archive } from "@/ui/icons";
-import { AddressCard, GmailCard } from "./connect";
 import { openCompose } from "./compose/compose-store";
+import { AddressCard, GmailCard } from "./connect";
 
 /** First run: nothing is connected, so the whole screen is an invitation. */
 export function Onboarding({
@@ -39,12 +39,32 @@ const ZERO: Record<string, { icon: React.ReactNode; title: string; body: string 
     title: "Inbox zero",
     body: "Nothing needs you right now. Go and do something good.",
   },
-  starred: { icon: <Star size={18} />, title: "Nothing starred", body: "Star a conversation to keep it close." },
-  sent: { icon: <Mail size={18} />, title: "Nothing sent yet", body: "Mail you send shows up here." },
-  archive: { icon: <Archive size={18} />, title: "Nothing archived", body: "Archive what’s done and it waits here." },
+  starred: {
+    icon: <Star size={18} />,
+    title: "Nothing starred",
+    body: "Star a conversation to keep it close.",
+  },
+  sent: {
+    icon: <Mail size={18} />,
+    title: "Nothing sent yet",
+    body: "Mail you send shows up here.",
+  },
+  archive: {
+    icon: <Archive size={18} />,
+    title: "Nothing archived",
+    body: "Archive what’s done and it waits here.",
+  },
   spam: { icon: <Mail size={18} />, title: "No spam", body: "Lucky you." },
-  trash: { icon: <Trash2 size={18} />, title: "Trash is empty", body: "Deleted mail waits here before it’s gone." },
-  all: { icon: <Mail size={18} />, title: "No mail yet", body: "Once mail arrives, it’s all here." },
+  trash: {
+    icon: <Trash2 size={18} />,
+    title: "Trash is empty",
+    body: "Deleted mail waits here before it’s gone.",
+  },
+  all: {
+    icon: <Mail size={18} />,
+    title: "No mail yet",
+    body: "Once mail arrives, it’s all here.",
+  },
 };
 
 export function NothingHere({

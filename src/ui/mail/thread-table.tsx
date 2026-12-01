@@ -153,7 +153,6 @@ function TableRow({
   };
 
   return (
-    // biome-ignore lint/a11y/useKeyWithClickEvents: the table is driven from the keyboard by the screen
     <div
       role="row"
       aria-selected={active}

@@ -97,7 +97,7 @@ describe("views and queries", () => {
   it("builds a label's view and an account narrowing", () => {
     const v = baseView({ kind: "label", id: "l1" }, [], "a1", ["from", "subject"]);
     expect(v.filter).toEqual({ folder: "all", labelIds: ["l1"], accountId: "a1" });
-    expect(toQuery(v)).toEqual({ folder: "all", sort: "newest", account: "a1", label: "l1" });
+    expect(toQuery(v)).toMatchObject({ folder: "all", sort: "newest", account: "a1", label: "l1" });
   });
 
   it("only sends what the server can use", () => {
@@ -106,8 +106,9 @@ describe("views and queries", () => {
       ...v,
       filter: { folder: "inbox", unread: true, starred: true, q: " hi " },
     });
-    expect(q).toEqual({ folder: "inbox", sort: "newest", unread: true, q: "hi" });
-    expect(queryString(q)).toBe("folder=inbox&sort=newest&unread=true&q=hi");
+    expect(q).toMatchObject({ folder: "inbox", sort: "newest", unread: true, q: "hi" });
+    expect(JSON.parse(q.filter!)).toMatchObject({ folder: "inbox", unread: true, starred: true });
+    expect(queryString(q)).toMatch(/^folder=inbox&sort=newest&unread=true&q=hi&filter=/);
   });
 
   it("tells a changed view from a saved one", () => {

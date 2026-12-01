@@ -77,6 +77,10 @@
       {
         "name": "AGENT_RUN",
         "class_name": "AgentRun"
+      },
+      {
+        "name": "MAIL_STREAM",
+        "class_name": "MailStream"
       }
     ]
   },
@@ -92,6 +96,10 @@
     {
       "tag": "v3",
       "new_sqlite_classes": ["AgentRun"]
+    },
+    {
+      "tag": "v4",
+      "new_sqlite_classes": ["MailStream"]
     }
   ],
   "queues": {

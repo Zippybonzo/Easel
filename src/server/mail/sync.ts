@@ -17,6 +17,7 @@ import {
   parseBody,
 } from "./google";
 import { type MailAccountRow, type MailCtx, noteContacts, refreshThread } from "./store";
+import { announceNewThread, publishMail } from "./stream";
 
 /**
  * Gmail → Easel. Each pass lists the newest threads, refetches the ones whose historyId moved
@@ -254,7 +255,13 @@ export async function syncAccount(account: AccountRecord): Promise<number> {
         }
       }
     });
-    for (const threadId of fresh) await enqueue({ type: "mail_autolabel", threadId });
+    for (const threadId of fresh) {
+      await announceNewThread(threadId);
+      await enqueue({ type: "mail_autolabel", threadId });
+    }
+    // Anything else that moved (read elsewhere, archived on the phone) just refreshes the tab.
+    if (work.length > fresh.length)
+      publishMail(account.workspaceId, account.userId, { kind: "changed" });
     await run(
       "UPDATE mail_accounts SET sync_state = 'idle', sync_error = NULL, last_synced_at = ? WHERE id = ?",
       [nowIso(), account.id],

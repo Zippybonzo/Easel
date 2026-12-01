@@ -114,7 +114,6 @@ function MessageCard({
         expanded ? "bg-[var(--bg-primary)]" : "bg-[var(--bg-secondary)] hover:bg-[var(--bg-hover)]",
       )}
     >
-      {/* biome-ignore lint/a11y/useSemanticElements: the header holds buttons of its own */}
       <div
         role="button"
         tabIndex={0}
@@ -131,7 +130,12 @@ function MessageCard({
         <SenderAvatar name={from.name ?? ""} address={from.address} size={32} />
         <div className="min-w-0 flex-1">
           <div className="flex items-baseline gap-2">
-            <span className={cn("truncate text-[14px]", message.unread ? "font-semibold" : "font-medium")}>
+            <span
+              className={cn(
+                "truncate text-[14px]",
+                message.unread ? "font-semibold" : "font-medium",
+              )}
+            >
               {me.has(from.address.toLowerCase()) ? "Me" : who(from)}
             </span>
             {expanded ? (
@@ -153,7 +157,10 @@ function MessageCard({
               className="mt-0.5 inline-flex items-center gap-0.5 text-[12px] text-[var(--text-tertiary)] hover:text-[var(--text-secondary)]"
             >
               to {toLine}
-              <ChevronDown size={11} className={cn("transition-transform", details && "rotate-180")} />
+              <ChevronDown
+                size={11}
+                className={cn("transition-transform", details && "rotate-180")}
+              />
             </button>
           ) : (
             <p className="truncate text-[13px] text-[var(--text-tertiary)]">{message.snippet}</p>
@@ -161,7 +168,9 @@ function MessageCard({
           {expanded && details ? (
             <dl className="mt-2 grid grid-cols-[48px_1fr] gap-x-2 gap-y-0.5 text-[12px] text-[var(--text-secondary)]">
               <dt className="text-[var(--text-tertiary)]">From</dt>
-              <dd className="break-all">{from.name ? `${from.name} <${from.address}>` : from.address}</dd>
+              <dd className="break-all">
+                {from.name ? `${from.name} <${from.address}>` : from.address}
+              </dd>
               <dt className="text-[var(--text-tertiary)]">To</dt>
               <dd className="break-all">{message.to.map((r) => r.address).join(", ") || "—"}</dd>
               {message.cc.length ? (
@@ -197,7 +206,10 @@ function MessageCard({
                 <MenuItem icon={<Users size={15} />} onSelect={() => onReply("replyAll", message)}>
                   Reply all
                 </MenuItem>
-                <MenuItem icon={<ArrowRight size={15} />} onSelect={() => onReply("forward", message)}>
+                <MenuItem
+                  icon={<ArrowRight size={15} />}
+                  onSelect={() => onReply("forward", message)}
+                >
                   Forward
                 </MenuItem>
               </MenuContent>
@@ -221,7 +233,9 @@ function MessageCard({
                     >
                       <Paperclip size={14} className="shrink-0 text-[var(--text-tertiary)]" />
                       <span className="truncate">{a.filename}</span>
-                      <span className="shrink-0 text-[12px] text-[var(--text-tertiary)]">{sizeText(a.size)}</span>
+                      <span className="shrink-0 text-[12px] text-[var(--text-tertiary)]">
+                        {sizeText(a.size)}
+                      </span>
                     </a>
                   </li>
                 ))}
@@ -297,20 +311,21 @@ export function Reader({
     return () => {
       live = false;
     };
-    // biome-ignore lint/correctness/useExhaustiveDependencies: onLoaded is stable enough per thread
   }, [threadId]);
 
   const messages = detail?.messages ?? [];
   useEffect(() => {
     if (!messages.length) return;
-    setExpanded(new Set(messages.filter((m, i) => i === messages.length - 1 || m.unread).map((m) => m.id)));
+    setExpanded(
+      new Set(messages.filter((m, i) => i === messages.length - 1 || m.unread).map((m) => m.id)),
+    );
     // Only when a different set of messages arrives, not on every re-render.
-    // biome-ignore lint/correctness/useExhaustiveDependencies: keyed on the thread and message count
   }, [threadId, messages.length]);
 
   const thread = row ?? detail?.thread ?? null;
   const me = useMemo(() => new Set(accounts.map((a) => a.address.toLowerCase())), [accounts]);
-  const dark = typeof document !== "undefined" && document.documentElement.dataset.theme !== "light";
+  const dark =
+    typeof document !== "undefined" && document.documentElement.dataset.theme !== "light";
   const subject = thread?.subject || detail?.thread.subject || "";
   const threadLabels = thread
     ? thread.labelIds.map((id) => labels.find((l) => l.id === id)).filter((l): l is LabelDTO => !!l)
@@ -334,7 +349,14 @@ export function Reader({
       <div className="flex h-full flex-col items-center justify-center gap-3 px-6 text-center">
         <p className="text-[14px] text-[var(--text-secondary)]">That conversation didn’t load.</p>
         <div className="flex gap-2">
-          <Button variant="outline" onClick={() => fetchThread(threadId, true).then(setDetail).catch(() => undefined)}>
+          <Button
+            variant="outline"
+            onClick={() =>
+              fetchThread(threadId, true)
+                .then(setDetail)
+                .catch(() => undefined)
+            }
+          >
             Try again
           </Button>
           <Button variant="subtle" onClick={onClose}>
@@ -347,7 +369,11 @@ export function Reader({
   return (
     <div className="easel-fade flex h-full min-h-0 flex-col bg-[var(--bg-primary)]">
       <div className="flex h-11 shrink-0 items-center gap-0.5 border-b border-[var(--border)] px-2">
-        <IconButton label={closeIcon === "back" ? "Back to list" : "Close"} shortcut="u" onClick={onClose}>
+        <IconButton
+          label={closeIcon === "back" ? "Back to list" : "Close"}
+          shortcut="u"
+          onClick={onClose}
+        >
           {closeIcon === "back" ? <ChevronLeft size={17} /> : <X size={16} />}
         </IconButton>
         <span className="mx-1 h-4 w-px bg-[var(--border)]" aria-hidden />
@@ -411,13 +437,25 @@ export function Reader({
                 </button>
               </MenuTrigger>
               <MenuContent align="start">
-                <MenuItem icon={<ArrowLeft size={15} />} shortcut="r" onSelect={() => replyTo("reply")}>
+                <MenuItem
+                  icon={<ArrowLeft size={15} />}
+                  shortcut="r"
+                  onSelect={() => replyTo("reply")}
+                >
                   Reply
                 </MenuItem>
-                <MenuItem icon={<Users size={15} />} shortcut="a" onSelect={() => replyTo("replyAll")}>
+                <MenuItem
+                  icon={<Users size={15} />}
+                  shortcut="a"
+                  onSelect={() => replyTo("replyAll")}
+                >
                   Reply all
                 </MenuItem>
-                <MenuItem icon={<CornerUpRight size={15} />} shortcut="f" onSelect={() => replyTo("forward")}>
+                <MenuItem
+                  icon={<CornerUpRight size={15} />}
+                  shortcut="f"
+                  onSelect={() => replyTo("forward")}
+                >
                   Forward
                 </MenuItem>
                 <MenuSeparator />
@@ -433,7 +471,11 @@ export function Reader({
         ) : null}
         <span className="ml-auto flex items-center">
           <IconButton label="Newer" shortcut="k" onClick={onNavigate.prev ?? undefined}>
-            <ChevronDown size={16} className="rotate-180" style={{ opacity: onNavigate.prev ? 1 : 0.3 }} />
+            <ChevronDown
+              size={16}
+              className="rotate-180"
+              style={{ opacity: onNavigate.prev ? 1 : 0.3 }}
+            />
           </IconButton>
           <IconButton label="Older" shortcut="j" onClick={onNavigate.next ?? undefined}>
             <ChevronDown size={16} style={{ opacity: onNavigate.next ? 1 : 0.3 }} />

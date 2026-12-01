@@ -21,6 +21,7 @@ export default defineWorkersConfig({
           durableObjects: {
             PAGE_DOC: { className: "PageDocument", useSQLite: true },
             PRESENCE: { className: "WorkspacePresence", useSQLite: true },
+            MAIL_STREAM: { className: "MailStream", useSQLite: true },
           },
           d1Databases: ["DB"],
           queueProducers: { JOBS: "easel-jobs" },

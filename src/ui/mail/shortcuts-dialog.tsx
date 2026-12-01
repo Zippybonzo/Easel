@@ -46,11 +46,16 @@ export function ShortcutsDialog({ open, onClose }: { open: boolean; onClose: () 
   return (
     <Dialog open={open} onOpenChange={(o) => !o && onClose()}>
       <DialogContent maxWidth={620}>
-        <DialogHeader title="Keyboard shortcuts" description="Mail is quickest without the mouse." />
+        <DialogHeader
+          title="Keyboard shortcuts"
+          description="Mail is quickest without the mouse."
+        />
         <DialogBody className="grid gap-x-8 gap-y-5 sm:grid-cols-2">
           {GROUPS.map((g) => (
             <section key={g.title}>
-              <h3 className="mb-2 text-[12px] font-medium text-[var(--text-tertiary)]">{g.title}</h3>
+              <h3 className="mb-2 text-[12px] font-medium text-[var(--text-tertiary)]">
+                {g.title}
+              </h3>
               <ul className="space-y-1.5">
                 {g.rows.map(([keys, label]) => (
                   <li key={label} className="flex items-center justify-between gap-3 text-[14px]">

@@ -4,22 +4,21 @@ import { ApiError, apiPost } from "@/lib/fetcher";
 import type { AccountDTO, MailBootstrap } from "@/lib/mail/types";
 import { cleanLocalPart } from "@/lib/mail/ui";
 import { Button } from "@/ui/button";
-import { Input, Select } from "@/ui/inputs";
 import { AtSign, Mail } from "@/ui/icons";
+import { Input, Select } from "@/ui/inputs";
 import { useToast } from "@/ui/toast";
 import { useState } from "react";
 
 /** The two ways mail gets in: a Gmail inbox you already have, or an address Easel receives for. */
-export function GmailCard({
-  boot,
-  hasAccounts,
-}: { boot: MailBootstrap; hasAccounts: boolean }) {
+export function GmailCard({ boot, hasAccounts }: { boot: MailBootstrap; hasAccounts: boolean }) {
   return (
     <div className="flex flex-col rounded-[12px] border border-[var(--border)] p-5">
       <span className="flex h-9 w-9 items-center justify-center rounded-[8px] bg-[var(--bg-hover)]">
         <Mail size={18} />
       </span>
-      <h3 className="mt-3 text-[15px] font-semibold">{hasAccounts ? "Connect another Gmail" : "Connect Gmail"}</h3>
+      <h3 className="mt-3 text-[15px] font-semibold">
+        {hasAccounts ? "Connect another Gmail" : "Connect Gmail"}
+      </h3>
       <p className="mt-1 flex-1 text-[13px] leading-relaxed text-[var(--text-secondary)]">
         Bring your inbox here as it is. Connect as many accounts as you like and read them together.
       </p>
@@ -33,8 +32,8 @@ export function GmailCard({
             Connect with Google
           </Button>
           <p className="mt-2 text-[12px] text-[var(--text-tertiary)]">
-            Google sign-in isn’t set up for this deployment yet. An admin can add the OAuth credentials
-            (see docs/mail.md).
+            Google sign-in isn’t set up for this deployment yet. An admin can add the OAuth
+            credentials (see docs/mail.md).
           </p>
         </>
       )}
@@ -118,7 +117,8 @@ export function AddressCard({
         </form>
       ) : (
         <p className="mt-3 text-[12px] text-[var(--text-tertiary)]">
-          No mail domain is set up for this deployment yet. See docs/mail.md to route a domain into the Worker.
+          No mail domain is set up for this deployment yet. See docs/mail.md to route a domain into
+          the Worker.
         </p>
       )}
       {ready && !boot.workerSending ? (

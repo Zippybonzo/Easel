@@ -50,7 +50,6 @@ export function ViewDialog({
     setName(view?.name ?? "");
     setIcon(view?.icon ?? null);
     setState(initial);
-    // biome-ignore lint/correctness/useExhaustiveDependencies: reset only when it opens
   }, [open]);
 
   const save = async () => {
@@ -80,7 +79,9 @@ export function ViewDialog({
 
   const remove = async () => {
     if (!view) return;
-    if (!(await confirm({ title: `Delete “${view.name}”?`, description: "Your mail isn’t touched." })))
+    if (
+      !(await confirm({ title: `Delete “${view.name}”?`, description: "Your mail isn’t touched." }))
+    )
       return;
     try {
       await apiDelete(`/api/mail/views/${view.id}`);
@@ -113,7 +114,6 @@ export function ViewDialog({
               placeholder="Name this view"
               aria-label="View name"
               maxLength={40}
-              // biome-ignore lint/a11y/noAutofocus: the first thing to do is name it
               autoFocus
             />
             <div className="flex flex-wrap gap-1" role="radiogroup" aria-label="Icon">
@@ -147,7 +147,8 @@ export function ViewDialog({
                 />
                 {!chips.length ? (
                   <p className="px-3 py-2 text-[13px] text-[var(--text-tertiary)]">
-                    Everything in {state.filter.folder === "all" ? "all mail" : `your ${state.filter.folder}`}.
+                    Everything in{" "}
+                    {state.filter.folder === "all" ? "all mail" : `your ${state.filter.folder}`}.
                     Add a filter to narrow it.
                   </p>
                 ) : null}
@@ -162,7 +163,10 @@ export function ViewDialog({
                       onClick={() =>
                         setState((s) => ({
                           ...s,
-                          filter: { ...s.filter, labelIds: [...new Set([...(s.filter.labelIds ?? []), l.id])] },
+                          filter: {
+                            ...s.filter,
+                            labelIds: [...new Set([...(s.filter.labelIds ?? []), l.id])],
+                          },
                         }))
                       }
                     >

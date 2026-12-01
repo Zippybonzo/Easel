@@ -6,6 +6,7 @@ import { all, first, run } from "../db/client";
 import type { WorkspaceRole } from "../db/schema";
 import { enqueue } from "../queue/producer";
 import { type MailCtx, ownedThread, threadMessages } from "./store";
+import { publishMail } from "./stream";
 
 /**
  * The two things the AI does to mail without being asked to write anything: file new mail
@@ -92,6 +93,8 @@ export async function autolabelThread(threadId: string, force = false): Promise<
       [threadId, labelId, now],
     );
   await run("UPDATE mail_threads SET labelled_at = ? WHERE id = ?", [now, threadId]);
+  if (chosen.length)
+    publishMail(thread.workspace_id, thread.user_id, { kind: "changed", threadId });
   return chosen;
 }
 

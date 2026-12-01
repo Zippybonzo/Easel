@@ -29,7 +29,6 @@ export function DraftsList({
     }
   }, [toast]);
 
-  // biome-ignore lint/correctness/useExhaustiveDependencies: refreshKey is the reload signal
   useEffect(() => {
     void load();
   }, [load, refreshKey]);
@@ -61,7 +60,6 @@ export function DraftsList({
         const to = d.to.map((r) => r.name || r.address).join(", ");
         const account = accounts.find((a) => a.id === d.accountId);
         return (
-          // biome-ignore lint/a11y/useKeyWithClickEvents: each row has real buttons inside
           <div
             key={d.id}
             onClick={() =>
@@ -91,7 +89,9 @@ export function DraftsList({
               </div>
               <p className="truncate text-[13px] text-[var(--text-secondary)]">
                 {d.subject || "(no subject)"}
-                {account ? <span className="text-[var(--text-tertiary)]"> — from {account.address}</span> : null}
+                {account ? (
+                  <span className="text-[var(--text-tertiary)]"> — from {account.address}</span>
+                ) : null}
               </p>
             </div>
             <button

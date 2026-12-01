@@ -45,7 +45,6 @@ export function VirtualRows<T extends { key: string }>({
     const at = items.findIndex((x) => x.key === focusKey);
     if (at >= 0) virtual.scrollToIndex(at, { align: "auto" });
     // Only when focus moves: new rows arriving must not yank the scroll position.
-    // biome-ignore lint/correctness/useExhaustiveDependencies: see above
   }, [focusKey]);
 
   const rows = virtual.getVirtualItems();
