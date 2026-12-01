@@ -72,7 +72,9 @@ describe("filterSql", () => {
     });
     expect(where).not.toContain("DROP");
     expect(args).toContain("l1");
-    expect(args.some((a) => String(a).includes("50\\% off".split(" ")[0]!))).toBe(true);
+    // instr() matches literally: a % is just a character, nothing to escape.
+    expect(args).toContain("50%");
+    expect(where).not.toContain("50%");
   });
   it("makes drafts match nothing (they are not threads)", () => {
     expect(filterSql(ctx, { folder: "drafts" }).where).toContain("1 = 0");

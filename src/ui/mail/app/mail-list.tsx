@@ -409,7 +409,8 @@ export function MailList({ store, view }: { store: DatabaseStore; view: ViewDTO 
     return () => io.disconnect();
   }, [store.hasMore, store.loadingMore, store.groups, store.loadMore]);
 
-  if (!flat.length) return <EmptyFolder folder={folder} />;
+  // Empty means no mail in the view, not every section folded away.
+  if (!sections.some((s) => s.lines.length)) return <EmptyFolder folder={folder} />;
 
   const lineProps = {
     options,
