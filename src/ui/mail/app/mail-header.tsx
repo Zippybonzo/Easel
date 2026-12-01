@@ -24,6 +24,7 @@ import { Tooltip } from "@/ui/tooltip";
 import { useEffect, useRef, useState } from "react";
 import { isTypingTarget, keysTakenElsewhere, useMailApp } from "./context";
 import { folderOf } from "./model";
+import { SearchField } from "./search-field";
 import { ViewMenuItems } from "./view-actions";
 
 const iconClass =
@@ -51,7 +52,7 @@ export function MailHeader({
   store: DatabaseStore;
   onEditView: () => void;
 }) {
-  const { boot, editLabel, syncAll, syncing, openSettings } = useMailApp();
+  const { boot, editLabel, syncAll, syncing, openSettings, chips } = useMailApp();
   const view = store.view;
   const [filterOpen, setFilterOpen] = useState(false);
   const [sortOpen, setSortOpen] = useState(false);
@@ -61,7 +62,9 @@ export function MailHeader({
   const query = store.localState.search ?? "";
 
   useEffect(() => {
-    const open = () => {
+    const open = (e?: Event) => {
+      const text = (e as CustomEvent<{ text?: string }> | undefined)?.detail?.text;
+      if (text) store.setLocalState((st) => ({ ...st, search: text }));
       setSearching(true);
       requestAnimationFrame(() => searchRef.current?.focus());
     };
@@ -100,38 +103,8 @@ export function MailHeader({
   return (
     <div className="sticky top-0 z-20 -mx-1 bg-[var(--bg-primary)] px-1 pb-1 pt-3">
       <div className="flex h-9 items-center gap-1">
-        {searching || query ? (
-          <label className="flex h-8 min-w-0 flex-1 items-center gap-2 rounded-[6px] bg-[var(--bg-hover)] px-2">
-            <Search size={15} className="shrink-0 text-[var(--text-tertiary)]" />
-            <input
-              ref={searchRef}
-              data-bare=""
-              value={query}
-              onChange={(e) => store.setLocalState((s) => ({ ...s, search: e.target.value }))}
-              onKeyDown={(e) => {
-                if (e.key === "Escape") {
-                  e.preventDefault();
-                  store.setLocalState((s) => ({ ...s, search: "" }));
-                  setSearching(false);
-                  e.currentTarget.blur();
-                }
-              }}
-              placeholder={`Search ${view.name}`}
-              aria-label={`Search ${view.name}`}
-              className="min-w-0 flex-1 bg-transparent text-[14px] outline-none placeholder:text-[var(--text-tertiary)]"
-            />
-            <button
-              type="button"
-              aria-label="Close search"
-              onClick={() => {
-                store.setLocalState((s) => ({ ...s, search: "" }));
-                setSearching(false);
-              }}
-              className="flex h-5 w-5 items-center justify-center rounded-[4px] text-[var(--text-tertiary)] hover:bg-[var(--bg-active)]"
-            >
-              <X size={13} />
-            </button>
-          </label>
+        {searching || query || chips.length ? (
+          <SearchField store={store} inputRef={searchRef} onClose={() => setSearching(false)} />
         ) : (
           <Menu>
             <MenuTrigger asChild>
@@ -155,7 +128,7 @@ export function MailHeader({
         )}
 
         <div className="ml-auto flex shrink-0 items-center gap-0.5">
-          {boot.ai && !searching && !query ? (
+          {boot.ai && !searching && !query && !chips.length ? (
             <button
               type="button"
               onClick={() => editLabel(null, true)}
@@ -166,7 +139,7 @@ export function MailHeader({
             </button>
           ) : null}
 
-          {!searching && !query ? (
+          {!searching && !query && !chips.length ? (
             <Tooltip label="Search" shortcut="/">
               <button
                 type="button"
@@ -309,7 +282,7 @@ export function MailHeader({
         </div>
       </div>
 
-      {localFilter && localWords ? (
+      {localFilter && localWords && !chips.length && !searching ? (
         <div className="mt-1 flex items-center gap-1.5">
           <span className="inline-flex h-6 items-center gap-1 rounded-full bg-[var(--accent-bg)] pl-2 pr-1 text-[12px] text-[var(--accent-text)]">
             <ListFilter size={12} />

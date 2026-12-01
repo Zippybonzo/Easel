@@ -34,6 +34,8 @@ import { MailHeader } from "./mail-header";
 import { MailList } from "./mail-list";
 import { MailSidebar } from "./mail-sidebar";
 import { folderOf } from "./model";
+import { type SearchChip, chipConditions } from "./search";
+import { MailSwitcher } from "./switcher";
 import { ViewEditDialog } from "./view-actions";
 
 const MailComposeRoot = dynamic(() => import("../compose-root").then((m) => m.MailComposeRoot), {
@@ -159,6 +161,7 @@ export function MailApp() {
     source: null,
     label: null,
   });
+  const [chips, setChips] = useState<SearchChip[]>([]);
   const onStore = useCallback((s: DatabaseStore) => setStore(s), []);
   const views: ViewDTO[] = store?.container?.views ?? [];
   const view = store?.view ?? null;
@@ -175,6 +178,7 @@ export function MailApp() {
       extra.push({ property: b.database.props.source, operator: "is", value: sourceOption });
     if (quick.label)
       extra.push({ property: b.database.props.labels, operator: "contains", value: quick.label });
+    extra.push(...chipConditions(chips, b.database));
     const base = s.view.filter;
     s.setLocalState((st) => ({
       ...st,
@@ -182,12 +186,14 @@ export function MailApp() {
         ? { op: "and", conditions: [...(base?.conditions.length ? [base] : []), ...extra] }
         : undefined,
     }));
-  }, [quick.source, quick.label, view?.id, view?.filter]);
+  }, [quick.source, quick.label, chips, view?.id, view?.filter]);
 
   // The toolbar's "clear" drops the local filter: the quick filters follow.
   useEffect(() => {
-    if (store && !store.localState.filter && (quick.source || quick.label))
+    if (store && !store.localState.filter && (quick.source || quick.label || chips.length)) {
       setQuick({ source: null, label: null });
+      setChips([]);
+    }
   }, [store?.localState.filter]);
 
   const showView = useCallback((id: string) => {
@@ -338,6 +344,22 @@ export function MailApp() {
     tab: "accounts",
   });
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
+  const [switcherOpen, setSwitcherOpen] = useState(false);
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && !e.shiftKey && e.key.toLowerCase() === "k") {
+        e.preventDefault();
+        setSwitcherOpen((o) => !o);
+      }
+    };
+    const openIt = () => setSwitcherOpen(true);
+    window.addEventListener("keydown", onKey);
+    window.addEventListener("easel:mail-switcher", openIt);
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      window.removeEventListener("easel:mail-switcher", openIt);
+    };
+  }, []);
   const [labelDialog, setLabelDialog] = useState<{
     open: boolean;
     label: LabelDTO | null;
@@ -411,9 +433,11 @@ export function MailApp() {
             syncing,
             syncAll: () => void syncAll(true),
             openId,
+            chips,
+            setChips,
           }
         : null,
-    [boot, compose, refreshBoot, syncing, syncAll, openId],
+    [boot, compose, refreshBoot, syncing, syncAll, openId, chips],
   );
 
   const toolbar = useCallback(
@@ -589,6 +613,23 @@ export function MailApp() {
             />
           ) : null}
           {shortcutsOpen ? <ShortcutsDialog open onClose={() => setShortcutsOpen(false)} /> : null}
+          {switcherOpen ? (
+            <MailSwitcher
+              open
+              onOpenChange={setSwitcherOpen}
+              views={views}
+              onView={showView}
+              onLabel={(label) => setQuick((q) => ({ ...q, label }))}
+              onSearchFrom={(person) => {
+                setChips([
+                  { kind: "from", value: person.address, label: person.name || person.address },
+                ]);
+                window.dispatchEvent(new CustomEvent("easel:mail-search"));
+              }}
+              onShortcuts={() => setShortcutsOpen(true)}
+              workspaceSlug={boot.database!.workspaceSlug}
+            />
+          ) : null}
         </MailAppContext.Provider>
       ) : (
         <div className="flex flex-1 items-center justify-center text-[14px] text-[var(--text-secondary)]">

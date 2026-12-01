@@ -2,6 +2,7 @@
 
 import type { LabelDTO, MailBootstrap, MailDatabaseInfo } from "@/lib/mail/types";
 import { createContext, useContext } from "react";
+import type { SearchChip } from "./search";
 
 /** What the pieces of the Mail app share: the bootstrap and the app-level actions. */
 export type MailAppValue = {
@@ -15,6 +16,9 @@ export type MailAppValue = {
   syncAll: () => void;
   /** The email open in the reader, if any (the list's keys step through it). */
   openId: string | null;
+  /** Search chips (from:, label:, is:…) narrowing the open view. */
+  chips: SearchChip[];
+  setChips: (chips: SearchChip[]) => void;
 };
 
 export type SettingsTab = "general" | "accounts" | "labels" | "setup" | "google";

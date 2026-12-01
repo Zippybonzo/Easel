@@ -150,7 +150,7 @@ export function MailSidebar(props: SidebarProps) {
 
       <button
         type="button"
-        onClick={() => window.dispatchEvent(new CustomEvent("easel:mail-search"))}
+        onClick={() => window.dispatchEvent(new CustomEvent("easel:mail-switcher"))}
         className={cn(row, "mt-1")}
       >
         <span className="flex h-5 w-5 shrink-0 items-center justify-center">
@@ -158,7 +158,7 @@ export function MailSidebar(props: SidebarProps) {
         </span>
         Search
         <span className="ml-auto text-[12px] text-[var(--text-tertiary)] opacity-0 group-hover/row:opacity-100">
-          /
+          ⌘K
         </span>
       </button>
 

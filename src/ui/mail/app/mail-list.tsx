@@ -355,9 +355,15 @@ export function MailList({ store, view }: { store: DatabaseStore; view: ViewDTO 
         .querySelector(`[data-mail-line="${CSS.escape(next.id)}"]`)
         ?.scrollIntoView({ block: "nearest" });
     };
+    const onOpenRow = (e: Event) => {
+      const rowId = (e as CustomEvent<{ rowId?: string }>).detail?.rowId;
+      if (rowId) db.openRow(rowId, "side");
+    };
+    window.addEventListener("easel:mail-open", onOpenRow);
     window.addEventListener("keydown", onKey);
     window.addEventListener("easel:mail-step", onStep);
     return () => {
+      window.removeEventListener("easel:mail-open", onOpenRow);
       window.removeEventListener("keydown", onKey);
       window.removeEventListener("easel:mail-step", onStep);
     };
