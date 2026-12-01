@@ -166,8 +166,10 @@ export async function sidebarTree(ctx: WorkspaceContext): Promise<SidebarTree> {
       `SELECT p.id, p.title, p.first_line, p.icon_json, p.kind, p.parent_id, p.parent_type, p.sort_index,
         (EXISTS (SELECT 1 FROM pages c WHERE c.parent_id = p.id AND c.archived = 0) OR ${hasPinnedViews("p")}) AS has_children
        FROM pages p WHERE p.workspace_id = ? AND p.archived = 0 AND p.parent_type = 'workspace_private' AND p.created_by = ?
+         -- The Mail database lives in Private but is opened through Mail (/mail), not the sidebar.
+         AND p.id NOT IN (SELECT database_id FROM mail_users WHERE user_id = ? AND database_id IS NOT NULL)
        ORDER BY p.sort_index`,
-      [ctx.workspace.id, user.id],
+      [ctx.workspace.id, user.id, user.id],
     ).then((rows) => rows.map(toNode)),
     all<any>(
       `SELECT p.id, p.title, p.first_line, p.icon_json, p.kind, p.parent_id, p.parent_type, p.sort_index,

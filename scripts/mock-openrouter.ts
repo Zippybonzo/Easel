@@ -190,6 +190,82 @@ function writeReply(system: string, user: string, long: boolean): string {
   return body.join("\n");
 }
 
+const STOP = new Set([
+  "emails",
+  "email",
+  "about",
+  "from",
+  "with",
+  "that",
+  "this",
+  "their",
+  "they",
+  "them",
+  "anything",
+  "mail",
+  "messages",
+  "label",
+  "belongs",
+  "into",
+  "like",
+]);
+
+/** Mail's Auto label preview: an email matches when it shares a word with the description. */
+function mockLabelPreview(user: string) {
+  const description = /Description: (.*)/.exec(user)?.[1] ?? "";
+  const [include, exclude = ""] = description.split(/\bnot\b/i);
+  const words = (text: string) =>
+    [...new Set(text.toLowerCase().match(/[a-z]{4,}/g) ?? [])].filter((w) => !STOP.has(w));
+  const wanted = words(include!);
+  const unwanted = words(exclude);
+  const stem = (w: string) => w.replace(/(ing|ed|es|s)$/, "");
+  const results = [...user.matchAll(/<mail id="(e\d+)">([\s\S]*?)<\/mail>/g)].map(
+    ([, id, text]) => {
+      const lower = text!.toLowerCase();
+      const hit = wanted.find((w) => lower.includes(stem(w)));
+      const veto = unwanted.find((w) => lower.includes(stem(w)));
+      return {
+        id,
+        match: !!hit && !veto,
+        reason: veto
+          ? `Mentions “${veto}”, which the label leaves out`
+          : hit
+            ? `About ${hit}, which the label covers`
+            : "Nothing here fits the description",
+      };
+    },
+  );
+  return { results };
+}
+
+/** Mail's Auto label rewrite: folds the person's ✓ / ✗ examples into the description. */
+function mockLabelDescription(user: string) {
+  const name = /Label name: (.*)/.exec(user)?.[1]?.trim() ?? "Label";
+  const current = /Current description: (.*)/.exec(user)?.[1]?.trim() ?? "";
+  const wants = /What the person wants: (.*)/.exec(user)?.[1]?.trim();
+  const subjects = (verdict: string) =>
+    [...user.matchAll(new RegExp(`verdict="${verdict}">[\\s\\S]*?Subject: (.*)`, "g"))].map((m) =>
+      m[1]!.trim().split(/\s+/).slice(0, 3).join(" "),
+    );
+  const yes = subjects("belongs");
+  const no = subjects("does not belong");
+  const base = current.startsWith("(none")
+    ? `Emails about ${name.toLowerCase()}: anything someone sends you that needs your attention on it.`
+    : current;
+  const extra = [
+    yes.length ? ` Includes mail like “${yes.join("”, “")}”.` : "",
+    no.length ? ` Not mail like “${no.join("”, “")}”.` : "",
+    wants ? ` ${wants[0]!.toUpperCase()}${wants.slice(1)}.` : "",
+  ].join("");
+  return {
+    description: `${base}${extra}`.slice(0, 600),
+    summary:
+      yes.length || no.length || wants
+        ? "Added your examples and notes."
+        : "Drafted from the name.",
+  };
+}
+
 function sampleFromSchema(schema: Raw | undefined, hint: string, key = ""): unknown {
   if (!schema || typeof schema !== "object") return hint.slice(0, 40) || "Sample";
   if (Array.isArray(schema.enum)) return schema.enum[0];
@@ -482,6 +558,16 @@ const server = createServer(async (req, res) => {
         content = JSON.stringify({
           send: !/nothing (needs|to)|no action|all is well|all good|nothing is blocked/i.test(user),
         });
+      else if (
+        jsonMode === "json_schema" &&
+        body.response_format.json_schema?.name === "label_preview"
+      )
+        content = JSON.stringify(mockLabelPreview(user));
+      else if (
+        jsonMode === "json_schema" &&
+        body.response_format.json_schema?.name === "label_description"
+      )
+        content = JSON.stringify(mockLabelDescription(user));
       else if (jsonMode === "json_schema")
         content = JSON.stringify(
           sampleFromSchema(body.response_format.json_schema?.schema, clean(user)),

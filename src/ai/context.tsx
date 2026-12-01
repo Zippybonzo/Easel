@@ -37,6 +37,7 @@ export const AI_OFF: AiClientState = {
     defaultAgent: null,
     defaultCustomAgent: null,
     fast: null,
+    mail: null,
     defaultImage: null,
     effort: "auto",
   },

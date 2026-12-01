@@ -66,7 +66,7 @@ export async function listLabels(ctx: MailCtx): Promise<LabelDTO[]> {
 function cleanLabel(input: LabelInput) {
   const name = input.name?.trim().slice(0, 60);
   if (!name) throw badRequest("Give the label a name");
-  const description = input.description?.trim().slice(0, 600) || null;
+  const description = input.description?.trim().slice(0, 2000) || null;
   const auto = !!input.auto;
   if (auto && !description)
     throw badRequest("Say what belongs in an Auto label so the AI can file it");

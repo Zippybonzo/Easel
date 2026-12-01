@@ -85,6 +85,26 @@ description changes. It only ever *attaches the member's own labels*; the model'
 constrained to their ids and mail text is treated as untrusted data. Needs the Autofill AI
 feature on for the workspace. Thread summaries use the Writing tools feature.
 
+**The Auto label editor is a workbench** (`src/ui/mail/label-dialog.tsx`), so a description can be
+tried before it files anything:
+
+- **Scan my mail** (`POST /api/mail/labels/preview`) runs the draft over the 20 newest emails
+  (Inbox or All mail; *Scan 20 older* pages back) with the same instructions filing uses, and
+  shows *Would be labelled* / *Left alone*, each with the model's reason in a few words. Nothing
+  is saved or labelled.
+- Mark emails ✓ (belongs) or ✗ (doesn't); disagreements are highlighted. **Rewrite**
+  (`POST /api/mail/labels/refine`) has the model rewrite the description to cover the ✓ and
+  exclude the ✗, plus anything typed in "what to change"; with no description yet it drafts one
+  from the name. The rewrite is only a suggestion in the box: the member edits and saves it.
+- Every scanned or replaced description is kept as a **version** with its hit rate (6/10), one
+  click to go back to.
+- **Save** also files the previewed emails it matched (minus the ✗, plus the ✓) straight away;
+  new mail follows as it arrives.
+
+**The model** is the workspace's **Mail model** (Settings → AI → Quick tasks → Mail model, workspace
+admins), used for filing, previews, rewrites and summaries. Unset, or no longer granted, it falls
+back to the Fast model. The editor shows which model is sorting.
+
 ## Accounts
 
 ### Gmail

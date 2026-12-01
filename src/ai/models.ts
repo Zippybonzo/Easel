@@ -58,6 +58,14 @@ export function fastModel(grant: AiGrant, settings: WorkspaceAiSettings): string
   return (sorted.find((m) => !m.free) ?? sorted[0])?.id ?? null;
 }
 
+/** Mail's model: the workspace's pick when it is still granted, else the fast model. */
+export function mailModel(grant: AiGrant, settings: WorkspaceAiSettings): string | null {
+  const candidates = textModels(grant.models).filter((m) => !m.imageOut);
+  if (settings.models.mail && candidates.some((m) => m.id === settings.models.mail))
+    return settings.models.mail;
+  return fastModel(grant, settings);
+}
+
 export function defaultOf(models: AiModelRef[], preferred: string | null): string | null {
   if (preferred && models.some((m) => m.id === preferred)) return preferred;
   return models[0]?.id ?? null;

@@ -1,4 +1,12 @@
-import { agentModels, defaultOf, fastModel, imageModels, pickModel, toModelRef } from "@/ai/models";
+import {
+  agentModels,
+  defaultOf,
+  fastModel,
+  imageModels,
+  mailModel,
+  pickModel,
+  toModelRef,
+} from "@/ai/models";
 import {
   AI_EFFORTS,
   AI_FEATURES,
@@ -275,6 +283,7 @@ export const settingsInputSchema = z
         defaultAgent: modelId.nullable(),
         defaultCustomAgent: modelId.nullable(),
         fast: modelId.nullable(),
+        mail: modelId.nullable(),
         image: modelId.nullable(),
         effort: z.enum(AI_EFFORTS),
       })
@@ -320,6 +329,7 @@ export async function updateWorkspaceAiSettings(
     defaultAgent: keep(merged.models.defaultAgent),
     defaultCustomAgent: keep(merged.models.defaultCustomAgent),
     fast: keep(merged.models.fast),
+    mail: keep(merged.models.mail),
     image: keep(merged.models.image),
     effort: merged.models.effort,
   };
@@ -398,6 +408,7 @@ export async function resolveAi(workspaceId: string, role: WorkspaceRole): Promi
     defaultAgent: defaultOf(agent, settings.models.defaultAgent),
     defaultCustomAgent: defaultOf(custom, settings.models.defaultCustomAgent),
     fast: fastModel(grant, settings),
+    mail: mailModel(grant, settings),
     defaultImage: defaultOf(image, settings.models.image),
     effort: settings.models.effort,
   };
@@ -502,7 +513,7 @@ export function requireBuilder(ai: ResolvedAi): void {
 /** The model a request should run on, given what it asked for. Throws if none is available. */
 export function modelFor(
   ai: ResolvedAi,
-  use: "agent" | "customAgent" | "fast" | "image",
+  use: "agent" | "customAgent" | "fast" | "mail" | "image",
   requested?: string | null,
 ): string {
   const id =
@@ -512,7 +523,9 @@ export function modelFor(
         ? pickModel(ai.models.customAgents, requested, ai.models.defaultCustomAgent)
         : use === "image"
           ? pickModel(ai.models.image, requested, ai.models.defaultImage)
-          : ai.models.fast;
+          : use === "mail"
+            ? (ai.models.mail ?? ai.models.fast)
+            : ai.models.fast;
   if (!id) throw new AppError("ai_unavailable", REASON_MESSAGE.no_models);
   return id;
 }

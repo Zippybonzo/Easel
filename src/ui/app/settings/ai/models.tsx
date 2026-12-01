@@ -327,6 +327,22 @@ export function ModelsSettings({ data, save }: { data: AiSettingsData; save: Sav
           }
         />
         <SettingsRow
+          label="Mail model"
+          description="Sorts mail into Auto labels, previews a label while it’s being written, and summarises conversations. Runs on every new email, so price matters; a stronger model sorts subtler labels better."
+          control={
+            <ModelPicker
+              variant="field"
+              className="w-[260px]"
+              aria-label="Mail model"
+              models={textModels}
+              value={m.mail}
+              defaultOption={{ label: "Same as fast model", hint: "Whatever Fast model uses" }}
+              align="end"
+              onChange={(id) => void save({ models: { mail: id } })}
+            />
+          }
+        />
+        <SettingsRow
           label="Image model"
           description={
             imageModels.length

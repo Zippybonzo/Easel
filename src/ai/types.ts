@@ -206,6 +206,8 @@ export type WorkspaceAiSettings = {
     defaultCustomAgent: string | null;
     /** Used by writing tools, AI blocks, autofill and helpers. Null means the cheapest granted. */
     fast: string | null;
+    /** Used by Mail's Auto labels and summaries. Null means the fast model. */
+    mail: string | null;
     image: string | null;
     /** Default thinking effort for agent replies; people can change it per message. */
     effort: AiEffort;
@@ -250,6 +252,7 @@ export const DEFAULT_AI_SETTINGS: WorkspaceAiSettings = {
     defaultAgent: null,
     defaultCustomAgent: null,
     fast: null,
+    mail: null,
     image: null,
     effort: "auto",
   },
@@ -290,6 +293,8 @@ export type AiClientState = {
     defaultAgent: string | null;
     defaultCustomAgent: string | null;
     fast: string | null;
+    /** Mail's Auto labels and summaries: the workspace's pick, else the fast model. */
+    mail: string | null;
     defaultImage: string | null;
     effort: AiEffort;
   };

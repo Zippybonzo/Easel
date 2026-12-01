@@ -32,8 +32,12 @@ export const GET = route(async (request) => {
     folderCounts(ctx),
     countDrafts(ctx),
     resolveAi(ctx.workspaceId, ctx.role).then(
-      (a) => !a.reason && !!a.features.autofill,
-      () => false,
+      (a) => ({
+        on: !a.reason && !!a.features.autofill,
+        model: a.models.mail ?? a.models.fast,
+        admin: ctx.role === "owner" || ctx.role === "admin",
+      }),
+      () => ({ on: false, model: null, admin: false }),
     ),
   ]);
   folders.drafts = { count: draftCount, unread: 0 };
@@ -60,7 +64,9 @@ export const GET = route(async (request) => {
     outlookConfigured: outlookConfigured(),
     gmailPush: !!env().GOOGLE_PUBSUB_TOPIC && !!env().GOOGLE_PUBSUB_TOKEN,
     workerSending: !!env().EMAIL,
-    ai,
+    ai: ai.on,
+    aiModel: ai.on ? ai.model : null,
+    aiAdmin: ai.admin,
     database:
       mailDb && homeWs
         ? {

@@ -62,7 +62,11 @@ export type AccountDTO = {
    */
   aliases?: { address: string; name: string | null }[];
   /** Bringing in the whole mailbox after connecting (Gmail). */
-  backfill?: { state: "running" | "done" | "error"; imported: number; error?: string | null } | null;
+  backfill?: {
+    state: "running" | "done" | "error";
+    imported: number;
+    error?: string | null;
+  } | null;
 };
 
 export type LabelDTO = {
@@ -300,6 +304,10 @@ export type MailBootstrap = {
   workerSending: boolean;
   /** AI is on for this member: Auto labels and drafting suggestions are available. */
   ai: boolean;
+  /** The model Auto labels run on (the workspace's Mail model), when AI is on. */
+  aiModel?: string | null;
+  /** The member can change that model (a workspace admin). */
+  aiAdmin?: boolean;
   /**
    * The member's Mail database: every email is a page in it. Lives in their home workspace
    * (mail follows the person), which may not be the workspace they are looking from.
