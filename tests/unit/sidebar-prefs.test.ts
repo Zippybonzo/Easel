@@ -172,7 +172,7 @@ describe("layouts", () => {
 
   it("starts with shortcuts, then sections, then the quieter rows, and no Bases", () => {
     const shown = ids(defaultSidebarPrefs().presets[0]!.items);
-    expect(shown.slice(0, 5)).toEqual(["search", "home", "chat", "calendar", "inbox"]);
+    expect(shown.slice(0, 6)).toEqual(["search", "home", "chat", "calendar", "mail", "inbox"]);
     expect(shown.slice(-3)).toEqual(["updates", "templates", "trash"]);
     expect(shown).not.toContain("new-page");
     expect(Object.keys(SIDEBAR_ITEMS)).not.toContain("bases");

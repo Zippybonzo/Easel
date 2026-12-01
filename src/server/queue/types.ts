@@ -76,6 +76,8 @@ export type Job =
       data: Record<string, unknown>;
     }
   | { type: "data_operation"; runId: string; databaseId: string }
+  | { type: "mail_sync"; accountId: string }
+  | { type: "mail_autolabel"; threadId: string; force?: boolean }
   | {
       type: "agent_run";
       agentId: string;
@@ -168,6 +170,10 @@ export const dedupKey = (job: Job): string | null => {
       return `agent_run:${job.runKey}`;
     case "easel_mention":
       return `easel_mention:${job.runKey}`;
+    case "mail_sync":
+      return `mail_sync:${job.accountId}`;
+    case "mail_autolabel":
+      return `mail_autolabel:${job.threadId}`;
     case "gc_files":
       return "gc_files";
     case "repeat_templates":
@@ -186,6 +192,8 @@ export const dedupWindowMs = (job: Job): number => {
     case "agent_run":
     case "easel_mention":
       return 120_000;
+    case "mail_sync":
+      return 20_000;
     default:
       return 5000;
   }

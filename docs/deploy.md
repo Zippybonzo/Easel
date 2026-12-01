@@ -53,6 +53,8 @@ npx wrangler secret put R2_ACCESS_KEY_ID
 npx wrangler secret put R2_SECRET_ACCESS_KEY
 npx wrangler secret put R2_BUCKET               # easel-files
 npx wrangler secret put TURNSTILE_SECRET_KEY    # optional: anonymous forms
+npx wrangler secret put GOOGLE_CLIENT_ID        # optional: connect Gmail in Mail (docs/mail.md)
+npx wrangler secret put GOOGLE_CLIENT_SECRET
 npx wrangler secret put UNSPLASH_ACCESS_KEY     # optional: Unsplash tab in the cover picker
 ```
 

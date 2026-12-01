@@ -26,6 +26,18 @@ export default {
     await runWithEnv(env, ctx, () => consumeBatch(batch as MessageBatch<Job>));
   },
 
+  // Mail routed to this Worker by Cloudflare Email Routing (see docs/mail.md).
+  async email(
+    message: ForwardableEmailMessage,
+    env: EaselEnv,
+    ctx: ExecutionContext,
+  ): Promise<void> {
+    await runWithEnv(env, ctx, async () => {
+      const { receiveEmail } = await import("../src/server/mail/inbound");
+      await receiveEmail(message);
+    });
+  },
+
   async scheduled(event: ScheduledController, env: EaselEnv, ctx: ExecutionContext): Promise<void> {
     ctx.waitUntil(runWithEnv(env, ctx, () => runScheduled(event.cron)));
   },

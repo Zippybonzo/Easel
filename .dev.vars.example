@@ -63,3 +63,7 @@ MULTI_TENANCY=
 
 # Local profiling only: "1" logs one [perf] line per request (D1 statements, rows read/written, KV and Durable Object calls) and [perf-do] lines for Durable Object wakes, messages and snapshot writes.
 EASEL_PERF_LOG=
+
+# Mail (docs/mail.md): connecting Gmail accounts
+GOOGLE_CLIENT_ID=
+GOOGLE_CLIENT_SECRET=

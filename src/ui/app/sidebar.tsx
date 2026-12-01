@@ -5,6 +5,7 @@ import { openAgent } from "@/ai/open";
 import { EaselAgentFace } from "@/ui/ai/agent-avatar";
 import { useAgentUnread } from "@/ui/ai/agent/panel-state";
 import { SidebarAgentRows } from "@/ui/ai/agent/sidebar-agents";
+import { useMailUnread } from "@/ui/mail/unread";
 
 import { SidebarViewItem } from "@/database/ui/sidebar-view-item";
 import { cn } from "@/lib/cn";
@@ -54,6 +55,7 @@ import {
   Link2,
   Lock,
   LogOut,
+  Mail,
   MessageSquarePlus,
   MoreHorizontal,
   PanelLeft,
@@ -1017,7 +1019,8 @@ export const Sidebar = memo(function Sidebar({
   const canChat = ai.can("agent") && !guest;
   const chatUnread = useAgentUnread(canChat);
   const homePath = workspacePath(workspace.slug);
-  const screenPath = (screen: "calendar" | "updates" | "templates") =>
+  const mailUnread = useMailUnread();
+  const screenPath = (screen: "calendar" | "mail" | "updates" | "templates") =>
     workspacePath(workspace.slug, screen);
 
   const renderItem = (id: SidebarItemId): React.ReactNode => {
@@ -1099,6 +1102,17 @@ export const Sidebar = memo(function Sidebar({
             label="Calendar"
             href={screenPath("calendar")}
             active={isWorkspaceScreen(pathname, workspace.slug, "calendar")}
+          />
+        );
+      case "mail":
+        return (
+          <NavLink
+            key={id}
+            icon={<Mail size={16} />}
+            label="Mail"
+            href={screenPath("mail")}
+            active={isWorkspaceScreen(pathname, workspace.slug, "mail")}
+            badge={mailUnread}
           />
         );
       case "inbox":

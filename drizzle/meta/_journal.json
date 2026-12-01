@@ -211,6 +211,13 @@
       "when": 1794900000000,
       "tag": "0029_restrictions_suggestions",
       "breakpoints": true
+    },
+    {
+      "idx": 30,
+      "version": "6",
+      "when": 1794905000000,
+      "tag": "0030_mail",
+      "breakpoints": true
     }
   ]
 }

@@ -257,8 +257,12 @@ export async function sendDueReminders(): Promise<number> {
   return sent + (await sendInlineReminders(now));
 }
 
+/** Pulls new mail for connected Gmail inboxes; open tabs also sync themselves every minute. */
+export const MAIL_SYNC_CRON = "*/10 * * * *";
+
 export async function runScheduled(cron: string): Promise<void> {
-  if (cron === "0 3 * * *") await runDailyCron();
+  if (cron === MAIL_SYNC_CRON) await (await import("../mail/sync")).queueDueSyncs();
+  else if (cron === "0 3 * * *") await runDailyCron();
   else await runHourlyCron();
 }
 

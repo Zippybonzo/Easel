@@ -136,6 +136,18 @@ export async function handleJob(job: Job): Promise<void> {
       const { handleDescribeRowsJob } = await import("../ai/describe-records-job");
       return handleDescribeRowsJob(job);
     }
+    case "mail_sync": {
+      const account = await db().query.mailAccounts.findFirst({
+        where: (a, { eq: is }) => is(a.id, job.accountId),
+      });
+      if (!account) return;
+      const { syncAccount } = await import("../mail/sync");
+      return void (await syncAccount(account));
+    }
+    case "mail_autolabel": {
+      const { autolabelThread } = await import("../mail/ai");
+      return void (await autolabelThread(job.threadId, job.force));
+    }
     default:
       return;
   }

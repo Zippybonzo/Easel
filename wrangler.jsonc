@@ -123,14 +123,19 @@
       }
     ]
   },
+  // Sends from worker addresses (Mail). The sender domain must be onboarded to Email Service;
+  // inbound mail needs no binding: an Email Routing rule points the address at this Worker.
+  "send_email": [{ "name": "EMAIL" }],
   "triggers": {
-    "crons": ["0 3 * * *", "15 * * * *"]
+    "crons": ["0 3 * * *", "15 * * * *", "*/10 * * * *"]
   },
   "vars": {
     "APP_URL": "https://easel.zippee.me",
     "WORKSPACE_DISCORD_GUILD_ID": "1050961546592915516",
     "PLATFORM_ADMIN_DISCORD_IDS": "1125518069482139658",
     "MULTI_TENANCY": "on",
+    // Domains members can claim mail addresses on (comma separated). See docs/mail.md.
+    "MAIL_DOMAINS": "zippee.me",
     "CF_IMAGES_ENABLED": "false",
     // Not a secret. The account that per-base D1 databases are created in (Bases); the
     // CLOUDFLARE_D1_API_TOKEN secret is the token for it.

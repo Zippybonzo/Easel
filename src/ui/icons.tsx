@@ -313,6 +313,8 @@ export const ZoomIn = /* @__PURE__ */ icon("ZoomIn", ph.MagnifyingGlassPlus_regu
 export const ZoomOut = /* @__PURE__ */ icon("ZoomOut", ph.MagnifyingGlassMinus_regular, "line");
 
 export const Archive = /* @__PURE__ */ icon("Archive", ph.Archive_regular, "line");
+export const Sparkles = /* @__PURE__ */ icon("Sparkles", ph.Sparkle_regular, "line");
+export const Tag = /* @__PURE__ */ icon("Tag", ph.Tag_regular, "line");
 export const KeyRound = /* @__PURE__ */ icon("KeyRound", ph.Key_regular, "line");
 export const Play = /* @__PURE__ */ icon("Play", ph.Play_regular, "line");
 export const Plug = /* @__PURE__ */ icon("Plug", ph.PlugsConnected_regular, "line");

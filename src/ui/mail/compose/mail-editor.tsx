@@ -1,0 +1,371 @@
+"use client";
+
+import { Callout, Divider } from "@/editor/blocks";
+import { CheckListItem } from "@/editor/blocks/check-list";
+import { SlashMenu } from "@/editor/suggestion-menu";
+import { cn } from "@/lib/cn";
+import { blocksPlainText } from "@/lib/mail/html";
+import { uploadFile } from "@/lib/upload";
+import { useTheme } from "@/ui/app/providers";
+import {
+  Code2,
+  Heading1,
+  Heading2,
+  Heading3,
+  Image as ImageIcon,
+  List,
+  ListOrdered,
+  MessageSquare,
+  Minus,
+  PenLine,
+  Quote,
+  Scissors,
+  SquareCheck,
+  Table2,
+  Type,
+} from "@/ui/icons";
+import {
+  BlockNoteSchema,
+  defaultBlockSpecs,
+  defaultInlineContentSpecs,
+  defaultStyleSpecs,
+} from "@blocknote/core";
+import { useCreateBlockNote } from "@blocknote/react";
+import { SuggestionMenuController } from "@blocknote/react";
+import { BlockNoteView } from "@blocknote/shadcn";
+import "@blocknote/shadcn/style.css";
+import { useEffect, useMemo, useRef } from "react";
+
+/**
+ * The block editor behind the compose window: the same BlockNote and the same page theme as a
+ * page, without the page's machinery (no Yjs, no comments, no drag handles). Only blocks that
+ * survive the trip into someone's inbox are here; `blocksToEmail` (src/lib/mail/html.ts) knows
+ * how to write each one.
+ */
+export const mailSchema = BlockNoteSchema.create({
+  blockSpecs: {
+    paragraph: defaultBlockSpecs.paragraph,
+    heading: defaultBlockSpecs.heading,
+    quote: defaultBlockSpecs.quote,
+    bulletListItem: defaultBlockSpecs.bulletListItem,
+    numberedListItem: defaultBlockSpecs.numberedListItem,
+    checkListItem: CheckListItem(),
+    codeBlock: defaultBlockSpecs.codeBlock,
+    table: defaultBlockSpecs.table,
+    image: defaultBlockSpecs.image,
+    divider: Divider(),
+    callout: Callout(),
+  },
+  inlineContentSpecs: { ...defaultInlineContentSpecs },
+  styleSpecs: { ...defaultStyleSpecs },
+});
+
+export type MailEditorHandle = {
+  /** Replaces the current empty line, or goes after the current block. */
+  insert: (blocks: unknown[]) => void;
+  focus: (where?: "start" | "end") => void;
+  blocks: () => unknown[];
+  /** Replaces the old signature at the foot of the body with the new one, if it is still there. */
+  swapSignature: (previous: unknown[] | null, next: unknown[] | null) => void;
+};
+
+type Item = {
+  key: string;
+  title: string;
+  group: string;
+  subtext: string;
+  aliases?: string[];
+  icon: React.ReactNode;
+  onItemClick: () => void;
+};
+
+const BLOCKS = "Basic blocks";
+
+/** The same blocks, minus the ids the editor mints, so a snippet can be dropped in twice. */
+export function stripIds(blocks: unknown[]): any[] {
+  return blocks.map((b: any) => {
+    const { id: _id, ...rest } = b ?? {};
+    const content = rest.content;
+    if (content?.type === "tableContent")
+      return { ...rest, children: stripIds(rest.children ?? []) };
+    return { ...rest, children: stripIds(rest.children ?? []) };
+  });
+}
+
+const isEmptyLine = (block: any) =>
+  !block.content || (Array.isArray(block.content) && block.content.length === 0);
+
+function insertBlocks(editor: any, blocks: any[]) {
+  if (!blocks.length) return;
+  const current = editor.getTextCursorPosition().block;
+  const inserted =
+    isEmptyLine(current) && current.type === "paragraph"
+      ? editor.replaceBlocks([current], blocks).insertedBlocks
+      : editor.insertBlocks(blocks, current, "after");
+  const last = inserted?.[inserted.length - 1];
+  if (!last) return;
+  const hasInline = editor.schema.blockSchema[last.type]?.content === "inline";
+  if (hasInline) editor.setTextCursorPosition(last, "end");
+  else {
+    const [next] = editor.insertBlocks([{ type: "paragraph" }], last, "after");
+    if (next) editor.setTextCursorPosition(next, "start");
+  }
+}
+
+const sigText = (blocks: unknown[] | null | undefined) =>
+  blocksPlainText(blocks ?? [])
+    .replace(/\s+/g, " ")
+    .trim();
+
+function swapSignature(editor: any, previous: unknown[] | null, next: unknown[] | null) {
+  const doc: any[] = editor.document;
+  // A trailing empty line is the editor's own.
+  const top = doc.slice();
+  while (top.length && blocksPlainText([top[top.length - 1]]) === "" && top.length > 1) top.pop();
+  if (previous?.length) {
+    const want = sigText(previous);
+    for (let k = Math.min(previous.length + 1, top.length); k >= 1; k--) {
+      const tail = top.slice(top.length - k);
+      if (sigText(tail) === want) {
+        editor.removeBlocks(tail);
+        break;
+      }
+    }
+  }
+  if (next?.length) {
+    const last = editor.document[editor.document.length - 1];
+    editor.insertBlocks(stripIds(next), last, "after");
+  }
+}
+
+export function MailEditor({
+  initialBlocks,
+  onChange,
+  snippets = [],
+  signature,
+  autoFocus,
+  onSubmit,
+  editorRef,
+  className,
+}: {
+  initialBlocks?: unknown[];
+  onChange?: (blocks: unknown[]) => void;
+  snippets?: { id: string; name: string; blocks: unknown[] }[];
+  signature?: unknown[] | null;
+  autoFocus?: boolean;
+  /** ⌘/Ctrl+Enter inside the body. */
+  onSubmit?: () => void;
+  editorRef?: React.MutableRefObject<MailEditorHandle | null>;
+  className?: string;
+}) {
+  const { theme } = useTheme();
+  const editor = useCreateBlockNote(
+    {
+      schema: mailSchema,
+      initialContent: initialBlocks?.length ? (stripIds(initialBlocks) as any) : undefined,
+      uploadFile: async (file: File) => `/api/files/${await uploadFile(file)}`,
+      trailingBlock: true,
+    },
+    [],
+  );
+
+  const onChangeRef = useRef(onChange);
+  onChangeRef.current = onChange;
+  const submitRef = useRef(onSubmit);
+  submitRef.current = onSubmit;
+
+  useEffect(() => {
+    if (!editorRef) return;
+    editorRef.current = {
+      insert: (blocks) => insertBlocks(editor, stripIds(blocks)),
+      focus: (where = "end") => {
+        const doc = editor.document;
+        const target = where === "start" ? doc[0] : doc[doc.length - 1];
+        if (target) editor.setTextCursorPosition(target, where);
+        editor.focus();
+      },
+      blocks: () => editor.document,
+      swapSignature: (previous, next) => swapSignature(editor, previous, next),
+    };
+    return () => {
+      editorRef.current = null;
+    };
+  }, [editor, editorRef]);
+
+  useEffect(() => {
+    if (autoFocus) editor.focus();
+  }, [autoFocus, editor]);
+
+  const items = useMemo<Item[]>(() => {
+    const add = (
+      key: string,
+      title: string,
+      subtext: string,
+      aliases: string[],
+      icon: React.ReactNode,
+      block: any,
+    ): Item => ({
+      key,
+      title,
+      group: BLOCKS,
+      subtext,
+      aliases,
+      icon,
+      onItemClick: () => insertBlocks(editor, [block]),
+    });
+    const list: Item[] = [
+      add("text", "Text", "Just start writing.", ["paragraph", "p"], <Type size={16} />, {
+        type: "paragraph",
+      }),
+      add("h1", "Heading 1", "Big section heading.", ["h1", "title"], <Heading1 size={16} />, {
+        type: "heading",
+        props: { level: 1 },
+      }),
+      add("h2", "Heading 2", "Medium section heading.", ["h2"], <Heading2 size={16} />, {
+        type: "heading",
+        props: { level: 2 },
+      }),
+      add("h3", "Heading 3", "Small section heading.", ["h3"], <Heading3 size={16} />, {
+        type: "heading",
+        props: { level: 3 },
+      }),
+      add(
+        "bullet",
+        "Bulleted list",
+        "A simple bulleted list.",
+        ["ul", "bullets"],
+        <List size={16} />,
+        {
+          type: "bulletListItem",
+        },
+      ),
+      add(
+        "number",
+        "Numbered list",
+        "A list with numbering.",
+        ["ol", "numbers"],
+        <ListOrdered size={16} />,
+        {
+          type: "numberedListItem",
+        },
+      ),
+      add(
+        "todo",
+        "To-do list",
+        "Track tasks with a checklist.",
+        ["checkbox", "task"],
+        <SquareCheck size={16} />,
+        {
+          type: "checkListItem",
+        },
+      ),
+      add("quote", "Quote", "Capture a quote.", ["blockquote"], <Quote size={16} />, {
+        type: "quote",
+      }),
+      add(
+        "callout",
+        "Callout",
+        "Make writing stand out.",
+        ["note", "tip"],
+        <MessageSquare size={16} />,
+        {
+          type: "callout",
+          props: { color: "gray", icon: "💡" },
+        },
+      ),
+      add("code", "Code", "Capture a code snippet.", ["codeblock"], <Code2 size={16} />, {
+        type: "codeBlock",
+      }),
+      add(
+        "divider",
+        "Divider",
+        "Visually divide blocks.",
+        ["hr", "line", "separator"],
+        <Minus size={16} />,
+        {
+          type: "divider",
+        },
+      ),
+      add("table", "Table", "Add a simple table.", ["grid"], <Table2 size={16} />, {
+        type: "table",
+        content: {
+          type: "tableContent",
+          rows: [{ cells: [[], [], []] }, { cells: [[], [], []] }],
+        },
+      }),
+      {
+        key: "image",
+        title: "Image",
+        group: BLOCKS,
+        subtext: "Upload or paste an image.",
+        aliases: ["picture", "photo", "upload"],
+        icon: <ImageIcon size={16} />,
+        onItemClick: () => insertBlocks(editor, [{ type: "image" }]),
+      },
+    ];
+    for (const snippet of snippets)
+      list.push({
+        key: `snippet:${snippet.id}`,
+        title: `Snippet: ${snippet.name}`,
+        group: "Snippets",
+        subtext: "Insert this saved reply.",
+        aliases: [snippet.name, "snippet"],
+        icon: <Scissors size={16} />,
+        onItemClick: () => insertBlocks(editor, stripIds(snippet.blocks)),
+      });
+    if (signature?.length)
+      list.push({
+        key: "signature",
+        title: "Signature",
+        group: "Snippets",
+        subtext: "Add your signature here.",
+        aliases: ["sign", "sig"],
+        icon: <PenLine size={16} />,
+        onItemClick: () => insertBlocks(editor, stripIds(signature)),
+      });
+    return list;
+  }, [editor, snippets, signature]);
+
+  return (
+    <div
+      className={cn("easel-editor easel-mail-editor", className)}
+      data-font="default"
+      data-small-text="true"
+    >
+      <BlockNoteView
+        editor={editor}
+        theme={theme === "system" ? undefined : theme}
+        slashMenu={false}
+        sideMenu={false}
+        comments={false}
+        className="easel-blocknote"
+        onChange={() => onChangeRef.current?.(editor.document)}
+        onKeyDownCapture={(e) => {
+          if ((e.metaKey || e.ctrlKey) && e.key === "Enter") {
+            e.preventDefault();
+            e.stopPropagation();
+            submitRef.current?.();
+          }
+        }}
+      >
+        <SuggestionMenuController<(query: string) => Promise<Item[]>>
+          triggerCharacter="/"
+          suggestionMenuComponent={SlashMenu as any}
+          onItemClick={(item) => item.onItemClick()}
+          getItems={async (query) => {
+            const q = query.trim().toLowerCase();
+            if (!q)
+              return items
+                .filter((i) => i.group !== "Snippets" || i.key !== "signature")
+                .slice(0, 40);
+            return items.filter(
+              (i) =>
+                i.title.toLowerCase().includes(q) ||
+                i.aliases?.some((a) => a.toLowerCase().includes(q)),
+            );
+          }}
+        />
+      </BlockNoteView>
+    </div>
+  );
+}

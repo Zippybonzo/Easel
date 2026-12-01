@@ -12,6 +12,7 @@ export const SIDEBAR_ITEMS = {
   home: { label: "Home", kind: "nav" },
   chat: { label: "Chat", kind: "nav" },
   calendar: { label: "Calendar", kind: "nav" },
+  mail: { label: "Mail", kind: "nav" },
   inbox: { label: "Inbox", kind: "nav" },
   "new-page": { label: "New page", kind: "nav" },
   "new-chat": { label: "New chat", kind: "nav" },

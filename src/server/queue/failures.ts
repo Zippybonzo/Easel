@@ -37,6 +37,8 @@ export async function jobWorkspaceId(job: Job): Promise<string | null> {
     [payload.databaseId, "SELECT workspace_id FROM pages WHERE id = ?"],
     [payload.targetId, "SELECT workspace_id FROM pages WHERE id = ?"],
     [payload.fileId, "SELECT workspace_id FROM files WHERE id = ?"],
+    [payload.accountId, "SELECT workspace_id FROM mail_accounts WHERE id = ?"],
+    [payload.threadId, "SELECT workspace_id FROM mail_threads WHERE id = ?"],
     [payload.importJobId, "SELECT workspace_id FROM import_jobs WHERE id = ?"],
     [
       payload.formViewId,

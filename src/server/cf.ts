@@ -38,6 +38,32 @@ export type EaselEnv = {
   OPENROUTER_API_KEY?: string;
   /** Override for tests and local mocks (scripts/mock-openrouter.ts). */
   OPENROUTER_BASE_URL?: string;
+  /** Google OAuth client for connecting Gmail inboxes (Mail). Without it only worker addresses work. */
+  GOOGLE_CLIENT_ID?: string;
+  GOOGLE_CLIENT_SECRET?: string;
+  /** Domains the Worker receives mail for and members can claim addresses on ("zippee.me"). */
+  MAIL_DOMAINS?: string;
+  /** Cloudflare Email Service binding (`send_email`): sends from worker addresses. */
+  EMAIL?: {
+    send(message: {
+      from: string | { email: string; name: string };
+      to?: string | string[] | { email: string; name: string }[];
+      cc?: string[];
+      bcc?: string[];
+      subject: string;
+      html?: string;
+      text?: string;
+      replyTo?: string;
+      headers?: Record<string, string>;
+      attachments?: {
+        content: string | ArrayBuffer | ArrayBufferView;
+        filename: string;
+        type: string;
+        disposition: "attachment" | "inline";
+        contentId?: string;
+      }[];
+    }): Promise<{ messageId: string }>;
+  };
   /** "1" logs per-request D1/KV/DO counts; see src/server/perf-log.ts. */
   EASEL_PERF_LOG?: string;
 };

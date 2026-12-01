@@ -5,6 +5,7 @@ export const WORKSPACE_SCREENS = [
   "updates",
   "templates",
   "calendar",
+  "mail",
   "settings",
 ] as const;
 
