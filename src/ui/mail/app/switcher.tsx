@@ -218,12 +218,7 @@ export function MailSwitcher({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent
-        maxWidth={620}
-        hideClose
-        className="top-[18%] translate-y-0"
-        aria-describedby={undefined}
-      >
+      <DialogContent maxWidth={620} hideClose aria-describedby={undefined}>
         <DialogPrimitive.Title className="sr-only">Mail quick switcher</DialogPrimitive.Title>
         <div className="flex items-center gap-2 border-b border-[var(--border)] px-4">
           <Search size={17} className="text-[var(--text-tertiary)]" />

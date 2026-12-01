@@ -24,6 +24,17 @@ img[data-blocked-src]{display:inline-block;min-width:24px;min-height:24px;backgr
 `;
 
 /**
+ * Dark mode for any email, as mail apps do it: the whole message is inverted and hue-rotated
+ * (so its own colours turn dark but keep their hues), and pictures are turned back so photos and
+ * logos look as sent. The page behind is #e6e6e6, which lands on the app's dark grey (#191919).
+ */
+const DARK_CSS = `
+html{background:#e6e6e6;filter:invert(1) hue-rotate(180deg)}
+img,video,picture,svg,canvas,iframe,[style*="background-image"],[background]{filter:invert(1) hue-rotate(180deg)}
+img[data-blocked-src]{filter:none}
+`;
+
+/**
  * One message's body. The sender's HTML is sanitised (sanitize.ts) and shown in an iframe that
  * has no scripts, no forms and a CSP of its own, sized to its content so it reads like part of
  * the page. Remote images wait for a click; trimmed quoted replies wait for another.
@@ -49,8 +60,8 @@ export function MessageBody({ message, dark }: { message: MessageDTO; dark: bool
     () =>
       `<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data: 'self'${
         allowImages ? " https: http:" : ""
-      }; style-src 'unsafe-inline'; font-src data:"><base target="_blank"><style>${FRAME_CSS}</style></head><body>${prepared.html}</body></html>`,
-    [prepared.html, allowImages],
+      }; style-src 'unsafe-inline'; font-src data:"><base target="_blank"><style>${FRAME_CSS}${dark ? DARK_CSS : ""}</style></head><body>${prepared.html}</body></html>`,
+    [prepared.html, allowImages, dark],
   );
 
   useEffect(() => {
@@ -110,7 +121,7 @@ export function MessageBody({ message, dark }: { message: MessageDTO; dark: bool
           </Button>
         </div>
       ) : null}
-      <div className={cn(dark && "rounded-[8px] bg-white px-4 py-3")}>
+      <div>
         <iframe
           ref={frame}
           title={`Message from ${message.from.name ?? message.from.address}`}
