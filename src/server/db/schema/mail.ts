@@ -26,6 +26,18 @@ export const mailAccounts = sqliteTable(
     refreshToken: text("refresh_token"),
     accessToken: text("access_token"),
     accessExpiresAt: text("access_expires_at"),
+    /**
+     * "active", or "pending" while a claimed worker address waits for a platform admin.
+     * Pending addresses receive nothing and cannot send.
+     */
+    status: text("status").notNull().default("active"),
+    requestedAt: text("requested_at"),
+    decidedBy: text("decided_by"),
+    decidedAt: text("decided_at"),
+    /** Provider settings (IMAP host, Outlook tenant…); secrets inside are sealed. */
+    configJson: json<Record<string, unknown>>("config_json"),
+    /** Gmail push (users.watch): when the subscription lapses and must be renewed. */
+    pushExpiresAt: text("push_expires_at"),
     syncState: text("sync_state").notNull().default("idle"),
     syncError: text("sync_error"),
     syncStartedAt: text("sync_started_at"),
@@ -121,12 +133,15 @@ export const mailMessages = sqliteTable(
       >("attachments_json").notNull(),
     /** The untouched message in R2, for mail received by the Worker. */
     rawKey: text("raw_key"),
+    /** This email's page in the member's Mail database. */
+    rowId: text("row_id"),
     createdAt: text("created_at").notNull(),
   },
   (t) => [
     index("mail_messages_thread_idx").on(t.threadId, t.sentAt),
     uniqueIndex("mail_messages_external_uq").on(t.accountId, t.externalId),
     index("mail_messages_header_idx").on(t.accountId, t.headerId),
+    index("mail_messages_row_idx").on(t.rowId),
   ],
 );
 
@@ -209,9 +224,19 @@ export const mailDrafts = sqliteTable(
     bccJson: json<unknown[]>("bcc_json").notNull(),
     subject: text("subject").notNull().default(""),
     blocksJson: json<unknown[]>("blocks_json").notNull(),
+    /** The draft's page in the Mail database (tagged Draft, or Scheduled). */
+    rowId: text("row_id"),
+    /** Send later: when it goes out. Null for an ordinary draft. */
+    sendAt: text("send_at"),
+    /** "scheduled" | "sending" | "failed" */
+    sendState: text("send_state"),
+    sendError: text("send_error"),
     ...timestamps,
   },
-  (t) => [index("mail_drafts_user_idx").on(t.workspaceId, t.userId, t.updatedAt)],
+  (t) => [
+    index("mail_drafts_user_idx").on(t.workspaceId, t.userId, t.updatedAt),
+    index("mail_drafts_send_idx").on(t.sendState, t.sendAt),
+  ],
 );
 
 export const mailContacts = sqliteTable(
@@ -225,4 +250,31 @@ export const mailContacts = sqliteTable(
     lastAt: text("last_at").notNull(),
   },
   (t) => [uniqueIndex("mail_contacts_pk").on(t.workspaceId, t.userId, t.address)],
+);
+
+/**
+ * A member's mail, wherever they are: the workspace their Mail database lives in (mail follows
+ * the person, so every workspace's Mail opens this one) and the ids of its managed properties.
+ */
+export const mailUsers = sqliteTable("mail_users", {
+  userId: text("user_id").primaryKey(),
+  workspaceId: text("workspace_id").notNull(),
+  databaseId: text("database_id"),
+  /** Role → property id, e.g. { subject, from, to, date, labels, state, source, inReplyTo… }. */
+  propsJson: json<Record<string, string>>("props_json"),
+  /** Platform-granted: may release or rename their own claimed addresses. */
+  manageAddresses: bool("manage_addresses").notNull().default(0),
+  ...timestamps,
+});
+
+/** Labels mirrored to a provider (a Gmail label, an Outlook category). */
+export const mailLabelRemote = sqliteTable(
+  "mail_label_remote",
+  {
+    accountId: text("account_id").notNull(),
+    labelId: text("label_id").notNull(),
+    remoteId: text("remote_id").notNull(),
+    createdAt: text("created_at").notNull(),
+  },
+  (t) => [uniqueIndex("mail_label_remote_pk").on(t.accountId, t.labelId)],
 );

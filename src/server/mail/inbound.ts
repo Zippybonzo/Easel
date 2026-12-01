@@ -36,7 +36,7 @@ async function accountFor(address: string): Promise<MailAccountRow | null> {
     address: string;
     name: string;
   }>(
-    "SELECT id, workspace_id, user_id, kind, address, name FROM mail_accounts WHERE kind = 'worker' AND address = ?",
+    "SELECT id, workspace_id, user_id, kind, address, name FROM mail_accounts WHERE kind = 'worker' AND status = 'active' AND address = ?",
     [normaliseAddress(address)],
   );
   return row

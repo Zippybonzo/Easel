@@ -144,6 +144,14 @@ export async function handleJob(job: Job): Promise<void> {
       const { syncAccount } = await import("../mail/sync");
       return void (await syncAccount(account));
     }
+    case "mail_mirror": {
+      const { mirrorThread } = await import("../mail/database");
+      return mirrorThread(job.threadId);
+    }
+    case "mail_rows_backfill": {
+      const { backfillRows } = await import("../mail/database");
+      return backfillRows(job.userId);
+    }
     case "mail_autolabel": {
       const { autolabelThread } = await import("../mail/ai");
       return void (await autolabelThread(job.threadId, job.force));

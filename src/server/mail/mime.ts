@@ -33,6 +33,15 @@ const encodeRecipient = (r: Recipient) =>
     ? `${encodeHeader(r.name)} <${r.address}>`
     : formatRecipient(r);
 
+export type MimeAttachment = {
+  filename: string;
+  type: string;
+  bytes: Uint8Array;
+  /** Inline parts are images the HTML refers to as `cid:<contentId>`. */
+  inline?: boolean;
+  contentId?: string | null;
+};
+
 export type MimeInput = {
   from: Recipient;
   to: Recipient[];
@@ -42,15 +51,22 @@ export type MimeInput = {
   html: string;
   text: string;
   messageId: string;
-  /** Images the HTML refers to as `cid:<contentId>`. */
+  attachments?: MimeAttachment[];
+  /** @deprecated use `attachments` with `inline: true`. */
   inline?: { contentId: string; filename: string; type: string; bytes: Uint8Array }[];
   inReplyTo?: string | null;
   references?: string[];
   date?: Date;
 };
 
+const safeName = (name: string) => encodeHeader(name.replace(/["\r\n]/g, "_"));
+
+/**
+ * multipart/mixed (files) ⊃ multipart/related (inline images) ⊃ multipart/alternative (text,
+ * html). Each layer only when there is something to put in it.
+ */
 export function buildMime(input: MimeInput): string {
-  const boundary = `=_easel_${crypto.randomUUID().replace(/-/g, "")}`;
+  const boundary = (tag: string) => `=_easel_${tag}_${crypto.randomUUID().replace(/-/g, "")}`;
   const headers: string[] = [
     `Date: ${(input.date ?? new Date()).toUTCString().replace("GMT", "+0000")}`,
     `From: ${encodeRecipient(input.from)}`,
@@ -58,32 +74,48 @@ export function buildMime(input: MimeInput): string {
   ];
   if (input.cc?.length) headers.push(`Cc: ${input.cc.map(encodeRecipient).join(", ")}`);
   if (input.bcc?.length) headers.push(`Bcc: ${input.bcc.map(encodeRecipient).join(", ")}`);
-  headers.push(`Subject: ${encodeHeader(input.subject)}`);
+  headers.push(`Subject: ${encodeHeader(input.subject.replace(/[\r\n]+/g, " "))}`);
   headers.push(`Message-ID: <${input.messageId}>`);
   if (input.inReplyTo) headers.push(`In-Reply-To: <${input.inReplyTo}>`);
   if (input.references?.length)
     headers.push(`References: ${input.references.map((r) => `<${r}>`).join(" ")}`);
   headers.push("MIME-Version: 1.0");
 
-  const part = (b: string, type: string, body: string) =>
-    `--${b}\r\nContent-Type: ${type}; charset=UTF-8\r\nContent-Transfer-Encoding: base64\r\n\r\n${wrap76(b64(new TextEncoder().encode(body)))}\r\n`;
-  const alternative = (b: string) =>
-    `${part(b, "text/plain", input.text)}${part(b, "text/html", input.html)}--${b}--\r\n`;
+  const all: MimeAttachment[] = [
+    ...(input.attachments ?? []),
+    ...(input.inline ?? []).map((i) => ({ ...i, inline: true })),
+  ];
+  const inline = all.filter((a) => a.inline && a.contentId);
+  const files = all.filter((a) => !(a.inline && a.contentId));
 
-  if (!input.inline?.length) {
-    headers.push(`Content-Type: multipart/alternative; boundary="${boundary}"`);
-    return `${headers.join("\r\n")}\r\n\r\n${alternative(boundary)}`;
-  }
-  // multipart/related holds the alternative body and the images the HTML points at.
-  const inner = `${boundary}_alt`;
-  headers.push(`Content-Type: multipart/related; boundary="${boundary}"`);
-  const images = input.inline
-    .map(
-      (img) =>
-        `--${boundary}\r\nContent-Type: ${img.type}; name="${encodeHeader(img.filename).replace(/"/g, "")}"\r\nContent-Transfer-Encoding: base64\r\nContent-ID: <${img.contentId}>\r\nContent-Disposition: inline; filename="${encodeHeader(img.filename).replace(/"/g, "")}"\r\n\r\n${wrap76(b64(img.bytes))}\r\n`,
-    )
-    .join("");
-  return `${headers.join("\r\n")}\r\n\r\n--${boundary}\r\nContent-Type: multipart/alternative; boundary="${inner}"\r\n\r\n${alternative(inner)}${images}--${boundary}--\r\n`;
+  const textPart = (type: string, body: string) =>
+    `Content-Type: ${type}; charset=UTF-8\r\nContent-Transfer-Encoding: base64\r\n\r\n${wrap76(b64(new TextEncoder().encode(body)))}\r\n`;
+  const filePart = (a: MimeAttachment) =>
+    `Content-Type: ${a.type}; name="${safeName(a.filename)}"\r\nContent-Transfer-Encoding: base64\r\n${
+      a.inline && a.contentId ? `Content-ID: <${a.contentId}>\r\n` : ""
+    }Content-Disposition: ${a.inline && a.contentId ? "inline" : "attachment"}; filename="${safeName(a.filename)}"\r\n\r\n${wrap76(b64(a.bytes))}\r\n`;
+  /** A multipart entity: its Content-Type header line and its body. */
+  const multipart = (subtype: string, parts: string[]) => {
+    const b = boundary(subtype.slice(0, 3));
+    return {
+      type: `Content-Type: multipart/${subtype}; boundary="${b}"`,
+      body: `${parts.map((p) => `--${b}\r\n${p}`).join("")}--${b}--\r\n`,
+    };
+  };
+
+  let entity = multipart("alternative", [
+    textPart("text/plain", input.text),
+    textPart("text/html", input.html),
+  ]);
+  if (inline.length)
+    entity = multipart("related", [
+      `${entity.type}\r\n\r\n${entity.body}`,
+      ...inline.map(filePart),
+    ]);
+  if (files.length)
+    entity = multipart("mixed", [`${entity.type}\r\n\r\n${entity.body}`, ...files.map(filePart)]);
+  headers.push(entity.type.replace(/^Content-Type: /, "Content-Type: "));
+  return `${headers.join("\r\n")}\r\n\r\n${entity.body}`;
 }
 
 /** Gmail wants the message base64url-encoded. */

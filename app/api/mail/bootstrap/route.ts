@@ -4,9 +4,12 @@ import { json, route } from "@/server/api/handler";
 import { env } from "@/server/cf";
 import { listAccounts, mailDomains } from "@/server/mail/accounts";
 import { requireMail } from "@/server/mail/context";
+import { ensureMailDatabase } from "@/server/mail/database";
 import { googleConfigured } from "@/server/mail/google";
+import { mailHome } from "@/server/mail/home";
 import { countDrafts, listLabels, listSnippets, listViews } from "@/server/mail/labels";
 import { folderCounts } from "@/server/mail/store";
+import { getWorkspaceById } from "@/server/tenancy/workspaces";
 
 export const GET = route(async () => {
   const ctx = await requireMail();
@@ -23,6 +26,8 @@ export const GET = route(async () => {
     ),
   ]);
   folders.drafts = { count: draftCount, unread: 0 };
+  const [mailDb, home] = await Promise.all([ensureMailDatabase(ctx.userId), mailHome(ctx.userId)]);
+  const homeWs = mailDb ? await getWorkspaceById(mailDb.workspaceId) : null;
   const body: MailBootstrap = {
     accounts,
     labels,
@@ -34,6 +39,20 @@ export const GET = route(async () => {
     googleConfigured: googleConfigured(),
     workerSending: !!env().EMAIL,
     ai,
+    database:
+      mailDb && homeWs
+        ? {
+            id: mailDb.databaseId,
+            workspaceId: mailDb.workspaceId,
+            workspaceSlug: homeWs.slug,
+            workspaceName: homeWs.name,
+            props: mailDb.prop,
+            states: mailDb.state,
+            sources: mailDb.source,
+          }
+        : null,
+    atHome: ctx.atHome,
+    manageAddresses: !!home?.manageAddresses,
   };
   return json(body);
 });

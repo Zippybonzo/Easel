@@ -1,4 +1,4 @@
-import { badRequest, conflict, notFound } from "@/lib/errors";
+import { badRequest, conflict, forbidden, notFound } from "@/lib/errors";
 import { newId } from "@/lib/ids";
 import { isValidLocalPart, parseMailDomains } from "@/lib/mail/addresses";
 import type { AccountDTO } from "@/lib/mail/types";
@@ -9,7 +9,8 @@ import { sealSecret } from "../ai/secrets";
 import { env } from "../cf";
 import { db, run } from "../db/client";
 import { mailAccounts } from "../db/schema";
-import { revokeGrant } from "./google";
+import { mailHome } from "./home";
+import { providerFor } from "./providers";
 import { type MailCtx, accountUnread } from "./store";
 
 export type AccountRecord = typeof mailAccounts.$inferSelect;
@@ -62,6 +63,7 @@ export function toAccountDTO(a: AccountRecord, unread = 0): AccountDTO {
   return {
     id: a.id,
     kind: a.kind as AccountDTO["kind"],
+    status: a.status === "pending" ? "pending" : "active",
     address: a.address,
     name: a.name,
     color: a.color,
@@ -150,6 +152,8 @@ export async function claimWorkerAddress(
     throw badRequest("Use letters, numbers, dots, dashes and underscores");
   if (RESERVED.has(local)) throw badRequest("That name is reserved");
   const mine = await listAccountRecords(ctx);
+  if (mine.some((a) => a.kind === "worker" && a.status === "pending"))
+    throw badRequest("You already have an address waiting for approval");
   if (mine.filter((a) => a.kind === "worker").length >= MAX_WORKER_ADDRESSES)
     throw badRequest(`You can have up to ${MAX_WORKER_ADDRESSES} addresses`);
   const address = `${local}@${domain}`;
@@ -167,7 +171,9 @@ export async function claimWorkerAddress(
         name: input.name?.trim() || local,
         color: nextColor(mine.map((a) => a.color)),
         position: mine.length,
-        lastSyncedAt: now,
+        // A worker address is permanent once granted, so a platform admin approves it first.
+        status: "pending",
+        requestedAt: now,
         createdAt: now,
         updatedAt: now,
       });
@@ -199,10 +205,31 @@ export async function updateAccount(
   return getAccount(ctx, id);
 }
 
-/** Removes the account and everything synced from it. Mail stays safe at the provider. */
+/**
+ * Removes the account and everything synced from it. Mail stays safe at the provider.
+ * A granted worker address is permanent: only a platform admin, or a member a platform admin
+ * has authorised, can release it. A request still waiting can always be withdrawn.
+ */
 export async function disconnectAccount(ctx: MailCtx, id: string): Promise<void> {
   const account = await getAccount(ctx, id);
-  if (account.kind === "gmail") await revokeGrant(account);
+  if (account.kind === "worker" && account.status === "active") {
+    const home = await mailHome(ctx.userId);
+    if (!home?.manageAddresses)
+      throw forbidden("Addresses are permanent. Ask a platform admin to release it.");
+  }
+  await removeAccount(account);
+}
+
+/** Deletes an account and its mail, rows and stored files. No permission checks. */
+export async function removeAccount(account: AccountRecord): Promise<void> {
+  const id = account.id;
+  const ctx = { workspaceId: account.workspaceId, userId: account.userId };
+  await providerFor(account)
+    .disconnect?.(account)
+    .catch(() => {});
+  // Its emails' pages leave the Mail database with it.
+  const { removeRowsOfAccount } = await import("./database");
+  await removeRowsOfAccount(account);
   await run(
     "DELETE FROM mail_thread_labels WHERE thread_id IN (SELECT id FROM mail_threads WHERE account_id = ?)",
     [id],

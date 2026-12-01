@@ -63,6 +63,8 @@ export async function setPropertyValues(
     automationDepth?: number;
     props?: Map<string, PropertyDTO>;
     previousCache?: Record<string, unknown> | null;
+    /** "mail": Mail mirroring its own state into a Mail database; not echoed back to Mail. */
+    source?: "mail";
   } = {},
 ): Promise<SetValuesResult> {
   const [props, existingRows, previousCache] = await Promise.all([
@@ -214,6 +216,12 @@ export async function setPropertyValues(
       actorId,
       depth: options.automationDepth,
     });
+
+  // An edit to a Mail database row (State, Labels…) is an action on that email.
+  if (options.source !== "mail" && Object.keys(changed).length) {
+    const { onMailRowEdited } = await import("../../mail/database");
+    await onMailRowEdited(databaseId, pageId, changed, actorId ?? null);
+  }
 
   return { applied, createdOptions, title: newTitle, synced };
 }

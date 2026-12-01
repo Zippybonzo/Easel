@@ -58,6 +58,7 @@ const accounts: AccountDTO[] = [
     name: "Me",
     color: "green",
     signature: null,
+    status: "active",
     syncState: "idle",
     syncError: null,
     lastSyncedAt: null,

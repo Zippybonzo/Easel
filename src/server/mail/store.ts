@@ -14,6 +14,7 @@ import { and, eq, inArray } from "drizzle-orm";
 import { all, db, first, run } from "../db/client";
 import { chunked, placeholders } from "../db/in-list";
 import { mailContacts, mailMessages, mailThreads } from "../db/schema";
+import { enqueue } from "../queue/producer";
 
 /** Threads and messages: reading, writing and the rules for which folder a thread is in. */
 
@@ -23,7 +24,7 @@ export type MailAccountRow = {
   id: string;
   workspaceId: string;
   userId: string;
-  kind: "gmail" | "worker";
+  kind: import("@/lib/mail/types").MailAccountKind;
   address: string;
   name: string;
 };
@@ -365,6 +366,8 @@ export async function refreshThread(
       ...flags,
     })
     .where(eq(mailThreads.id, threadId));
+  // Its emails' pages catch up in the background (queue): sync and inbound stay quick.
+  await enqueue({ type: "mail_mirror", threadId, force: true });
 }
 
 export async function noteContacts(ctx: MailCtx, people: Recipient[], at: string): Promise<void> {

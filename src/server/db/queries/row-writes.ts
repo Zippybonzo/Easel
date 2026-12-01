@@ -71,6 +71,8 @@ export async function createRow(input: {
    * automations leave it off.
    */
   notifyAssignees?: boolean;
+  /** Rows that mirror something outside the workspace's pages (Mail) don't count to quota. */
+  skipQuota?: boolean;
 }): Promise<RowDTO> {
   const row = await insertRow(input);
   if (input.notifyAssignees && !input.isTemplate && row) {
@@ -119,6 +121,7 @@ async function insertRow(input: Parameters<typeof createRow>[0]): Promise<RowDTO
     actorId: input.actorId,
     sortIndex: await sortSlot(input.databaseId, input.index),
     isTemplate: input.isTemplate,
+    skipQuota: input.skipQuota,
   });
 
   const props = await loadProperties(input.databaseId);
@@ -174,6 +177,8 @@ export async function updateRowValues(
      * otherwise each newly assigned person is notified for this row.
      */
     assignments?: RowAssignments[];
+    /** See `setPropertyValues`. */
+    source?: "mail";
   } = {},
 ): Promise<RowDTO | null> {
   const page =
@@ -188,6 +193,7 @@ export async function updateRowValues(
     props,
     inline: !loaded.quiet,
     previousCache: page.propertiesCacheJson ?? null,
+    source: loaded.source,
   });
   const assigned = rowAssignments(pageId, props, peopleBefore, applied, actorId);
   if (assigned) {

@@ -18,6 +18,14 @@ import { nowIso } from "@/lib/time";
 import { and, asc, desc, eq } from "drizzle-orm";
 import { all, db, run } from "../db/client";
 import { mailDrafts, mailLabels, mailSnippets, mailViews } from "../db/schema";
+import {
+  createLabelOption,
+  deleteLabelOption,
+  dropDraftRow,
+  mirrorDraft,
+  reconcileLabels,
+  updateLabelOption,
+} from "./database";
 import { type MailCtx, countThreads } from "./store";
 
 /** Labels, views, snippets, drafts and contacts: the member's own organisation of their mail. */
@@ -31,6 +39,8 @@ const colour = (c: string | undefined) =>
 // ── Labels ──────────────────────────────────────────────────────────────────
 
 export async function listLabels(ctx: MailCtx): Promise<LabelDTO[]> {
+  // The Labels property's options are the labels: pick up any made or renamed on the database.
+  await reconcileLabels(ctx.userId, ctx.workspaceId);
   const rows = await db()
     .select()
     .from(mailLabels)
@@ -65,8 +75,15 @@ function cleanLabel(input: LabelInput) {
 
 export async function createLabel(ctx: MailCtx, input: LabelInput): Promise<string> {
   const clean = cleanLabel(input);
-  const id = newId();
   const now = nowIso();
+  const taken = await db()
+    .select({ id: mailLabels.id })
+    .from(mailLabels)
+    .where(and(mine(mailLabels, ctx), eq(mailLabels.name, clean.name)))
+    .get();
+  if (taken) throw conflict("You already have a label with that name");
+  // A label is an option of the Mail database's Labels property, and shares its id.
+  const id = await createLabelOption(ctx.userId, clean.name, clean.color);
   const position = (await db().select().from(mailLabels).where(mine(mailLabels, ctx))).length;
   try {
     await db()
@@ -102,6 +119,8 @@ export async function updateLabel(
       .update(mailLabels)
       .set({ ...clean, updatedAt: nowIso() })
       .where(eq(mailLabels.id, id));
+    if (clean.name !== existing.name || clean.color !== existing.color)
+      await updateLabelOption(ctx.userId, id, { name: clean.name, color: clean.color });
   } catch (e) {
     if (/UNIQUE|constraint/i.test(String((e as Error)?.message)))
       throw conflict("You already have a label with that name");
@@ -116,6 +135,7 @@ export async function deleteLabel(ctx: MailCtx, id: string): Promise<void> {
     .where(and(eq(mailLabels.id, id), mine(mailLabels, ctx)))
     .get();
   if (!existing) return;
+  await deleteLabelOption(ctx.userId, id);
   await run("DELETE FROM mail_thread_labels WHERE label_id = ?", [id]);
   await db().delete(mailLabels).where(eq(mailLabels.id, id));
 }
@@ -340,13 +360,31 @@ export async function saveDraft(ctx: MailCtx, id: string, input: DraftInput): Pr
     await db()
       .insert(mailDrafts)
       .values({ id, ...ctx, ...values, createdAt: now });
-  return toDraft({ ...(existing ?? { id, ...ctx, createdAt: now }), ...values });
+  // Drafts are pages in the Mail database too (State: Draft).
+  await mirrorDraft(id);
+  return toDraft({
+    ...(existing ?? {
+      id,
+      ...ctx,
+      createdAt: now,
+      rowId: null,
+      sendAt: null,
+      sendState: null,
+      sendError: null,
+    }),
+    ...values,
+  });
 }
 
 export async function deleteDraft(ctx: MailCtx, id: string): Promise<void> {
-  await db()
-    .delete(mailDrafts)
-    .where(and(eq(mailDrafts.id, id), mine(mailDrafts, ctx)));
+  const existing = await db()
+    .select()
+    .from(mailDrafts)
+    .where(and(eq(mailDrafts.id, id), mine(mailDrafts, ctx)))
+    .get();
+  if (!existing) return;
+  await db().delete(mailDrafts).where(eq(mailDrafts.id, id));
+  await dropDraftRow(existing.rowId, ctx.userId);
 }
 
 // ── Contacts ────────────────────────────────────────────────────────────────

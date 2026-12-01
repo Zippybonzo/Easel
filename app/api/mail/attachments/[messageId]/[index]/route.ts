@@ -1,9 +1,8 @@
 import { notFound } from "@/lib/errors";
 import { route } from "@/server/api/handler";
-import { env } from "@/server/cf";
 import { db } from "@/server/db/client";
 import { requireMail } from "@/server/mail/context";
-import { gmailAttachment } from "@/server/mail/sync";
+import { providerFor } from "@/server/mail/providers";
 
 /** Renders inline only what can't run script. Everything else downloads. */
 const INLINE = /^(image\/(png|jpe?g|gif|webp|avif)|application\/pdf|text\/plain)$/i;
@@ -26,19 +25,11 @@ export const GET = route(async (_request, { params }) => {
   });
   if (!account) throw notFound("Attachment not found");
 
-  let body: BodyInit;
-  if (account.kind === "worker") {
-    const object = await env().FILES.get(attachment.ref);
-    if (!object) throw notFound("Attachment not found");
-    body = object.body;
-  } else {
-    if (!message.externalId) throw notFound("Attachment not found");
-    body = (await gmailAttachment(
-      account,
-      message.externalId,
-      attachment.ref,
-    )) as unknown as BodyInit;
-  }
+  const body = await providerFor(account)
+    .attachment(account, message, attachment.ref)
+    .catch(() => {
+      throw notFound("Attachment not found");
+    });
   const inline = INLINE.test(attachment.type);
   return new Response(body, {
     headers: {

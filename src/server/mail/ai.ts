@@ -141,5 +141,7 @@ export async function summarizeThread(
   });
   const summary = text.replace(/^["'\s]+|["'\s]+$/g, "").slice(0, 300);
   await run("UPDATE mail_threads SET summary = ? WHERE id = ?", [summary, threadId]);
+  const { mirrorThread } = await import("./database");
+  await mirrorThread(threadId);
   return summary;
 }

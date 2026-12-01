@@ -34,12 +34,16 @@
  *   GET    /attachments/:messageId/:index  → the file
  */
 
-export type MailAccountKind = "gmail" | "worker";
+/** "retired": an address handed to someone else; its old mail stays, read-only. */
+export type MailAccountKind = "gmail" | "worker" | "outlook" | "imap" | "retired";
+export type MailAccountStatus = "active" | "pending";
 export type MailSyncState = "idle" | "syncing" | "error" | "needs_reauth";
 
 export type AccountDTO = {
   id: string;
   kind: MailAccountKind;
+  /** "pending" while a claimed address waits for a platform admin. */
+  status: MailAccountStatus;
   address: string;
   name: string;
   color: string;
@@ -259,6 +263,45 @@ export type MailBootstrap = {
   workerSending: boolean;
   /** AI is on for this member: Auto labels and drafting suggestions are available. */
   ai: boolean;
+  /**
+   * The member's Mail database: every email is a page in it. Lives in their home workspace
+   * (mail follows the person), which may not be the workspace they are looking from.
+   */
+  database: MailDatabaseInfo | null;
+  /** Looking from the home workspace (the database can be shown in place). */
+  atHome: boolean;
+  /** A platform admin has authorised this member to release their own addresses. */
+  manageAddresses: boolean;
+};
+
+export type MailDatabaseInfo = {
+  id: string;
+  workspaceId: string;
+  workspaceSlug: string;
+  workspaceName: string;
+  /** Property ids by role, for building filters and reading rows. */
+  props: Record<
+    | "subject"
+    | "from"
+    | "fromAddress"
+    | "to"
+    | "cc"
+    | "date"
+    | "labels"
+    | "state"
+    | "source"
+    | "inReplyTo"
+    | "replies"
+    | "attachments"
+    | "preview"
+    | "summary"
+    | "conversation",
+    string
+  >;
+  /** State option ids by name (Inbox, Unread, Starred, Sent, Draft, Scheduled, Archived, Spam, Deleted). */
+  states: Record<string, string>;
+  /** Source option id per account id. */
+  sources: Record<string, string>;
 };
 
 export const LABEL_COLORS = [

@@ -1,19 +1,15 @@
 import { badRequest, forbidden } from "@/lib/errors";
-import { newId } from "@/lib/ids";
 import { displayName, isEmail, withPrefix } from "@/lib/mail/addresses";
 import { blocksToEmail } from "@/lib/mail/html";
 import type { Recipient, SendInput } from "@/lib/mail/types";
 import { nowIso } from "@/lib/time";
 import { eq } from "drizzle-orm";
-import { env } from "../cf";
 import { db, run } from "../db/client";
 import { mailDrafts, mailMessages } from "../db/schema";
 import { getAccount } from "./accounts";
-import { gmail } from "./google";
 import { inlineUploadedImages } from "./images";
-import { base64Url, buildMime } from "./mime";
-import { type MailCtx, noteContacts, recordMessage } from "./store";
-import { asRow, storeGmailThread } from "./sync";
+import { providerFor } from "./providers";
+import { type MailCtx, noteContacts } from "./store";
 
 const MAX_RECIPIENTS = 50;
 const escapeHtml = (s: string) =>
@@ -57,6 +53,8 @@ export async function sendMail(
   input: SendInput,
 ): Promise<{ threadId: string; messageId: string }> {
   const account = await getAccount(ctx, input.accountId);
+  if (account.status !== "active")
+    throw badRequest("This address is waiting for a platform admin to approve it");
   const to = cleanList(input.to);
   const cc = cleanList(input.cc);
   const bcc = cleanList(input.bcc);
@@ -91,117 +89,31 @@ export async function sendMail(
   const references = original
     ? [...(original.referencesJson ?? []), ...(original.headerId ? [original.headerId] : [])]
     : [];
-  const inReplyTo = original?.headerId ?? null;
-  const sentAt = nowIso();
-  let threadId: string;
-  let messageId: string;
-
-  if (account.kind === "gmail") {
-    const raw = buildMime({
-      from,
-      to,
-      cc,
-      bcc,
-      subject,
-      html,
-      text,
-      inline: images,
-      messageId: `${newId().toLowerCase()}@${account.address.split("@")[1]}`,
-      inReplyTo,
-      references,
-    });
-    const threadExternal = input.threadId
-      ? (
-          await db().query.mailThreads.findFirst({
-            where: (t, { eq: is }) => is(t.id, input.threadId!),
-          })
-        )?.externalId
-      : null;
-    const sent = await gmail<{ id: string; threadId: string }>(account, "/messages/send", {
-      method: "POST",
-      json: { raw: base64Url(raw), ...(threadExternal ? { threadId: threadExternal } : {}) },
-    });
-    const g = await gmail(account, `/threads/${sent.threadId}?format=full`);
-    const stored = await storeGmailThread(account, g);
-    if (!stored) throw new Error("Gmail sent the message but it didn’t come back");
-    threadId = stored.threadId;
-    const row = await db().query.mailMessages.findFirst({
-      where: (m, { eq: is, and: both }) =>
-        both(is(m.accountId, account.id), is(m.externalId, sent.id)),
-    });
-    messageId = row?.id ?? sent.id;
-    await noteContacts(ctx, [...to, ...cc], sentAt);
-  } else {
-    const binding = env().EMAIL;
-    if (!binding) throw badRequest("Sending from this address isn’t set up on this server yet");
-    const headers: Record<string, string> = {};
-    if (inReplyTo) headers["In-Reply-To"] = `<${inReplyTo}>`;
-    if (references.length)
-      headers.References = references
-        .slice(-20)
-        .map((r) => `<${r}>`)
-        .join(" ");
-    let result: { messageId: string };
-    try {
-      result = await binding.send({
-        from: account.name ? { email: account.address, name: account.name } : account.address,
-        ...(to.length
-          ? {
-              to: to.map((r) => (r.name ? { email: r.address, name: r.name } : r.address)) as never,
-            }
-          : {}),
-        ...(cc.length ? { cc: cc.map((r) => r.address) } : {}),
-        ...(bcc.length ? { bcc: bcc.map((r) => r.address) } : {}),
-        subject,
-        html,
-        text,
-        ...(images.length
-          ? {
-              attachments: images.map((i) => ({
-                content: i.bytes,
-                filename: i.filename,
-                type: i.type,
-                disposition: "inline" as const,
-                contentId: i.contentId,
-              })),
-            }
-          : {}),
-        ...(Object.keys(headers).length ? { headers } : {}),
-      });
-    } catch (e) {
-      const code = (e as { code?: string })?.code;
-      if (code === "E_SENDER_DOMAIN_NOT_AVAILABLE" || code === "E_SENDER_NOT_VERIFIED")
-        throw badRequest("This domain isn’t set up for sending yet");
-      if (code === "E_RATE_LIMIT_EXCEEDED" || code === "E_DAILY_LIMIT_EXCEEDED")
-        throw badRequest("You’ve hit the sending limit for now. Try again later.");
-      throw badRequest((e as Error)?.message || "The message couldn’t be sent");
-    }
-    const recorded = await recordMessage(
-      asRow(account),
-      {
-        headerId: result.messageId.replace(/^<|>$/g, ""),
-        inReplyTo,
-        references,
-        from,
-        to,
-        cc,
-        bcc,
-        subject,
-        text,
-        html,
-        sentAt,
-        outgoing: true,
-        unread: false,
-        attachments: [],
-      },
-      { threadId: input.threadId ?? original?.threadId ?? null },
-    );
-    if (!recorded) throw new Error("The message was sent but could not be filed");
-    threadId = recorded.threadId;
-    messageId = recorded.messageId;
+  const result = await providerFor(account).send(account, {
+    from,
+    to,
+    cc,
+    bcc,
+    subject,
+    html,
+    text,
+    attachments: images.map((i) => ({
+      filename: i.filename,
+      type: i.type,
+      bytes: i.bytes,
+      inline: true,
+      contentId: i.contentId,
+    })),
+    inReplyTo: original?.headerId ?? null,
+    references,
+    threadId: input.threadId ?? original?.threadId ?? null,
+  });
+  await noteContacts(ctx, [...to, ...cc], nowIso());
+  const { threadId, messageId } = result;
+  if (input.draftId) {
+    const { deleteDraft } = await import("./labels");
+    await deleteDraft(ctx, input.draftId);
   }
-  if (input.draftId)
-    await run("DELETE FROM mail_drafts WHERE id = ? AND user_id = ?", [input.draftId, ctx.userId]);
   return { threadId, messageId };
 }
 

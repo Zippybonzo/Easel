@@ -9,6 +9,7 @@ const account = (id: string, address: string, kind: "gmail" | "worker" = "gmail"
   name: address,
   color: "blue",
   signature: null,
+  status: "active",
   syncState: "idle",
   syncError: null,
   lastSyncedAt: null,
