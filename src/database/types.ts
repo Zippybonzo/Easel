@@ -25,6 +25,8 @@ export type GroupSpec = {
   order?: string[];
   hidden?: string[];
   collapsed?: string[];
+  /** Which way the groups run when they have no manual order. Empty groups always come last. */
+  direction?: "asc" | "desc";
 };
 
 export type AggregationId =
@@ -265,6 +267,8 @@ export type ViewOptions = Partial<
   mailThreads?: boolean;
   /** Mail: split an ungrouped, date-sorted list into Today, Yesterday, months… (default on). */
   mailSections?: boolean;
+  /** Mail: date sections folded away (an ungrouped view's Today / Yesterday / months). */
+  mailCollapsed?: string[];
 };
 
 export type PropertyDTO = {

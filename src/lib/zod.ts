@@ -63,6 +63,7 @@ export const zGroup = z.object({
   hideEmpty: z.boolean().optional(),
   order: z.array(z.string()).optional(),
   hidden: z.array(z.string()).optional(),
+  direction: z.enum(["asc", "desc"]).optional(),
 });
 
 export const zQueryBody = z.object({

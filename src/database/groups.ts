@@ -164,6 +164,10 @@ export function groupRowsWithHidden(
   } else if (["date", "created_time", "last_edited_time", "number"].includes(prop.type)) {
     groups.sort((a, b) => (a.key === "" ? 1 : b.key === "" ? -1 : a.key.localeCompare(b.key)));
   }
+  if (!spec.order?.length && spec.direction === "desc") {
+    const empty = groups.filter((g) => g.key === "");
+    groups = [...groups.filter((g) => g.key !== "").reverse(), ...empty];
+  }
   const hidden = spec.hidden?.length ? groups.filter((g) => spec.hidden!.includes(g.key)) : [];
   if (spec.hidden?.length) groups = groups.filter((g) => !spec.hidden!.includes(g.key));
   if (spec.hideEmpty) groups = groups.filter((g) => g.count > 0);

@@ -4,11 +4,13 @@ import type { DatabaseStore } from "@/database/store";
 import type { GroupResult, RowDTO, ViewDTO } from "@/database/types";
 import { PropertyCell } from "@/database/ui/cells";
 import { useDatabase } from "@/database/ui/context";
+import { useMarquee } from "@/database/ui/use-marquee";
 import { cn } from "@/lib/cn";
 import { chipTextVar, chipVar } from "@/lib/colors";
 import {
   Archive,
   Check,
+  ChevronRight,
   Inbox,
   Loader2,
   Mail,
@@ -116,7 +118,25 @@ export function MailList({ store, view }: { store: DatabaseStore; view: ViewDTO 
     return out;
   }, [store.groups, store.rows, toLines, view, db.database.properties, info.props.date]);
 
-  const flat = useMemo(() => sections.flatMap((s) => s.lines), [sections]);
+  // Folded sections: a grouped view keeps them on its group (as database views do), a date-
+  // sectioned one in the view's options.
+  const collapsed = useMemo(
+    () =>
+      new Set(store.groups ? (view.group?.collapsed ?? []) : (view.options.mailCollapsed ?? [])),
+    [store.groups, view.group?.collapsed, view.options.mailCollapsed],
+  );
+  const toggleSection = (key: string) => {
+    const next = new Set(collapsed);
+    next.has(key) ? next.delete(key) : next.add(key);
+    if (store.groups && view.group)
+      void store.updateView({ group: { ...view.group, collapsed: [...next] } });
+    else void store.updateView({ options: { ...view.options, mailCollapsed: [...next] } });
+  };
+
+  const flat = useMemo(
+    () => sections.flatMap((s) => (collapsed.has(s.key) ? [] : s.lines)),
+    [sections, collapsed],
+  );
   const flatRef = useRef(flat);
   flatRef.current = flat;
 
@@ -343,6 +363,31 @@ export function MailList({ store, view }: { store: DatabaseStore; view: ViewDTO 
     };
   }, [cursor, openId, selected, db]);
 
+  // ── Drag to select, as in database tables: a rectangle from the margin or across rows ──────
+  const gridRef = useRef<HTMLDivElement | null>(null);
+  const selectedRef = useRef(selected);
+  selectedRef.current = selected;
+  useMarquee({
+    rootRef: gridRef,
+    ready: flat.length > 0,
+    enabled: true,
+    startsAt: (target) =>
+      !target.closest("button, a, input, [role=checkbox], [data-no-marquee], [role=menu]"),
+    hitTest: (rect) => {
+      const root = gridRef.current;
+      if (!root) return [];
+      const ids: string[] = [];
+      for (const node of root.querySelectorAll<HTMLElement>("[data-mail-line]")) {
+        const box = node.getBoundingClientRect();
+        if (box.bottom > rect.top && box.top < rect.bottom) ids.push(node.dataset.mailLine!);
+      }
+      return ids;
+    },
+    selection: () => selectedRef.current,
+    onChange: (next) => setSelected(next),
+    onEmptyClick: () => setSelected(new Set()),
+  });
+
   // ── Paging: more rows as the end comes into view ─────────────────────────────────────────
   const sentinel = useRef<HTMLDivElement | null>(null);
   useEffect(() => {
@@ -390,46 +435,79 @@ export function MailList({ store, view }: { store: DatabaseStore; view: ViewDTO 
           onLabel={(id, on) => void setLabel(selectedLines, id, on)}
         />
       ) : null}
-      <div role="grid" aria-label={view.name} aria-multiselectable className="flex flex-col">
-        {sections.map((section) => (
-          <Fragment key={section.key}>
-            {section.label ? <SectionHeader section={section} /> : null}
-            <div role="rowgroup">
-              {section.lines.map((line) => (
-                <Line
-                  key={line.id}
-                  line={line}
-                  hideLabelId={groupedByLabel ? section.key : undefined}
-                  {...lineProps}
-                  active={openId === line.id}
-                  focused={cursor === line.id}
-                  selected={selected.has(line.id)}
+      <div
+        ref={gridRef}
+        role="grid"
+        aria-label={view.name}
+        aria-multiselectable
+        className="flex flex-col"
+      >
+        {sections.map((section) => {
+          const folded = collapsed.has(section.key);
+          const picked = section.lines.filter((l) => selected.has(l.id)).length;
+          return (
+            <Fragment key={section.key}>
+              {section.label ? (
+                <SectionHeader
+                  section={section}
+                  folded={folded}
+                  onFold={() => toggleSection(section.key)}
+                  picked={picked}
                   selecting={selected.size > 0}
-                  onOpen={() => {
-                    setCursor(line.id);
-                    db.openRow(line.id, "side");
-                  }}
-                  onToggle={(range) => toggleSelect(line, range)}
-                  onArchive={() => (line.inbox ? archive : unarchive)([line])}
-                  onTrash={() => (line.trashed ? restore : trash)([line])}
-                  onRead={(read) => markRead([line], read)}
-                  onStar={() => star([line], !line.starred)}
-                  onNotSpam={() => notSpam([line])}
-                  onLabel={(id, on) => void setLabel([line], id, on)}
+                  onPick={(all) =>
+                    setSelected((prev) => {
+                      const next = new Set(prev);
+                      for (const l of section.lines) all ? next.add(l.id) : next.delete(l.id);
+                      return next;
+                    })
+                  }
                 />
-              ))}
-            </div>
-            {store.groups?.find((g) => g.key === section.key)?.nextCursor ? (
-              <button
-                type="button"
-                onClick={() => void store.loadMoreGroup(section.key)}
-                className="ml-8 mt-1 h-7 rounded-[6px] px-2 text-left text-[13px] text-[var(--text-tertiary)] hover:bg-[var(--bg-hover)]"
-              >
-                Load more
-              </button>
-            ) : null}
-          </Fragment>
-        ))}
+              ) : null}
+              {folded ? null : (
+                <div role="rowgroup">
+                  {section.lines.map((line, index) => (
+                    <Line
+                      key={line.id}
+                      line={line}
+                      joinUp={
+                        selected.has(line.id) && selected.has(section.lines[index - 1]?.id ?? "")
+                      }
+                      joinDown={
+                        selected.has(line.id) && selected.has(section.lines[index + 1]?.id ?? "")
+                      }
+                      hideLabelId={groupedByLabel ? section.key : undefined}
+                      {...lineProps}
+                      active={openId === line.id}
+                      focused={cursor === line.id}
+                      selected={selected.has(line.id)}
+                      selecting={selected.size > 0}
+                      onOpen={() => {
+                        setCursor(line.id);
+                        db.openRow(line.id, "side");
+                      }}
+                      onToggle={(range) => toggleSelect(line, range)}
+                      onArchive={() => (line.inbox ? archive : unarchive)([line])}
+                      onTrash={() => (line.trashed ? restore : trash)([line])}
+                      onRead={(read) => markRead([line], read)}
+                      onStar={() => star([line], !line.starred)}
+                      onNotSpam={() => notSpam([line])}
+                      onLabel={(id, on) => void setLabel([line], id, on)}
+                    />
+                  ))}
+                </div>
+              )}
+              {!folded && store.groups?.find((g) => g.key === section.key)?.nextCursor ? (
+                <button
+                  type="button"
+                  onClick={() => void store.loadMoreGroup(section.key)}
+                  className="ml-8 mt-1 h-7 rounded-[6px] px-2 text-left text-[13px] text-[var(--text-tertiary)] hover:bg-[var(--bg-hover)]"
+                >
+                  Load more
+                </button>
+              ) : null}
+            </Fragment>
+          );
+        })}
       </div>
       <div ref={sentinel} aria-hidden className="h-px" />
       {store.loadingMore ? (
@@ -441,9 +519,50 @@ export function MailList({ store, view }: { store: DatabaseStore; view: ViewDTO 
   );
 }
 
-function SectionHeader({ section }: { section: Section }) {
+function SectionHeader({
+  section,
+  folded,
+  onFold,
+  picked,
+  selecting,
+  onPick,
+}: {
+  section: Section;
+  folded: boolean;
+  onFold: () => void;
+  /** How many of the section's lines are selected. */
+  picked: number;
+  selecting: boolean;
+  onPick: (all: boolean) => void;
+}) {
+  const all = picked > 0 && picked === section.lines.length;
   return (
-    <div className="mb-1 mt-6 border-b border-[var(--divider,var(--border))] pb-1.5 pl-8 first:mt-1">
+    <div
+      className="group/section mb-1 mt-6 flex items-center gap-1 border-b border-[var(--divider,var(--border))] pb-1.5 pl-1 first:mt-1"
+      data-no-marquee
+    >
+      <span
+        className={cn(
+          "flex w-[28px] shrink-0 justify-center",
+          !(selecting || picked) && "invisible group-hover/section:visible",
+        )}
+      >
+        <Checkbox
+          checked={all}
+          onCheckedChange={() => onPick(!all)}
+          aria-label={`Select everything in ${section.label}`}
+        />
+      </span>
+      <button
+        type="button"
+        onClick={onFold}
+        aria-expanded={!folded}
+        aria-label={folded ? `Show ${section.label}` : `Hide ${section.label}`}
+        className="flex h-6 w-5 items-center justify-center rounded-[4px] text-[var(--text-tertiary)] opacity-0 hover:bg-[var(--bg-hover)] group-hover/section:opacity-100 data-[folded=true]:opacity-100"
+        data-folded={folded}
+      >
+        <ChevronRight size={13} className={cn("transition-transform", !folded && "rotate-90")} />
+      </button>
       {section.chip ? (
         <span
           className="inline-flex h-[22px] items-center rounded-[4px] px-1.5 text-[14px] leading-none"
@@ -459,6 +578,9 @@ function SectionHeader({ section }: { section: Section }) {
           {section.label}
         </span>
       )}
+      <span className="ml-1.5 text-[12px] tabular-nums text-[var(--text-tertiary)]">
+        {section.lines.length}
+      </span>
     </div>
   );
 }
@@ -467,6 +589,9 @@ type LineProps = {
   line: MailLine;
   /** The label the section is headed by: its chip would only repeat the heading. */
   hideLabelId?: string;
+  /** Selected with the line above / below: the highlight runs on without a seam. */
+  joinUp?: boolean;
+  joinDown?: boolean;
   options: ReturnType<typeof labelOptions>;
   extras: import("@/database/types").PropertyDTO[];
   showPreview: boolean;
@@ -516,8 +641,10 @@ function Line(props: LineProps) {
         props.onOpen();
       }}
       className={cn(
-        "group/line relative grid cursor-pointer select-none items-center rounded-[6px] text-[14px]",
-        "grid-cols-[28px_minmax(0,1fr)_auto] grid-rows-[auto_auto] gap-x-2 px-1 py-2",
+        "group/line relative grid cursor-pointer select-none items-center rounded-[8px] text-[14px]",
+        "grid-cols-[28px_minmax(0,1fr)_auto] grid-rows-[auto_auto] gap-x-2 py-2 pl-1 pr-3",
+        props.joinUp && "rounded-t-none",
+        props.joinDown && "rounded-b-none",
         "md:h-[40px] md:grid-cols-[28px_minmax(150px,220px)_minmax(0,1fr)_auto] md:grid-rows-1 md:gap-x-4 md:py-0",
         active || selected ? "bg-[var(--accent-bg,var(--bg-hover))]" : "hover:bg-[var(--bg-hover)]",
         focused && !active && "ring-1 ring-inset ring-[var(--border-strong)]",
@@ -672,7 +799,7 @@ function LineActions(props: LineProps) {
   };
   return (
     <div
-      className="absolute right-1 top-1/2 hidden -translate-y-1/2 items-center gap-0.5 rounded-[8px] border border-[var(--border)] bg-[var(--bg-primary)] p-0.5 shadow-[var(--shadow-sm,0_1px_2px_rgba(15,15,15,0.06))] md:group-hover/line:flex"
+      className="absolute right-2 top-1/2 hidden -translate-y-1/2 items-center gap-0.5 rounded-[8px] border border-[var(--border)] bg-[var(--bg-primary)] p-0.5 shadow-[var(--shadow-sm,0_1px_2px_rgba(15,15,15,0.06))] md:group-hover/line:flex"
       onClick={(e) => e.stopPropagation()}
     >
       {props.folder === "spam" || line.spam ? (

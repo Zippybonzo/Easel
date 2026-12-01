@@ -175,7 +175,7 @@ export function MailSidebar(props: SidebarProps) {
             if (!v) return null;
             return viewRow(
               v,
-              FOLDER_ICON[key],
+              v.icon ? <ViewIcon view={v} size={16} /> : FOLDER_ICON[key],
               key === "drafts"
                 ? boot.draftCount
                 : key === "spam"

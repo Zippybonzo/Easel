@@ -1099,6 +1099,20 @@ function GroupPanel({
       {current ? (
         <>
           <Divider />
+          <ChoiceRow
+            label="Group order"
+            value={current.order?.length ? "manual" : (current.direction ?? "asc")}
+            disabled={readOnly}
+            options={[
+              { value: "asc", label: "Ascending" },
+              { value: "desc", label: "Descending" },
+              ...(current.order?.length ? [{ value: "manual" as const, label: "Manual" }] : []),
+            ]}
+            onChange={(v) => {
+              if (v === "manual") return;
+              pick({ ...current, order: undefined, direction: v });
+            }}
+          />
           <ToggleRow
             label="Hide empty groups"
             checked={!!current.hideEmpty}
