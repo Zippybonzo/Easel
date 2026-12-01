@@ -12,6 +12,47 @@ import { isValidAddress, mergeRecipients, parseRecipients, recipientLabel } from
  * semicolon, space, Enter, Tab and leaving the field commit; Backspace on an empty field takes
  * the last chip back into the field to edit; a paste of many addresses becomes many chips.
  */
+/** Pictures seen in suggestions, so a chip can show the same face once it is picked. */
+const avatars = new Map<string, string>();
+
+function Face({
+  address,
+  name,
+  size,
+  invalid,
+}: {
+  address: string;
+  name?: string | null;
+  size: number;
+  invalid?: boolean;
+}) {
+  const src = avatars.get(address.toLowerCase());
+  if (src && !invalid)
+    return (
+      <img
+        src={src}
+        alt=""
+        aria-hidden
+        className="shrink-0 rounded-full object-cover"
+        style={{ width: size, height: size }}
+      />
+    );
+  return (
+    <span
+      aria-hidden
+      className="flex shrink-0 items-center justify-center rounded-full font-semibold uppercase text-white"
+      style={{
+        width: size,
+        height: size,
+        fontSize: Math.max(10, Math.round(size * 0.45)),
+        backgroundColor: invalid ? "var(--danger-text)" : avatarColour(address),
+      }}
+    >
+      {(name?.trim() || address).charAt(0)}
+    </span>
+  );
+}
+
 export function RecipientField({
   label,
   value,
@@ -37,20 +78,26 @@ export function RecipientField({
 
   useEffect(() => {
     const q = text.trim();
-    if (!focused || q.length < 1 || /[\s,;<>]/.test(q)) return setSuggestions([]);
+    // Empty: the people written to most. Typing: anyone matching, best first.
+    if (!focused || /[\s,;<>]/.test(q)) return setSuggestions([]);
     const id = ++request.current;
-    const timer = setTimeout(() => {
-      apiGet<{ contacts: ContactDTO[] }>(`/api/mail/contacts?q=${encodeURIComponent(q)}`)
-        .then((res) => {
-          if (id !== request.current) return;
-          const have = new Set(value.map((r) => r.address.toLowerCase()));
-          setSuggestions(
-            res.contacts.filter((c) => !have.has(c.address.toLowerCase())).slice(0, 6),
-          );
-          setActive(0);
-        })
-        .catch(() => id === request.current && setSuggestions([]));
-    }, 120);
+    const timer = setTimeout(
+      () => {
+        apiGet<{ contacts: ContactDTO[] }>(`/api/mail/contacts?q=${encodeURIComponent(q)}`)
+          .then((res) => {
+            if (id !== request.current) return;
+            const have = new Set(value.map((r) => r.address.toLowerCase()));
+            for (const c of res.contacts)
+              if (c.avatarUrl) avatars.set(c.address.toLowerCase(), c.avatarUrl);
+            setSuggestions(
+              res.contacts.filter((c) => !have.has(c.address.toLowerCase())).slice(0, q ? 7 : 5),
+            );
+            setActive(0);
+          })
+          .catch(() => id === request.current && setSuggestions([]));
+      },
+      q ? 120 : 0,
+    );
     return () => clearTimeout(timer);
   }, [text, focused, value]);
 
@@ -97,13 +144,7 @@ export function RecipientField({
                   : "border-transparent bg-[var(--danger-bg,rgba(235,87,87,0.12))] text-[var(--danger-text)]",
               )}
             >
-              <span
-                aria-hidden
-                className="flex h-[19px] w-[19px] shrink-0 items-center justify-center rounded-full text-[10px] font-semibold uppercase text-white"
-                style={{ backgroundColor: valid ? avatarColour(r.address) : "var(--danger-text)" }}
-              >
-                {(r.name?.trim() || r.address).charAt(0)}
-              </span>
+              <Face address={r.address} name={r.name} size={19} invalid={!valid} />
               <span className="truncate">{recipientLabel(r)}</span>
               <button
                 type="button"
@@ -133,6 +174,7 @@ export function RecipientField({
           aria-autocomplete="list"
           autoComplete="off"
           spellCheck={false}
+          data-bare=""
           className="h-[26px] min-w-[80px] flex-1 bg-transparent text-[14px] text-[var(--text-primary)] outline-none placeholder:text-[var(--text-tertiary)]"
           onChange={(e) => {
             const next = e.target.value;
@@ -184,27 +226,35 @@ export function RecipientField({
         <div
           id={listId}
           role="listbox"
-          className="easel-popper absolute left-[72px] top-full z-20 mt-1 max-h-[240px] w-[min(340px,calc(100%-48px))] overflow-y-auto rounded-[8px] bg-[var(--bg-primary)] p-1 text-[14px]"
+          className="easel-popper absolute left-[72px] top-full z-20 mt-1 max-h-[300px] w-[min(360px,calc(100%-48px))] overflow-y-auto rounded-[8px] bg-[var(--bg-primary)] p-1 text-[14px]"
           style={{ boxShadow: "var(--shadow-popover)" }}
         >
+          {!text.trim() ? (
+            <div className="px-2 pb-1 pt-1.5 text-[12px] font-medium text-[var(--text-tertiary)]">
+              People you write to
+            </div>
+          ) : null}
           {suggestions.map((c, i) => (
             <div key={c.address} role="option" aria-selected={i === active}>
               <button
                 type="button"
                 className={cn(
-                  "flex w-full flex-col rounded-[6px] px-2 py-1 text-left",
+                  "flex w-full items-center gap-2.5 rounded-[6px] px-2 py-1.5 text-left",
                   i === active ? "bg-[var(--bg-hover)]" : "",
                 )}
                 onMouseDown={(e) => e.preventDefault()}
                 onMouseEnter={() => setActive(i)}
                 onClick={() => pick(c)}
               >
-                <span className="truncate text-[var(--text-primary)]">{c.name || c.address}</span>
-                {c.name ? (
-                  <span className="truncate text-[12px] text-[var(--text-tertiary)]">
-                    {c.address}
-                  </span>
-                ) : null}
+                <Face address={c.address} name={c.name} size={26} />
+                <span className="flex min-w-0 flex-1 flex-col">
+                  <span className="truncate text-[var(--text-primary)]">{c.name || c.address}</span>
+                  {c.name ? (
+                    <span className="truncate text-[12px] text-[var(--text-tertiary)]">
+                      {c.address}
+                    </span>
+                  ) : null}
+                </span>
               </button>
             </div>
           ))}

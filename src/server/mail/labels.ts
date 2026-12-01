@@ -404,14 +404,53 @@ export async function deleteDraft(ctx: MailCtx, id: string): Promise<void> {
 
 // ── Contacts ────────────────────────────────────────────────────────────────
 
+/**
+ * People to address mail to, best first: those the member writes to most (and lately), then those
+ * who write to them. A name or address that starts with what was typed beats one containing it.
+ * With nothing typed, the people written to most.
+ */
 export async function searchContacts(ctx: MailCtx, q: string): Promise<ContactDTO[]> {
-  const term = `%${q.trim().replace(/[\\%_]/g, "\\$&")}%`;
-  return all<ContactDTO>(
-    `SELECT address, name FROM mail_contacts WHERE workspace_id = ? AND user_id = ?
+  const typed = q.trim().replace(/[\\%_]/g, "\\$&");
+  const term = `%${typed}%`;
+  const prefix = `${typed}%`;
+  const word = `% ${typed}%`;
+  const contacts = await all<ContactDTO>(
+    `SELECT address, name, sent FROM mail_contacts WHERE workspace_id = ? AND user_id = ?
        AND (address LIKE ? ESCAPE '\\' OR name LIKE ? ESCAPE '\\')
-     ORDER BY uses DESC, last_at DESC LIMIT 8`,
-    [ctx.workspaceId, ctx.userId, term, term],
+       ${typed ? "" : "AND sent > 0"}
+     ORDER BY (address LIKE ? ESCAPE '\\' OR name LIKE ? ESCAPE '\\' OR name LIKE ? ESCAPE '\\') DESC,
+       (sent * 4 + uses) DESC, last_at DESC
+     LIMIT 8`,
+    [ctx.workspaceId, ctx.userId, term, term, prefix, prefix, word],
   );
+  // People in the member's workspace: their pictures, and (when typing) them as people to write
+  // to even before any mail has passed between you.
+  const members = await all<{ email: string; name: string; avatar_url: string | null }>(
+    `SELECT lower(u.email) AS email, COALESCE(u.global_name, u.username) AS name, u.avatar_url
+       FROM workspace_members m JOIN users u ON u.id = m.user_id
+      WHERE m.workspace_id = ? AND m.status = 'active' AND u.email IS NOT NULL AND u.id <> ?
+        AND (${typed ? "(u.email LIKE ? ESCAPE '\\' OR u.global_name LIKE ? ESCAPE '\\' OR u.username LIKE ? ESCAPE '\\')" : "1"}
+             OR lower(u.email) IN (${contacts.map(() => "?").join(",") || "''"}))
+      LIMIT 40`,
+    [
+      ctx.workspaceId,
+      ctx.userId,
+      ...(typed ? [term, term, term] : []),
+      ...contacts.map((c) => c.address.toLowerCase()),
+    ],
+  );
+  const byEmail = new Map(members.map((m) => [m.email, m]));
+  const out: ContactDTO[] = contacts.map((c) => ({
+    ...c,
+    avatarUrl: byEmail.get(c.address.toLowerCase())?.avatar_url ?? null,
+  }));
+  if (typed)
+    for (const m of members) {
+      if (out.length >= 8) break;
+      if (out.some((c) => c.address.toLowerCase() === m.email)) continue;
+      out.push({ address: m.email, name: m.name, sent: 0, avatarUrl: m.avatar_url });
+    }
+  return out;
 }
 
 /**

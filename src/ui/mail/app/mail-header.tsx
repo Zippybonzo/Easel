@@ -105,6 +105,7 @@ export function MailHeader({
             <Search size={15} className="shrink-0 text-[var(--text-tertiary)]" />
             <input
               ref={searchRef}
+              data-bare=""
               value={query}
               onChange={(e) => store.setLocalState((s) => ({ ...s, search: e.target.value }))}
               onKeyDown={(e) => {

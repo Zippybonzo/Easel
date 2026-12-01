@@ -239,6 +239,13 @@
       "when": 1794920000000,
       "tag": "0033_mail_compose",
       "breakpoints": true
+    },
+    {
+      "idx": 34,
+      "version": "6",
+      "when": 1794930000000,
+      "tag": "0034_mail_contacts_sent",
+      "breakpoints": true
     }
   ]
 }

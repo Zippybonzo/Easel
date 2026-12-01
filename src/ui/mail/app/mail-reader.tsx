@@ -373,6 +373,7 @@ function ShareButton({ pageId }: { pageId: string }) {
             <input
               autoFocus
               value={query}
+              data-bare=""
               onChange={(e) => setQuery(e.target.value)}
               placeholder="Share with a teammate…"
               className="min-w-0 flex-1 bg-transparent text-[13px] outline-none placeholder:text-[var(--text-tertiary)]"

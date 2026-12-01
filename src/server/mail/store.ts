@@ -377,7 +377,12 @@ export async function refreshThread(
   await enqueue({ type: "mail_mirror", threadId, force: true });
 }
 
-export async function noteContacts(ctx: MailCtx, people: Recipient[], at: string): Promise<void> {
+export async function noteContacts(
+  ctx: MailCtx,
+  people: Recipient[],
+  at: string,
+  outgoing = false,
+): Promise<void> {
   const seen = new Map<string, Recipient>();
   for (const p of people) if (p.address && !seen.has(p.address)) seen.set(p.address, p);
   for (const p of seen.values()) {
@@ -389,12 +394,14 @@ export async function noteContacts(ctx: MailCtx, people: Recipient[], at: string
         address: p.address,
         name: p.name ?? null,
         uses: 1,
+        sent: outgoing ? 1 : 0,
         lastAt: at,
       })
       .onConflictDoUpdate({
         target: [mailContacts.workspaceId, mailContacts.userId, mailContacts.address],
         set: {
           uses: sqlInc(),
+          ...(outgoing ? { sent: sql`${mailContacts.sent} + 1` } : {}),
           lastAt: at,
           ...(p.name ? { name: p.name } : {}),
         },
@@ -474,7 +481,7 @@ export async function recordMessage(
     });
   // A reply on an archived conversation brings it back to the inbox.
   await refreshThread(threadId, found && !m.outgoing && !options.spam ? { inInbox: 1 } : {});
-  await noteContacts(ctx, m.outgoing ? [...m.to, ...m.cc] : [m.from], m.sentAt);
+  await noteContacts(ctx, m.outgoing ? [...m.to, ...m.cc] : [m.from], m.sentAt, m.outgoing);
   return { threadId, messageId, newThread: !found };
 }
 

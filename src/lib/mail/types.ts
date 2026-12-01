@@ -133,7 +133,14 @@ export type SnippetDTO = {
   blocks: unknown[];
 };
 
-export type ContactDTO = { address: string; name: string | null };
+export type ContactDTO = {
+  address: string;
+  name: string | null;
+  /** Emails the member has written to them. */
+  sent?: number;
+  /** Their profile picture, when they're someone in the member's workspace. */
+  avatarUrl?: string | null;
+};
 
 export type Recipient = { address: string; name?: string | null };
 

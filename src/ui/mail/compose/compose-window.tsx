@@ -33,6 +33,7 @@ import { Popover, PopoverAnchor, PopoverContent, PopoverTrigger } from "@/ui/pop
 import { useToast } from "@/ui/toast";
 import { Tooltip } from "@/ui/tooltip";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { ComposeAiMenu } from "./ai-menu";
 import { AttachmentStrip, filesForStrip, useComposeAttachments } from "./attachments";
 import {
   type ComposeWindow,
@@ -500,6 +501,7 @@ export function ComposeWindowView({
       ) : null}
       <section
         aria-label={title}
+        data-compose-window=""
         onKeyDown={onKeyDown}
         onPasteCapture={(e) => intercept(e, e.clipboardData.files)}
         onDragOver={(e) => {
@@ -644,6 +646,7 @@ export function ComposeWindowView({
             <input
               id={`${win.id}-subject`}
               ref={subjectRef}
+              data-bare=""
               value={subject}
               onChange={(e) => setSubject(e.target.value)}
               placeholder="What’s it about?"
@@ -675,6 +678,14 @@ export function ComposeWindowView({
             }}
             onSubmit={() => void send()}
             className="min-h-[180px]"
+            onMentionPerson={(person) => {
+              const known = [...to, ...cc, ...bcc].some(
+                (r) => r.address.toLowerCase() === person.address.toLowerCase(),
+              );
+              if (known) return;
+              setCc((list) => [...list, person]);
+              setShowCc(true);
+            }}
           />
           {win.reply && init.replyToMessageId ? (
             <QuotePreview messageId={init.replyToMessageId} />
@@ -743,6 +754,12 @@ export function ComposeWindowView({
             </PopoverContent>
           </Popover>
 
+          <ComposeAiMenu
+            editorRef={editorRef}
+            replyToMessageId={init.replyToMessageId ?? null}
+            subject={subject}
+            className={footerButton}
+          />
           <Tooltip label="Attach files" side="top">
             <button
               type="button"

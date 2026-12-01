@@ -2,9 +2,11 @@
 
 import { Callout, Divider } from "@/editor/blocks";
 import { CheckListItem } from "@/editor/blocks/check-list";
-import { SlashMenu } from "@/editor/suggestion-menu";
+import { type MentionItem, MentionMenu, SlashMenu } from "@/editor/suggestion-menu";
 import { cn } from "@/lib/cn";
+import { apiGet } from "@/lib/fetcher";
 import { blocksPlainText } from "@/lib/mail/html";
+import type { ContactDTO } from "@/lib/mail/types";
 import { uploadFile } from "@/lib/upload";
 import { useTheme } from "@/ui/app/providers";
 import {
@@ -68,6 +70,11 @@ export type MailEditorHandle = {
   blocks: () => unknown[];
   /** Replaces the old signature at the foot of the body with the new one, if it is still there. */
   swapSignature: (previous: unknown[] | null, next: unknown[] | null) => void;
+  /**
+   * Rewrites the selected blocks (or, with nothing selected, the whole body) through `run`,
+   * which gets and returns Markdown. One editor transaction, so ⌘Z puts it back.
+   */
+  transform: (run: (markdown: string) => Promise<string>) => Promise<"selection" | "all" | null>;
 };
 
 type Item = {
@@ -148,6 +155,7 @@ export function MailEditor({
   onSubmit,
   editorRef,
   className,
+  onMentionPerson,
 }: {
   initialBlocks?: unknown[];
   onChange?: (blocks: unknown[]) => void;
@@ -158,6 +166,8 @@ export function MailEditor({
   onSubmit?: () => void;
   editorRef?: React.MutableRefObject<MailEditorHandle | null>;
   className?: string;
+  /** Someone @-mentioned in the body: the compose window copies them in. */
+  onMentionPerson?: (person: { address: string; name: string | null }) => void;
 }) {
   const { theme } = useTheme();
   const editor = useCreateBlockNote(
@@ -178,6 +188,9 @@ export function MailEditor({
     [],
   );
 
+  const mentionRef = useRef(onMentionPerson);
+  mentionRef.current = onMentionPerson;
+
   const onChangeRef = useRef(onChange);
   onChangeRef.current = onChange;
   const submitRef = useRef(onSubmit);
@@ -195,6 +208,18 @@ export function MailEditor({
       },
       blocks: () => editor.document,
       swapSignature: (previous, next) => swapSignature(editor, previous, next),
+      transform: async (run) => {
+        const picked = (editor.getSelection()?.blocks ?? []) as any[];
+        const hasText = picked.some((b) => blocksPlainText([b]).trim());
+        const target = hasText ? picked : (editor.document as any[]);
+        const markdown = await editor.blocksToMarkdownLossy(target as any);
+        if (!markdown.trim() && hasText) return null;
+        const next = await run(markdown);
+        const blocks = await editor.tryParseMarkdownToBlocks(next);
+        if (!blocks.length) return null;
+        editor.replaceBlocks(target as any, blocks as any);
+        return hasText ? "selection" : "all";
+      },
     };
     return () => {
       editorRef.current = null;
@@ -374,7 +399,96 @@ export function MailEditor({
             );
           }}
         />
+        <SuggestionMenuController<(query: string) => Promise<MentionItem[]>>
+          triggerCharacter="@"
+          suggestionMenuComponent={MentionMenu}
+          getItems={(query) => mailMentionItems(editor, query, (p) => mentionRef.current?.(p))}
+        />
       </BlockNoteView>
     </div>
   );
+}
+
+/**
+ * The @ menu in an email: things that still mean something in someone else's inbox. A person
+ * goes in by name (and is copied in); an Easel page goes in as a link; a date as words.
+ */
+async function mailMentionItems(
+  editor: any,
+  query: string,
+  onPerson: (p: { address: string; name: string | null }) => void,
+): Promise<MentionItem[]> {
+  const q = query.trim();
+  const put = (content: unknown[]) => {
+    editor.suggestionMenus.clearQuery();
+    editor.suggestionMenus.closeMenu();
+    editor.insertInlineContent([...content, " "]);
+  };
+  const [contacts, pages] = await Promise.all([
+    apiGet<{ contacts: ContactDTO[] }>(`/api/mail/contacts?q=${encodeURIComponent(q)}`)
+      .then((r) => r.contacts.slice(0, 5))
+      .catch(() => [] as ContactDTO[]),
+    q
+      ? apiGet<{ hits: { pageId: string; title: string; icon?: unknown; kind?: string }[] }>(
+          `/api/search?q=${encodeURIComponent(q)}&limit=5&titleOnly=1`,
+        )
+          .then((r) => r.hits.slice(0, 4))
+          .catch(() => [])
+      : Promise.resolve([]),
+  ]);
+  const people: MentionItem[] = contacts.map((c) => ({
+    kind: "user",
+    group: "People",
+    title: c.name || c.address,
+    subtitle: c.name ? c.address : undefined,
+    avatarUrl: c.avatarUrl ?? null,
+    onItemClick: () => {
+      put([{ type: "text", text: `@${c.name || c.address}`, styles: { bold: true } }]);
+      onPerson({ address: c.address, name: c.name });
+    },
+  }));
+  const pageItems: MentionItem[] = pages.map((p) => ({
+    kind: "page",
+    group: "Link to page",
+    title: p.title || "Untitled",
+    pageIcon: p.icon,
+    pageKind: p.kind === "database" ? "database" : "page",
+    onItemClick: () =>
+      put([
+        {
+          type: "link",
+          href: `${window.location.origin}/${p.pageId}`,
+          content: [{ type: "text", text: p.title || "Untitled", styles: {} }],
+        },
+      ]),
+  }));
+  const day = (offset: number) => {
+    const d = new Date();
+    d.setDate(d.getDate() + offset);
+    return d;
+  };
+  const monday = (() => {
+    const d = new Date();
+    d.setDate(d.getDate() + ((8 - d.getDay()) % 7 || 7));
+    return d;
+  })();
+  const fmt = (d: Date) =>
+    d.toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric" });
+  const dates: MentionItem[] = (
+    [
+      ["Today", day(0)],
+      ["Tomorrow", day(1)],
+      ["Next Monday", monday],
+      ["Next week", day(7)],
+    ] as const
+  )
+    .filter(([name]) => !q || name.toLowerCase().includes(q.toLowerCase()))
+    .map(([name, d]) => ({
+      kind: "date",
+      group: "Date",
+      title: name,
+      subtitle: fmt(d),
+      onItemClick: () => put([{ type: "text", text: fmt(d), styles: {} }]),
+    }));
+  return [...people, ...pageItems, ...dates];
 }

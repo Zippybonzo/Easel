@@ -254,6 +254,8 @@ export const mailContacts = sqliteTable(
     address: text("address").notNull(),
     name: text("name"),
     uses: integer("uses").notNull().default(1),
+    /** Emails the member wrote to them: what puts a person near the top when addressing. */
+    sent: integer("sent").notNull().default(0),
     lastAt: text("last_at").notNull(),
   },
   (t) => [uniqueIndex("mail_contacts_pk").on(t.workspaceId, t.userId, t.address)],
