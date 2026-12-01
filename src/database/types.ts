@@ -92,6 +92,8 @@ export type ColorRule = {
 
 export type TableOptions = {
   wrap?: boolean;
+  /** Keep the row of filter chips folded away; the filter button still edits them. */
+  hideFilterBar?: boolean;
   colorRules?: ColorRule[];
   frozenPropertyId?: string | null;
   showVerticalLines?: boolean;

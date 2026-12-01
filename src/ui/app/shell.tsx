@@ -609,9 +609,12 @@ export function Shell({
           fallback={() => <OverlayCrash label="Quick find" onClose={closeQuickFind} />}
         >
           <QuickFind open={quickFind} onOpenChange={setQuickFind} />
-          <MailComposeRoot />
         </ErrorBoundary>
       ) : null}
+      {/* Compose windows belong to the app: a reply begun on any email's page survives navigation. */}
+      <ErrorBoundary label="Compose" compact>
+        <MailComposeRoot />
+      </ErrorBoundary>
       {settingsMounted ? (
         <ErrorBoundary
           label="Settings"

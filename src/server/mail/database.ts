@@ -69,18 +69,20 @@ type RoleSpec = {
   name: string;
   type: string;
   hidden?: boolean;
+  /** Column width in tables, px. */
+  width?: number;
   config?: Record<string, unknown>;
 };
 
 /** In the order they appear. Subject (the title) and Replies (made by the relation) aside. */
 const ROLES: RoleSpec[] = [
-  { role: "from", name: "From", type: "text" },
-  { role: "to", name: "To", type: "text" },
-  { role: "date", name: "Date", type: "date", config: { timeFormat: "default" } },
-  { role: "labels", name: "Labels", type: "multi_select" },
-  { role: "state", name: "State", type: "multi_select" },
-  { role: "source", name: "Source", type: "select" },
-  { role: "preview", name: "Preview", type: "text" },
+  { role: "from", name: "From", type: "text", width: 210 },
+  { role: "to", name: "To", type: "text", width: 210 },
+  { role: "date", name: "Date", type: "date", width: 170, config: { timeFormat: "default" } },
+  { role: "labels", name: "Labels", type: "multi_select", width: 170 },
+  { role: "state", name: "State", type: "multi_select", width: 200 },
+  { role: "source", name: "Source", type: "select", width: 200 },
+  { role: "preview", name: "Preview", type: "text", width: 320, hidden: true },
   { role: "cc", name: "Cc", type: "text", hidden: true },
   { role: "fromAddress", name: "From address", type: "email", hidden: true },
   { role: "attachments", name: "Attachments", type: "checkbox", hidden: true },
@@ -153,16 +155,18 @@ const lacks = (propertyId: string, ...ids: string[]) =>
 function starterViews(m: MailDb) {
   const s = m.state;
   const p = m.prop;
-  const listed = [p.subject, p.from, p.preview, p.labels, p.date];
+  const listed = [p.subject, p.from, p.labels, p.date];
   const tableCols = [p.subject, p.from, p.to, p.labels, p.state, p.source, p.date];
   const newest = [{ property: p.date, direction: "desc" as const }];
   const and = (...conditions: FilterGroup["conditions"]): FilterGroup => ({
     op: "and",
     conditions,
   });
+  // Unread mail: the subject cell is tinted, the rest of the row stays calm.
   const unreadTint: ColorRule = {
     id: newId(),
     color: "blue",
+    propertyId: p.subject,
     filter: and(...containsAll(p.state, s.Unread)),
   };
   const labelTint: ColorRule = {
@@ -180,7 +184,11 @@ function starterViews(m: MailDb) {
       filter: and(...containsAll(p.state, s.Inbox), ...live),
       sorts: newest,
       visible: listed,
-      options: { colorRules: [unreadTint, labelTint], openAs: "side" as const },
+      options: {
+        colorRules: [unreadTint, labelTint],
+        openAs: "side" as const,
+        hideFilterBar: true,
+      },
     },
     {
       name: "Unread",
@@ -189,7 +197,7 @@ function starterViews(m: MailDb) {
       filter: and(...containsAll(p.state, s.Unread), ...live),
       sorts: newest,
       visible: listed,
-      options: { openAs: "side" as const },
+      options: { openAs: "side" as const, hideFilterBar: true },
     },
     {
       name: "By label",
@@ -199,7 +207,12 @@ function starterViews(m: MailDb) {
       sorts: newest,
       visible: [p.subject, p.from, p.date],
       group: { propertyId: p.labels },
-      options: { cardSize: "medium" as const, colorColumns: true, openAs: "side" as const },
+      options: {
+        cardSize: "medium" as const,
+        colorColumns: true,
+        openAs: "side" as const,
+        hideFilterBar: true,
+      },
     },
     {
       name: "Starred",
@@ -208,7 +221,7 @@ function starterViews(m: MailDb) {
       filter: and(...containsAll(p.state, s.Starred), ...live),
       sorts: newest,
       visible: listed,
-      options: { openAs: "side" as const },
+      options: { openAs: "side" as const, hideFilterBar: true },
     },
     {
       name: "Sent",
@@ -216,8 +229,8 @@ function starterViews(m: MailDb) {
       layout: "table" as const,
       filter: and(...containsAll(p.state, s.Sent), ...lacks(p.state, s.Deleted)),
       sorts: newest,
-      visible: [p.subject, p.to, p.preview, p.labels, p.date],
-      options: { openAs: "side" as const },
+      visible: [p.subject, p.to, p.labels, p.date],
+      options: { openAs: "side" as const, hideFilterBar: true },
     },
     {
       name: "Drafts",
@@ -229,7 +242,7 @@ function starterViews(m: MailDb) {
       },
       sorts: newest,
       visible: [p.subject, p.to, p.state, p.source, p.date],
-      options: { openAs: "side" as const },
+      options: { openAs: "side" as const, hideFilterBar: true },
     },
     {
       name: "Calendar",
@@ -238,7 +251,7 @@ function starterViews(m: MailDb) {
       filter: and(...live),
       sorts: newest,
       visible: [p.subject, p.from],
-      options: { dateProperty: p.date, openAs: "side" as const },
+      options: { dateProperty: p.date, openAs: "side" as const, hideFilterBar: true },
     },
     {
       name: "All mail",
@@ -247,7 +260,7 @@ function starterViews(m: MailDb) {
       filter: and(...live),
       sorts: newest,
       visible: tableCols,
-      options: { openAs: "side" as const, showVerticalLines: true },
+      options: { openAs: "side" as const, showVerticalLines: true, hideFilterBar: true },
     },
     {
       name: "Deleted",
@@ -256,7 +269,7 @@ function starterViews(m: MailDb) {
       filter: and(...containsAll(p.state, s.Deleted)),
       sorts: newest,
       visible: listed,
-      options: { openAs: "side" as const },
+      options: { openAs: "side" as const, hideFilterBar: true },
     },
   ];
 }
@@ -303,7 +316,7 @@ async function provision(home: MailHome, existing: MailDb | null): Promise<MailD
   if (fresh)
     await db()
       .update(properties)
-      .set({ name: "Subject", updatedAt: nowIso() })
+      .set({ name: "Subject", width: 320, updatedAt: nowIso() })
       .where(eq(properties.id, title.id));
 
   for (const spec of ROLES) {
@@ -326,10 +339,13 @@ async function provision(home: MailHome, existing: MailDb | null): Promise<MailD
       ...(spec.type === "relation" ? { mirrorName: "Replies" } : {}),
     });
     prop[spec.role] = created.id;
-    if (spec.hidden)
+    if (spec.hidden || spec.width)
       await db()
         .update(properties)
-        .set({ hiddenByDefault: 1 })
+        .set({
+          ...(spec.hidden ? { hiddenByDefault: 1 } : {}),
+          ...(spec.width ? { width: spec.width } : {}),
+        })
         .where(eq(properties.id, created.id));
     if (spec.type === "relation") {
       const mirror = (await loadProperties(databaseId)).find(

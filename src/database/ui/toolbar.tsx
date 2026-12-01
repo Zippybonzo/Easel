@@ -291,7 +291,11 @@ export function DatabaseToolbar({
         />
       ) : null}
 
-      <div key={view.id} className="easel-collapse-rows" data-open={filterCount > 0 && rowTools}>
+      <div
+        key={view.id}
+        className="easel-collapse-rows"
+        data-open={filterCount > 0 && rowTools && !view.options.hideFilterBar}
+      >
         <div className="min-h-0 overflow-hidden">
           <FilterChips store={store} onEdit={() => setFilterOpen(true)} />
         </div>
