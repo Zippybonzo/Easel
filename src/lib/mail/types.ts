@@ -317,6 +317,8 @@ export type MailBootstrap = {
   atHome: boolean;
   /** A platform admin has authorised this member to release their own addresses. */
   manageAddresses: boolean;
+  /** The member's own Mail preferences. */
+  prefs?: { loadImages: boolean };
 };
 
 export type MailDatabaseInfo = {

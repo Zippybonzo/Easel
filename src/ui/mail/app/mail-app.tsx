@@ -9,7 +9,7 @@ import type { DatabaseStore } from "@/database/store";
 import type { FilterGroup, ViewDTO } from "@/database/types";
 import { ViewIcon } from "@/database/ui/view-icon";
 import { cn } from "@/lib/cn";
-import { ApiError, apiGet, apiPost } from "@/lib/fetcher";
+import { ApiError, apiGet, apiPatch, apiPost, apiPut } from "@/lib/fetcher";
 import type { LabelDTO, MailBootstrap } from "@/lib/mail/types";
 import { Button } from "@/ui/button";
 import { ErrorBoundary } from "@/ui/error-boundary";
@@ -228,6 +228,33 @@ export function MailApp() {
 
   // Row reloads asked for in quick succession collapse into one.
   const reloadTimer = useRef<number | null>(null);
+  // Dragging views in the sidebar: their sort indexes follow the new order (folders keep theirs).
+  const reorderViews = useCallback(
+    async (ids: string[]) => {
+      const s = storeRef.current;
+      const all = s?.container?.views ?? [];
+      const slots = ids
+        .map((id) => all.find((v) => v.id === id)?.sortIndex ?? 0)
+        .sort((x, y) => x - y);
+      // Reuse the indexes these views already occupy, so folders in between keep their places.
+      const unique = new Set(slots).size === slots.length;
+      const target = unique ? slots : ids.map((_, i) => (i + 1) * 1024);
+      try {
+        await Promise.all(
+          ids.map((id, i) =>
+            all.find((v) => v.id === id)?.sortIndex === target[i]
+              ? null
+              : apiPatch(`/api/views/${id}`, { sortIndex: target[i] }),
+          ),
+        );
+        await s?.refresh();
+      } catch (e) {
+        toast(e instanceof ApiError ? e.message : "Couldn’t reorder the views", { tone: "error" });
+      }
+    },
+    [toast],
+  );
+
   const reloadRows = useCallback(() => {
     if (reloadTimer.current) window.clearTimeout(reloadTimer.current);
     reloadTimer.current = window.setTimeout(() => {
@@ -440,6 +467,10 @@ export function MailApp() {
             onLabel={(label) => setQuick((q) => ({ ...q, label }))}
             onAddView={() => void addView()}
             onEditView={(v) => setEditing(v.id)}
+            onReorderViews={(ids) => void reorderViews(ids)}
+            onReorderLabels={(ids) =>
+              void apiPut("/api/mail/labels/order", { ids }).then(() => refreshBoot())
+            }
             onShortcuts={() => setShortcutsOpen(true)}
           />
           <main

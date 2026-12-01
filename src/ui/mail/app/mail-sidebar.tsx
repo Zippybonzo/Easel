@@ -35,6 +35,7 @@ import { useState } from "react";
 import { ColorDot } from "../bits";
 import { useMailApp } from "./context";
 import { FOLDER_ORDER, type MailFolderKey, folderOf } from "./model";
+import { SortableList } from "./sortable";
 import { ViewMenuItems } from "./view-actions";
 
 const row =
@@ -62,6 +63,8 @@ export type SidebarProps = {
   onLabel: (labelId: string | null) => void;
   onAddView: () => void;
   onEditView: (view: ViewDTO) => void;
+  onReorderViews: (ids: string[]) => void;
+  onReorderLabels: (ids: string[]) => void;
   onShortcuts: () => void;
 };
 
@@ -80,52 +83,55 @@ export function MailSidebar(props: SidebarProps) {
   for (const v of props.views) {
     const f = folderOf(v);
     if (f && f !== "inbox" && !folders.has(f)) folders.set(f, v);
-    else if (f === "inbox" && !folders.has("inbox")) {
-      folders.set("inbox", v);
-      own.unshift(v);
-    } else own.push(v);
+    else {
+      if (f === "inbox" && !folders.has("inbox")) folders.set("inbox", v);
+      own.push(v);
+    }
   }
-  // Inbox leads the views, as in Notion Mail; the rest keep the database's order.
+  // Views keep the database's order, which dragging them here changes.
   const inbox = folders.get("inbox");
-  const views = inbox ? [inbox, ...own.filter((v) => v !== inbox)] : own;
+  const views = own;
   const active = (v: ViewDTO) => v.id === props.activeViewId && !props.quickLabel;
 
-  const viewRow = (v: ViewDTO, icon: React.ReactNode, badge?: number) => (
-    <li key={v.id} className="group/view relative">
-      <button
-        type="button"
-        onClick={() => props.onView(v.id)}
-        aria-current={active(v) ? "page" : undefined}
-        className={cn(row, active(v) && activeRow, "pr-7")}
-      >
-        <span className="flex h-5 w-5 shrink-0 items-center justify-center text-[var(--text-secondary)]">
-          {icon}
-        </span>
-        <span className="min-w-0 flex-1 truncate">{v.name}</span>
-        {badge ? (
-          <span className="ml-auto shrink-0 text-[12px] tabular-nums text-[var(--text-tertiary)] group-hover/view:invisible">
-            {badge > 999 ? "999+" : badge}
+  const viewRow = (v: ViewDTO, icon: React.ReactNode, badge?: number, sortable?: boolean) => {
+    const Wrap = sortable ? "div" : "li";
+    return (
+      <Wrap key={v.id} className="group/view relative">
+        <button
+          type="button"
+          onClick={() => props.onView(v.id)}
+          aria-current={active(v) ? "page" : undefined}
+          className={cn(row, active(v) && activeRow, "pr-7")}
+        >
+          <span className="flex h-5 w-5 shrink-0 items-center justify-center text-[var(--text-secondary)]">
+            {icon}
           </span>
+          <span className="min-w-0 flex-1 truncate">{v.name}</span>
+          {badge ? (
+            <span className="ml-auto shrink-0 text-[12px] tabular-nums text-[var(--text-tertiary)] group-hover/view:invisible">
+              {badge > 999 ? "999+" : badge}
+            </span>
+          ) : null}
+        </button>
+        {props.store ? (
+          <Menu>
+            <MenuTrigger asChild>
+              <button
+                type="button"
+                aria-label={`${v.name} options`}
+                className="absolute right-1 top-1/2 flex h-5 w-5 -translate-y-1/2 items-center justify-center rounded-[4px] text-[var(--text-tertiary)] opacity-0 hover:bg-[var(--bg-active)] hover:text-[var(--text-secondary)] focus-visible:opacity-100 group-hover/view:opacity-100 data-[state=open]:opacity-100"
+              >
+                <MoreHorizontal size={14} />
+              </button>
+            </MenuTrigger>
+            <MenuContent align="start" side="right" className="w-[220px]">
+              <ViewMenuItems store={props.store} view={v} onEdit={() => props.onEditView(v)} />
+            </MenuContent>
+          </Menu>
         ) : null}
-      </button>
-      {props.store ? (
-        <Menu>
-          <MenuTrigger asChild>
-            <button
-              type="button"
-              aria-label={`${v.name} options`}
-              className="absolute right-1 top-1/2 flex h-5 w-5 -translate-y-1/2 items-center justify-center rounded-[4px] text-[var(--text-tertiary)] opacity-0 hover:bg-[var(--bg-active)] hover:text-[var(--text-secondary)] focus-visible:opacity-100 group-hover/view:opacity-100 data-[state=open]:opacity-100"
-            >
-              <MoreHorizontal size={14} />
-            </button>
-          </MenuTrigger>
-          <MenuContent align="start" side="right" className="w-[220px]">
-            <ViewMenuItems store={props.store} view={v} onEdit={() => props.onEditView(v)} />
-          </MenuContent>
-        </Menu>
-      ) : null}
-    </li>
-  );
+      </Wrap>
+    );
+  };
 
   return (
     <nav
@@ -158,15 +164,19 @@ export function MailSidebar(props: SidebarProps) {
 
       <div className="-mx-2 mt-2 min-h-0 flex-1 overflow-y-auto px-2 easel-scroll">
         <SectionTitle title="Views" onAdd={props.onAddView} addLabel="New view" />
-        <ul>
-          {views.map((v) =>
+        <SortableList
+          items={views}
+          disabled={!props.store}
+          onReorder={(ids) => props.onReorderViews(ids)}
+          render={(v) =>
             viewRow(
               v,
               <ViewIcon view={v} size={16} />,
               v === inbox ? boot.folders.inbox.unread : undefined,
-            ),
-          )}
-        </ul>
+              true,
+            )
+          }
+        />
 
         <SectionTitle title="Mail" />
         <ul>
@@ -193,58 +203,64 @@ export function MailSidebar(props: SidebarProps) {
           addLabel="New label"
         />
         {labelsOpen ? (
-          <ul>
-            {boot.labels.map((l) => (
-              <li key={l.id} className="group/label relative">
-                <button
-                  type="button"
-                  onClick={() => props.onLabel(props.quickLabel === l.id ? null : l.id)}
-                  aria-current={props.quickLabel === l.id ? "true" : undefined}
-                  className={cn(row, props.quickLabel === l.id && activeRow, "pr-7")}
-                >
-                  <span
-                    className="inline-flex h-[20px] min-w-0 max-w-[170px] items-center gap-1 truncate rounded-[4px] px-1.5 text-[13px] leading-none"
-                    style={{ background: chipVar(l.color), color: chipTextVar(l.color) }}
+          <>
+            <SortableList
+              items={boot.labels}
+              onReorder={(ids) => props.onReorderLabels(ids)}
+              render={(l) => (
+                <div className="group/label relative">
+                  <button
+                    type="button"
+                    onClick={() => props.onLabel(props.quickLabel === l.id ? null : l.id)}
+                    aria-current={props.quickLabel === l.id ? "true" : undefined}
+                    className={cn(row, props.quickLabel === l.id && activeRow, "pr-7")}
                   >
-                    {l.auto ? <Sparkles size={10} className="shrink-0 opacity-75" /> : null}
-                    <span className="truncate">{l.name}</span>
-                  </span>
-                  {l.count ? (
-                    <span className="ml-auto shrink-0 text-[12px] tabular-nums text-[var(--text-tertiary)] group-hover/label:invisible">
-                      {l.count}
+                    <span
+                      className="inline-flex h-[20px] min-w-0 max-w-[170px] items-center gap-1 truncate rounded-[4px] px-1.5 text-[13px] leading-none"
+                      style={{ background: chipVar(l.color), color: chipTextVar(l.color) }}
+                    >
+                      {l.auto ? <Sparkles size={10} className="shrink-0 opacity-75" /> : null}
+                      <span className="truncate">{l.name}</span>
                     </span>
-                  ) : null}
-                </button>
-                <button
-                  type="button"
-                  aria-label={`Edit ${l.name}`}
-                  onClick={() => editLabel(l)}
-                  className="absolute right-1 top-1/2 flex h-5 w-5 -translate-y-1/2 items-center justify-center rounded-[4px] text-[var(--text-tertiary)] opacity-0 hover:bg-[var(--bg-active)] hover:text-[var(--text-secondary)] focus-visible:opacity-100 group-hover/label:opacity-100"
-                >
-                  <MoreHorizontal size={14} />
-                </button>
-              </li>
-            ))}
-            {boot.labels.length === 0 ? (
-              <li>
-                <button
-                  type="button"
-                  onClick={() => editLabel(null, boot.ai)}
-                  className={cn(row, "text-[var(--text-tertiary)]")}
-                >
-                  <span className="flex h-5 w-5 items-center justify-center">
-                    <Plus size={14} />
-                  </span>
-                  {boot.ai ? "Make an Auto label" : "Make a label"}
-                </button>
-              </li>
-            ) : null}
-          </ul>
+                    {l.count ? (
+                      <span className="ml-auto shrink-0 text-[12px] tabular-nums text-[var(--text-tertiary)] group-hover/label:invisible">
+                        {l.count}
+                      </span>
+                    ) : null}
+                  </button>
+                  <button
+                    type="button"
+                    aria-label={`Edit ${l.name}`}
+                    onClick={() => editLabel(l)}
+                    className="absolute right-1 top-1/2 flex h-5 w-5 -translate-y-1/2 items-center justify-center rounded-[4px] text-[var(--text-tertiary)] opacity-0 hover:bg-[var(--bg-active)] hover:text-[var(--text-secondary)] focus-visible:opacity-100 group-hover/label:opacity-100"
+                  >
+                    <MoreHorizontal size={14} />
+                  </button>
+                </div>
+              )}
+            />
+            <ul>
+              {boot.labels.length === 0 ? (
+                <li>
+                  <button
+                    type="button"
+                    onClick={() => editLabel(null, boot.ai)}
+                    className={cn(row, "text-[var(--text-tertiary)]")}
+                  >
+                    <span className="flex h-5 w-5 items-center justify-center">
+                      <Plus size={14} />
+                    </span>
+                    {boot.ai ? "Make an Auto label" : "Make a label"}
+                  </button>
+                </li>
+              ) : null}
+            </ul>
+          </>
         ) : null}
       </div>
 
       <div className="mt-2 flex flex-col">
-        <button type="button" onClick={() => openSettings("accounts")} className={row}>
+        <button type="button" onClick={() => openSettings("general")} className={row}>
           <span className="flex h-5 w-5 shrink-0 items-center justify-center">
             <Settings size={16} />
           </span>

@@ -1,5 +1,8 @@
 "use client";
 
+import { apiPatch } from "@/lib/fetcher";
+import { mailBootstrapSnapshot } from "./unread";
+
 import { cn } from "@/lib/cn";
 import type { MessageDTO } from "@/lib/mail/types";
 import { Button } from "@/ui/button";
@@ -26,7 +29,9 @@ img[data-blocked-src]{display:inline-block;min-width:24px;min-height:24px;backgr
  * the page. Remote images wait for a click; trimmed quoted replies wait for another.
  */
 export function MessageBody({ message, dark }: { message: MessageDTO; dark: boolean }) {
-  const [allowImages, setAllowImages] = useState(false);
+  const [allowImages, setAllowImages] = useState(
+    () => !!mailBootstrapSnapshot()?.prefs?.loadImages,
+  );
   const [showQuotes, setShowQuotes] = useState(false);
   const [height, setHeight] = useState(60);
   const frame = useRef<HTMLIFrameElement>(null);
@@ -90,6 +95,18 @@ export function MessageBody({ message, dark }: { message: MessageDTO; dark: bool
           </span>
           <Button size="xs" variant="outline" onClick={() => setAllowImages(true)}>
             Load images
+          </Button>
+          <Button
+            size="xs"
+            variant="subtle"
+            onClick={() => {
+              setAllowImages(true);
+              void apiPatch("/api/mail/prefs", { loadImages: true }).then(() =>
+                window.dispatchEvent(new CustomEvent("easel:mail-changed")),
+              );
+            }}
+          >
+            Always load
           </Button>
         </div>
       ) : null}

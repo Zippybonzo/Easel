@@ -143,6 +143,10 @@ async function saveMapping(m: MailDb): Promise<void> {
   for (const [k, v] of Object.entries(m.state)) flat[`state:${k}`] = v;
   for (const [k, v] of Object.entries(m.source)) flat[`source:${k}`] = v;
   for (const [k, v] of Object.entries(m.meta ?? {})) flat[`meta:${k}`] = v;
+  // The member's preferences live in the same column (`pref:…`, ./home.ts): keep them.
+  const current = await mailHome(m.userId);
+  for (const [k, v] of Object.entries((current?.propsJson ?? {}) as Record<string, string>))
+    if (k.startsWith("pref:")) flat[k] = v;
   await db()
     .update(mailUsers)
     .set({ databaseId: m.databaseId, propsJson: flat, updatedAt: nowIso() })

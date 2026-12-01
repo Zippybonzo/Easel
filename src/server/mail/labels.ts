@@ -413,3 +413,25 @@ export async function searchContacts(ctx: MailCtx, q: string): Promise<ContactDT
     [ctx.workspaceId, ctx.userId, term, term],
   );
 }
+
+/**
+ * Puts the member's labels in this order (ids not theirs are ignored). Labels are the options of
+ * the Mail database's Labels property, so the options move too: that order is the one kept.
+ */
+export async function reorderLabels(ctx: MailCtx, ids: string[]): Promise<void> {
+  const now = nowIso();
+  const { existingMailDatabase } = await import("./database");
+  const m = await existingMailDatabase(ctx.userId);
+  for (const [index, id] of ids.entries()) {
+    await db()
+      .update(mailLabels)
+      .set({ position: index, updatedAt: now })
+      .where(and(eq(mailLabels.id, id), mine(mailLabels, ctx)));
+    if (m)
+      await run("UPDATE select_options SET sort_index = ? WHERE id = ? AND property_id = ?", [
+        (index + 1) * 1024,
+        id,
+        m.prop.labels,
+      ]);
+  }
+}

@@ -17,7 +17,7 @@ export type MailAppValue = {
   openId: string | null;
 };
 
-export type SettingsTab = "accounts" | "labels" | "setup" | "google";
+export type SettingsTab = "general" | "accounts" | "labels" | "setup" | "google";
 
 export const MailAppContext = createContext<MailAppValue | null>(null);
 

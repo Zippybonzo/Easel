@@ -14,6 +14,7 @@ import type { SessionUser } from "../../auth/session";
 import { resolvePagePermissions } from "../../permissions/resolve";
 import { all } from "../client";
 import { chunked, placeholders } from "../in-list";
+import { NOT_MAIL_SQL } from "./not-mail";
 
 /**
  * Home's reads. Every query is scoped to the workspace, and every page it returns has been
@@ -58,7 +59,7 @@ export async function jumpBackIn(
               WHERE d.page_id = p.id AND d.day >= ? AND d.user_id = v.user_id) AS days
      FROM page_visits v JOIN pages p ON p.id = v.page_id
      LEFT JOIN users u ON u.id = p.last_edited_by
-     WHERE v.user_id = ? AND p.workspace_id = ? AND p.archived = 0
+     WHERE v.user_id = ? AND p.workspace_id = ? AND p.archived = 0 AND ${NOT_MAIL_SQL("p")}
      ORDER BY v.visited_at DESC LIMIT ?`,
     [since, user.id, workspaceId, JUMP_POOL],
   );

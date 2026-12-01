@@ -54,6 +54,7 @@ import {
 } from "../schema";
 import { recordActivity } from "./activity";
 import { openThreadCount } from "./comments";
+import { NOT_MAIL_SQL } from "./not-mail";
 import { rebuildDependencyGraph } from "./recompute";
 
 export type PageRow = typeof pages.$inferSelect;
@@ -970,7 +971,7 @@ export async function recentPages(userId: string, limit: number, workspaceId: st
             p.last_edited_at, p.last_edited_by, COALESCE(u.global_name, u.username) AS editor_name
      FROM page_visits v JOIN pages p ON p.id = v.page_id
      LEFT JOIN users u ON u.id = p.last_edited_by
-     WHERE v.user_id = ? AND p.workspace_id = ? AND p.archived = 0
+     WHERE v.user_id = ? AND p.workspace_id = ? AND p.archived = 0 AND ${NOT_MAIL_SQL("p")}
      ORDER BY v.visited_at DESC LIMIT ?`,
     [userId, workspaceId, limit],
   );
@@ -992,6 +993,7 @@ export async function teammateEdits(userId: string, workspaceId: string, limit: 
      JOIN users u ON u.id = p.last_edited_by
      WHERE v.user_id = ? AND p.workspace_id = ? AND p.archived = 0
        AND p.last_edited_by != ? AND p.last_edited_at > v.visited_at
+       AND ${NOT_MAIL_SQL("p")}
      ORDER BY p.last_edited_at DESC LIMIT ?`,
     [userId, workspaceId, userId, limit],
   );
@@ -1083,7 +1085,7 @@ export async function upcomingPages(
        FROM property_values pv
        JOIN properties pr ON pr.id = pv.property_id AND pr.type = 'date'
        JOIN pages p ON p.id = pv.page_id
-       WHERE p.archived = 0 AND pv.value_date >= ? AND pv.value_date <= ?${workspaceId ? " AND p.workspace_id = ?" : ""}
+       WHERE p.archived = 0 AND ${NOT_MAIL_SQL("p")} AND pv.value_date >= ? AND pv.value_date <= ?${workspaceId ? " AND p.workspace_id = ?" : ""}
        ORDER BY pv.value_date, pv.page_id, pv.property_id LIMIT ? OFFSET ?`,
       workspaceId ? [from, to, workspaceId, batch, offset] : [from, to, batch, offset],
     );

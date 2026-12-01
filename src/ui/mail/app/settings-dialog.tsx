@@ -2,7 +2,7 @@
 
 import { cn } from "@/lib/cn";
 import { chipTextVar, chipVar } from "@/lib/colors";
-import { apiGet } from "@/lib/fetcher";
+import { apiGet, apiPatch } from "@/lib/fetcher";
 import type { DomainCheck, DomainHealth, MailBootstrap } from "@/lib/mail/types";
 import { Button } from "@/ui/button";
 import { Dialog, DialogContent } from "@/ui/dialog";
@@ -17,10 +17,12 @@ import {
   Loader2,
   Mail,
   RefreshCw,
+  Settings,
   Sparkles,
   Tag,
   X,
 } from "@/ui/icons";
+import { Switch } from "@/ui/inputs";
 import { useToast } from "@/ui/toast";
 import * as DialogPrimitive from "@radix-ui/react-dialog";
 import { useCallback, useEffect, useState } from "react";
@@ -28,6 +30,7 @@ import { AccountsPanel } from "../accounts-panel";
 import type { SettingsTab } from "./context";
 
 const TABS: { id: SettingsTab; label: string; icon: React.ReactNode }[] = [
+  { id: "general", label: "General", icon: <Settings size={16} /> },
   { id: "accounts", label: "Inboxes", icon: <Inbox size={16} /> },
   { id: "labels", label: "Labels", icon: <Tag size={16} /> },
   { id: "setup", label: "Domains & sending", icon: <Globe size={16} /> },
@@ -96,7 +99,9 @@ export function MailSettingsDialog({
                 {TABS.find((t) => t.id === tab)?.label}
               </DialogPrimitive.Title>
               <div className="mb-5 mt-3 h-px bg-[var(--border)]" />
-              {tab === "accounts" ? (
+              {tab === "general" ? (
+                <GeneralPanel boot={boot} onChanged={onChanged} />
+              ) : tab === "accounts" ? (
                 <AccountsPanel boot={boot} onChanged={onChanged} />
               ) : tab === "labels" ? (
                 <LabelsPanel boot={boot} onEdit={onEditLabel} />
@@ -110,6 +115,39 @@ export function MailSettingsDialog({
         </div>
       </DialogContent>
     </Dialog>
+  );
+}
+
+function GeneralPanel({ boot, onChanged }: { boot: MailBootstrap; onChanged: () => void }) {
+  const { toast } = useToast();
+  const [loadImages, setLoadImages] = useState(!!boot.prefs?.loadImages);
+  const save = async (next: boolean) => {
+    setLoadImages(next);
+    try {
+      await apiPatch("/api/mail/prefs", { loadImages: next });
+      onChanged();
+    } catch {
+      setLoadImages(!next);
+      toast("Couldn’t save that", { tone: "error" });
+    }
+  };
+  return (
+    <div className="divide-y divide-[var(--divider,var(--border))]">
+      <label className="flex items-start gap-4 py-3">
+        <span className="min-w-0 flex-1">
+          <span className="block text-[14px] font-medium">Load images automatically</span>
+          <span className="mt-0.5 block text-[13px] leading-snug text-[var(--text-secondary)]">
+            Show pictures in every email straight away. Off, they wait for “Load images”: many
+            senders use them to see when you open a message.
+          </span>
+        </span>
+        <Switch
+          checked={loadImages}
+          onCheckedChange={(v) => void save(v)}
+          aria-label="Load images automatically"
+        />
+      </label>
+    </div>
   );
 }
 

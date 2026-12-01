@@ -11,7 +11,7 @@ import {
   maybeRethread,
 } from "@/server/mail/database";
 import { googleConfigured } from "@/server/mail/google";
-import { mailHome } from "@/server/mail/home";
+import { mailHome, mailPrefsOf } from "@/server/mail/home";
 import { countDrafts, listLabels, listSnippets, listViews } from "@/server/mail/labels";
 import { outlookConfigured } from "@/server/mail/providers/outlook";
 import { folderCounts } from "@/server/mail/store";
@@ -81,6 +81,7 @@ export const GET = route(async (request) => {
         : null,
     atHome: ctx.atHome,
     manageAddresses: !!home?.manageAddresses,
+    prefs: mailPrefsOf(home),
   };
   return json(body);
 });

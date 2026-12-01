@@ -26,3 +26,26 @@ export async function ensureMailHome(userId: string, workspaceId: string): Promi
     .onConflictDoNothing();
   return (await mailHome(userId))!;
 }
+
+export type MailPrefs = {
+  /** Show remote images in every email without asking (senders can then see it was opened). */
+  loadImages: boolean;
+};
+
+/** Preferences ride in the home row's props as `pref:<name>` keys, beside the database mapping. */
+export function mailPrefsOf(home: Pick<MailHome, "propsJson"> | null): MailPrefs {
+  const raw = (home?.propsJson ?? {}) as Record<string, string>;
+  return { loadImages: raw["pref:loadImages"] === "1" };
+}
+
+export async function setMailPrefs(userId: string, patch: Partial<MailPrefs>): Promise<MailPrefs> {
+  const home = await mailHome(userId);
+  if (!home) return mailPrefsOf(null);
+  const raw = { ...((home.propsJson ?? {}) as Record<string, string>) };
+  if (patch.loadImages !== undefined) raw["pref:loadImages"] = patch.loadImages ? "1" : "0";
+  await db()
+    .update(mailUsers)
+    .set({ propsJson: raw, updatedAt: nowIso() })
+    .where(eq(mailUsers.userId, userId));
+  return mailPrefsOf({ propsJson: raw });
+}

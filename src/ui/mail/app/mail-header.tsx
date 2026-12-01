@@ -299,7 +299,7 @@ export function MailHeader({
               </MenuItem>
               <MenuItem
                 icon={<SlidersHorizontal size={15} />}
-                onSelect={() => openSettings("accounts")}
+                onSelect={() => openSettings("general")}
               >
                 Mail settings
               </MenuItem>
