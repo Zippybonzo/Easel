@@ -26,17 +26,22 @@ any workspace (`/w/<slug>/mail` redirects there). It looks like Notion Mail
   Last 7 days / Last 30 days / months; a view grouped by Labels gets a section per label with the
   chip as its heading. Hover shows archive, trash, read/unread, star and labels; ⇧/⌘-click and
   `x` select, with a bulk bar. Board and calendar views still draw as the database draws them.
+  Moves are instant (`optimistic.ts`): an email the change takes out of the view (by the view's
+  own filter, checked in the browser) leaves at once; it comes back if the change fails or is
+  undone, and the reload behind it takes over.
 - **The header** — the view's name (its menu), Auto label, search (`/`), the database's own
   filter and sort editors, display settings, and ⋯ (fold conversations, sections by date,
   preview text, which inbox).
 - **The reader** — an email opens in a slide-over (`mail-reader.tsx`): subject, labels, the AI
-  summary, the conversation (earlier messages fold to a line), Reply / Reply all / Forward,
-  then **Comments**. *Share* gives a workspace member comment access to that one email's page:
-  they're notified, read the email (just that message, read-only, through
-  `GET /api/mail/rows/:pageId`) and join the discussion. The database properties sit under
-  *Details*.
-- **No page body.** An email's page has no editor anywhere (the reader, the database peek, the
-  full page): the email is the content and comments are for notes.
+  summary, the conversation (earlier messages fold to a line), Reply / Reply all / Forward.
+  Replies open docked under the conversation (`inline-compose.tsx`); *Pop out* moves one to the
+  corner, and leaving the email with a started reply moves it there folded, so nothing written
+  is lost (one only opened just closes). Archiving or trashing from the reader moves on to the
+  next email. *Share* gives a workspace member view access to that one email's page: they're
+  notified and read the email (just that message, read-only, through
+  `GET /api/mail/rows/:pageId`). The database properties sit under *Details*.
+- **No page body, no comments.** An email's page has no editor and no discussion anywhere (the
+  reader, the database peek, the full page): the email is the content.
 
 ## The Mail database
 

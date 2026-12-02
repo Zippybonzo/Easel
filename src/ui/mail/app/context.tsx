@@ -40,6 +40,6 @@ export const keysTakenElsewhere = () =>
   [...document.querySelectorAll("[data-radix-popper-content-wrapper]")].some(
     (w) => !w.querySelector("[role=tooltip]"),
   ) ||
-  !!document.querySelector("[data-compose-host] :focus");
+  !!document.querySelector("[data-compose-host] :focus, [data-compose-window]:focus-within");
 
 export const mailChanged = () => window.dispatchEvent(new CustomEvent("easel:mail-changed"));

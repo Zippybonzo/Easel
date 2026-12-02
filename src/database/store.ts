@@ -1181,6 +1181,20 @@ export function useDatabaseData(databaseId: string, options: DatabaseDataOptions
 
   const reloadRows = useCallback(() => loadRows(live.current.view, {}, "quiet"), [loadRows]);
 
+  /**
+   * Shows values that another API is writing (Mail's conversation actions) without writing
+   * them here; the next reload brings the server's own values.
+   */
+  const patchRowsLocally = useCallback(
+    (updates: { pageId: string; values: Record<string, unknown> }[]) => {
+      if (!updates.length) return;
+      const patches = new Map(updates.map((u) => [u.pageId, u.values]));
+      for (const [pageId, values] of patches) patchCachedRows(pageId, values);
+      setResult((prev) => (prev ? restoreValues(prev, patches) : prev));
+    },
+    [],
+  );
+
   const sources = useMemo(() => sourcesOf(container), [container]);
 
   return {
@@ -1222,6 +1236,7 @@ export function useDatabaseData(databaseId: string, options: DatabaseDataOptions
     localState,
     setLocalState,
     reloadRows,
+    patchRowsLocally,
   };
 }
 

@@ -408,7 +408,8 @@ const PageBody = memo(function PageBody({
         // Inline properties are placed by the row layout inside the content module.
         return null;
       case "discussion":
-        return on("discussion") ? (
+        // An email's page is the email: no discussion thread under it.
+        return on("discussion") && !page.mailRow ? (
           <ErrorBoundary key={id} label="Comments" compact resetKey={page.id}>
             <PageDiscussion pageId={page.id} canComment={canEdit} />
           </ErrorBoundary>
@@ -1159,17 +1160,19 @@ export function PageView({
               Add description
             </PageAction>
           ) : null}
-          <PageAction
-            icon={<MessageSquarePlus size={15} />}
-            // Phones have Comments in the top bar; here it only crowded the title.
-            className="max-sm:hidden"
-            onClick={() => {
-              openPanel("comments");
-              requestComment({ kind: "compose", pageId: page.id, blockId: null, quote: "" });
-            }}
-          >
-            Add comment
-          </PageAction>
+          {page.mailRow ? null : (
+            <PageAction
+              icon={<MessageSquarePlus size={15} />}
+              // Phones have Comments in the top bar; here it only crowded the title.
+              className="max-sm:hidden"
+              onClick={() => {
+                openPanel("comments");
+                requestComment({ kind: "compose", pageId: page.id, blockId: null, quote: "" });
+              }}
+            >
+              Add comment
+            </PageAction>
+          )}
           {dressable && isPage ? (
             <PageAction
               icon={<LayoutTemplate size={15} />}

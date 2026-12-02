@@ -409,7 +409,7 @@ export type MailRowDetail =
       messages?: MessageDTO[];
       /**
        * Someone else's email, shared with the viewer: read-only, just this message (no
-       * conversation, no mail actions). Teammates discuss it in the page's comments.
+       * conversation, no mail actions).
        */
       shared?: boolean;
       /** Who it was shared by (the mailbox's owner), for a shared email. */

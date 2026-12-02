@@ -311,7 +311,8 @@ export function RowPeek({
         </div>
         <RowLayoutView
           layout={layout}
-          discussion={<PageDiscussion pageId={pageId} readOnly={!canEdit} />}
+          // An email is read, not discussed: no comment thread under it.
+          discussion={isMail ? null : <PageDiscussion pageId={pageId} readOnly={!canEdit} />}
           group={(ids, section) => {
             const strip = (r: RowDTO) => (
               <PropertiesStrip

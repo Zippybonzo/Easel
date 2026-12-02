@@ -56,13 +56,25 @@ export type MessageDetail = Extract<MailRowDetail, { kind: "message" }>;
 export function useEmailDetail(pageId: string) {
   const [detail, setDetail] = useState<MailRowDetail | null>(null);
   const [failed, setFailed] = useState<string | null>(null);
+  // Only the newest request for the email on screen lands: an answer for the email that was
+  // open before (stepping on with J, or after archiving) never paints over the next one.
+  const latest = useRef(0);
+  const shown = useRef(pageId);
+  shown.current = pageId;
   const load = useCallback(() => {
+    // A reload asked for by the email that was open before is no longer anyone's business.
+    if (pageId !== shown.current) return;
+    const ticket = ++latest.current;
     apiGet<MailRowDetail>(`/api/mail/rows/${pageId}`)
       .then((d) => {
+        if (ticket !== latest.current) return;
         setDetail(d);
         setFailed(null);
       })
-      .catch((e) => setFailed(e instanceof ApiError ? e.message : "This email couldn’t be loaded"));
+      .catch((e) => {
+        if (ticket !== latest.current) return;
+        setFailed(e instanceof ApiError ? e.message : "This email couldn’t be loaded");
+      });
   }, [pageId]);
   useEffect(() => {
     setDetail(null);
@@ -75,38 +87,106 @@ export function useEmailDetail(pageId: string) {
   return { detail, failed, reload: load, setDetail };
 }
 
-/** Archive, delete, star…: applied to the conversation, mirrored to the provider. */
-export function useEmailActions(detail: MessageDetail | null, onChanged: () => void) {
-  const { toast } = useToast();
+/** How a change shows around the email while it goes through (the Mail app's list). */
+export type EmailMirror = {
+  /** The change landed. */
+  settle: () => void;
+  /** It failed, or was undone: put things back. */
+  revert: () => void;
+};
+
+export type EmailActionOptions = {
+  /** Replies open docked under the conversation (the reader) instead of in the corner. */
+  inlineReplies?: boolean;
+  /** Shows a change on the surrounding list at once (the row leaving, its star…). */
+  mirror?: (patch: ThreadPatch, detail: MessageDetail) => EmailMirror | null;
+};
+
+const mailChanged = () => window.dispatchEvent(new CustomEvent("easel:mail-changed"));
+
+/** The open email as it will look once a conversation change lands. */
+export function detailAfter(detail: MailRowDetail, patch: ThreadPatch): MailRowDetail {
+  if (detail.kind !== "message") return detail;
+  const t = { ...detail.thread };
+  if (patch.starred !== undefined) t.starred = patch.starred;
+  if (patch.inInbox !== undefined) t.inInbox = patch.inInbox;
+  if (patch.trashed !== undefined) t.trashed = patch.trashed;
+  if (patch.spam !== undefined) {
+    t.spam = patch.spam;
+    if (patch.spam) t.inInbox = false;
+  }
+  if (patch.unread !== undefined) t.unread = patch.unread;
+  if (patch.addLabelIds?.length || patch.removeLabelIds?.length) {
+    const removed = new Set(patch.removeLabelIds ?? []);
+    const kept = t.labelIds.filter((id) => !removed.has(id));
+    t.labelIds = [...kept, ...(patch.addLabelIds ?? []).filter((id) => !kept.includes(id))];
+    t.autoLabelIds = t.autoLabelIds.filter((id) => !removed.has(id));
+  }
+  const message =
+    patch.unread !== undefined ? { ...detail.message, unread: patch.unread } : detail.message;
+  const messages =
+    patch.unread === false
+      ? detail.messages?.map((m) => ({ ...m, unread: false }))
+      : detail.messages;
+  return { ...detail, thread: t, message, messages };
+}
+
+const sameThread = (d: MailRowDetail | null, threadId: string) =>
+  d?.kind === "message" && d.thread.id === threadId;
+
+/**
+ * Archive, delete, star…: applied to the conversation, mirrored to the provider. The email
+ * shows the change at once and the toast (with its Undo) comes straight away; a change that
+ * doesn't go through is put back, with the reason.
+ */
+export function useEmailActions(
+  detail: MessageDetail | null,
+  onChanged: () => void,
+  setDetail?: React.Dispatch<React.SetStateAction<MailRowDetail | null>>,
+  options: EmailActionOptions = {},
+) {
+  const { toast, dismiss } = useToast();
   const boot = mailBootstrapSnapshot();
   const accounts: AccountDTO[] = boot?.accounts ?? (detail?.account ? [detail.account] : []);
+  const optionsRef = useRef(options);
+  optionsRef.current = options;
   const act = useCallback(
     async (patch: ThreadPatch, done?: string, undo?: ThreadPatch) => {
       if (!detail) return;
+      const threadId = detail.thread.id;
+      const before = detail;
+      setDetail?.((d) => (d && sameThread(d, threadId) ? detailAfter(d, patch) : d));
+      const mirror = optionsRef.current.mirror?.(patch, detail) ?? null;
+      const sent = apiPatch(`/api/mail/threads/${threadId}`, patch);
+      const takeBack = () => {
+        if (!undo) return;
+        mirror?.revert();
+        setDetail?.((d) => (d && sameThread(d, threadId) ? detailAfter(d, undo) : d));
+        // After the change itself, so the two can't land in the wrong order.
+        void sent
+          .catch(() => {})
+          .then(() => apiPatch(`/api/mail/threads/${threadId}`, undo))
+          .catch((e) =>
+            toast(e instanceof ApiError ? e.message : "Couldn’t undo that", { tone: "error" }),
+          )
+          .finally(mailChanged);
+      };
+      const toastId = done
+        ? toast(done, undo ? { action: { label: "Undo", onClick: takeBack } } : {})
+        : null;
       try {
-        await apiPatch(`/api/mail/threads/${detail.thread.id}`, patch);
-        window.dispatchEvent(new CustomEvent("easel:mail-changed"));
+        await sent;
+        mirror?.settle();
+        mailChanged();
         onChanged();
-        if (done)
-          toast(
-            done,
-            undo
-              ? {
-                  action: {
-                    label: "Undo",
-                    onClick: () =>
-                      void apiPatch(`/api/mail/threads/${detail.thread.id}`, undo).then(() =>
-                        window.dispatchEvent(new CustomEvent("easel:mail-changed")),
-                      ),
-                  },
-                }
-              : {},
-          );
       } catch (e) {
+        mirror?.revert();
+        setDetail?.((d) => (d && sameThread(d, threadId) ? before : d));
+        if (toastId) dismiss(toastId);
         toast(e instanceof ApiError ? e.message : "That didn’t go through", { tone: "error" });
       }
     },
-    [detail, onChanged, toast],
+    [detail, onChanged, setDetail, toast, dismiss],
   );
   const reply = useCallback(
     (mode: ReplyMode, message?: MessageDTO) => {
@@ -117,6 +197,7 @@ export function useEmailActions(detail: MessageDetail | null, onChanged: () => v
       }
       openCompose(
         buildReply(mode, message ?? detail.message, detail.thread as ThreadRow, accounts),
+        optionsRef.current.inlineReplies ? { inline: detail.thread.id } : {},
       );
     },
     [detail, accounts, toast],
@@ -250,7 +331,7 @@ export function useEmailKeys(
         return;
       if (
         document.querySelector(
-          "[data-compose-host] :focus, [role=menu], [role=dialog]:not([data-mail-reader])",
+          "[data-compose-host] :focus, [data-compose-window]:focus-within, [role=menu], [role=dialog]:not([data-mail-reader])",
         )
       )
         return;
@@ -418,9 +499,12 @@ export function EmailSummary({ detail }: { detail: MessageDetail }) {
 export function EmailConversation({
   detail,
   onReply,
+  replying,
 }: {
   detail: MessageDetail;
   onReply?: (mode: ReplyMode, message: MessageDTO) => void;
+  /** A reply is open under the conversation: its buttons step aside. */
+  replying?: boolean;
 }) {
   const messages = detail.messages?.length ? detail.messages : [detail.message];
   const boot = mailBootstrapSnapshot();
@@ -537,7 +621,7 @@ export function EmailConversation({
               <div className="mt-3 pl-[42px]">
                 <MessageBody message={m} dark={dark} />
                 <Attachments message={m} />
-                {onReply && i === messages.length - 1 ? (
+                {onReply && !replying && i === messages.length - 1 ? (
                   <div className="mt-5 flex flex-wrap items-center gap-2">
                     <Button size="sm" variant="outline" onClick={() => onReply("reply", m)}>
                       <Reply size={14} /> Reply
@@ -621,8 +705,7 @@ export function SharedNote({ detail }: { detail: MessageDetail }) {
       <Mail size={14} className="shrink-0 text-[var(--text-tertiary)]" />
       {detail.owner?.name
         ? `${detail.owner.name} shared this email with you.`
-        : "This email was shared with you."}{" "}
-      Discuss it in the comments below.
+        : "This email was shared with you."}
     </p>
   );
 }

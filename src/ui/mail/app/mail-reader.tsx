@@ -11,7 +11,6 @@ import { useIsMobile } from "@/lib/use-media-query";
 import { AiMark } from "@/ui/ai";
 import { useWorkspace } from "@/ui/app/providers";
 import { Avatar, AvatarStack } from "@/ui/avatar";
-import { PageDiscussion } from "@/ui/comments/page-discussion";
 import {
   Check,
   ChevronDown,
@@ -29,36 +28,100 @@ import { Menu, MenuContent, MenuItem, MenuTrigger } from "@/ui/menu";
 import { Popover, PopoverContent, PopoverTrigger } from "@/ui/popover";
 import { useToast } from "@/ui/toast";
 import { Tooltip } from "@/ui/tooltip";
+import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
+import { inlineWindow, useComposeWindows } from "../compose/compose-store";
 import {
   DraftCard,
   EmailActions,
   EmailConversation,
   EmailLabels,
+  type EmailMirror,
   EmailSummary,
   type MessageDetail,
   useEmailActions,
   useEmailDetail,
   useEmailKeys,
 } from "../email-view";
-import { useMailApp } from "./context";
+import { mailChanged, useMailApp } from "./context";
+import { readLine } from "./model";
+import { hideRows, rowValuesAfter, rowsLeavingView, settleHide, unhide } from "./optimistic";
+
+// The editor is heavy: it loads with the first reply, never with the email.
+const InlineCompose = dynamic(
+  () => import("../compose/inline-compose").then((m) => m.InlineCompose),
+  { ssr: false },
+);
 
 /**
  * The email, slid over the list. Content first: the subject, the conversation and a way to
- * answer. Below it, the team: who it is shared with and the discussion about it, so people in
- * the workspace can work an email together without forwarding it around. The database's
- * properties are one click away under Details, never in the way.
+ * answer, with replies written right under the conversation. Sharing brings a teammate in to
+ * read it. The database's properties are one click away under Details, never in the way.
  */
 export function MailReader({ store, pageId, closing, onClose }: PeekRenderProps) {
   const router = useRouter();
   const isMobile = useIsMobile();
   const asideRef = useRef<HTMLElement | null>(null);
-  const { detail, failed, reload } = useEmailDetail(pageId);
+  const { boot, info, refreshBoot } = useMailApp();
+  const { detail, failed, reload, setDetail } = useEmailDetail(pageId);
   const message = detail?.kind === "message" ? (detail as MessageDetail) : null;
-  const actions = useEmailActions(message, reload);
+  const storeRef = useRef(store);
+  storeRef.current = store;
+
+  /** The rows of the open email's conversation that the view has loaded. */
+  const threadRows = useCallback(
+    (rowId: string): RowDTO[] => {
+      const s = storeRef.current;
+      const all = s.groups ? s.groups.flatMap((g) => g.rows ?? []) : s.rows;
+      const own = all.find((r) => r.id === rowId);
+      if (!own) return [];
+      const key = readLine(own, info).thread;
+      return key ? all.filter((r) => r.id === rowId || readLine(r, info).thread === key) : [own];
+    },
+    [info],
+  );
+
+  // A change shows on the list at once: the row's state changes in place, and when the change
+  // takes the email out of the view it goes now and the reader moves on to the next one.
+  const mirror = useCallback(
+    (patch: Parameters<typeof rowValuesAfter>[2], d: MessageDetail): EmailMirror | null => {
+      const s = storeRef.current;
+      const rows = threadRows(pageId);
+      if (!rows.length || !s.view) return null;
+      const changes = rows.map((row) => ({ row, values: rowValuesAfter(row, info, patch) }));
+      const before = changes.map(({ row, values }) => ({
+        pageId: row.id,
+        values: Object.fromEntries(Object.keys(values).map((k) => [k, row.values[k]])),
+      }));
+      const leaving = rowsLeavingView(s, changes);
+      s.patchRowsLocally(changes.map((c) => ({ pageId: c.row.id, values: c.values })));
+      const token = leaving.length ? hideRows(s.view.id, leaving) : null;
+      if (token && leaving.includes(pageId) && d.thread.id === message?.thread.id) {
+        const leave = { rowId: pageId, rowIds: leaving, handled: false };
+        window.dispatchEvent(new CustomEvent("easel:mail-leave", { detail: leave }));
+        if (!leave.handled) onClose();
+      }
+      return {
+        settle: () => {
+          if (token) settleHide(token);
+        },
+        revert: () => {
+          if (token) unhide(token);
+          storeRef.current.patchRowsLocally(before);
+        },
+      };
+    },
+    [threadRows, pageId, info, message?.thread.id, onClose],
+  );
+  const actions = useEmailActions(message, reload, setDetail, {
+    inlineReplies: true,
+    mirror,
+  });
   useEmailKeys(!!message, message, actions);
+  const composeWindows = useComposeWindows();
+  const replying = !!message && !!inlineWindow(composeWindows, message.thread.id);
   const [detailsOpen, setDetailsOpen] = useState(false);
   const ai = useAi();
   const { toast } = useToast();
@@ -73,13 +136,31 @@ export function MailReader({ store, pageId, closing, onClose }: PeekRenderProps)
     asideRef.current?.focus({ preventScroll: true });
   }, []);
 
-  // Opening an email reads it: once it has loaded, the list catches up (its unread dot goes).
+  // Opening an email reads it (the server marks it when it is fetched): the list catches up in
+  // place, its unread dot gone, and the unread counts follow. No reload of the list for it.
   const readOnce = useRef<string | null>(null);
   useEffect(() => {
     if (!message || readOnce.current === pageId) return;
     readOnce.current = pageId;
-    if (!message.shared) void store.reloadRows();
-  }, [message, pageId, store]);
+    if (message.shared) return;
+    const unreadState = info.states.Unread;
+    const rows = threadRows(pageId).filter(
+      (r) =>
+        Array.isArray(r.values[info.props.state]) &&
+        r.values[info.props.state].includes(unreadState),
+    );
+    if (!rows.length) return;
+    store.patchRowsLocally(
+      rows.map((r) => ({ pageId: r.id, values: rowValuesAfter(r, info, { unread: false }) })),
+    );
+    void refreshBoot();
+  }, [message, pageId, store, info, threadRows, refreshBoot]);
+
+  // The list asks the reader to close when the open email left and nothing is left to show.
+  useEffect(() => {
+    window.addEventListener("easel:mail-reader-close", onClose);
+    return () => window.removeEventListener("easel:mail-reader-close", onClose);
+  }, [onClose]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -219,7 +300,19 @@ export function MailReader({ store, pageId, closing, onClose }: PeekRenderProps)
               </div>
               <div className="mt-4 flex flex-col gap-3">
                 <EmailSummary detail={message!} />
-                <EmailConversation detail={message!} onReply={actions.reply} />
+                <EmailConversation detail={message!} onReply={actions.reply} replying={replying} />
+                {replying ? (
+                  <InlineCompose
+                    anchor={message!.thread.id}
+                    accounts={boot.accounts.filter(
+                      (a) => a.status === "active" && a.kind !== "retired",
+                    )}
+                    snippets={boot.snippets}
+                    labels={boot.labels}
+                    onSent={mailChanged}
+                    onDraftsChanged={mailChanged}
+                  />
+                ) : null}
               </div>
             </>
           )}
@@ -245,13 +338,6 @@ export function MailReader({ store, pageId, closing, onClose }: PeekRenderProps)
               ) : null}
             </section>
           ) : null}
-
-          <section className="mt-6 border-t border-[var(--divider,var(--border))] pt-5">
-            <PageDiscussion pageId={pageId} />
-            <p className="mt-2 text-[12px] text-[var(--text-tertiary)]">
-              Share the email to bring teammates in: they can read it and join the discussion.
-            </p>
-          </section>
         </div>
       </div>
     </div>
@@ -312,8 +398,8 @@ type ShareRow = {
 };
 
 /**
- * Share an email with people in the workspace: they get a notification, can read the email
- * (just this one, not the mailbox) and join the comments. Mail stays private otherwise.
+ * Share an email with people in the workspace: they get a notification and can read the email
+ * (just this one, not the mailbox). Mail stays private otherwise.
  */
 function ShareButton({ pageId }: { pageId: string }) {
   const { user } = useWorkspace();
@@ -351,9 +437,9 @@ function ShareButton({ pageId }: { pageId: string }) {
         await apiPut(`/api/pages/${pageId}/shares`, {
           subjectType: "user",
           subjectId: person.id,
-          role: "comment",
+          role: "view",
         });
-        toast(`Shared with ${person.name}. They can read it and comment.`);
+        toast(`Shared with ${person.name}. They can read it.`);
       }
       await load();
     } catch (e) {
@@ -425,7 +511,7 @@ function ShareButton({ pageId }: { pageId: string }) {
           )}
         </ul>
         <p className="border-t border-[var(--border)] px-3 py-2 text-[12px] leading-relaxed text-[var(--text-tertiary)]">
-          They can read this email and comment. The rest of your mailbox stays private.
+          They can read this email. The rest of your mailbox stays private.
         </p>
       </PopoverContent>
     </Popover>

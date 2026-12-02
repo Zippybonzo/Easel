@@ -15,8 +15,7 @@ import {
 
 /**
  * An email's own page (opened full page, or from a relation, search, a link): the email and
- * its conversation in place of a page body. There is no body to write in; teammates talk about
- * an email in its comments.
+ * its conversation in place of a page body. There is no body to write in.
  */
 export function EmailPanel({ pageId }: { pageId: string }) {
   const { detail, failed, reload } = useEmailDetail(pageId);

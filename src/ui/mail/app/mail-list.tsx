@@ -50,6 +50,7 @@ import {
   timeSection,
   withStates,
 } from "./model";
+import { hideRows, rowsLeavingView, settleHide, unhide, useHiddenRows } from "./optimistic";
 
 type Section = { key: string; label: string; color?: string; chip: boolean; lines: MailLine[] };
 
@@ -62,8 +63,10 @@ type Section = { key: string; label: string; color?: string; chip: boolean; line
 export function MailList({ store, view }: { store: DatabaseStore; view: ViewDTO }) {
   const { boot, info, openId } = useMailApp();
   const db = useDatabase();
-  const { toast } = useToast();
+  const { toast, dismiss } = useToast();
   const options = useMemo(() => labelOptions(db.database, info), [db.database, info]);
+  // Emails an action just took out of this view, gone before the server has answered.
+  const hidden = useHiddenRows(view.id);
   const folder = folderOf(view);
   const foldThreads = view.options.mailThreads !== false;
   const builtIn = useMemo(() => builtInProps(info), [info]);
@@ -83,25 +86,33 @@ export function MailList({ store, view }: { store: DatabaseStore; view: ViewDTO 
 
   const toLines = useCallback(
     (rows: RowDTO[]) => {
-      const lines = rows.map((r) => readLine(r, info));
+      const lines = (hidden.size ? rows.filter((r) => !hidden.has(r.id)) : rows).map((r) =>
+        readLine(r, info),
+      );
       return foldThreads ? foldConversations(lines) : lines;
     },
-    [info, foldThreads],
+    [info, foldThreads, hidden],
   );
 
   const sections = useMemo<Section[]>(() => {
     if (store.groups) {
       const groupProp = db.database.properties.find((p) => p.id === view.group?.propertyId);
       const chip = !!groupProp && ["select", "multi_select", "status"].includes(groupProp.type);
-      return store.groups
-        .filter((g: GroupResult) => g.count > 0 || (g.rows?.length ?? 0) > 0)
-        .map((g) => ({
-          key: g.key,
-          label: g.label || (chip ? `No ${groupProp?.name.toLowerCase() ?? "value"}` : "None"),
-          color: g.color,
-          chip: chip && !!g.key,
-          lines: toLines(g.rows ?? []),
-        }));
+      return (
+        store.groups
+          .filter((g: GroupResult) => g.count > 0 || (g.rows?.length ?? 0) > 0)
+          .map((g) => ({
+            key: g.key,
+            label: g.label || (chip ? `No ${groupProp?.name.toLowerCase() ?? "value"}` : "None"),
+            color: g.color,
+            chip: chip && !!g.key,
+            lines: toLines(g.rows ?? []),
+            emptied: !!g.rows?.length && (g.rows ?? []).every((r) => hidden.has(r.id)),
+          }))
+          // A group whose every loaded email just left goes with them, as it will on reload.
+          .filter((g) => !g.emptied)
+          .map(({ emptied: _, ...g }) => g)
+      );
     }
     const lines = toLines(store.rows);
     const byDate = view.sorts[0]?.property === info.props.date || !view.sorts.length;
@@ -116,7 +127,7 @@ export function MailList({ store, view }: { store: DatabaseStore; view: ViewDTO 
       else out.push({ key: s.key, label: s.label, chip: false, lines: [line] });
     }
     return out;
-  }, [store.groups, store.rows, toLines, view, db.database.properties, info.props.date]);
+  }, [store.groups, store.rows, toLines, view, db.database.properties, info.props.date, hidden]);
 
   // Folded sections: a grouped view keeps them on its group (as database views do), a date-
   // sectioned one in the view's options.
@@ -185,6 +196,41 @@ export function MailList({ store, view }: { store: DatabaseStore; view: ViewDTO 
   const rowValue = (id: string, prop: string) =>
     (db.rowById(id) ?? flatRef.current.find((l) => l.rowIds.includes(id))?.row)?.values[prop];
 
+  /**
+   * The open email is leaving the view: the reader moves on to the next line (the one above,
+   * at the end), skipping lines leaving with it, or closes when none is left.
+   */
+  const leaveOpen = useCallback(
+    (from: string, leaving: ReadonlySet<string>) => {
+      const lines = flatRef.current;
+      const at = lines.findIndex((l) => l.id === from);
+      const stays = (l: MailLine) => !l.rowIds.every((id) => leaving.has(id)) && l.id !== from;
+      const next =
+        (at >= 0 ? lines.slice(at + 1).find(stays) : undefined) ??
+        (at >= 0 ? [...lines.slice(0, at)].reverse().find(stays) : undefined);
+      if (!next) {
+        window.dispatchEvent(new CustomEvent("easel:mail-reader-close"));
+        return;
+      }
+      setCursor(next.id);
+      db.openRow(next.id, "side");
+      requestAnimationFrame(() =>
+        document
+          .querySelector(`[data-mail-line="${CSS.escape(next.id)}"]`)
+          ?.scrollIntoView({ block: "nearest" }),
+      );
+    },
+    [db],
+  );
+  const leaveOpenRef = useRef(leaveOpen);
+  leaveOpenRef.current = leaveOpen;
+  const openIdRef = useRef(openId);
+  openIdRef.current = openId;
+
+  /**
+   * Writes the State of these lines' emails. The list shows it at once: values change in place
+   * and lines the change takes out of the view go now (and come back if it fails or is undone).
+   */
   const setStates = useCallback(
     async (
       lines: MailLine[],
@@ -194,50 +240,74 @@ export function MailList({ store, view }: { store: DatabaseStore; view: ViewDTO 
     ) => {
       const ids = lines.flatMap((l) => l.rowIds);
       if (!ids.length) return;
+      const prop = info.props.state;
+      const rowOf = (id: string) =>
+        db.rowById(id) ?? flatRef.current.find((l) => l.rowIds.includes(id))?.row;
       const before = ids.map((id) => ({
         pageId: id,
-        values: { [info.props.state]: rowValue(id, info.props.state) ?? [] },
+        values: { [prop]: rowValue(id, prop) ?? [] },
       }));
-      await db.writeCells(
-        ids.map((id) => ({
-          pageId: id,
-          values: {
-            [info.props.state]: withStates(rowValue(id, info.props.state), info, change),
-          },
-        })),
+      const updates = ids.map((id) => ({
+        pageId: id,
+        values: { [prop]: withStates(rowValue(id, prop), info, change) },
+      }));
+      const leaving = rowsLeavingView(
+        store,
+        updates.flatMap((u) => {
+          const row = rowOf(u.pageId);
+          return row ? [{ row, values: u.values }] : [];
+        }),
       );
-      // The app coalesces this into one row reload and one bootstrap refresh.
-      setTimeout(mailChanged, 300);
-      if (done)
-        toast(done, {
-          action: undo
-            ? {
-                label: "Undo",
-                onClick: () => {
-                  void db.writeCells(before).then(mailChanged);
-                },
-              }
-            : undefined,
-        });
+      const token = leaving.length && store.view ? hideRows(store.view.id, leaving) : null;
+      const open = openIdRef.current;
+      if (token && open && leaving.includes(open)) leaveOpenRef.current(open, new Set(leaving));
+      const write = db.writeCells(updates);
+      const takeBack = () => {
+        if (token) unhide(token);
+        // After the change itself, so the two can't land in the wrong order.
+        void write
+          .catch(() => {})
+          .then(() => db.writeCells(before))
+          .catch(() => toast("Couldn’t undo that", { tone: "error" }))
+          .finally(mailChanged);
+      };
+      const toastId = done
+        ? toast(done, { action: undo ? { label: "Undo", onClick: takeBack } : undefined })
+        : null;
+      try {
+        await write;
+        if (token) settleHide(token);
+        // The app coalesces this into one row reload and one bootstrap refresh.
+        mailChanged();
+      } catch {
+        // The store has already put the values back; the lines come back with them.
+        if (token) unhide(token);
+        if (toastId) dismiss(toastId);
+        toast("That didn’t go through. Try again.", { tone: "error" });
+      }
     },
-    [db, info, toast],
+    [db, info, store, toast, dismiss],
   );
 
   const setLabel = useCallback(
     async (lines: MailLine[], labelId: string, on: boolean) => {
       const ids = lines.flatMap((l) => l.rowIds);
-      await db.writeCells(
-        ids.map((id) => {
-          const current = new Set<string>(
-            (rowValue(id, info.props.labels) as string[] | undefined) ?? [],
-          );
-          on ? current.add(labelId) : current.delete(labelId);
-          return { pageId: id, values: { [info.props.labels]: [...current] } };
-        }),
-      );
-      setTimeout(mailChanged, 300);
+      try {
+        await db.writeCells(
+          ids.map((id) => {
+            const current = new Set<string>(
+              (rowValue(id, info.props.labels) as string[] | undefined) ?? [],
+            );
+            on ? current.add(labelId) : current.delete(labelId);
+            return { pageId: id, values: { [info.props.labels]: [...current] } };
+          }),
+        );
+        mailChanged();
+      } catch {
+        toast("Couldn’t change the label. Try again.", { tone: "error" });
+      }
     },
-    [db, info],
+    [db, info, toast],
   );
 
   const many = (n: number, one: string) =>
@@ -359,10 +429,20 @@ export function MailList({ store, view }: { store: DatabaseStore; view: ViewDTO 
       const rowId = (e as CustomEvent<{ rowId?: string }>).detail?.rowId;
       if (rowId) db.openRow(rowId, "side");
     };
+    // The reader's email is leaving the view (archived, trashed… from the reader).
+    const onLeave = (e: Event) => {
+      const detail = (e as CustomEvent<{ rowId: string; rowIds: string[]; handled?: boolean }>)
+        .detail;
+      if (!detail?.rowId) return;
+      detail.handled = true;
+      leaveOpenRef.current(detail.rowId, new Set(detail.rowIds));
+    };
+    window.addEventListener("easel:mail-leave", onLeave);
     window.addEventListener("easel:mail-open", onOpenRow);
     window.addEventListener("keydown", onKey);
     window.addEventListener("easel:mail-step", onStep);
     return () => {
+      window.removeEventListener("easel:mail-leave", onLeave);
       window.removeEventListener("easel:mail-open", onOpenRow);
       window.removeEventListener("keydown", onKey);
       window.removeEventListener("easel:mail-step", onStep);

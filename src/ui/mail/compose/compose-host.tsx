@@ -39,16 +39,19 @@ export function ComposeHost({
     return () => window.removeEventListener("beforeunload", warn);
   }, []);
 
-  if (!windows.length) return null;
+  // Replies docked in an open email are drawn there (inline-compose.tsx), not in the corner.
+  const corner = windows.filter((w) => w.inline === null);
+  if (!corner.length) return null;
   // Same order every render, so folding and restoring never remounts a window (and loses
   // its editor); where each sits is CSS `order`: the front one in the corner, the rest leftwards.
   let folded = 0;
   return (
     <div
-      className="pointer-events-none fixed bottom-4 right-4 z-40 flex flex-row-reverse items-end gap-3 max-md:bottom-0 max-md:right-0"
+      // Above the open email's slide-over (z-40), under menus, popovers and confirms (z-50+).
+      className="pointer-events-none fixed bottom-4 right-4 z-[45] flex flex-row-reverse items-end gap-3 max-md:bottom-0 max-md:right-0"
       data-compose-host
     >
-      {windows.map((w) => (
+      {corner.map((w) => (
         <ComposeWindowView
           key={w.id}
           win={w}

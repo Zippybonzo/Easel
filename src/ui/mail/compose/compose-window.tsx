@@ -20,9 +20,11 @@ import {
   CalendarClock,
   ChevronDown,
   Clock,
+  CornerUpRight,
   Maximize2,
   Minus,
   Paperclip,
+  Reply,
   Scissors,
   SendHorizontal,
   Trash2,
@@ -36,11 +38,14 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ComposeAiMenu } from "./ai-menu";
 import { AttachmentStrip, filesForStrip, useComposeAttachments } from "./attachments";
 import {
+  type ComposeInit,
   type ComposeWindow,
   closeCompose,
+  getWindows,
   minimiseCompose,
   restoreCompose,
   toggleExpandCompose,
+  undockCompose,
 } from "./compose-store";
 import { MailEditor, type MailEditorHandle } from "./mail-editor";
 import { RecipientField } from "./recipient-field";
@@ -103,6 +108,7 @@ export function ComposeWindowView({
   onDraftsChanged,
   mobile,
   position,
+  variant = "floating",
 }: {
   win: ComposeWindow;
   accounts: AccountDTO[];
@@ -113,7 +119,10 @@ export function ComposeWindowView({
   mobile: boolean;
   /** 0 is the corner; minimised windows count outwards from it. */
   position: number;
+  /** In the corner (the host), or docked under the conversation in the open email. */
+  variant?: "floating" | "inline";
 }) {
+  const inline = variant === "inline";
   const { init } = win;
   const { toast, dismiss } = useToast();
   const confirm = useConfirm();
@@ -154,6 +163,7 @@ export function ComposeWindowView({
   const toRef = useRef<HTMLInputElement | null>(null);
   const subjectRef = useRef<HTMLInputElement | null>(null);
   const fileRef = useRef<HTMLInputElement | null>(null);
+  const sectionRef = useRef<HTMLElement | null>(null);
   const account = senders.find((a) => a.id === accountId) ?? null;
 
   // A signature is part of the body, so it can be edited, moved or deleted like any text. New
@@ -168,6 +178,9 @@ export function ComposeWindowView({
     ];
   }, []);
   const signatureOf = useRef<unknown[] | null>(!resumed ? (firstAccount?.signature ?? null) : null);
+  // Whether the person has changed anything yet: a reply that was only opened is no draft.
+  const edited = useRef(false);
+  const bodyEdited = useRef(false);
 
   // ── Draft autosave ──
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -233,6 +246,7 @@ export function ComposeWindowView({
   }, [snapshot, win.id, onDraftsChanged]);
 
   const touch = useCallback(() => {
+    edited.current = true;
     if (timer.current) clearTimeout(timer.current);
     timer.current = setTimeout(() => void flush(), AUTOSAVE_MS);
   }, [flush]);
@@ -252,16 +266,78 @@ export function ComposeWindowView({
     [],
   );
 
+  /** What was written, as what reopening it needs (a draft of this window's id). */
+  const asInit = (): ComposeInit => {
+    const s = stateRef.current;
+    return {
+      ...init,
+      accountId: s.accountId ?? undefined,
+      to: s.to,
+      cc: s.cc,
+      bcc: s.bcc,
+      subject: s.subject,
+      // Untouched, the editor still holds what it started with (the signature included).
+      blocks: bodyEdited.current ? blocksRef.current : initialBlocks,
+      attachments: attachmentsRef.current,
+      draftId: win.id,
+    };
+  };
+  const asInitRef = useRef(asInit);
+  asInitRef.current = asInit;
+  const handedOff = useRef(false);
+
+  // A docked reply whose email closed (or gave way to the next one, or to another reply)
+  // moves to the corner with what was written; one that was only opened just goes. Decided a
+  // tick later, so a remount (React's strict mode) doesn't count as leaving.
+  const alive = useRef(false);
+  useEffect(() => {
+    if (!inline) return;
+    alive.current = true;
+    return () => {
+      alive.current = false;
+      setTimeout(() => {
+        if (alive.current || handedOff.current || dead.current) return;
+        if (!getWindows().some((w) => w.id === win.id)) return;
+        handedOff.current = true;
+        if (edited.current && hasContent(snapshot())) {
+          void flush();
+          undockCompose(win.id, asInitRef.current(), true);
+          return;
+        }
+        dead.current = true;
+        if (timer.current) clearTimeout(timer.current);
+        closeCompose(win.id);
+        if (saved.current) void deleteDraft(win.id).then(() => onDraftsChanged?.());
+      }, 0);
+    };
+  }, []);
+
+  /** Docked → the corner, in front, to keep writing with every field. */
+  const popOut = () => {
+    handedOff.current = true;
+    if (edited.current) void flush();
+    undockCompose(win.id, asInit(), false);
+  };
+
   // ── Focus: To for new mail, the body for replies; the body when brought back from the stack ──
   const shownBefore = useRef(false);
   useEffect(() => {
     if (win.minimised) return;
     const again = shownBefore.current;
     shownBefore.current = true;
-    const id = requestAnimationFrame(() => {
-      if (again || win.reply || (to.length > 0 && subject)) editorRef.current?.focus("end");
+    const body = again || win.reply || (to.length > 0 && subject);
+    if (inline) sectionRef.current?.scrollIntoView({ block: "nearest", behavior: "smooth" });
+    // The editor mounts its view a frame or two after the window: keep trying for a moment
+    // until the caret is really in it, so the first keys typed land in the message.
+    let tries = 0;
+    let id = 0;
+    const attempt = () => {
+      if (body) editorRef.current?.focus("end");
       else toRef.current?.focus();
-    });
+      const landed = !!sectionRef.current?.contains(document.activeElement);
+      if (!landed && ++tries < 20) id = requestAnimationFrame(attempt);
+    };
+    id = requestAnimationFrame(attempt);
     return () => cancelAnimationFrame(id);
   }, [win.minimised]);
 
@@ -276,6 +352,8 @@ export function ComposeWindowView({
   };
 
   const close = async () => {
+    // A docked reply that was only opened closes without leaving a draft behind.
+    if (inline && !edited.current) return void discard();
     const draft = snapshot();
     if (hasContent(draft)) {
       await flush();
@@ -429,8 +507,15 @@ export function ComposeWindowView({
     if (files.length) attachments.add(files);
   };
 
-  const title = subject.trim() || "New message";
-  const hidden = win.minimised;
+  const forward = !init.replyToMessageId;
+  const title = inline
+    ? forward
+      ? "Forward"
+      : to.length
+        ? `Reply to ${to.map((r) => r.name?.trim() || r.address).join(", ")}`
+        : "Reply"
+    : subject.trim() || "New message";
+  const hidden = !inline && win.minimised;
   const mod = isMac() ? "⌘" : "Ctrl";
 
   const onKeyDown = (e: React.KeyboardEvent) => {
@@ -442,6 +527,10 @@ export function ComposeWindowView({
       )
         return;
       e.preventDefault();
+      if (inline) {
+        if (!edited.current) void discard();
+        return;
+      }
       if (win.expanded) toggleExpandCompose(win.id);
       else if (hasContent(snapshot())) minimiseCompose(win.id);
       else void discard();
@@ -492,7 +581,7 @@ export function ComposeWindowView({
   return (
     <>
       {hidden ? bar : null}
-      {win.expanded && !mobile && !hidden ? (
+      {win.expanded && !inline && !mobile && !hidden ? (
         <div
           className="easel-compose-backdrop pointer-events-auto fixed inset-0 z-[-1] bg-[var(--bg-overlay)]"
           aria-hidden
@@ -500,8 +589,10 @@ export function ComposeWindowView({
         />
       ) : null}
       <section
+        ref={sectionRef}
         aria-label={title}
         data-compose-window=""
+        data-inline={inline || undefined}
         onKeyDown={onKeyDown}
         onPasteCapture={(e) => intercept(e, e.clipboardData.files)}
         onDragOver={(e) => {
@@ -517,22 +608,48 @@ export function ComposeWindowView({
           intercept(e, e.dataTransfer.files);
         }}
         hidden={hidden}
-        data-expanded={win.expanded || undefined}
+        data-expanded={(!inline && win.expanded) || undefined}
         className={cn(
-          "easel-compose pointer-events-auto relative flex flex-col overflow-hidden bg-[var(--bg-primary)] [&[hidden]]:hidden",
-          mobile
-            ? "fixed inset-0 z-[1] rounded-none"
-            : win.expanded
-              ? "fixed left-1/2 top-1/2 h-[min(820px,calc(100vh-64px))] w-[min(900px,calc(100vw-64px))] -translate-x-1/2 -translate-y-1/2 rounded-[12px]"
-              : "h-[min(620px,calc(100vh-88px))] w-[min(600px,calc(100vw-24px))] shrink-0 rounded-[12px]",
+          "easel-compose pointer-events-auto relative flex flex-col bg-[var(--bg-primary)] [&[hidden]]:hidden",
+          // Docked, it grows with what is written and the reader scrolls; nothing clips the
+          // recipient suggestions that open under the To field.
+          !inline && "overflow-hidden",
+          inline
+            ? "w-full rounded-[10px] border border-[var(--border)]"
+            : mobile
+              ? "fixed inset-0 z-[1] rounded-none"
+              : win.expanded
+                ? "fixed left-1/2 top-1/2 h-[min(820px,calc(100vh-64px))] w-[min(900px,calc(100vw-64px))] -translate-x-1/2 -translate-y-1/2 rounded-[12px]"
+                : "h-[min(620px,calc(100vh-88px))] w-[min(600px,calc(100vw-24px))] shrink-0 rounded-[12px]",
         )}
-        style={{
-          boxShadow: mobile ? undefined : "var(--shadow-compose, var(--shadow-popover))",
-          order: position,
-        }}
+        style={
+          inline
+            ? undefined
+            : {
+                boxShadow: mobile ? undefined : "var(--shadow-compose, var(--shadow-popover))",
+                order: position,
+              }
+        }
       >
-        <header className="flex h-[44px] shrink-0 items-center gap-1 pl-4 pr-2">
-          <span className="min-w-0 flex-1 truncate text-[14px] font-semibold text-[var(--text-primary)]">
+        <header
+          className={cn(
+            "flex shrink-0 items-center gap-1 pr-2",
+            inline ? "h-[40px] pl-3" : "h-[44px] pl-4",
+          )}
+        >
+          {inline ? (
+            forward ? (
+              <CornerUpRight size={14} className="shrink-0 text-[var(--text-tertiary)]" />
+            ) : (
+              <Reply size={14} className="shrink-0 text-[var(--text-tertiary)]" />
+            )
+          ) : null}
+          <span
+            className={cn(
+              "min-w-0 flex-1 truncate font-semibold text-[var(--text-primary)]",
+              inline ? "text-[13px]" : "text-[14px]",
+            )}
+          >
             {title}
           </span>
           <span
@@ -547,7 +664,14 @@ export function ComposeWindowView({
                   ? "Couldn’t save"
                   : ""}
           </span>
-          {!mobile ? (
+          {inline && !mobile ? (
+            <Tooltip label="Pop out">
+              <button type="button" aria-label="Pop out" className={chromeButton} onClick={popOut}>
+                <Maximize2 size={13} />
+              </button>
+            </Tooltip>
+          ) : null}
+          {!mobile && !inline ? (
             <>
               <Tooltip label="Minimise">
                 <button
@@ -571,7 +695,7 @@ export function ComposeWindowView({
               </Tooltip>
             </>
           ) : null}
-          <Tooltip label="Save and close">
+          <Tooltip label={inline && !edited.current ? "Close" : "Save and close"}>
             <button
               type="button"
               aria-label="Close"
@@ -642,27 +766,32 @@ export function ComposeWindowView({
           {showBcc ? (
             <RecipientField label="Bcc" value={bcc} onChange={setBcc} autoFocus={!bcc.length} />
           ) : null}
-          <FieldRow label="Subject" htmlFor={`${win.id}-subject`}>
-            <input
-              id={`${win.id}-subject`}
-              ref={subjectRef}
-              data-bare=""
-              value={subject}
-              onChange={(e) => setSubject(e.target.value)}
-              placeholder="What’s it about?"
-              className="h-[34px] min-w-0 flex-1 bg-transparent text-[16px] font-semibold text-[var(--text-primary)] outline-none placeholder:font-normal placeholder:text-[var(--text-quaternary)]"
-              onKeyDown={(e) => {
-                if (e.key === "Enter") {
-                  e.preventDefault();
-                  editorRef.current?.focus("start");
-                }
-              }}
-            />
-          </FieldRow>
+          {inline ? null : (
+            <FieldRow label="Subject" htmlFor={`${win.id}-subject`}>
+              <input
+                id={`${win.id}-subject`}
+                ref={subjectRef}
+                data-bare=""
+                value={subject}
+                onChange={(e) => setSubject(e.target.value)}
+                placeholder="What’s it about?"
+                className="h-[34px] min-w-0 flex-1 bg-transparent text-[16px] font-semibold text-[var(--text-primary)] outline-none placeholder:font-normal placeholder:text-[var(--text-quaternary)]"
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") {
+                    e.preventDefault();
+                    editorRef.current?.focus("start");
+                  }
+                }}
+              />
+            </FieldRow>
+          )}
         </div>
 
         <div
-          className="easel-scroll easel-compose-body min-h-0 flex-1 overflow-y-auto px-5 pb-3 pt-3"
+          className={cn(
+            "easel-compose-body pb-3 pt-3",
+            inline ? "px-4" : "easel-scroll min-h-0 flex-1 overflow-y-auto px-5",
+          )}
           onClick={(e) => {
             if (e.target === e.currentTarget) editorRef.current?.focus("end");
           }}
@@ -674,10 +803,11 @@ export function ComposeWindowView({
             editorRef={editorRef}
             onChange={(blocks) => {
               blocksRef.current = blocks;
+              bodyEdited.current = true;
               touch();
             }}
             onSubmit={() => void send()}
-            className="min-h-[180px]"
+            className={inline ? "min-h-[110px]" : "min-h-[180px]"}
             onMentionPerson={(person) => {
               const known = [...to, ...cc, ...bcc].some(
                 (r) => r.address.toLowerCase() === person.address.toLowerCase(),
