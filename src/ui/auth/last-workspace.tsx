@@ -38,7 +38,7 @@ export function LoginIdentity({ initialName = null }: { initialName?: string | n
   }, [initialName]);
   return (
     <>
-      <WorkspaceBadge name={name ?? "Easel"} />
+      <WorkspaceBadge name={name ?? "Easel"} brand={!name} />
       <AuthHeading
         title="Welcome back."
         subtitle={name ? `Sign in to ${name}` : "Sign in to Easel"}

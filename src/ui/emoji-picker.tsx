@@ -10,7 +10,7 @@ import dynamic from "next/dynamic";
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import { iconButtonClass } from "./button";
 import { EmptyState } from "./empty-state";
-import { Icon, loadIconNames } from "./icon";
+import { EASEL_ICON, Icon, loadIconNames } from "./icon";
 import type { PageIconValue } from "./page-icon";
 import { useToast } from "./toast";
 import { Tooltip } from "./tooltip";
@@ -74,6 +74,7 @@ const RECENT_LIMIT = 10;
 
 /** Shown above the alphabetical list, which otherwise opens on a wall of arrows. */
 const COMMON_ICONS = [
+  EASEL_ICON,
   "star",
   "heart",
   "house",
@@ -189,8 +190,15 @@ export function IconPicker({
   const needle = query.trim().toLowerCase().replace(/\s+/g, "-");
   const icons = (iconNames ?? []).filter((n) => n.toLowerCase().includes(needle)).slice(0, 300);
   const known = new Set(iconNames ?? []);
+  // The list holds PascalCase names; the common ones are written in Lucide's kebab-case.
+  const bySquash = new Map((iconNames ?? []).map((n) => [squash(n), n]));
   const recentIcons = needle ? [] : recent.filter((n) => known.has(n));
-  const commonIcons = needle ? [] : COMMON_ICONS.filter((n) => known.has(n));
+  const commonIcons = needle
+    ? []
+    : COMMON_ICONS.flatMap((n) => {
+        const name = bySquash.get(squash(n));
+        return name ? [name] : [];
+      });
   const current = value?.type === "lucide" ? squash(value.name) : null;
   const currentColor = value?.type === "lucide" ? (value.color ?? "default") : null;
 

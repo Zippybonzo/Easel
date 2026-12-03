@@ -24,6 +24,7 @@ import {
 import type { CSSProperties, ComponentType, ReactNode } from "react";
 import { EaselAgentFace } from "../ai/agent-avatar";
 import { AiMark } from "../ai/mark";
+import { EaselLogo } from "../easel-logo";
 import { AgentIllustration } from "./illustrations/agent";
 import { BlankEaselIllustration } from "./illustrations/blank-easel";
 import { BoardIllustration } from "./illustrations/board";
@@ -247,11 +248,7 @@ function AgentMark({ size = 16 }: { size?: number }) {
 }
 
 function Mark() {
-  return (
-    <span className="mk-mark" aria-hidden>
-      E
-    </span>
-  );
+  return <EaselLogo className="mk-mark" />;
 }
 
 function FeatureRow({ feature, index }: { feature: Feature; index: number }) {

@@ -4,6 +4,7 @@ import { cn } from "@/lib/cn";
 import { readStorage, writeStorage } from "@/lib/storage";
 import { type IconNode, Icon as LucideIcon, type LucideProps, Square } from "lucide-react";
 import { useCallback, useEffect, useSyncExternalStore } from "react";
+import { EaselLogo } from "./easel-logo";
 import * as icons from "./icons";
 import * as custom from "./icons/custom";
 import { type IconComponent, createIcon as icon } from "./icons/glyph";
@@ -55,6 +56,13 @@ const UI: Record<string, IconComponent> = {
 };
 
 export const uiIconNames = Object.keys(UI);
+
+/**
+ * Icons of Easel's own that a person can pick, listed in the icon picker beside Lucide's and
+ * stored the same way (`{ type: "lucide", name }`). Lucide has no icon by these names.
+ */
+export const EASEL_ICON = "Easel";
+const OWN_ICONS = [EASEL_ICON];
 
 /*
  * Lucide names the app itself chooses (template categories, feature chips, template view
@@ -294,7 +302,9 @@ let namesPromise: Promise<string[]> | null = null;
 
 export function loadIconNames() {
   namesPromise ??= loadRegistry()
-    .then(({ keys }) => [...keys.keys()].filter((key) => /^[A-Z]/.test(key)).sort())
+    .then(({ keys }) =>
+      [...[...keys.keys()].filter((key) => /^[A-Z]/.test(key)), ...OWN_ICONS].sort(),
+    )
     .catch((error) => {
       namesPromise = null;
       throw error;
@@ -317,6 +327,8 @@ export function Icon({
   glyph,
   ...props
 }: IconProps & { glyph?: AppGlyph }) {
+  if (name === EASEL_ICON)
+    return <EaselLogo size={size} className={className} style={style} tight />;
   const Bundled = glyph ? appIcon(name, glyph) : UI[name];
   if (Bundled)
     return <Bundled size={size} className={cn("shrink-0", className)} style={style} {...props} />;

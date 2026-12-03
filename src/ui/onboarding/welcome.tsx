@@ -6,6 +6,7 @@ import { type SwitcherWorkspace, pausedNote } from "@/lib/membership-labels";
 import { workspacePath } from "@/lib/paths";
 import { relativeTime } from "@/lib/time";
 import { Button } from "@/ui/button";
+import { EaselLogo } from "@/ui/easel-logo";
 import {
   AlertCircle,
   ArrowUpRight,
@@ -171,12 +172,7 @@ export function Welcome({
     <div>
       {/* Only the greeting is staged in; the lists below fill in as data arrives. */}
       <div className="easel-arrive">
-        <span
-          aria-hidden
-          className="mb-6 flex h-10 w-10 items-center justify-center rounded-[8px] bg-[var(--accent-fill)] text-[18px] font-semibold text-white"
-        >
-          E
-        </span>
+        <EaselLogo size={44} className="-ml-1 mb-5" />
         <h1 className="text-[28px] font-semibold leading-[34px] tracking-[-0.01em] [overflow-wrap:anywhere] [text-wrap:balance]">
           Welcome, {name}
         </h1>

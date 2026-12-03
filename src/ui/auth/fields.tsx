@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { EaselLogo } from "../easel-logo";
 
 export const AUTH_INPUT_CLASS =
   "h-9 w-full rounded-[6px] bg-[var(--bg-input)] px-2.5 text-[14px] text-[var(--text-primary)] [@media(pointer:coarse)]:text-[16px] shadow-[inset_0_0_0_1px_var(--border-strong)] outline-none transition-shadow placeholder:text-[var(--text-tertiary)] focus:shadow-[var(--shadow-focus)] aria-invalid:not-focus:shadow-[inset_0_0_0_1px_var(--danger)]";
@@ -39,15 +40,20 @@ export function AuthField({
   );
 }
 
-export function WorkspaceBadge({ name }: { name: string }) {
+/** A workspace's initial and name, or with `brand`, Easel's logo beside the name. */
+export function WorkspaceBadge({ name, brand = false }: { name: string; brand?: boolean }) {
   return (
     <div className="mb-6 flex min-w-0 items-center gap-2">
-      <span
-        aria-hidden
-        className="flex h-8 w-8 shrink-0 items-center justify-center rounded-[6px] bg-[var(--accent-fill)] text-[15px] font-semibold text-white"
-      >
-        {name.slice(0, 1).toUpperCase()}
-      </span>
+      {brand ? (
+        <EaselLogo size={34} className="-ml-1" />
+      ) : (
+        <span
+          aria-hidden
+          className="flex h-8 w-8 shrink-0 items-center justify-center rounded-[6px] bg-[var(--accent-fill)] text-[15px] font-semibold text-white"
+        >
+          {name.slice(0, 1).toUpperCase()}
+        </span>
+      )}
       <span className="min-w-0 truncate text-[18px] font-semibold tracking-[-0.01em]">{name}</span>
     </div>
   );

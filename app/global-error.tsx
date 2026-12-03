@@ -1,5 +1,6 @@
 "use client";
 
+import { logoSvg } from "@/lib/brand";
 import { reloadOnceForChunkError } from "@/ui/error-boundary";
 import { useEffect } from "react";
 
@@ -7,7 +8,7 @@ const css = `
 html,body{margin:0;min-height:100%}
 body{display:flex;min-height:100dvh;align-items:center;justify-content:center;font-family:Inter,ui-sans-serif,system-ui,-apple-system,Roboto,sans-serif;font-size:16px;line-height:1.5;background:#ffffff;color:rgb(55,53,47);-webkit-font-smoothing:antialiased}
 main{box-sizing:border-box;width:100%;max-width:420px;padding:48px 24px;text-align:center}
-.mark{display:flex;width:40px;height:40px;margin:0 auto 20px;align-items:center;justify-content:center;border-radius:8px;background:rgb(0,117,211);color:#fff;font-size:18px;font-weight:600}
+.mark{display:block;width:44px;height:44px;margin:0 auto 18px}.mark svg{display:block}
 h1{margin:0;font-size:20px;font-weight:600;line-height:28px;letter-spacing:-0.01em;text-wrap:balance}
 p{margin:8px 0 0;font-size:14px;line-height:20px;color:rgba(55,53,47,0.7);text-wrap:pretty}
 .actions{display:flex;flex-wrap:wrap;justify-content:center;gap:8px;margin-top:24px}
@@ -51,9 +52,12 @@ export default function RootError({
       </head>
       <body>
         <main>
-          <span className="mark" aria-hidden>
-            E
-          </span>
+          {/* Plain markup: this page renders when the app itself could not. */}
+          <span
+            className="mark"
+            aria-hidden
+            dangerouslySetInnerHTML={{ __html: logoSvg({ size: 44, ink: "currentColor" }) }}
+          />
           <h1>Something went wrong</h1>
           <p>Easel hit an unexpected problem, but your content is safe.</p>
           <div className="actions">

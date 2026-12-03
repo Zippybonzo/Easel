@@ -1,5 +1,6 @@
 "use client";
 
+import { EaselLogo } from "@/ui/easel-logo";
 import { ArrowLeft } from "@/ui/icons";
 import Link from "next/link";
 import type { ReactNode } from "react";
@@ -47,12 +48,7 @@ export function AdminStandalone({
   return (
     <div className="min-h-dvh bg-[var(--bg-primary)] text-[var(--text-primary)]">
       <header className="sticky top-0 z-20 flex h-[var(--topbar-height,44px)] items-center gap-2 border-b border-[var(--border)] bg-[var(--bg-primary)] px-3">
-        <span
-          aria-hidden
-          className="flex h-6 w-6 items-center justify-center rounded-[4px] bg-[var(--accent-fill)] text-[13px] font-semibold text-white"
-        >
-          E
-        </span>
+        <EaselLogo size={26} />
         <span className="min-w-0 flex-1 truncate text-[14px] font-medium">Admin console</span>
         <span className="hidden truncate text-[12px] text-[var(--text-tertiary)] sm:block">
           Signed in as {userName}

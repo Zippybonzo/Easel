@@ -56,7 +56,7 @@ export default async function InvitePage({ params }: { params: Promise<{ token: 
   const problem = PROBLEMS[result.reason];
   return (
     <AuthShell>
-      <WorkspaceBadge name="Easel" />
+      <WorkspaceBadge name="Easel" brand />
       <AuthProblem title={problem.title} message={problem.message}>
         <Button asChild variant="outline">
           <Link href="/welcome">Go to your workspaces</Link>

@@ -1,5 +1,6 @@
 import { cn } from "@/lib/cn";
 import type { ReactNode } from "react";
+import { EaselLogo } from "./easel-logo";
 
 /**
  * The one layout for "this page can't be shown": the brand mark, what happened, what to do
@@ -30,14 +31,7 @@ export function StatusScreen({
         inShell ? "min-h-[60vh] pb-12" : "min-h-dvh py-12",
       )}
     >
-      {brand ? (
-        <span
-          aria-hidden
-          className="mb-5 flex h-10 w-10 items-center justify-center rounded-[8px] bg-[var(--accent-fill)] text-[18px] font-semibold text-white"
-        >
-          E
-        </span>
-      ) : null}
+      {brand ? <EaselLogo size={44} className="mb-[18px]" /> : null}
       <h1 className="text-[20px] font-semibold leading-[28px] tracking-[-0.01em] [text-wrap:balance]">
         {title}
       </h1>

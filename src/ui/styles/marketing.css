@@ -102,16 +102,9 @@ html:has(.mk) {
 }
 
 .mk-mark {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 26px;
-  height: 26px;
-  border-radius: 5px;
-  background: var(--accent);
-  color: #fff;
-  font-size: 14px;
-  font-weight: 700;
+  width: 30px;
+  height: 30px;
+  margin-right: -3px;
 }
 
 .mk-brand-sm {
@@ -119,10 +112,8 @@ html:has(.mk) {
 }
 
 .mk-brand-sm .mk-mark {
-  width: 22px;
-  height: 22px;
-  border-radius: 4px;
-  font-size: 12px;
+  width: 24px;
+  height: 24px;
 }
 
 .mk-nav-links {

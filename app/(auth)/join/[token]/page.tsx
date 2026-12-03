@@ -90,7 +90,7 @@ export default async function JoinPage({
     const problem = LINK_PROBLEMS[found.reason];
     return (
       <AuthShell>
-        <WorkspaceBadge name="Easel" />
+        <WorkspaceBadge name="Easel" brand />
         <AuthProblem title={problem.title} message={problem.message}>
           <Button asChild variant="outline">
             <Link href="/login">Go to sign in</Link>
