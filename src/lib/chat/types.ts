@@ -62,6 +62,8 @@ export type ChatReplyRef = {
   /** A one-line excerpt; empty when the message was deleted. */
   excerpt: string;
   deleted: boolean;
+  /** The reply pinged its author (on unless the replier turned it off). */
+  ping?: boolean;
 };
 
 export type ChatMessage = {

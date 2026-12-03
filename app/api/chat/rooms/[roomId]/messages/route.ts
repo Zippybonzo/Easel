@@ -35,6 +35,7 @@ export const POST = route(async (request, { params }) => {
         .string()
         .regex(/^[0-9A-HJKMNP-TV-Z]{26}$/)
         .nullish(),
+      ping: z.boolean().optional(),
     }),
   );
   return json(await postMessage(ctx, roomId, body));

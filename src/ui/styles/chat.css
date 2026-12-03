@@ -1272,3 +1272,25 @@ a.easel-chat-mention.is-page:hover {
 .easel-chat-context-emoji[data-highlighted] {
   transform: scale(1.15);
 }
+
+/* Reply ping toggle, beside "Replying to …" */
+.easel-chat-replyping {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 2px;
+  margin-left: auto;
+  height: 20px;
+  padding: 0 6px;
+  border-radius: 999px;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--text-tertiary);
+}
+.easel-chat-replyping:hover {
+  background: var(--bg-hover);
+  color: var(--text-primary);
+}
+.easel-chat-replyping.is-on {
+  color: var(--accent-text);
+}

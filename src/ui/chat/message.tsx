@@ -101,7 +101,7 @@ export const MessageRow = memo(function MessageRow({
     !m.deleted &&
     (m.body.includes(`<@${me}>`) ||
       (!mine && /<!(here|channel|everyone)>/.test(m.body)) ||
-      (m.replyTo?.authorId === me && !m.replyTo.agentId && !mine));
+      (m.replyTo?.authorId === me && !m.replyTo.agentId && m.replyTo.ping !== false && !mine));
 
   if (m.kind === "system") return <SystemRow message={m} me={me} fresh={fresh} />;
 
@@ -505,12 +505,13 @@ function ReplyRef({
       <span
         className={cn(
           "shrink-0 font-semibold",
-          !agent && reply.authorId === me
+          !agent && reply.authorId === me && reply.ping !== false
             ? "text-[var(--accent-text)]"
             : "text-[var(--text-secondary)]",
         )}
+        title={reply.ping === false ? "Replied without a ping" : undefined}
       >
-        {agent ? name : `@${name}`}
+        {reply.ping === false ? name : `@${name}`}
       </span>
       <span className={cn("min-w-0 truncate", reply.deleted && "italic")}>{text || "…"}</span>
     </button>

@@ -1,5 +1,6 @@
 "use client";
 
+import { cn } from "@/lib/cn";
 import {
   INBOX_PANEL_ID,
   type InboxFilter,
@@ -32,10 +33,13 @@ export function InboxPanel({
   open,
   onClose,
   triggerRef,
+  floating = false,
 }: {
   open: boolean;
   onClose: (options?: { restoreFocus?: boolean }) => void;
   triggerRef: React.RefObject<HTMLElement | null>;
+  /** The sidebar floats (inset 8px, rounded), so the panel floats beside it rather than over it. */
+  floating?: boolean;
 }) {
   const { workspace, unreadCount, setUnreadCount } = useWorkspace();
   const workspaceId = workspace.id;
@@ -148,15 +152,29 @@ export function InboxPanel({
       tabIndex={-1}
       data-state={open ? "open" : "closed"}
       inert={!open}
-      className="easel-inbox fixed z-40 flex flex-col border-x border-[var(--border)] bg-[var(--bg-primary)] print:hidden"
-      style={{
-        left: "var(--sidebar-width)",
-        top: "var(--easel-banner-height, 0px)",
-        width: "min(420px, calc(100vw - var(--sidebar-width) - 16px))",
-        height: "calc(100dvh - var(--easel-banner-height, 0px))",
-        boxShadow: "var(--shadow-popover)",
-        clipPath: "inset(0 -40px 0 0)",
-      }}
+      className={cn(
+        "easel-inbox fixed z-40 flex flex-col overflow-hidden border-[var(--border)] bg-[var(--bg-primary)] print:hidden",
+        floating ? "rounded-[12px] border" : "border-x",
+      )}
+      style={
+        floating
+          ? {
+              // The sidebar sits 8px in from the edge; the panel keeps the same gap beside it.
+              left: "calc(var(--sidebar-width) + 16px)",
+              top: "calc(var(--easel-banner-height, 0px) + 8px)",
+              width: "min(420px, calc(100vw - var(--sidebar-width) - 32px))",
+              height: "calc(100dvh - var(--easel-banner-height, 0px) - 16px)",
+              boxShadow: "var(--shadow-popover)",
+            }
+          : {
+              left: "var(--sidebar-width)",
+              top: "var(--easel-banner-height, 0px)",
+              width: "min(420px, calc(100vw - var(--sidebar-width) - 16px))",
+              height: "calc(100dvh - var(--easel-banner-height, 0px))",
+              boxShadow: "var(--shadow-popover)",
+              clipPath: "inset(0 -40px 0 0)",
+            }
+      }
     >
       <div className="flex h-[var(--topbar-height)] shrink-0 items-center gap-0.5 border-b border-[var(--border)] pl-4 pr-2">
         <h2 className="min-w-0 flex-1 truncate text-[14px] font-semibold">Inbox</h2>

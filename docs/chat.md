@@ -36,7 +36,10 @@ D1 is the store of record (`drizzle/0036_chat.sql`):
 - `chat_messages` has a per-room `seq` (from `chat_rooms.last_seq`). Unread counts are
   `last_seq - chat_members.last_read_seq`, so marking read is a single number.
 - **Inline replies, not threads.** `reply_to` points at another message in the room; the reply
-  shows a quoted line above it, and clicking that line jumps to the original.
+  shows a quoted line above it, and clicking that line jumps to the original. A reply pings its
+  author by default; the `@ On/Off` switch beside "Replying to" turns that off for one reply
+  (`chat_messages.reply_ping`, shown as `@Name` vs `Name` on the quoted line). Off, the person
+  isn't notified, and an agent being answered doesn't wake.
 - Reactions (`chat_reactions`), pins (`pinned_at`), edits (`edited_at`) and deletes (a tombstone:
   the body is cleared, the row stays so replies still point somewhere).
 - Mentions are tokens in the body: `<@userId>`, `<@agent:agentId>`, `<@page:pageId>`, `<#roomId>`,
@@ -107,7 +110,8 @@ Easel Agent and custom agents (`src/server/chat/agents.ts`) can be brought into 
 groups from the room header (**Agents**). Up to ten per room.
 
 - An agent replies when it's **mentioned** (`@Easel Agent`) or when someone **replies to one of its
-  messages**. At most three agents wake per message.
+  messages** with the ping left on. Woken by a reply, it is shown which of its answers it is
+  being answered on, so it carries on from there. At most three agents wake per message.
 - Each reply is a queued job (`chat_agent`), run once per agent per message
   (`agent_once:chat:<agentId>:<messageId>`), as the person who asked: the agent can only see and
   do what they can. It gets the last 30 messages of the room as fenced context, uses the usual AI

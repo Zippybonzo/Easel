@@ -37,6 +37,7 @@ type MessageRow = {
   kind: "text" | "system";
   body: string;
   reply_to_id: string | null;
+  reply_ping: number;
   created_at: string;
   edited_at: string | null;
   deleted_at: string | null;
@@ -44,7 +45,7 @@ type MessageRow = {
 };
 
 const MESSAGE_COLUMNS =
-  "m.id, m.room_id, m.seq, m.author_id, m.agent_id, m.kind, m.body, m.reply_to_id, m.created_at, m.edited_at, m.deleted_at, m.pinned_at";
+  "m.id, m.room_id, m.seq, m.author_id, m.agent_id, m.kind, m.body, m.reply_to_id, m.reply_ping, m.created_at, m.edited_at, m.deleted_at, m.pinned_at";
 
 const MAX_REACTION_KINDS = 20;
 /** A Unicode emoji, or one of the workspace's own (`<:name:fileId>`). */
@@ -184,9 +185,18 @@ export async function hydrate(
             agentId: reply.agent_id,
             excerpt: reply.deleted_at ? "" : excerpt(reply.body, 120, names),
             deleted: !!reply.deleted_at,
+            ping: r.reply_ping !== 0,
           }
         : r.reply_to_id
-          ? { id: r.reply_to_id, seq: 0, authorId: "", agentId: null, excerpt: "", deleted: true }
+          ? {
+              id: r.reply_to_id,
+              seq: 0,
+              authorId: "",
+              agentId: null,
+              excerpt: "",
+              deleted: true,
+              ping: r.reply_ping !== 0,
+            }
           : null,
       createdAt: r.created_at,
       editedAt: r.edited_at,
@@ -285,9 +295,12 @@ async function pingsFor(
   replyTo: MessageRow | null,
   authorId: string,
   members?: string[],
+  /** The replier left "ping" on (the default): the person answered is told. */
+  replyPing = true,
 ): Promise<string[]> {
   const ids = new Set(mentions.users);
-  if (replyTo && !replyTo.agent_id && replyTo.kind === "text") ids.add(replyTo.author_id);
+  if (replyPing && replyTo && !replyTo.agent_id && replyTo.kind === "text")
+    ids.add(replyTo.author_id);
   if (mentions.broadcast && members) {
     // @here reaches the members who are around (have Easel open); @channel all of them.
     const around = mentions.broadcast === "here" ? await liveMembers(room.workspace_id) : null;
@@ -306,6 +319,8 @@ export type InsertInput = {
   kind?: "text" | "system";
   body: string;
   replyToId?: string | null;
+  /** Whether the reply pings whoever it answers (default on). */
+  replyPing?: boolean;
   pings?: string[];
   /** Words for search: the body with names spelled out. */
   searchText?: string;
@@ -330,8 +345,8 @@ export async function insertMessage(input: InsertInput): Promise<MessageRow> {
       .bind(now, now, room.id),
     db
       .prepare(
-        `INSERT INTO chat_messages (id, room_id, seq, author_id, agent_id, kind, body, reply_to_id, created_at)
-         VALUES (?, ?, (SELECT last_seq FROM chat_rooms WHERE id = ?), ?, ?, ?, ?, ?, ?)`,
+        `INSERT INTO chat_messages (id, room_id, seq, author_id, agent_id, kind, body, reply_to_id, reply_ping, created_at)
+         VALUES (?, ?, (SELECT last_seq FROM chat_rooms WHERE id = ?), ?, ?, ?, ?, ?, ?, ?)`,
       )
       .bind(
         id,
@@ -342,6 +357,7 @@ export async function insertMessage(input: InsertInput): Promise<MessageRow> {
         input.kind ?? "text",
         input.body,
         input.replyToId ?? null,
+        input.replyPing === false ? 0 : 1,
         now,
       ),
   ];
@@ -446,7 +462,13 @@ export const postSchemaLimits = { body: CHAT_BODY_MAX };
 export async function postMessage(
   ctx: ChatCtx,
   roomId: string,
-  input: { body: string; replyTo?: string | null; id?: string | null },
+  input: {
+    body: string;
+    replyTo?: string | null;
+    id?: string | null;
+    /** Ping (and wake, if it's an agent) whoever this replies to. On unless turned off. */
+    ping?: boolean;
+  },
 ): Promise<
   {
     message: ChatMessage;
@@ -494,7 +516,8 @@ export async function postMessage(
     broadcastRule(room, access.manage, members.length),
   );
   const mentions = parseMentions(body);
-  const pings = await pingsFor(room, mentions, replyTo, ctx.user.id, members);
+  const replyPing = input.ping !== false;
+  const pings = await pingsFor(room, mentions, replyTo, ctx.user.id, members, replyPing);
   const named = await peopleById(mentions.users);
   const agentNames = await agentsById(ctx.workspaceId, mentions.agents);
   const searchText = plainBody(
@@ -512,6 +535,7 @@ export async function postMessage(
     authorId: ctx.user.id,
     body,
     replyToId: replyTo?.id ?? null,
+    replyPing: !replyTo || replyPing,
     pings,
     searchText,
     markRead: true,
@@ -522,7 +546,14 @@ export async function postMessage(
   fanOut({ room, row, message, directory, pings, writerId: ctx.user.id });
 
   const { wakeAgents } = await import("./agents");
-  const woken = await wakeAgents({ ctx, room, message: row, mentions, replyTo });
+  // A reply to an agent asks it again, unless the replier turned the ping off.
+  const woken = await wakeAgents({
+    ctx,
+    room,
+    message: row,
+    mentions,
+    replyTo: replyPing ? replyTo : null,
+  });
   return { message, ...directory, woken, notInRoom };
 }
 
@@ -551,7 +582,14 @@ export async function editMessage(
   if (!access.see || room.archived_at) throw forbidden("This conversation is archived");
   const mentions = { ...parseMentions(text), broadcast: null };
   const replyTo = row.reply_to_id ? await loadMessage(room.id, row.reply_to_id) : null;
-  const pings = await pingsFor(room, mentions, replyTo, ctx.user.id);
+  const pings = await pingsFor(
+    room,
+    mentions,
+    replyTo,
+    ctx.user.id,
+    undefined,
+    row.reply_ping !== 0,
+  );
   const named = await peopleById(mentions.users);
   const db = raw();
   const now = nowIso();
@@ -780,3 +818,6 @@ export async function joinRoomRow(
 }
 
 export type { ChatAgent, ChatPerson };
+
+/** For unit tests only. */
+export const _test = { pingsFor };

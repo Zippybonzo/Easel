@@ -77,6 +77,8 @@ export const chatMessages = sqliteTable(
     kind: text("kind").$type<"text" | "system">().notNull().default("text"),
     body: text("body").notNull(),
     replyToId: text("reply_to_id"),
+    /** The reply pinged whoever it answers (woke the agent, if it answers one). */
+    replyPing: integer("reply_ping").notNull().default(1),
     createdAt: text("created_at").notNull(),
     editedAt: text("edited_at"),
     deletedAt: text("deleted_at"),

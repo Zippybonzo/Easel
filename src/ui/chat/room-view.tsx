@@ -86,6 +86,8 @@ export function RoomView({ roomId, focusId }: { roomId: string; focusId?: string
   const [loaded, setLoaded] = useState(false);
   const [loadingOlder, setLoadingOlder] = useState(false);
   const [replyTo, setReplyTo] = useState<ChatMessage | null>(null);
+  // Replies ping whoever wrote the message unless switched off (and, for an agent, wake it).
+  const [replyPing, setReplyPing] = useState(true);
   const [editing, setEditing] = useState<string | null>(null);
   const [highlight, setHighlight] = useState<string | null>(null);
   const [typing, setTyping] = useState<Record<string, number>>({});
@@ -531,6 +533,7 @@ export function RoomView({ roomId, focusId }: { roomId: string; focusId?: string
               agentId: replyTo.agentId,
               excerpt: replyTo.body.slice(0, 200),
               deleted: false,
+              ping: replyPing,
             }
           : null;
       const optimistic: Row = {
@@ -561,7 +564,12 @@ export function RoomView({ roomId, focusId }: { roomId: string; focusId?: string
           notInRoom?: string[];
           people: ChatMessagesPage["people"];
           agents: ChatMessagesPage["agents"];
-        }>(`/api/chat/rooms/${roomId}/messages`, { body, replyTo: reply?.id ?? null, id });
+        }>(`/api/chat/rooms/${roomId}/messages`, {
+          body,
+          replyTo: reply?.id ?? null,
+          ping: reply?.ping !== false,
+          id,
+        });
         chat.learn(res);
         setRows((prev) =>
           merge(
@@ -595,13 +603,14 @@ export function RoomView({ roomId, focusId }: { roomId: string; focusId?: string
         toast(e instanceof ApiError ? e.message : "Couldn’t send that message", { tone: "error" });
       }
     },
-    [roomId, me, replyTo, chat, scrollToBottom, toast, waitForAgents, loadSummary],
+    [roomId, me, replyTo, replyPing, chat, scrollToBottom, toast, waitForAgents, loadSummary],
   );
 
   const actions = useMemo<MessageActions>(
     () => ({
       reply: (m) => {
         setReplyTo(m);
+        setReplyPing(true);
         setEditing(null);
       },
       edit: (m) => setEditing(m?.id ?? null),
@@ -1114,6 +1123,8 @@ export function RoomView({ roomId, focusId }: { roomId: string; focusId?: string
                   me={me}
                   placeholder={placeholder}
                   replyTo={replyTo}
+                  replyPing={replyPing}
+                  onReplyPing={setReplyPing}
                   onCancelReply={() => setReplyTo(null)}
                   onSend={(body) => void send(body)}
                   onTyping={live.typing}

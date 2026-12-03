@@ -1820,7 +1820,12 @@ export const Sidebar = memo(function Sidebar({
             resetKey={inboxOpen}
             fallback={() => <InboxCrash onClose={closeInbox} />}
           >
-            <InboxPanel open={inboxOpen} onClose={closeInbox} triggerRef={inboxButtonRef} />
+            <InboxPanel
+              open={inboxOpen}
+              onClose={closeInbox}
+              triggerRef={inboxButtonRef}
+              floating={!mobile && ((floating && !collapsed) || (collapsed && peeking))}
+            />
           </ErrorBoundary>
         )}
       </ActivePathContext.Provider>

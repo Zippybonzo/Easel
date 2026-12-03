@@ -262,6 +262,9 @@ export const Composer = forwardRef<
     me: string;
     placeholder: string;
     replyTo: ChatMessage | null;
+    /** Does this reply ping its author (and wake them, if they're an agent)? */
+    replyPing?: boolean;
+    onReplyPing?: (ping: boolean) => void;
     onCancelReply: () => void;
     onSend: (body: string) => void;
     onTyping: () => void;
@@ -278,6 +281,8 @@ export const Composer = forwardRef<
     me,
     placeholder,
     replyTo,
+    replyPing = true,
+    onReplyPing,
     onCancelReply,
     onSend,
     onTyping,
@@ -632,6 +637,30 @@ export const Composer = forwardRef<
                 })}
               </span>
             </span>
+            {onReplyPing && (replyTo.agentId || replyTo.authorId !== me) ? (
+              <Tooltip
+                label={
+                  replyPing
+                    ? replyAgent
+                      ? `${replyAgent.name} will answer. Click to reply quietly`
+                      : `Pinging ${replyPerson?.name ?? "them"}. Click to reply quietly`
+                    : replyAgent
+                      ? `${replyAgent.name} won’t answer. Click to ping`
+                      : `Not pinging ${replyPerson?.name ?? "them"}. Click to ping`
+                }
+              >
+                <button
+                  type="button"
+                  aria-pressed={replyPing}
+                  aria-label={replyPing ? "Ping on" : "Ping off"}
+                  onClick={() => onReplyPing(!replyPing)}
+                  className={cn("easel-chat-replyping easel-hover", replyPing && "is-on")}
+                >
+                  <AtSign size={12} />
+                  {replyPing ? "On" : "Off"}
+                </button>
+              </Tooltip>
+            ) : null}
             <button
               type="button"
               aria-label="Cancel reply"
