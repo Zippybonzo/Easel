@@ -30,7 +30,7 @@ import { all, db } from "../db/client";
 import { type WorkspaceRole, platformSettings, workspaceAi } from "../db/schema";
 import { type PlatformAdminContext, auditEntry } from "../tenancy/platform";
 import { catalogModels } from "./catalog";
-import { openRouterConfigured } from "./openrouter";
+import { modelUnavailable, openRouterConfigured } from "./openrouter";
 import { monthSpendMicros } from "./usage";
 
 /**
@@ -528,6 +528,20 @@ export function modelFor(
             : ai.models.fast;
   if (!id) throw new AppError("ai_unavailable", REASON_MESSAGE.no_models);
   return id;
+}
+
+/**
+ * The models background work may try, in order: the one `modelFor` would pick, then the rest
+ * of the offered agent models, leaving out any the provider has just said it can't serve. A
+ * retired default then costs one failed request per isolate, not every reply until an admin
+ * changes it. Never empty while `modelFor` would succeed.
+ */
+export function liveModels(ai: ResolvedAi, use: "agent" | "customAgent", limit = 3): string[] {
+  const first = modelFor(ai, use);
+  const offered = (use === "agent" ? ai.models.agent : ai.models.customAgents).map((m) => m.id);
+  const ordered = [first, ...offered.filter((id) => id !== first)];
+  const live = ordered.filter((id) => !modelUnavailable(id));
+  return (live.length ? live : [first]).slice(0, limit);
 }
 
 /** Refreshes the saved price and capability snapshots from the catalog (daily cron). */

@@ -123,6 +123,18 @@ export const chatRoomAgents = sqliteTable(
   (t) => [primaryKey({ columns: [t.roomId, t.agentId] })],
 );
 
+/** Agents working on a reply, so a room opened mid-answer shows them thinking. */
+export const chatAgentRuns = sqliteTable(
+  "chat_agent_runs",
+  {
+    roomId: text("room_id").notNull(),
+    agentId: text("agent_id").notNull(),
+    replyTo: text("reply_to").notNull(),
+    startedAt: text("started_at").notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.roomId, t.agentId, t.replyTo] })],
+);
+
 export const chatLive = sqliteTable(
   "chat_live",
   {

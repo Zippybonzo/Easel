@@ -1,5 +1,6 @@
 import { AiProvider } from "@/ai/context";
 import { resolveAi, toClientState } from "@/server/ai/config";
+import { canSetAvatar } from "@/server/auth/avatar";
 import { getAuth } from "@/server/auth/current-user";
 import { unreadCount } from "@/server/db/queries/notifications";
 import { sidebarTree } from "@/server/db/queries/sidebar";
@@ -44,6 +45,7 @@ export default async function WorkspaceLayout({ children }: { children: React.Re
         email: auth.user.email,
         role: ctx.role,
         color: auth.user.color,
+        localAccount: canSetAvatar(auth.user),
       }}
       workspace={{
         id: ctx.workspace.id,

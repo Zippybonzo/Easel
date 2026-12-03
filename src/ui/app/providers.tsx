@@ -29,6 +29,8 @@ export type CurrentUser = {
   email: string | null;
   role: "owner" | "admin" | "member" | "guest";
   color: string;
+  /** Signs in without Discord: can set their own picture. */
+  localAccount?: boolean;
 };
 
 export type WorkspaceInfo = {

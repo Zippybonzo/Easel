@@ -15,7 +15,7 @@ import { ToolError, requirePageAccess } from "../agent/tools/access";
 import { canReachPage } from "../agent/tools/access";
 import { blockPlainText, flattenBlocks, pageBlocks } from "../agent/tools/content";
 import type { AgentActor, AgentScope, AgentTool, RunResult, ToolContext } from "../agent/types";
-import { type ResolvedAi, modelFor, requireAiForWorkspace } from "../config";
+import { type ResolvedAi, liveModels, requireAiForWorkspace } from "../config";
 import { connectionTools } from "../connections/tools";
 import { continuingThreadId } from "../threads";
 import { lookupActor } from "./acting";
@@ -367,7 +367,8 @@ export async function runCommentMention(input: {
   let thrown: string | null = null;
   let model = "";
   try {
-    if (target.kind === "easel") model = modelFor(ai, "agent");
+    // The default, unless the provider has just said it can't serve it (see `liveModels`).
+    if (target.kind === "easel") model = liveModels(ai, "agent", 1)[0]!;
     const stream =
       target.kind === "custom"
         ? runCustomAgent({

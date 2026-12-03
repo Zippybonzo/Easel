@@ -1,3 +1,4 @@
+import { canSetAvatar } from "@/server/auth/avatar";
 import { requireShellContext } from "@/server/tenancy/shell";
 import { AccountSettings } from "@/ui/app/settings/account";
 
@@ -14,6 +15,7 @@ export default async function AccountPage() {
         avatarUrl: auth.user.avatarUrl,
         email: auth.user.email,
         role: auth.role,
+        localAccount: canSetAvatar(auth.user),
       }}
     />
   );

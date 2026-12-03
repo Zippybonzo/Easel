@@ -165,6 +165,42 @@ const finishOf = (raw: unknown): FinishReason =>
     ? raw
     : "stop";
 
+export const MODEL_UNAVAILABLE =
+  "That model isn’t available right now. Try another one, or check the privacy setting if zero retention is on.";
+
+/**
+ * Models the provider just said it can't serve (retired, or no endpoint under this workspace's
+ * privacy setting), remembered in this isolate for a while. Work nobody is watching (an agent
+ * answering in chat or a comment) moves on to the next model instead of failing every time
+ * until an admin notices. See `liveModels` in ai/config.
+ */
+const unavailable = new Map<string, number>();
+const UNAVAILABLE_FOR_MS = 30 * 60_000;
+
+export function modelUnavailable(model: string): boolean {
+  const until = unavailable.get(model);
+  if (until === undefined) return false;
+  if (until > Date.now()) return true;
+  unavailable.delete(model);
+  return false;
+}
+
+export const isModelUnavailable = (error: unknown): boolean =>
+  error instanceof AppError &&
+  (error.details as { providerStatus?: number } | undefined)?.providerStatus === 404;
+
+async function postFor(req: ChatRequest, stream: boolean): Promise<Response> {
+  try {
+    return await post("/chat/completions", body(req, stream), req.signal);
+  } catch (error) {
+    if (isModelUnavailable(error)) {
+      if (unavailable.size > 200) unavailable.clear();
+      unavailable.set(req.model, Date.now() + UNAVAILABLE_FOR_MS);
+    }
+    throw error;
+  }
+}
+
 /**
  * Turns a provider failure into something a person can act on. The provider's own wording is
  * written to the log for whoever runs the deployment and never shown: it is written for
@@ -190,10 +226,7 @@ export function providerError(status: number, payload: unknown): AppError {
       "The AI provider account is out of credit. A platform admin needs to top it up.",
     );
   if (status === 404)
-    return new AppError(
-      "ai_unavailable",
-      "That model isn’t available right now. Try another one, or check the privacy setting if zero retention is on.",
-    );
+    return new AppError("ai_unavailable", MODEL_UNAVAILABLE, { providerStatus: 404 });
   if (status === 408 || status === 504)
     return new AppError("upstream_failed", "The model took too long to answer. Try again.");
   if (status === 413)
@@ -230,7 +263,7 @@ async function post(path: string, payload: string, signal?: AbortSignal): Promis
 
 /** One complete reply. For short, structured work (autofill, titles, classification). */
 export async function chat(req: ChatRequest): Promise<ChatResult> {
-  const res = await post("/chat/completions", body(req, false), req.signal);
+  const res = await postFor(req, false);
   const data = (await res.json()) as {
     model?: string;
     error?: { message?: string; code?: number };
@@ -257,7 +290,7 @@ export async function chat(req: ChatRequest): Promise<ChatResult> {
  * that arrives mid-stream.
  */
 export async function* chatStream(req: ChatRequest): AsyncGenerator<ChatStreamEvent> {
-  const res = await post("/chat/completions", body(req, true), req.signal);
+  const res = await postFor(req, true);
   if (!res.body) throw new AppError("upstream_failed", "The AI provider sent an empty response.");
 
   let content = "";

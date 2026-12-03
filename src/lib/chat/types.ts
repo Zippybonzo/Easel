@@ -48,6 +48,8 @@ export type ChatRoomSummary = {
   canManage: boolean;
   agents: string[];
   createdAt: string;
+  /** Only when one room is asked for: agents working on a reply, and the message each answers. */
+  thinking?: { agentId: string; replyTo: string }[];
 };
 
 export type ChatReaction = { emoji: string; count: number; users: string[] };

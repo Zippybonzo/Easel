@@ -118,6 +118,18 @@ export async function invalidateSession(sessionId: string): Promise<void> {
   await env().SESSIONS.delete(kvKey(sessionId));
 }
 
+/** After a change to who someone is (their picture): their sessions carry the new details. */
+export async function refreshUserSessions(userId: string): Promise<void> {
+  const rows = await db().query.sessions.findMany({ where: eq(sessions.userId, userId) });
+  const now = Date.now();
+  await Promise.all(
+    rows
+      .filter((r) => new Date(r.expiresAt).getTime() > now)
+      .slice(0, 50)
+      .map((r) => cacheSession({ id: r.id, userId: r.userId, expiresAt: r.expiresAt })),
+  );
+}
+
 export async function invalidateUserSessions(userId: string): Promise<void> {
   const rows = await db().query.sessions.findMany({ where: eq(sessions.userId, userId) });
   await db().delete(sessions).where(eq(sessions.userId, userId));

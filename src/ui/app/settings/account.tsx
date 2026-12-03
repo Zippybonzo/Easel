@@ -2,13 +2,13 @@
 
 import { clearOfflineDocs } from "@/editor/collab/offline-store";
 import { apiPost } from "@/lib/fetcher";
-import { Avatar } from "@/ui/avatar";
 import { Button } from "@/ui/button";
 import { useConfirm } from "@/ui/confirm";
 import { Select } from "@/ui/inputs";
 import { useToast } from "@/ui/toast";
 import { useState } from "react";
 import { type Theme, useTheme, useWorkspace } from "../providers";
+import { ProfilePicture } from "./avatar-picker";
 import { DateTimeSettings } from "./date-time";
 import { PasswordSettings } from "./password";
 import { SettingsRow, SettingsSection } from "./primitives";
@@ -51,6 +51,8 @@ export function AccountSettings({
     avatarUrl: string | null;
     email: string | null;
     role: string;
+    /** Signs in without Discord, so their name and picture are Easel's to keep. */
+    localAccount?: boolean;
   };
 }) {
   const { workspace } = useWorkspace();
@@ -79,18 +81,19 @@ export function AccountSettings({
   return (
     <>
       <SettingsSection title="Profile">
-        <div className="flex items-center gap-3 py-3" data-settings-row>
-          <Avatar name={user.name} src={user.avatarUrl} userId={user.id} size={48} />
-          <div className="min-w-0">
-            <div className="truncate text-[16px] font-semibold leading-6">{user.name}</div>
-            <div className="truncate text-[13px] text-[var(--text-secondary)]">
-              @{user.username} · {ROLE_LABEL[user.role] ?? user.role}
-            </div>
+        <ProfilePicture user={user} editable={!!user.localAccount}>
+          <div className="truncate text-[16px] font-semibold leading-6">{user.name}</div>
+          <div className="truncate text-[13px] text-[var(--text-secondary)]">
+            @{user.username} · {ROLE_LABEL[user.role] ?? user.role}
           </div>
-        </div>
+        </ProfilePicture>
         <SettingsRow
-          label="Name and avatar"
-          description="If you sign in with Discord, your name and avatar come from Discord and refresh each time you sign in."
+          label="Name and picture"
+          description={
+            user.localAccount
+              ? "Your picture shows next to your messages, comments and edits. A square crop of what you upload is kept, 256 pixels across."
+              : "You sign in with Discord, so your name and picture come from Discord and refresh each time you sign in."
+          }
         />
         {user.email ? <SettingsRow label="Email" description={user.email} /> : null}
       </SettingsSection>

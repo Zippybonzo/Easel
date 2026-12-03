@@ -170,7 +170,7 @@ export async function listRooms(ctx: ChatCtx): Promise<{
 /** One room as its header sees it (works for a public channel you haven't joined). */
 export async function roomSummary(ctx: ChatCtx, roomId: string): Promise<ChatRoomSummary> {
   const { room, access } = await requireRoom(ctx, roomId);
-  const [count, mentions, members, agents] = await Promise.all([
+  const [count, mentions, members, agents, thinking] = await Promise.all([
     first<{ n: number }>("SELECT COUNT(*) AS n FROM chat_members WHERE room_id = ?", [room.id]),
     access.member
       ? first<{ n: number }>(
@@ -180,15 +180,23 @@ export async function roomSummary(ctx: ChatCtx, roomId: string): Promise<ChatRoo
       : null,
     room.kind === "channel" ? null : membersOf([room.id], ctx.user.id),
     agentsOf([room.id]),
+    // A run that died without cleaning up stops counting after a few minutes.
+    all<{ agent_id: string; reply_to: string }>(
+      "SELECT agent_id, reply_to FROM chat_agent_runs WHERE room_id = ? AND started_at > ? LIMIT 10",
+      [room.id, new Date(Date.now() - 5 * 60_000).toISOString()],
+    ),
   ]);
   const ids = (members?.get(room.id) ?? []).slice(0, SHOWN_MEMBERS);
   const people = await peopleById(ids);
-  return summary(room, access, {
-    memberCount: count?.n ?? 0,
-    mentionCount: mentions?.n ?? 0,
-    members: ids.map((id) => people[id]).filter((p): p is ChatPerson => !!p),
-    agents: agents.get(room.id) ?? [],
-  });
+  return {
+    ...summary(room, access, {
+      memberCount: count?.n ?? 0,
+      mentionCount: mentions?.n ?? 0,
+      members: ids.map((id) => people[id]).filter((p): p is ChatPerson => !!p),
+      agents: agents.get(room.id) ?? [],
+    }),
+    thinking: thinking.map((t) => ({ agentId: t.agent_id, replyTo: t.reply_to })),
+  };
 }
 
 /** Public channels this person can find (Browse channels), joined or not. */

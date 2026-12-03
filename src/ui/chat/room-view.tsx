@@ -403,6 +403,7 @@ export function RoomView({ roomId, focusId }: { roomId: string; focusId?: string
     [chat.learn, chat.patchRoom, chat.room, roomId, lastSeq, catchUp, loadSummary, me],
   );
 
+  const modeRef = useRef<LiveMode>("alone");
   const live = useRoomLive({
     roomId,
     userId: me,
@@ -419,6 +420,7 @@ export function RoomView({ roomId, focusId }: { roomId: string; focusId?: string
       chat.dropRoom(roomId);
     },
   });
+  modeRef.current = live.mode;
 
   // The unread stream noticed something here (it has no socket of its own to say so).
   useEffect(() => {
@@ -446,23 +448,35 @@ export function RoomView({ roomId, focusId }: { roomId: string; focusId?: string
 
   // Alone in the room after asking an agent: nobody's socket will bring the answer, so look for
   // it every couple of seconds until it comes (or two minutes pass).
-  const waitForAgents = useCallback(
-    (mode: LiveMode) => {
-      if (mode === "socket") return;
-      const started = Date.now();
-      awaitingAgents.current = started;
-      const tick = () => {
-        if (awaitingAgents.current !== started || Date.now() - started > AGENT_WAIT_MS) {
-          setThinking({});
-          return;
-        }
-        catchUp();
-        setTimeout(tick, 2500);
-      };
+  // The socket can close while an agent works (the other person left), so the mode is read at
+  // each tick rather than once.
+  const waitForAgents = useCallback(() => {
+    const started = Date.now();
+    awaitingAgents.current = started;
+    const tick = () => {
+      if (awaitingAgents.current !== started || Date.now() - started > AGENT_WAIT_MS) {
+        if (awaitingAgents.current === started) setThinking({});
+        return;
+      }
+      if (modeRef.current !== "socket") catchUp();
       setTimeout(tick, 2500);
-    },
-    [catchUp],
-  );
+    };
+    setTimeout(tick, 2500);
+  }, [catchUp]);
+
+  // Opened (or reloaded) while an agent was still working on a reply: show it thinking, and
+  // watch for the answer as if this person had just asked.
+  const seededThinking = useRef<string | null>(null);
+  useEffect(() => {
+    if (!room?.thinking || seededThinking.current === roomId) return;
+    seededThinking.current = roomId;
+    if (!room.thinking.length) return;
+    setThinking((prev) => ({
+      ...Object.fromEntries(room.thinking!.map((t) => [t.agentId, t.replyTo])),
+      ...prev,
+    }));
+    waitForAgents();
+  }, [room, roomId, waitForAgents]);
 
   // ----- Sending ------------------------------------------------------------------------------
   const send = useCallback(
@@ -533,14 +547,14 @@ export function RoomView({ roomId, focusId }: { roomId: string; focusId?: string
             ...prev,
             ...Object.fromEntries(res.woken.map((a) => [a, res.message.id])),
           }));
-          waitForAgents(live.mode);
+          waitForAgents();
         }
       } catch (e) {
         setRows((prev) => prev.map((r) => (r.id === id ? { ...r, failed: true } : r)));
         toast(e instanceof ApiError ? e.message : "Couldn’t send that message", { tone: "error" });
       }
     },
-    [roomId, me, replyTo, chat, scrollToBottom, toast, waitForAgents, live.mode, loadSummary],
+    [roomId, me, replyTo, chat, scrollToBottom, toast, waitForAgents, loadSummary],
   );
 
   const actions = useMemo<MessageActions>(

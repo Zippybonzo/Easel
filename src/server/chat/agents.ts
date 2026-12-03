@@ -1,4 +1,3 @@
-import type { AiStreamEvent } from "@/ai/types";
 import { type BodyMentions, MENTION_TOKEN, plainBody } from "@/lib/chat/format";
 import { CHAT_BODY_MAX, type ChatAgent } from "@/lib/chat/types";
 import { AppError, badRequest, forbidden, notFound } from "@/lib/errors";
@@ -11,9 +10,9 @@ import { claim } from "../ai/agents/claims";
 import { RATE_LIMIT_MESSAGE, fence, mentionRateLimited } from "../ai/agents/mention-run";
 import { agentUsableBy } from "../ai/agents/mentions";
 import { BACKGROUND_RUN_COST_CAP_MICROS, runCustomAgent } from "../ai/agents/run";
-import { type ResolvedAi, modelFor, requireAiForWorkspace, resolveAi } from "../ai/config";
-import { openRouterConfigured } from "../ai/openrouter";
-import { all, first, raw } from "../db/client";
+import { type ResolvedAi, liveModels, requireAiForWorkspace, resolveAi } from "../ai/config";
+import { MODEL_UNAVAILABLE, openRouterConfigured } from "../ai/openrouter";
+import { all, first, raw, run } from "../db/client";
 import { enqueue } from "../queue/producer";
 import type { Job } from "../queue/types";
 import { type ChatCtx, type RoomRow, loadRoom, requireRoom, roomAccess } from "./access";
@@ -174,6 +173,19 @@ export async function wakeAgents(input: {
       .map((p) => p.agent_id)
       .filter((id) => asked.has(id))
       .slice(0, MAX_AGENTS_PER_MESSAGE);
+    if (targets.length) {
+      const now = nowIso();
+      const db = raw();
+      await db.batch(
+        targets.map((agentId) =>
+          db
+            .prepare(
+              "INSERT OR REPLACE INTO chat_agent_runs (room_id, agent_id, reply_to, started_at) VALUES (?, ?, ?, ?)",
+            )
+            .bind(room.id, agentId, message.id, now),
+        ),
+      );
+    }
     for (const agentId of targets) {
       await enqueue({
         type: "chat_agent",
@@ -261,15 +273,23 @@ function agentBody(text: string): string {
 
 /** The queue consumer for `chat_agent`: one agent answering one message. */
 export async function handleChatAgentJob(job: Extract<Job, { type: "chat_agent" }>): Promise<void> {
+  const finished = () =>
+    run("DELETE FROM chat_agent_runs WHERE room_id = ? AND agent_id = ? AND reply_to = ?", [
+      job.roomId,
+      job.agentId,
+      job.messageId,
+    ]).catch(() => undefined);
   const room = await loadRoom(job.workspaceId, job.roomId);
-  if (!room || room.archived_at) return;
-  const done = () =>
-    publishToRoom(room.id, {
+  if (!room || room.archived_at) return void (await finished());
+  const done = async () => {
+    await finished();
+    await publishToRoom(room.id, {
       t: "agent",
       agentId: job.agentId,
       state: "done",
       replyTo: job.messageId,
     });
+  };
   const message = await first<{
     id: string;
     seq: number;
@@ -332,39 +352,51 @@ export async function handleChatAgentJob(job: Extract<Job, { type: "chat_agent" 
 
   let result: RunResult | null = null;
   let thrown: string | null = null;
-  const events: AiStreamEvent[] = [];
+  // Easel Agent runs on the workspace's default model; when the provider says that model is gone
+  // (retired, or nothing serves it under zero retention) the next offered one answers instead.
+  // A custom agent keeps the model its builder chose.
+  let models: (string | null)[] = [null];
   try {
-    const stream =
-      job.agentId === "easel"
-        ? runAgent({
-            ai,
-            actor,
-            kind: "agent",
-            trigger: "mention",
-            model: modelFor(ai, "agent"),
-            history: [],
-            prompt: text,
-            toolsets: EASEL_AGENT_TOOLSETS,
-            maxSteps: 12,
-            maxCostMicros: BACKGROUND_RUN_COST_CAP_MICROS,
-          })
-        : runCustomAgent({
-            ai,
-            agentId: job.agentId,
-            actor,
-            prompt: text,
-            trigger: "mention",
-            history: [],
-          });
-    let next = await stream.next();
-    while (!next.done) {
-      if (next.value.t === "cite") events.push(next.value);
-      next = await stream.next();
-    }
-    result = next.value;
+    if (job.agentId === "easel") models = liveModels(ai, "agent");
   } catch (error) {
-    thrown = error instanceof AppError ? error.message : "something went wrong";
-    if (!(error instanceof AppError)) console.error("chat agent run failed", job.agentId, error);
+    return fail(error instanceof AppError ? `${error.message}` : "AI isn’t available.");
+  }
+  for (const model of models) {
+    result = null;
+    thrown = null;
+    try {
+      const stream =
+        job.agentId === "easel"
+          ? runAgent({
+              ai,
+              actor,
+              kind: "agent",
+              trigger: "mention",
+              model: model!,
+              history: [],
+              prompt: text,
+              toolsets: EASEL_AGENT_TOOLSETS,
+              maxSteps: 12,
+              maxCostMicros: BACKGROUND_RUN_COST_CAP_MICROS,
+            })
+          : runCustomAgent({
+              ai,
+              agentId: job.agentId,
+              actor,
+              prompt: text,
+              trigger: "mention",
+              history: [],
+            });
+      let next = await stream.next();
+      while (!next.done) next = await stream.next();
+      result = next.value;
+    } catch (error) {
+      thrown = error instanceof AppError ? error.message : "something went wrong";
+      if (!(error instanceof AppError)) console.error("chat agent run failed", job.agentId, error);
+    }
+    const gone = (thrown ?? result?.error) === MODEL_UNAVAILABLE;
+    if (!gone || (result?.text ?? "").trim()) break;
+    console.warn("chat agent model unavailable, trying the next", model);
   }
   const answer = (result?.finalText || result?.text || "").trim();
   if (thrown || !result || result.status === "error" || result.status === "budget")
@@ -395,7 +427,6 @@ export async function handleChatAgentJob(job: Extract<Job, { type: "chat_agent" 
     writerId: null,
   });
   await done();
-  void events;
 }
 
 export const _test = { agentBody, prompt };
