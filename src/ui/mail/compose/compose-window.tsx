@@ -36,7 +36,7 @@ import { useToast } from "@/ui/toast";
 import { Tooltip } from "@/ui/tooltip";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ComposeAiMenu } from "./ai-menu";
-import { AttachmentStrip, filesForStrip, useComposeAttachments } from "./attachments";
+import { AttachmentStrip, useComposeAttachments } from "./attachments";
 import {
   type ComposeInit,
   type ComposeWindow,
@@ -48,6 +48,7 @@ import {
   undockCompose,
 } from "./compose-store";
 import { MailEditor, type MailEditorHandle } from "./mail-editor";
+import { namePasted, routeFiles, transferFiles } from "./paste";
 import { RecipientField } from "./recipient-field";
 import { isValidAddress } from "./recipients";
 import { formatSendAt, mentionsMissingAttachment, parseClock, schedulePresets } from "./schedule";
@@ -405,7 +406,7 @@ export function ComposeWindowView({
       toast(`“${bad.address}” isn’t a valid email address.`, { tone: "error" });
       return null;
     }
-    if (attachments.uploading) {
+    if (attachments.uploading || editorRef.current?.uploading()) {
       toast("Hang on, an attachment is still uploading.", { tone: "error" });
       return null;
     }
@@ -540,13 +541,26 @@ export function ComposeWindowView({
     }
   };
 
-  // Files that aren't images go in the strip; images stay with the editor, inline.
-  const intercept = (e: React.ClipboardEvent | React.DragEvent, files: FileList | null) => {
-    const strip = filesForStrip(files);
-    if (!strip.length) return;
+  // Pasted and dropped files: images that can travel in the body go there, the rest in the
+  // strip (./paste.ts). Handled here, in the capture phase, before the editor or a field sees it.
+  const intercept = (e: React.ClipboardEvent | React.DragEvent, data: DataTransfer | null) => {
+    const files = transferFiles(data);
+    const inBody = !!(e.target as Element | null)?.closest?.(".bn-editor");
+    const route = routeFiles({
+      files: e.type === "paste" ? namePasted(files) : files,
+      html: data?.getData("text/html") ?? "",
+      inBody,
+      inlineCount: editorRef.current?.imageCount() ?? 0,
+    });
+    if (route.passThrough) return;
     e.preventDefault();
     e.stopPropagation();
-    attach(strip);
+    if (route.inline.length)
+      editorRef.current?.insertImages(
+        route.inline,
+        "clientX" in e ? { x: e.clientX, y: e.clientY } : undefined,
+      );
+    attach(route.strip);
   };
 
   const bar = (
@@ -594,7 +608,7 @@ export function ComposeWindowView({
         data-compose-window=""
         data-inline={inline || undefined}
         onKeyDown={onKeyDown}
-        onPasteCapture={(e) => intercept(e, e.clipboardData.files)}
+        onPasteCapture={(e) => intercept(e, e.clipboardData)}
         onDragOver={(e) => {
           if (!Array.from(e.dataTransfer.types).includes("Files")) return;
           e.preventDefault();
@@ -605,7 +619,7 @@ export function ComposeWindowView({
         }}
         onDropCapture={(e) => {
           setDragging(false);
-          intercept(e, e.dataTransfer.files);
+          intercept(e, e.dataTransfer);
         }}
         hidden={hidden}
         data-expanded={(!inline && win.expanded) || undefined}
@@ -807,6 +821,7 @@ export function ComposeWindowView({
               touch();
             }}
             onSubmit={() => void send()}
+            onUploadError={(message) => toast(message, { tone: "error" })}
             className={inline ? "min-h-[110px]" : "min-h-[180px]"}
             onMentionPerson={(person) => {
               const known = [...to, ...cc, ...bcc].some(

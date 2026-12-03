@@ -164,7 +164,3 @@ export function AttachmentStrip({
     </ul>
   );
 }
-
-/** Files that belong in the chip strip rather than the body: anything that isn't an image. */
-export const filesForStrip = (files: FileList | File[] | null | undefined): File[] =>
-  Array.from(files ?? []).filter((f) => !f.type.startsWith("image/"));

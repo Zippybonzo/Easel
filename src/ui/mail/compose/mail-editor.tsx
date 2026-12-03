@@ -38,6 +38,7 @@ import { SuggestionMenuController } from "@blocknote/react";
 import { BlockNoteView } from "@blocknote/shadcn";
 import "@blocknote/shadcn/style.css";
 import { useEffect, useMemo, useRef } from "react";
+import { blockAt, countImages, insertImages } from "./insert-images";
 
 /**
  * The block editor behind the compose window: the same BlockNote and the same page theme as a
@@ -75,6 +76,15 @@ export type MailEditorHandle = {
    * which gets and returns Markdown. One editor transaction, so ⌘Z puts it back.
    */
   transform: (run: (markdown: string) => Promise<string>) => Promise<"selection" | "all" | null>;
+  /**
+   * Puts images in the body and uploads them: at the block under `at` (a drop's pointer), or
+   * after the cursor. One that fails to upload is taken out again and reported.
+   */
+  insertImages: (files: File[], at?: { x: number; y: number }) => void;
+  /** Images in the body, uploaded or on their way. */
+  imageCount: () => number;
+  /** Images still uploading. Sending waits for them, or they'd go out blank. */
+  uploading: () => number;
 };
 
 type Item = {
@@ -156,6 +166,7 @@ export function MailEditor({
   editorRef,
   className,
   onMentionPerson,
+  onUploadError,
 }: {
   initialBlocks?: unknown[];
   onChange?: (blocks: unknown[]) => void;
@@ -168,6 +179,8 @@ export function MailEditor({
   className?: string;
   /** Someone @-mentioned in the body: the compose window copies them in. */
   onMentionPerson?: (person: { address: string; name: string | null }) => void;
+  /** An image put in the body couldn't be uploaded, and has been taken out again. */
+  onUploadError?: (message: string) => void;
 }) {
   const { theme } = useTheme();
   const editor = useCreateBlockNote(
@@ -195,6 +208,9 @@ export function MailEditor({
   onChangeRef.current = onChange;
   const submitRef = useRef(onSubmit);
   submitRef.current = onSubmit;
+  const uploadErrorRef = useRef(onUploadError);
+  uploadErrorRef.current = onUploadError;
+  const uploading = useRef(0);
 
   useEffect(() => {
     if (!editorRef) return;
@@ -208,6 +224,17 @@ export function MailEditor({
       },
       blocks: () => editor.document,
       swapSignature: (previous, next) => swapSignature(editor, previous, next),
+      insertImages: (files, at) => {
+        void insertImages(editor, files, {
+          anchor: at ? blockAt(editor, at) : null,
+          onError: (message) => uploadErrorRef.current?.(message),
+          track: (delta) => {
+            uploading.current += delta;
+          },
+        });
+      },
+      imageCount: () => countImages(editor.document as any[]),
+      uploading: () => uploading.current,
       transform: async (run) => {
         const picked = (editor.getSelection()?.blocks ?? []) as any[];
         const hasText = picked.some((b) => blocksPlainText([b]).trim());

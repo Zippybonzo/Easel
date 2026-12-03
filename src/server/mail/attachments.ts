@@ -1,5 +1,10 @@
 import { badRequest } from "@/lib/errors";
 import { newId } from "@/lib/ids";
+import {
+  INLINE_IMAGE_TYPES,
+  MAX_INLINE_IMAGES,
+  MAX_INLINE_IMAGE_BYTES,
+} from "@/lib/mail/inline-images";
 import { env } from "../cf";
 import { getFile, isImage } from "../files";
 import { fileObjectKey } from "../files";
@@ -22,10 +27,6 @@ export type InlineImage = {
 };
 
 const FILE_URL = /^\/api\/files\/([0-9A-HJKMNP-TV-Z]{26})(?:[?#].*)?$/;
-const MAX_IMAGES = 12;
-const MAX_BYTES = 6 * 1024 * 1024;
-// Never inline a format a mail client would run: SVG can carry script.
-const SAFE_TYPES = /^image\/(png|jpe?g|gif|webp)$/i;
 
 type Block = { props?: Record<string, unknown>; children?: unknown[]; type?: string };
 
@@ -49,18 +50,18 @@ export async function inlineUploadedImages(
         if (match) {
           const id = match[1]!;
           let cid = cache.get(id);
-          if (!cid && images.length < MAX_IMAGES) {
+          if (!cid && images.length < MAX_INLINE_IMAGES) {
             const file = await getFile(id);
             // Only the member's own uploads: sending must not exfiltrate someone else's file.
             if (
               file &&
               file.uploadedBy === ctx.userId &&
               isImage(file.mime) &&
-              SAFE_TYPES.test(file.mime)
+              INLINE_IMAGE_TYPES.test(file.mime)
             ) {
               const key = fileObjectKey(file);
               const object = key ? await env().FILES.get(key) : null;
-              if (object && object.size <= MAX_BYTES) {
+              if (object && object.size <= MAX_INLINE_IMAGE_BYTES) {
                 cid = `${newId().toLowerCase()}@easel`;
                 images.push({
                   contentId: cid,
