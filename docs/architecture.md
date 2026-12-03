@@ -16,6 +16,8 @@ Browser ──HTTP──▶ Worker (Next.js app + REST API)
    └──WebSocket──▶ PageDocument Durable Object (one per page, Yjs; also one per shared room)
                  ▶ WorkspacePresence Durable Object (one, who is online, "pages changed" signals)
                  ▶ RateLimiter Durable Object (shared counters, unauthenticated routes)
+                 ▶ ChatRoom Durable Object (one per chat room, only while 2+ people are in it)
+   └──SSE───────▶ ChatHub Durable Object (one per workspace, chat unreads while 2+ are live)
 ```
 
 ## Request paths
@@ -251,6 +253,8 @@ object, so the rules below keep idle-but-open tabs quiet as well.
 | HTTP fallback, alone | Worker and D1 only: no object request or duration at all. A save is one D1 batch plus the derived writes; an empty poll is one D1 batch. | `soloSync` |
 | HTTP fallback, collaborating | Object requests at the adaptive cadence above, falling to a Worker-only revision check and at most one object sync a minute when quiet, and none while hidden or idle. The object keeps the document only while an HTTP client synced in the last 90s. | `HttpSync.plan`, `PageDocument.httpSync` |
 | Page occupancy | Two D1 writes per page session (first socket, last close), written alongside the document load so an HTTP saver stops when a socket arrives. Never re-asserted. | `PageDocument` |
+| Chat room socket | Opened only while presence shows someone else in the same room; on your own, chat is plain HTTP and no object wakes. Typing relayed at most every 2.5s; `"ping"` auto-answered. Two D1 writes per room session (`room_occupancy`, first socket and last close). | `ChatRoom`, `src/ui/chat/realtime.ts` |
+| Chat unreads | One SSE stream per browser, only while someone else is online in the workspace; a write tells only members with a stream (`chat_live`) and nobody when fewer than two are live. Without WebSockets, a room polls only fast (3s) while another person is there. | `ChatHub`, `src/server/chat/realtime.ts`, [chat.md](chat.md) |
 | Rate limiter | Memory-only, pruned lazily on the request path; no prune alarm (it used to wake each limiter shard every minute while any bucket lived). | `rate-limiter.ts` |
 
 Rough effect for one page open in two idle visible tabs: before, each tab renewed every 15s,

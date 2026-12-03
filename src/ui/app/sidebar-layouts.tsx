@@ -27,6 +27,7 @@ import {
   Database,
   FileText,
   GripVertical,
+  Hash,
   History,
   Home,
   Inbox,
@@ -34,7 +35,9 @@ import {
   LayoutTemplate,
   Lock,
   Mail,
+  MessageSquare,
   MessageSquarePlus,
+  MessageSquareText,
   Pencil,
   Plus,
   Search,
@@ -93,6 +96,9 @@ export const ITEM_ICONS: Record<SidebarBuiltInId, ReactNode> = {
   chat: <EaselAgentFace size={16} />,
   calendar: <CalendarDays size={15} />,
   mail: <Mail size={15} />,
+  messages: <MessageSquare size={15} />,
+  channels: <Hash size={15} />,
+  "direct-messages": <MessageSquareText size={15} />,
   inbox: <Inbox size={15} />,
   "new-page": <SquarePen size={15} />,
   "new-chat": <MessageSquarePlus size={15} />,
@@ -864,7 +870,15 @@ export function useAvailable(opts: { canChat: boolean; aiHub: boolean; guest: bo
       (id: SidebarBuiltInId): boolean => {
         if (id === "chat" || id === "new-chat") return opts.canChat;
         if (id === "agents") return opts.aiHub && !opts.guest;
-        if (id === "templates" || id === "teamspaces" || id === "new-database") return !opts.guest;
+        if (
+          id === "templates" ||
+          id === "teamspaces" ||
+          id === "new-database" ||
+          id === "messages" ||
+          id === "channels" ||
+          id === "direct-messages"
+        )
+          return !opts.guest;
         return true;
       },
     [opts.canChat, opts.aiHub, opts.guest],

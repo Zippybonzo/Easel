@@ -1,6 +1,7 @@
 "use client";
 
 import { useAi } from "@/ai/context";
+import { roomLabel } from "@/lib/chat/format";
 import { cn } from "@/lib/cn";
 import { apiGet, apiPost } from "@/lib/fetcher";
 import { alt, isMac, mod } from "@/lib/keyboard";
@@ -11,6 +12,9 @@ import type { HomeItem } from "@/server/search/home";
 import { ASK_VALUE, AskAnswer, continueInChat, looksLikeQuestion } from "@/ui/ai/agent/ask";
 import { AiMark } from "@/ui/ai/mark";
 import { useVisibleViewport } from "@/ui/ai/visible-viewport";
+import { RoomIcon } from "@/ui/chat/bits";
+import { openChatDialog } from "@/ui/chat/dialog-host";
+import { useOptionalChat } from "@/ui/chat/store";
 import {
   ArrowLeft,
   ArrowRight,
@@ -58,7 +62,7 @@ import {
 import { useToast } from "../../toast";
 import { type NavIntent, announceNavigation } from "../nav-intent";
 import { resolveTheme, useTheme, useWorkspace } from "../providers";
-import { rememberSearch, shortTime } from "../quick-find-match";
+import { rememberSearch, shortTime, titleRank } from "../quick-find-match";
 import { openShortcutsHelp } from "../shortcuts-help";
 import { buildCommands } from "./commands";
 import {
@@ -514,6 +518,9 @@ export function QuickFind({
   const tenancy = useTenancyStatus(300_000);
   const adminPending = tenancy?.platformAdmin ? tenancy.pendingReview : null;
   const canRequest = !!tenancy?.enabled;
+  const chatStore = useOptionalChat();
+  const chatOn = !!chatStore?.enabled && user.role !== "guest";
+  const chatMentions = chatStore?.totals.mentions ?? 0;
   const latest = useRef({ createPage, createDatabase });
   latest.current = { createPage, createDatabase };
   const commands = useMemo(
@@ -539,8 +546,11 @@ export function QuickFind({
               setTimeout(openRequestWorkspace, 0);
             }
           : null,
+        chat: chatOn ? { open: openChatDialog, mentions: chatMentions } : null,
       }),
     [
+      chatOn,
+      chatMentions,
       workspace.slug,
       isDarkNow,
       isMobile,
@@ -644,7 +654,53 @@ export function QuickFind({
       teamspaceNames,
     ],
   );
-  const sections = chatSections ?? pageSections;
+  // Easel Chat's rooms answer from what the sidebar already holds, so they cost nothing to find.
+  // `#design` looks only among rooms.
+  const roomQuery = searchText.startsWith("#") ? searchText.slice(1).trim() : searchText;
+  const roomSection = useMemo((): Section | null => {
+    if (!chatOn || chatScope || commandMode || op || !roomQuery || !chatStore?.rooms) return null;
+    const known = [...chatStore.rooms];
+    const ranked = known
+      .filter((r) => r.joined || r.kind === "channel")
+      .map((r) => ({ r, label: roomLabel(r), rank: titleRank(roomLabel(r), roomQuery) }))
+      .filter((x): x is typeof x & { rank: number } => x.rank !== null)
+      .sort((a, b) => a.rank - b.rank || b.r.unread - a.r.unread)
+      .slice(0, 5);
+    if (!ranked.length) return null;
+    return {
+      id: "chat-rooms",
+      heading: "Easel Chat",
+      entries: ranked.map(({ r, label }) => ({
+        type: "action",
+        id: `room:${r.id}`,
+        icon: <RoomIcon room={r} size={15} />,
+        title: r.kind === "channel" ? `#${label}` : label,
+        detail:
+          r.mentions > 0
+            ? `${r.mentions} mention${r.mentions === 1 ? "" : "s"}`
+            : r.unread > 0
+              ? "New messages"
+              : r.kind === "channel"
+                ? r.visibility === "private"
+                  ? "Private channel"
+                  : "Channel"
+                : r.kind === "dm"
+                  ? "Direct message"
+                  : "Group",
+        run: () => go(chatStore.href(r.id)),
+      })),
+    };
+  }, [chatOn, chatScope, commandMode, op, roomQuery, chatStore, go]);
+  const sections = useMemo(() => {
+    if (chatSections) return chatSections;
+    if (!roomSection) return pageSections;
+    if (searchText.startsWith("#")) return [roomSection];
+    // After the best page matches, before page content: a room named what you typed is a strong hit.
+    const at = pageSections.findIndex((s) => s.id === "best");
+    const out = pageSections.slice();
+    out.splice(at === -1 ? 0 : at + 1, 0, roomSection);
+    return out;
+  }, [chatSections, pageSections, roomSection, searchText]);
 
   const values = useMemo(() => sections.flatMap((s) => s.entries.map(entryValue)), [sections]);
   // Ask in search: a question gets "Ask Easel Agent" as the first, highlighted row.

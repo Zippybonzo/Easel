@@ -81,6 +81,14 @@
       {
         "name": "MAIL_STREAM",
         "class_name": "MailStream"
+      },
+      {
+        "name": "CHAT_ROOM",
+        "class_name": "ChatRoom"
+      },
+      {
+        "name": "CHAT_HUB",
+        "class_name": "ChatHub"
       }
     ]
   },
@@ -100,6 +108,10 @@
     {
       "tag": "v4",
       "new_sqlite_classes": ["MailStream"]
+    },
+    {
+      "tag": "v5",
+      "new_sqlite_classes": ["ChatRoom", "ChatHub"]
     }
   ],
   "queues": {

@@ -404,6 +404,10 @@ const PRESENCE_NAVIGATE_DEBOUNCE_MS = 1500;
 function currentPageId(): string | null {
   // The no-access screen marks <html>: someone who can't open a page is never shown as on it.
   if (document.documentElement.hasAttribute("data-no-access")) return null;
+  // An Easel Chat room counts as a place too (`chat:<roomId>`): it is how a room's readers see
+  // each other, and so whether its Durable Object is worth waking (src/ui/chat/realtime.ts).
+  const chat = /^\/w\/[^/]+\/chat\/([0-9A-HJKMNP-TV-Z]{26})(?:\/|$)/.exec(location.pathname);
+  if (chat) return `chat:${chat[1]}`;
   const match = /^\/([0-9A-HJKMNP-TV-Z]{26})/.exec(location.pathname);
   return match?.[1] ?? null;
 }

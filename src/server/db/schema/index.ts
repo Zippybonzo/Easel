@@ -22,3 +22,4 @@ export * from "./rooms";
 export * from "./ai";
 export * from "./suggestions";
 export * from "./mail";
+export * from "./chat";

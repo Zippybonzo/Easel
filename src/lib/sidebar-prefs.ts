@@ -13,6 +13,7 @@ export const SIDEBAR_ITEMS = {
   chat: { label: "Chat", kind: "nav" },
   calendar: { label: "Calendar", kind: "nav" },
   mail: { label: "Mail", kind: "nav" },
+  messages: { label: "Easel Chat", kind: "nav" },
   inbox: { label: "Inbox", kind: "nav" },
   "new-page": { label: "New page", kind: "nav" },
   "new-chat": { label: "New chat", kind: "nav" },
@@ -20,6 +21,8 @@ export const SIDEBAR_ITEMS = {
   recents: { label: "Recents", kind: "section" },
   favorites: { label: "Favourites", kind: "section" },
   agents: { label: "Agents", kind: "section" },
+  channels: { label: "Channels", kind: "section" },
+  "direct-messages": { label: "Direct messages", kind: "section" },
   teamspaces: { label: "Teamspaces", kind: "section" },
   shared: { label: "Shared", kind: "section" },
   private: { label: "Private", kind: "section" },
@@ -39,6 +42,8 @@ export type SidebarSectionId =
   | "recents"
   | "favorites"
   | "agents"
+  | "channels"
+  | "direct-messages"
   | "teamspaces"
   | "shared"
   | "private";
@@ -48,12 +53,17 @@ export const SIDEBAR_SECTION_IDS: SidebarSectionId[] = [
   "recents",
   "favorites",
   "agents",
+  "channels",
+  "direct-messages",
   "teamspaces",
   "shared",
   "private",
 ];
 
 const HIDDEN_BY_DEFAULT = new Set<SidebarBuiltInId>([
+  // Easel Chat's rooms live in the Chat layout; Home keeps just the way in.
+  "channels",
+  "direct-messages",
   "settings",
   "new-page",
   "new-chat",
@@ -117,12 +127,22 @@ export const validStartPage = (value: unknown): string =>
     : "home";
 
 export const DEFAULT_PRESET_ID = "home";
+/** The layout Easel Chat brings: its rooms, and the sidebar switches to it on chat screens. */
+export const CHAT_PRESET_ID = "chat";
+export const CHAT_ITEMS: SidebarBuiltInId[] = [
+  "search",
+  "messages",
+  "inbox",
+  "channels",
+  "direct-messages",
+];
 /**
  * How saved layouts are arranged. Older saves are brought forward once, keeping whatever the
  * person moved: before 2, the top items (Search, Home, Chat, Calendar, Inbox) go back in their
- * default order; before 3, Updates, Templates, Trash and Settings move to the foot.
+ * default order; before 3, Updates, Templates, Trash and Settings move to the foot; before 4,
+ * the Chat layout is added (if there is room for it).
  */
-export const LAYOUT = 3;
+export const LAYOUT = 4;
 export const MAX_PRESETS = 6;
 /** Pages and teamspaces one layout can hold besides the built-ins. */
 export const MAX_ADDED = 30;
@@ -142,9 +162,22 @@ export const defaultPreset = (): SidebarPreset => ({
   items: defaultItems(),
 });
 
+/** Easel Chat's layout: the way in, Inbox, then channels and conversations. */
+export const chatPreset = (): SidebarPreset => {
+  const rest = defaultItems()
+    .filter((item) => !CHAT_ITEMS.includes(item.id as SidebarBuiltInId))
+    .map((item) => ({ ...item, visible: false }));
+  return {
+    id: CHAT_PRESET_ID,
+    name: "Chat",
+    icon: "chat",
+    items: [...CHAT_ITEMS.map((id) => ({ id, visible: true })), ...rest],
+  };
+};
+
 export const defaultSidebarPrefs = (): SidebarPrefs => ({
   layout: LAYOUT,
-  presets: [defaultPreset()],
+  presets: [defaultPreset(), chatPreset()],
   activePresetId: DEFAULT_PRESET_ID,
   density: "comfortable",
   showCounts: false,
@@ -324,10 +357,15 @@ function bringForward(items: SidebarItem[], layout: number): SidebarItem[] {
 export function normalizeSidebarPrefs(value: unknown): SidebarPrefs {
   const base = defaultSidebarPrefs();
   if (!isRecord(value)) return base;
-  const presets = normalizePresets(
-    value.presets,
-    typeof value.layout === "number" ? value.layout : 1,
-  );
+  const savedLayout = typeof value.layout === "number" ? value.layout : 1;
+  const presets = normalizePresets(value.presets, savedLayout);
+  // Saved before Easel Chat: its layout joins the tabs once (a later delete sticks).
+  if (
+    savedLayout < 4 &&
+    presets.length < MAX_PRESETS &&
+    !presets.some((p) => p.id === CHAT_PRESET_ID)
+  )
+    presets.push(chatPreset());
   const activePresetId =
     typeof value.activePresetId === "string" && presets.some((p) => p.id === value.activePresetId)
       ? value.activePresetId

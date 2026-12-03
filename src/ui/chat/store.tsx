@@ -1,0 +1,367 @@
+"use client";
+
+import { roomLabel } from "@/lib/chat/format";
+import type { ChatAgent, ChatHubEvent, ChatPerson, ChatRoomSummary } from "@/lib/chat/types";
+import { apiGet } from "@/lib/fetcher";
+import { workspacePath } from "@/lib/paths";
+import { onWsHealth, wsBlocked } from "@/lib/ws-health";
+import { usePresence, useWorkspace } from "@/ui/app/providers";
+import { useToast } from "@/ui/toast";
+import { useRouter } from "next/navigation";
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
+import { ChatDialogHost } from "./dialog-host";
+
+/**
+ * Easel Chat's client state, shared by the sidebar, the quick switcher and the chat screen: the
+ * rooms this person is in, with unread counts, and a directory of people and agents.
+ *
+ * Unread counts stay fresh without polling: while presence shows someone else online in the
+ * workspace, one SSE stream (`/api/chat/stream`, the workspace's `ChatHub` object) says when a
+ * room has something new. Alone in the workspace there is nobody to write, so there is no
+ * stream at all. A browser that can't hold sockets has no presence either, so it refreshes the
+ * list when the tab comes back into view and once a minute while it's visible.
+ */
+
+type ChatStore = {
+  enabled: boolean;
+  rooms: ChatRoomSummary[] | null;
+  /** Rooms by id, including ones opened but not joined (a public channel being previewed). */
+  room: (id: string) => ChatRoomSummary | undefined;
+  refresh: () => Promise<void>;
+  upsertRoom: (room: ChatRoomSummary) => void;
+  dropRoom: (id: string) => void;
+  patchRoom: (id: string, patch: Partial<ChatRoomSummary>) => void;
+  /** The room on screen: its news is read as it arrives, so it never counts as unread. */
+  setActiveRoom: (id: string | null) => void;
+  activeRoom: string | null;
+  people: Record<string, ChatPerson>;
+  agents: Record<string, ChatAgent>;
+  learn: (dir: { people?: Record<string, ChatPerson>; agents?: Record<string, ChatAgent> }) => void;
+  /** Everyone who can chat here, loaded once on first ask. */
+  loadPeople: () => Promise<ChatPerson[]>;
+  totals: { unread: number; mentions: number };
+  href: (roomId?: string, messageId?: string) => string;
+  label: (room: ChatRoomSummary) => string;
+};
+
+const Ctx = createContext<ChatStore | null>(null);
+
+export const useChat = (): ChatStore => {
+  const value = useContext(Ctx);
+  if (!value) throw new Error("useChat must be used inside ChatProvider");
+  return value;
+};
+
+/** Null outside the provider (guests, published pages). */
+export const useOptionalChat = () => useContext(Ctx);
+
+const SSE_LINGER_MS = 20_000;
+/** Fired for the room on screen when the unread stream says it has something new. */
+export const CHAT_NEWS_EVENT = "easel:chat-news";
+const BLOCKED_REFRESH_MS = 60_000;
+
+export function ChatProvider({ children }: { children: React.ReactNode }) {
+  const { user, workspace } = useWorkspace();
+  const enabled = user.role !== "guest";
+  const presence = usePresence();
+  const router = useRouter();
+  const { toast } = useToast();
+  const [rooms, setRooms] = useState<ChatRoomSummary[] | null>(null);
+  const [extra, setExtra] = useState<Record<string, ChatRoomSummary>>({});
+  const [activeRoom, setActiveRoomState] = useState<string | null>(null);
+  const activeRef = useRef<string | null>(null);
+  const [people, setPeople] = useState<Record<string, ChatPerson>>({});
+  const [agents, setAgents] = useState<Record<string, ChatAgent>>({});
+  const peopleList = useRef<Promise<ChatPerson[]> | null>(null);
+  const roomsRef = useRef<ChatRoomSummary[] | null>(null);
+  roomsRef.current = rooms;
+  const seq = useRef(0);
+
+  const learn = useCallback(
+    (dir: { people?: Record<string, ChatPerson>; agents?: Record<string, ChatAgent> }) => {
+      if (dir.people && Object.keys(dir.people).length)
+        setPeople((prev) => {
+          for (const [id, p] of Object.entries(dir.people!))
+            if (!prev[id] || prev[id].name !== p.name || prev[id].avatarUrl !== p.avatarUrl)
+              return { ...prev, ...dir.people };
+          return prev;
+        });
+      if (dir.agents && Object.keys(dir.agents).length)
+        setAgents((prev) => {
+          for (const [id, a] of Object.entries(dir.agents!))
+            if (!prev[id] || prev[id].name !== a.name || prev[id].icon !== a.icon)
+              return { ...prev, ...dir.agents };
+          return prev;
+        });
+    },
+    [],
+  );
+
+  const refresh = useCallback(async () => {
+    if (!enabled) return;
+    const mine = ++seq.current;
+    try {
+      const res = await apiGet<{ rooms: ChatRoomSummary[] }>("/api/chat/rooms");
+      if (mine !== seq.current) return;
+      const active = activeRef.current;
+      setRooms(
+        res.rooms.map((r) =>
+          r.id === active ? { ...r, unread: 0, mentions: 0, lastReadSeq: r.lastSeq } : r,
+        ),
+      );
+      const found: Record<string, ChatPerson> = {};
+      for (const r of res.rooms) for (const m of r.members) found[m.id] = m;
+      learn({ people: found });
+    } catch {
+      // The list stays as it was; the next event or focus tries again.
+    }
+  }, [enabled, learn]);
+
+  useEffect(() => {
+    setRooms(null);
+    setExtra({});
+    void refresh();
+  }, [workspace.id, refresh]);
+
+  const patchRoom = useCallback((id: string, patch: Partial<ChatRoomSummary>) => {
+    setRooms((prev) => prev?.map((r) => (r.id === id ? { ...r, ...patch } : r)) ?? prev);
+    setExtra((prev) => (prev[id] ? { ...prev, [id]: { ...prev[id], ...patch } } : prev));
+  }, []);
+
+  const upsertRoom = useCallback(
+    (room: ChatRoomSummary) => {
+      const found: Record<string, ChatPerson> = {};
+      for (const m of room.members) found[m.id] = m;
+      learn({ people: found });
+      if (!room.joined) {
+        setExtra((prev) => ({ ...prev, [room.id]: room }));
+        setRooms((prev) => prev?.filter((r) => r.id !== room.id) ?? prev);
+        return;
+      }
+      setExtra((prev) => {
+        if (!prev[room.id]) return prev;
+        const { [room.id]: _gone, ...rest } = prev;
+        return rest;
+      });
+      setRooms((prev) => {
+        if (!prev) return [room];
+        const at = prev.findIndex((r) => r.id === room.id);
+        if (at === -1) return [...prev, room];
+        const next = prev.slice();
+        next[at] = room;
+        return next;
+      });
+    },
+    [learn],
+  );
+
+  const dropRoom = useCallback((id: string) => {
+    setRooms((prev) => prev?.filter((r) => r.id !== id) ?? prev);
+    setExtra((prev) => {
+      if (!prev[id]) return prev;
+      const { [id]: _gone, ...rest } = prev;
+      return rest;
+    });
+  }, []);
+
+  const setActiveRoom = useCallback((id: string | null) => {
+    activeRef.current = id;
+    setActiveRoomState(id);
+  }, []);
+
+  const room = useCallback(
+    (id: string) => rooms?.find((r) => r.id === id) ?? extra[id],
+    [rooms, extra],
+  );
+
+  const loadPeople = useCallback(() => {
+    peopleList.current ??= apiGet<{ people: ChatPerson[] }>("/api/chat/people")
+      .then((res) => {
+        learn({ people: Object.fromEntries(res.people.map((p) => [p.id, p])) });
+        return res.people;
+      })
+      .catch((e) => {
+        peopleList.current = null;
+        throw e;
+      });
+    return peopleList.current;
+  }, [learn]);
+
+  const href = useCallback(
+    (roomId?: string, messageId?: string) =>
+      workspacePath(
+        workspace.slug,
+        roomId ? `chat/${roomId}${messageId ? `/${messageId}` : ""}` : "chat",
+      ),
+    [workspace.slug],
+  );
+
+  // ----- The unread stream ------------------------------------------------------------------
+
+  const othersOnline = useMemo(
+    () => presence.some((p) => p.userId !== user.id),
+    [presence, user.id],
+  );
+  const [streamWanted, setStreamWanted] = useState(false);
+  useEffect(() => {
+    if (othersOnline) {
+      setStreamWanted(true);
+      return;
+    }
+    // Someone stepping away for a moment shouldn't cost a reconnect.
+    const timer = setTimeout(() => setStreamWanted(false), SSE_LINGER_MS);
+    return () => clearTimeout(timer);
+  }, [othersOnline]);
+
+  const onHub = useRef<(event: ChatHubEvent) => void>(() => {});
+  onHub.current = (event) => {
+    if (event.t === "rooms") {
+      void refresh();
+      return;
+    }
+    const known = roomsRef.current?.find((r) => r.id === event.roomId);
+    if (!known) {
+      void refresh();
+      return;
+    }
+    if (event.seq <= known.lastSeq) return;
+    // The room on screen fetches what's new itself (it may have no socket of its own).
+    if (activeRef.current === event.roomId)
+      window.dispatchEvent(new CustomEvent(CHAT_NEWS_EVENT, { detail: event }));
+    const here = activeRef.current === event.roomId && document.visibilityState === "visible";
+    const unread = here ? 0 : Math.max(0, event.seq - known.lastReadSeq);
+    const ping = !here && event.ping && known.notify !== "none";
+    patchRoom(event.roomId, {
+      lastSeq: event.seq,
+      lastMessageAt: new Date().toISOString(),
+      unread,
+      lastReadSeq: here ? event.seq : known.lastReadSeq,
+      mentions: known.mentions + (ping ? 1 : 0),
+      hidden: false,
+    });
+    if (ping && event.from)
+      toast(
+        `${event.from} in ${known.kind === "channel" ? `#${known.name}` : roomLabel(known)}${event.preview ? `: ${event.preview}` : ""}`,
+        {
+          action: { label: "Open", onClick: () => router.push(href(event.roomId)) },
+          duration: 6000,
+        },
+      );
+  };
+
+  useEffect(() => {
+    if (!enabled || !streamWanted || typeof EventSource === "undefined") return;
+    const source = new EventSource(`/api/chat/stream?ws=${encodeURIComponent(workspace.id)}`);
+    let opened = false;
+    source.onopen = () => {
+      // A reconnect may have missed news: look again.
+      if (opened) void refresh();
+      opened = true;
+    };
+    source.onmessage = (message) => {
+      try {
+        onHub.current(JSON.parse(message.data) as ChatHubEvent);
+      } catch {}
+    };
+    // The list may have moved while there was no stream.
+    void refresh();
+    return () => source.close();
+  }, [enabled, streamWanted, workspace.id, refresh]);
+
+  // Without sockets there is no presence and so no stream: look again on focus, and now and
+  // then while the tab is in view.
+  const [blocked, setBlocked] = useState(false);
+  useEffect(() => {
+    setBlocked(wsBlocked());
+    return onWsHealth(setBlocked);
+  }, []);
+  useEffect(() => {
+    if (!enabled) return;
+    const onVisible = () => {
+      if (document.visibilityState === "visible" && (blocked || !streamWanted)) void refresh();
+    };
+    document.addEventListener("visibilitychange", onVisible);
+    const timer = blocked
+      ? setInterval(() => {
+          if (document.visibilityState === "visible") void refresh();
+        }, BLOCKED_REFRESH_MS)
+      : undefined;
+    return () => {
+      document.removeEventListener("visibilitychange", onVisible);
+      clearInterval(timer);
+    };
+  }, [enabled, blocked, streamWanted, refresh]);
+
+  const totals = useMemo(() => {
+    let unread = 0;
+    let mentions = 0;
+    for (const r of rooms ?? []) {
+      if (r.id === activeRoom || r.notify === "none") continue;
+      if (r.unread > 0) unread++;
+      mentions += r.mentions;
+    }
+    return { unread, mentions };
+  }, [rooms, activeRoom]);
+
+  const value = useMemo<ChatStore>(
+    () => ({
+      enabled,
+      rooms,
+      room,
+      refresh,
+      upsertRoom,
+      dropRoom,
+      patchRoom,
+      setActiveRoom,
+      activeRoom,
+      people,
+      agents,
+      learn,
+      loadPeople,
+      totals,
+      href,
+      label: roomLabel,
+    }),
+    [
+      enabled,
+      rooms,
+      room,
+      refresh,
+      upsertRoom,
+      dropRoom,
+      patchRoom,
+      setActiveRoom,
+      activeRoom,
+      people,
+      agents,
+      learn,
+      loadPeople,
+      totals,
+      href,
+    ],
+  );
+
+  return (
+    <Ctx.Provider value={value}>
+      {children}
+      {enabled ? <ChatDialogHost /> : null}
+    </Ctx.Provider>
+  );
+}
+
+/** Rooms in sidebar order: unread first within each group would jump about, so by recency. */
+export function sortRooms(rooms: ChatRoomSummary[]): ChatRoomSummary[] {
+  return rooms.slice().sort((a, b) => {
+    if (a.kind === "channel" && b.kind === "channel")
+      return (a.name ?? "").localeCompare(b.name ?? "");
+    return (b.lastMessageAt ?? b.createdAt).localeCompare(a.lastMessageAt ?? a.createdAt);
+  });
+}

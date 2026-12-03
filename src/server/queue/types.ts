@@ -137,6 +137,18 @@ export type Job =
       force?: boolean;
     }
   | {
+      /** An agent was asked something in an Easel Chat room: it answers there, as the asker. */
+      type: "chat_agent";
+      workspaceId: string;
+      roomId: string;
+      messageId: string;
+      /** "easel" or a custom agent's id. */
+      agentId: string;
+      /** Who asked; the run acts as them. */
+      userId: string;
+      runKey: string;
+    }
+  | {
       /**
        * Another agent asked by a reply whose conversation object parked to sleep while it works
        * (see `ToolContext.canPark`): runs here, then wakes the object with the answer.
@@ -175,6 +187,8 @@ export const dedupKey = (job: Job): string | null => {
       return `agent_run:${job.runKey}`;
     case "easel_mention":
       return `easel_mention:${job.runKey}`;
+    case "chat_agent":
+      return `chat_agent:${job.runKey}`;
     case "mail_sync":
       return `mail_sync:${job.accountId}`;
     case "mail_autolabel":
@@ -196,6 +210,7 @@ export const dedupWindowMs = (job: Job): number => {
       return 60_000;
     case "agent_run":
     case "easel_mention":
+    case "chat_agent":
       return 120_000;
     case "mail_sync":
       return 20_000;

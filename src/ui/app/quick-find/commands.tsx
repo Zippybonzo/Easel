@@ -7,10 +7,13 @@ import {
   Calendar,
   Clock,
   Database,
+  Hash,
   Home,
   Keyboard,
   LayoutTemplate,
   Mail,
+  MessageSquare,
+  MessageSquarePlus,
   Moon,
   Plus,
   Search,
@@ -53,6 +56,7 @@ export function buildCommands({
   openShortcuts,
   admin,
   requestWorkspace,
+  chat,
 }: {
   slug: string;
   isDark: boolean;
@@ -67,6 +71,8 @@ export function buildCommands({
   admin: { pending: number | null } | null;
   /** Where people can ask for a workspace of their own. */
   requestWorkspace: (() => void) | null;
+  /** Easel Chat, for members (guests don't have it). */
+  chat: { open: (dialog: "channel" | "message" | "browse") => void; mentions: number } | null;
 }): QuickCommand[] {
   const commands: QuickCommand[] = [
     {
@@ -129,6 +135,50 @@ export function buildCommands({
       icon: <Mail size={15} />,
       run: () => go("/mail"),
     },
+    ...(chat
+      ? [
+          {
+            id: "chat",
+            title: "Go to Easel Chat",
+            keywords: ["chat", "channels", "messages", "dm", "slack", "discord", "talk"],
+            icon: <MessageSquare size={15} />,
+            badge: chat.mentions
+              ? `${chat.mentions} mention${chat.mentions === 1 ? "" : "s"}`
+              : undefined,
+            run: () => go(workspacePath(slug, "chat")),
+          },
+          {
+            id: "chat-new-message",
+            title: "New message",
+            keywords: ["dm", "direct message", "group", "chat", "message someone", "talk"],
+            icon: <MessageSquarePlus size={15} />,
+            run: () => {
+              close();
+              setTimeout(() => chat.open("message"), 0);
+            },
+          },
+          {
+            id: "chat-new-channel",
+            title: "New channel",
+            keywords: ["create", "channel", "chat", "room", "#"],
+            icon: <Plus size={15} />,
+            run: () => {
+              close();
+              setTimeout(() => chat.open("channel"), 0);
+            },
+          },
+          {
+            id: "chat-browse",
+            title: "Browse channels",
+            keywords: ["channels", "join", "chat", "discover", "#"],
+            icon: <Hash size={15} />,
+            run: () => {
+              close();
+              setTimeout(() => chat.open("browse"), 0);
+            },
+          },
+        ]
+      : []),
     {
       id: "bases",
       title: "All bases",

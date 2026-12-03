@@ -3,6 +3,8 @@ import { type EaselEnv, runWithEnv } from "../src/server/cf";
 import { handleCollab, isCollabRoute } from "../src/server/collab/http-sync";
 import { runScheduled } from "../src/server/cron";
 import { AgentRun as AgentRunDO } from "../src/server/durable-objects/agent-run";
+import { ChatHub as ChatHubDO } from "../src/server/durable-objects/chat-hub";
+import { ChatRoom as ChatRoomDO } from "../src/server/durable-objects/chat-room";
 import { MailStream as MailStreamDO } from "../src/server/durable-objects/mail-stream";
 import { PageDocument as PageDocumentDO } from "../src/server/durable-objects/page-document";
 import { RateLimiter as RateLimiterDO } from "../src/server/durable-objects/rate-limiter";
@@ -82,6 +84,22 @@ export class AgentRun extends AgentRunDO {
 export class MailStream extends MailStreamDO {
   constructor(ctx: DurableObjectState, env: EaselEnv) {
     const trace = traceDurableObject("mail", ctx, env);
+    super(ctx, trace.env);
+    trace.attach(this);
+  }
+}
+
+export class ChatRoom extends ChatRoomDO {
+  constructor(ctx: DurableObjectState, env: EaselEnv) {
+    const trace = traceDurableObject("chat-room", ctx, env);
+    super(ctx, trace.env);
+    trace.attach(this);
+  }
+}
+
+export class ChatHub extends ChatHubDO {
+  constructor(ctx: DurableObjectState, env: EaselEnv) {
+    const trace = traceDurableObject("chat-hub", ctx, env);
     super(ctx, trace.env);
     trace.attach(this);
   }

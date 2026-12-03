@@ -253,6 +253,13 @@
       "when": 1794940000000,
       "tag": "0035_http_collab",
       "breakpoints": true
+    },
+    {
+      "idx": 36,
+      "version": "6",
+      "when": 1794950000000,
+      "tag": "0036_chat",
+      "breakpoints": true
     }
   ]
 }

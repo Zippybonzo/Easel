@@ -65,6 +65,11 @@ provider call outside that file appears. See [docs/ai.md](docs/ai.md).
   comment threads; database autofill, filters from a sentence and databases from a description;
   Grafana queries from a description; connected tools over MCP; an agent API and an MCP server. Admins choose models from the OpenRouter
   catalog per workspace, set budgets, and see usage and every action AI took.
+- **Easel Chat** — channels (public or private, gated by workspace role and teamspace access),
+  group chats and DMs inside each workspace, in the sidebar's Chat layout and ⌘K. Inline
+  replies instead of threads, reactions, edits, pins, mentions, full-text search, and agents
+  brought into the conversation. Messages live in D1; Durable Objects only relay, and only while
+  two or more people are in the same room.
 - **Sharing** — Notion's permission model exactly, including teamspace access types, page-level
   overrides, guests, access requests, and publishing to the web.
 
@@ -216,6 +221,7 @@ opens the page.
 - [docs/tenancy.md](docs/tenancy.md) — workspaces, roles from Discord, quotas, rollout
 - [docs/formulas.md](docs/formulas.md) — the formula language reference
 - [docs/bases.md](docs/bases.md) — Bases: storage, limits, automations, interfaces and forms
+- [docs/chat.md](docs/chat.md) — Easel Chat: rooms, gates, live delivery and what it costs
 - [docs/ai.md](docs/ai.md) — AI: how it is controlled, what it costs, and how each feature works
 - [docs/api.md](docs/api.md) — REST API, with OpenAPI generated from the same zod schemas
 - [docs/ui-tokens.md](docs/ui-tokens.md) — design tokens and the rules they encode

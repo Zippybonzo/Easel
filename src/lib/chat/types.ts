@@ -1,0 +1,136 @@
+/**
+ * Easel Chat's shapes, shared by the server (src/server/chat) and the client (src/ui/chat).
+ * See docs/chat.md for the model.
+ */
+
+export type ChatRoomKind = "channel" | "group" | "dm";
+export type ChatVisibility = "public" | "private";
+export type ChatPostPolicy = "everyone" | "admins";
+export type ChatNotify = "all" | "mentions" | "none";
+export type ChatMinRole = "member" | "admin";
+export type ChatTeamspaceLevel = "view" | "comment" | "edit" | "full";
+
+export type ChatPerson = {
+  id: string;
+  name: string;
+  avatarUrl: string | null;
+  color: string;
+};
+
+export type ChatAgent = { id: string; name: string; icon: string | null };
+
+/** One room as the sidebar, the switcher and the room header see it, for one person. */
+export type ChatRoomSummary = {
+  id: string;
+  kind: ChatRoomKind;
+  /** A channel's name; a group's name if it has one. DMs and unnamed groups use `members`. */
+  name: string | null;
+  topic: string | null;
+  icon: string | null;
+  visibility: ChatVisibility;
+  minRole: ChatMinRole;
+  teamspaceId: string | null;
+  teamspaceLevel: ChatTeamspaceLevel | null;
+  postPolicy: ChatPostPolicy;
+  /** For DMs and groups: the other people (not you), at most eight. */
+  members: ChatPerson[];
+  memberCount: number;
+  /** Whether you are a member. A public channel you have not joined can still be opened. */
+  joined: boolean;
+  notify: ChatNotify;
+  hidden: boolean;
+  lastSeq: number;
+  lastReadSeq: number;
+  lastMessageAt: string | null;
+  unread: number;
+  mentions: number;
+  canPost: boolean;
+  canManage: boolean;
+  agents: string[];
+  createdAt: string;
+};
+
+export type ChatReaction = { emoji: string; count: number; users: string[] };
+
+export type ChatReplyRef = {
+  id: string;
+  seq: number;
+  authorId: string;
+  agentId: string | null;
+  /** A one-line excerpt; empty when the message was deleted. */
+  excerpt: string;
+  deleted: boolean;
+};
+
+export type ChatMessage = {
+  id: string;
+  roomId: string;
+  seq: number;
+  authorId: string;
+  agentId: string | null;
+  kind: "text" | "system";
+  body: string;
+  replyTo: ChatReplyRef | null;
+  createdAt: string;
+  editedAt: string | null;
+  deleted: boolean;
+  pinnedAt: string | null;
+  reactions: ChatReaction[];
+};
+
+/** What a page of messages comes with: everyone and every agent they name. */
+export type ChatDirectory = {
+  people: Record<string, ChatPerson>;
+  agents: Record<string, ChatAgent>;
+};
+
+export type ChatMessagesPage = ChatDirectory & {
+  messages: ChatMessage[];
+  /** More older messages exist before the first one. */
+  hasOlder: boolean;
+  /** More newer messages exist after the last one (a page loaded around an old message). */
+  hasNewer: boolean;
+};
+
+export type ChatSearchHit = {
+  message: ChatMessage;
+  room: { id: string; kind: ChatRoomKind; name: string | null };
+  /** The body with \u0001…\u0002 around the matched words. */
+  snippet: string;
+};
+
+/**
+ * Live events. Over a room's socket (`ChatRoom` object) everything about the room; over the
+ * workspace's unread stream (`ChatHub`, SSE) only "something new in room X" for its members.
+ */
+export type ChatRoomEvent =
+  | ({ t: "message"; message: ChatMessage } & Partial<ChatDirectory>)
+  | { t: "edit"; message: ChatMessage }
+  | { t: "delete"; id: string; seq: number }
+  | { t: "reactions"; id: string; reactions: ChatReaction[] }
+  | { t: "pin"; id: string; pinnedAt: string | null }
+  | { t: "room" }
+  | { t: "agent"; agentId: string; state: "thinking" | "done"; replyTo: string | null }
+  | { t: "typing"; userId: string }
+  | { t: "peers"; users: string[] };
+
+export type ChatHubEvent =
+  | {
+      t: "unread";
+      roomId: string;
+      seq: number;
+      /** Set when this member was mentioned, or the room is a DM or group. */
+      ping: boolean;
+      /** Only on a ping, for the in-app toast: who wrote, and the first line. */
+      from?: string;
+      preview?: string;
+    }
+  | { t: "rooms" };
+
+export const CHAT_BODY_MAX = 4000;
+export const CHAT_GROUP_MAX = 10;
+export const CHANNEL_NAME_MAX = 60;
+export const CHAT_TOPIC_MAX = 250;
+export const CHAT_PAGE_SIZE = 50;
+/** The quick reactions offered on hover, Discord style. */
+export const QUICK_REACTIONS = ["👍", "❤️", "😂", "🎉", "👀", "🙏"] as const;

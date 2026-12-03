@@ -1,7 +1,17 @@
 "use client";
 
 import { TeamspaceIconDisplay } from "@/ui/emoji-picker";
-import { BookMarked, CalendarDays, FileText, Home, LayoutGrid, Star, Users, Zap } from "@/ui/icons";
+import {
+  BookMarked,
+  CalendarDays,
+  FileText,
+  Home,
+  LayoutGrid,
+  MessageSquare,
+  Star,
+  Users,
+  Zap,
+} from "@/ui/icons";
 
 export const PRESET_ICONS = {
   home: Home,
@@ -12,6 +22,7 @@ export const PRESET_ICONS = {
   docs: FileText,
   book: BookMarked,
   zap: Zap,
+  chat: MessageSquare,
 } as const;
 
 export type PresetIconName = keyof typeof PRESET_ICONS;

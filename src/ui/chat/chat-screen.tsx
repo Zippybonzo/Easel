@@ -1,0 +1,34 @@
+"use client";
+
+import { isId } from "@/lib/ids";
+import { ChatHome } from "./chat-home";
+import { RoomView } from "./room-view";
+import { useOptionalChat } from "./store";
+
+/**
+ * /w/[slug]/chat, /w/[slug]/chat/[roomId] and /w/[slug]/chat/[roomId]/[messageId]. One client
+ * screen, so moving between rooms keeps the store, the composer drafts and the open stream.
+ */
+export function ChatScreen({ path }: { path: string[] }) {
+  const chat = useOptionalChat();
+  const [roomId, messageId] = path;
+  if (!chat?.enabled)
+    return (
+      <div className="flex h-full items-center justify-center px-6 text-center text-[14px] text-[var(--text-secondary)]">
+        Easel Chat is for this workspace’s members.
+      </div>
+    );
+  return (
+    <div className="easel-chat h-[calc(100dvh-var(--topbar-height)-var(--easel-banner-height,0px))] min-h-0">
+      {roomId && isId(roomId) ? (
+        <RoomView
+          key={roomId}
+          roomId={roomId}
+          focusId={messageId && isId(messageId) ? messageId : null}
+        />
+      ) : (
+        <ChatHome />
+      )}
+    </div>
+  );
+}

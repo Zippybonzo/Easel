@@ -12,6 +12,10 @@ export type EaselEnv = {
   RATE_LIMIT?: DurableObjectNamespace;
   /** Pushes new mail to open tabs as server-sent events (Mail); absent in some test setups. */
   MAIL_STREAM?: DurableObjectNamespace;
+  /** Easel Chat: relays a room's live events to the people in it (docs/chat.md). */
+  CHAT_ROOM?: DurableObjectNamespace;
+  /** Easel Chat: a workspace's unread stream (server-sent events). */
+  CHAT_HUB?: DurableObjectNamespace;
   /** Runs agent replies independently of the browser; absent in some test setups. */
   AGENT_RUN?: DurableObjectNamespace;
   ASSETS: Fetcher;

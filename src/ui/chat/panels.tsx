@@ -1,0 +1,498 @@
+"use client";
+
+import { excerpt, roomLabel, timeLabel } from "@/lib/chat/format";
+import type {
+  ChatDirectory,
+  ChatMessagesPage,
+  ChatPerson,
+  ChatRoomSummary,
+  ChatSearchHit,
+} from "@/lib/chat/types";
+import { cn } from "@/lib/cn";
+import { ApiError, apiDelete, apiGet, apiPost } from "@/lib/fetcher";
+import { usePresence, useWorkspace } from "@/ui/app/providers";
+import { Button } from "@/ui/button";
+import {
+  Hash,
+  MessageSquare,
+  MoreHorizontal,
+  Pin,
+  Search,
+  UserMinus,
+  UserPlus,
+  X,
+} from "@/ui/icons";
+import { Menu, MenuContent, MenuItem, MenuTrigger } from "@/ui/menu";
+import { useToast } from "@/ui/toast";
+import { useRouter } from "next/navigation";
+import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
+import { AgentBadge, AuthorAvatar } from "./bits";
+import { useChat } from "./store";
+
+export type PanelKind = "members" | "pins" | "search";
+
+const TITLES: Record<PanelKind, string> = {
+  members: "Members",
+  pins: "Pinned messages",
+  search: "Search",
+};
+
+export function RoomPanel({
+  kind,
+  room,
+  onClose,
+  onJump,
+  onAddPeople,
+}: {
+  kind: PanelKind;
+  room: ChatRoomSummary;
+  onClose: () => void;
+  onJump: (messageId: string) => void;
+  onAddPeople: () => void;
+}) {
+  return (
+    <aside className="easel-chat-panel" aria-label={TITLES[kind]}>
+      <div className="flex h-12 shrink-0 items-center gap-2 border-b border-[var(--border)] px-4">
+        <span className="text-[14px] font-semibold">{TITLES[kind]}</span>
+        <button
+          type="button"
+          onClick={onClose}
+          aria-label="Close"
+          className="easel-hover ml-auto flex h-7 w-7 items-center justify-center rounded-[6px] text-[var(--text-tertiary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
+        >
+          <X size={15} />
+        </button>
+      </div>
+      <div key={kind} className="easel-chat-panel-body easel-scroll min-h-0 flex-1 overflow-y-auto">
+        {kind === "members" ? (
+          <MembersList room={room} onAddPeople={onAddPeople} />
+        ) : kind === "pins" ? (
+          <PinsList room={room} onJump={onJump} />
+        ) : (
+          <SearchBox roomId={room.id} onOpen={(hit) => onJump(hit.message.id)} autoFocus />
+        )}
+      </div>
+    </aside>
+  );
+}
+
+type Member = ChatPerson & { role: "owner" | "member" };
+
+function MembersList({ room, onAddPeople }: { room: ChatRoomSummary; onAddPeople: () => void }) {
+  const chat = useChat();
+  const { user } = useWorkspace();
+  const presence = usePresence();
+  const router = useRouter();
+  const { toast } = useToast();
+  const [members, setMembers] = useState<Member[] | null>(null);
+  const online = useMemo(() => new Set(presence.map((p) => p.userId)), [presence]);
+
+  useEffect(() => {
+    let live = true;
+    apiGet<{ members: Member[] }>(`/api/chat/rooms/${room.id}/members`)
+      .then((res) => {
+        if (!live) return;
+        setMembers(res.members);
+        chat.learn({ people: Object.fromEntries(res.members.map((m) => [m.id, m])) });
+      })
+      .catch(() => live && setMembers([]));
+    return () => {
+      live = false;
+    };
+  }, [room.id, room.memberCount]);
+
+  const openDm = async (id: string) => {
+    try {
+      const res = await apiPost<{ room: ChatRoomSummary }>("/api/chat/rooms", {
+        kind: "dm",
+        userId: id,
+      });
+      chat.upsertRoom(res.room);
+      router.push(chat.href(res.room.id));
+    } catch (e) {
+      toast(e instanceof ApiError ? e.message : "Couldn’t open that conversation", {
+        tone: "error",
+      });
+    }
+  };
+
+  const remove = async (id: string) => {
+    try {
+      await apiDelete(`/api/chat/rooms/${room.id}/members?userId=${id}`);
+      setMembers((prev) => prev?.filter((m) => m.id !== id) ?? prev);
+    } catch (e) {
+      toast(e instanceof ApiError ? e.message : "Couldn’t remove them", { tone: "error" });
+    }
+  };
+
+  const sorted = useMemo(
+    () =>
+      (members ?? []).slice().sort((a, b) => {
+        const oa = online.has(a.id) ? 0 : 1;
+        const ob = online.has(b.id) ? 0 : 1;
+        return oa - ob || a.name.localeCompare(b.name);
+      }),
+    [members, online],
+  );
+
+  return (
+    <div className="flex flex-col p-2">
+      <Button variant="subtle" size="sm" className="mb-1 justify-start" onClick={onAddPeople}>
+        <UserPlus size={15} /> Add people
+      </Button>
+      {room.agents.length ? (
+        <>
+          <PanelLabel>Agents</PanelLabel>
+          {room.agents.map((id) => {
+            const agent = chat.agents[id];
+            return agent ? (
+              <div key={id} className="easel-chat-person">
+                <AuthorAvatar agent={agent} size={24} />
+                <span className="min-w-0 flex-1 truncate">{agent.name}</span>
+                <AgentBadge />
+              </div>
+            ) : null;
+          })}
+        </>
+      ) : null}
+      <PanelLabel>
+        {members ? `${members.length} ${members.length === 1 ? "person" : "people"}` : "People"}
+      </PanelLabel>
+      {members === null
+        ? [0, 1, 2].map((i) => (
+            <div key={i} className="easel-chat-person">
+              <div className="h-6 w-6 animate-pulse rounded-full bg-[var(--bg-hover)]" />
+              <div className="h-3 w-24 animate-pulse rounded bg-[var(--bg-hover)]" />
+            </div>
+          ))
+        : sorted.map((m, i) => (
+            <div
+              key={m.id}
+              className="easel-chat-person group/person"
+              style={{ animationDelay: `${Math.min(i, 12) * 18}ms` }}
+            >
+              <span className="relative">
+                <AuthorAvatar person={m} size={24} />
+                <span
+                  className={cn("easel-chat-dot", online.has(m.id) && "is-online")}
+                  aria-hidden
+                />
+              </span>
+              <span className="min-w-0 flex-1 truncate">
+                {m.name}
+                {m.id === user.id ? (
+                  <span className="ml-1 text-[var(--text-tertiary)]">(you)</span>
+                ) : null}
+              </span>
+              {m.role === "owner" && room.kind === "channel" ? (
+                <span className="text-[11px] text-[var(--text-tertiary)]">Owner</span>
+              ) : null}
+              {m.id !== user.id ? (
+                <Menu>
+                  <MenuTrigger asChild>
+                    <button
+                      type="button"
+                      aria-label={`Options for ${m.name}`}
+                      className="easel-hover flex h-6 w-6 items-center justify-center rounded-[5px] text-[var(--text-tertiary)] opacity-0 hover:bg-[var(--bg-active)] group-hover/person:opacity-100 data-[state=open]:opacity-100"
+                    >
+                      <MoreHorizontal size={14} />
+                    </button>
+                  </MenuTrigger>
+                  <MenuContent align="end" className="w-[200px]">
+                    <MenuItem icon={<MessageSquare size={15} />} onSelect={() => void openDm(m.id)}>
+                      Message
+                    </MenuItem>
+                    {room.canManage ? (
+                      <MenuItem
+                        destructive
+                        icon={<UserMinus size={15} />}
+                        onSelect={() => void remove(m.id)}
+                      >
+                        Remove from {room.kind === "channel" ? "channel" : "group"}
+                      </MenuItem>
+                    ) : null}
+                  </MenuContent>
+                </Menu>
+              ) : null}
+            </div>
+          ))}
+    </div>
+  );
+}
+
+function PanelLabel({ children }: { children: ReactNode }) {
+  return (
+    <div className="px-2 pb-1 pt-3 text-[11px] font-medium uppercase tracking-[0.04em] text-[var(--text-tertiary)]">
+      {children}
+    </div>
+  );
+}
+
+function PinsList({ room, onJump }: { room: ChatRoomSummary; onJump: (id: string) => void }) {
+  const chat = useChat();
+  const { user } = useWorkspace();
+  const [page, setPage] = useState<ChatMessagesPage | null>(null);
+  useEffect(() => {
+    let live = true;
+    apiGet<ChatMessagesPage>(`/api/chat/rooms/${room.id}/pins`)
+      .then((res) => {
+        if (!live) return;
+        chat.learn(res);
+        setPage(res);
+      })
+      .catch(
+        () =>
+          live &&
+          setPage({ messages: [], people: {}, agents: {}, hasNewer: false, hasOlder: false }),
+      );
+    return () => {
+      live = false;
+    };
+  }, [room.id]);
+  if (!page) return <ListSkeleton />;
+  if (!page.messages.length)
+    return (
+      <Empty icon={<Pin size={20} />} title="Nothing pinned yet">
+        Pin a message from its ⋯ menu and it’ll be kept here for everyone.
+      </Empty>
+    );
+  return (
+    <div className="flex flex-col gap-1 p-2">
+      {page.messages.map((m, i) => (
+        <MessageCard
+          key={m.id}
+          index={i}
+          authorId={m.authorId}
+          agentId={m.agentId}
+          at={m.createdAt}
+          me={user.id}
+          onClick={() => onJump(m.id)}
+        >
+          {excerpt(m.body, 220, {
+            person: (id) => chat.people[id]?.name,
+            agent: (id) => chat.agents[id]?.name,
+            room: (id) => chat.room(id)?.name,
+          })}
+        </MessageCard>
+      ))}
+    </div>
+  );
+}
+
+function MessageCard({
+  authorId,
+  agentId,
+  at,
+  me,
+  onClick,
+  children,
+  context,
+  index = 0,
+}: {
+  authorId: string;
+  agentId: string | null;
+  at: string;
+  me: string;
+  onClick: () => void;
+  children: ReactNode;
+  context?: ReactNode;
+  index?: number;
+}) {
+  const chat = useChat();
+  const person = chat.people[authorId];
+  const agent = agentId ? chat.agents[agentId] : null;
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className="easel-chat-card"
+      style={{ animationDelay: `${Math.min(index, 10) * 24}ms` }}
+    >
+      <AuthorAvatar person={person} agent={agent} size={24} />
+      <span className="min-w-0 flex-1">
+        <span className="flex items-baseline gap-1.5">
+          <span className="truncate text-[13px] font-semibold">
+            {agent?.name ?? (authorId === me ? "You" : (person?.name ?? "Someone"))}
+          </span>
+          {context}
+          <span className="ml-auto shrink-0 text-[11px] text-[var(--text-tertiary)]">
+            {new Date(at).toLocaleDateString(undefined, { month: "short", day: "numeric" })}{" "}
+            {timeLabel(at)}
+          </span>
+        </span>
+        <span className="mt-0.5 block text-[13px] leading-[18px] text-[var(--text-secondary)] [overflow-wrap:anywhere]">
+          {children}
+        </span>
+      </span>
+    </button>
+  );
+}
+
+/** Message search: within a room, or across every room you can read (the chat home). */
+export function SearchBox({
+  roomId,
+  onOpen,
+  autoFocus,
+}: {
+  roomId?: string;
+  onOpen: (hit: ChatSearchHit) => void;
+  autoFocus?: boolean;
+}) {
+  const chat = useChat();
+  const { user } = useWorkspace();
+  const [q, setQ] = useState("");
+  const [results, setResults] = useState<ChatSearchHit[] | null>(null);
+  const [busy, setBusy] = useState(false);
+  const seq = useRef(0);
+
+  useEffect(() => {
+    const query = q.trim();
+    if (!query) {
+      setResults(null);
+      return;
+    }
+    const mine = ++seq.current;
+    setBusy(true);
+    const timer = setTimeout(() => {
+      const params = new URLSearchParams({ q: query });
+      if (roomId) params.set("room", roomId);
+      apiGet<{ hits: ChatSearchHit[] } & ChatDirectory>(`/api/chat/search?${params}`)
+        .then((res) => {
+          if (mine !== seq.current) return;
+          chat.learn(res);
+          setResults(res.hits);
+        })
+        .catch(() => mine === seq.current && setResults([]))
+        .finally(() => mine === seq.current && setBusy(false));
+    }, 220);
+    return () => clearTimeout(timer);
+  }, [q, roomId]);
+
+  return (
+    <div className="flex flex-col">
+      <div className="sticky top-0 z-10 bg-[var(--bg-primary)] p-2">
+        <label className="easel-chat-search">
+          <Search size={15} className="shrink-0 text-[var(--text-tertiary)]" />
+          <input
+            autoFocus={autoFocus}
+            value={q}
+            onChange={(e) => setQ(e.target.value)}
+            placeholder={roomId ? "Search this conversation" : "Search all messages"}
+            className="min-w-0 flex-1 bg-transparent text-[14px] outline-none placeholder:text-[var(--text-tertiary)]"
+          />
+          {busy ? <span className="easel-chat-spinner" aria-hidden /> : null}
+        </label>
+      </div>
+      {results === null ? (
+        <Empty
+          icon={<Search size={20} />}
+          title={roomId ? "Search this conversation" : "Search Easel Chat"}
+        >
+          Words match from their start, so “deplo” finds “deploy”.
+        </Empty>
+      ) : results.length === 0 ? (
+        busy ? (
+          <ListSkeleton />
+        ) : (
+          <Empty icon={<Search size={20} />} title="No messages found">
+            Try fewer or different words.
+          </Empty>
+        )
+      ) : (
+        <div className="flex flex-col gap-1 px-2 pb-2">
+          {results.map((hit, i) => (
+            <MessageCard
+              key={hit.message.id}
+              index={i}
+              authorId={hit.message.authorId}
+              agentId={hit.message.agentId}
+              at={hit.message.createdAt}
+              me={user.id}
+              onClick={() => onOpen(hit)}
+              context={
+                roomId ? null : (
+                  <span className="flex min-w-0 items-center gap-0.5 truncate text-[11px] text-[var(--text-tertiary)]">
+                    {hit.room.kind === "channel" ? <Hash size={10} /> : null}
+                    {hit.room.kind === "channel"
+                      ? hit.room.name
+                      : roomLabel({ ...hit.room, members: chat.room(hit.room.id)?.members ?? [] })}
+                  </span>
+                )
+              }
+            >
+              <Snippet text={hit.snippet} />
+            </MessageCard>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** Search snippets come back with each hit between \u0001 and \u0002 (see searchMessages in server/chat/messages). */
+const MARKED = new RegExp(
+  `(${String.fromCharCode(1)}[^${String.fromCharCode(2)}]*${String.fromCharCode(2)})`,
+  "g",
+);
+
+function Snippet({ text }: { text: string }) {
+  const chat = useChat();
+  const parts = text.split(MARKED);
+  const names = {
+    person: (id: string) => chat.people[id]?.name,
+    agent: (id: string) => chat.agents[id]?.name,
+    room: (id: string) => chat.room(id)?.name,
+  };
+  return (
+    <>
+      {parts.map((part, i) =>
+        part.startsWith("\u0001") ? (
+          <mark key={i} className="easel-chat-mark">
+            {excerpt(part.slice(1, -1), 200, names)}
+          </mark>
+        ) : (
+          <span key={i}>
+            {part.replace(/<(@agent:|@|#)([A-Za-z0-9_-]{1,40})>/g, (_m, k: string, id: string) =>
+              k === "#"
+                ? `#${names.room(id) ?? "channel"}`
+                : `@${(k === "@" ? names.person(id) : names.agent(id)) ?? "someone"}`,
+            )}
+          </span>
+        ),
+      )}
+    </>
+  );
+}
+
+function ListSkeleton() {
+  return (
+    <div className="flex flex-col gap-3 p-3" aria-hidden>
+      {[0.8, 0.55, 0.7].map((w, i) => (
+        <div key={i} className="flex gap-2.5">
+          <div className="h-6 w-6 shrink-0 animate-pulse rounded-full bg-[var(--bg-hover)]" />
+          <div className="flex flex-1 flex-col gap-1.5">
+            <div className="h-2.5 w-20 animate-pulse rounded bg-[var(--bg-hover)]" />
+            <div
+              className="h-2.5 animate-pulse rounded bg-[var(--bg-hover)]"
+              style={{ width: `${w * 100}%` }}
+            />
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+export function Empty({
+  icon,
+  title,
+  children,
+}: { icon: ReactNode; title: string; children?: ReactNode }) {
+  return (
+    <div className="easel-chat-empty">
+      <span className="easel-chat-empty-icon">{icon}</span>
+      <div className="text-[14px] font-medium text-[var(--text-primary)]">{title}</div>
+      {children ? <p className="text-[13px] text-[var(--text-secondary)]">{children}</p> : null}
+    </div>
+  );
+}

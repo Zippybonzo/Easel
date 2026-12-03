@@ -9,6 +9,7 @@ import { INSPECT_BANNER_HEIGHT, InspectBanner } from "@/ui/app/inspect-banner";
 import { WorkspaceProvider } from "@/ui/app/providers";
 import { Shell } from "@/ui/app/shell";
 import { RememberWorkspace } from "@/ui/auth/last-workspace";
+import { ChatProvider } from "@/ui/chat/store";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 
@@ -60,7 +61,9 @@ export default async function WorkspaceLayout({ children }: { children: React.Re
     >
       <RememberWorkspace name={ctx.workspace.name} />
       <AiProvider initial={toClientState(ai)}>
-        <Shell tree={tree}>{children}</Shell>
+        <ChatProvider>
+          <Shell tree={tree}>{children}</Shell>
+        </ChatProvider>
       </AiProvider>
     </WorkspaceProvider>
   );

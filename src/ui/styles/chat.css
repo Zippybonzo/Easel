@@ -1,0 +1,1057 @@
+/*
+ * Easel Chat (src/ui/chat). Built on the same tokens as everything else, so it follows the theme
+ * (light, dark, AMOLED) and the reduced-motion rules at the end of globals.css: with Reduce
+ * motion on, every animation here simply shows its end state.
+ */
+
+/* ---------- Motion -------------------------------------------------------------------------- */
+
+@keyframes easel-chat-rise {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes easel-chat-pop {
+  0% {
+    opacity: 0;
+    transform: scale(0.6);
+  }
+  60% {
+    opacity: 1;
+    transform: scale(1.12);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+@keyframes easel-chat-flash {
+  0%,
+  35% {
+    background-color: var(--accent-bg-hover);
+    box-shadow: inset 2px 0 0 var(--accent);
+  }
+  100% {
+    background-color: transparent;
+    box-shadow: inset 2px 0 0 transparent;
+  }
+}
+@keyframes easel-chat-dot {
+  0%,
+  60%,
+  100% {
+    transform: translateY(0);
+    opacity: 0.45;
+  }
+  30% {
+    transform: translateY(-3px);
+    opacity: 1;
+  }
+}
+@keyframes easel-chat-slide-in {
+  from {
+    opacity: 0;
+    transform: translateX(16px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes easel-chat-count {
+  from {
+    opacity: 0;
+    transform: translateY(-70%);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes easel-chat-reveal {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes easel-chat-grow {
+  from {
+    transform: scaleX(0);
+  }
+  to {
+    transform: scaleX(1);
+  }
+}
+@keyframes easel-chat-float {
+  0%,
+  100% {
+    transform: translateY(0) rotate(var(--tilt, 0deg));
+  }
+  50% {
+    transform: translateY(-6px) rotate(var(--tilt, 0deg));
+  }
+}
+@keyframes easel-chat-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.easel-chat-arrive {
+  animation: easel-chat-rise var(--dur-arrive) var(--ease-spatial) both;
+}
+.easel-chat-reveal {
+  animation: easel-chat-reveal var(--dur-collapse) var(--ease-out) both;
+}
+
+/* ---------- Room frame ---------------------------------------------------------------------- */
+
+.easel-chat-header {
+  display: flex;
+  height: 48px;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 8px;
+  padding: 0 12px 0 14px;
+  border-bottom: 1px solid var(--border);
+}
+.easel-chat-headbtn {
+  display: inline-flex;
+  height: 28px;
+  min-width: 28px;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  padding: 0 6px;
+  border-radius: 6px;
+  color: var(--text-tertiary);
+  transition: background-color var(--dur-hover) var(--ease-out), color var(--dur-hover)
+    var(--ease-out);
+}
+.easel-chat-headbtn:hover {
+  background: var(--bg-hover);
+  color: var(--text-secondary);
+}
+.easel-chat-headbtn.is-active {
+  background: var(--bg-hover);
+  color: var(--text-primary);
+}
+.easel-chat-readers {
+  animation: easel-chat-pop 320ms var(--ease-spatial) both;
+}
+.easel-chat-scroll {
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+}
+
+.easel-chat-jump {
+  position: absolute;
+  bottom: 12px;
+  left: 50%;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 30px;
+  padding: 0 12px;
+  border-radius: 999px;
+  background: var(--accent-fill);
+  color: white;
+  font-size: 12px;
+  font-weight: 600;
+  box-shadow: var(--shadow-popover);
+  translate: -50% 0;
+  animation: easel-chat-rise var(--dur-panel) var(--ease-spatial) both;
+  transition: background-color var(--dur-hover) var(--ease-out);
+}
+.easel-chat-jump:hover {
+  background: var(--accent-fill-hover);
+}
+
+/* ---------- Messages ------------------------------------------------------------------------ */
+
+.easel-chat-message {
+  position: relative;
+  padding: 2px 20px 2px 16px;
+  transition: background-color var(--dur-hover) var(--ease-out);
+}
+.easel-chat-message.is-head {
+  margin-top: 14px;
+  padding-top: 4px;
+}
+.easel-chat-message:hover,
+.easel-chat-message.is-active,
+.easel-chat-message:focus-within {
+  background: color-mix(in srgb, var(--bg-hover) 55%, transparent);
+}
+.easel-chat-message.is-fresh,
+.easel-chat-system.is-fresh,
+.easel-chat-thinking {
+  animation: easel-chat-rise 260ms var(--ease-spatial) both;
+}
+.easel-chat-message.is-highlight {
+  animation: easel-chat-flash 2.4s var(--ease-out) both;
+}
+.easel-chat-message.is-mention {
+  background: rgba(250, 186, 0, 0.08);
+  box-shadow: inset 2px 0 0 rgb(232, 168, 0);
+}
+.easel-chat-message.is-mention:hover {
+  background: rgba(250, 186, 0, 0.12);
+}
+.easel-chat-message.is-pending .easel-chat-body {
+  opacity: 0.55;
+}
+.easel-chat-message.is-failed .easel-chat-body {
+  color: var(--danger-text);
+}
+.easel-chat-message.is-editing {
+  background: color-mix(in srgb, var(--accent-bg) 60%, transparent);
+}
+
+.easel-chat-gutter {
+  display: flex;
+  width: 36px;
+  flex-shrink: 0;
+  justify-content: center;
+}
+.easel-chat-stamp {
+  font-size: 10.5px;
+  line-height: 21px;
+  color: var(--text-tertiary);
+  opacity: 0;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+  transition: opacity var(--dur-hover) var(--ease-out);
+}
+.easel-chat-message:hover .easel-chat-stamp {
+  opacity: 1;
+}
+
+.easel-chat-body {
+  font-size: 14px;
+  line-height: 21px;
+  color: var(--text-primary);
+  overflow-wrap: anywhere;
+}
+.easel-chat-p {
+  margin: 0;
+  min-height: 21px;
+}
+.easel-chat-body code {
+  border-radius: 4px;
+  background: var(--code-inline-bg);
+  color: var(--code-inline-text);
+  padding: 1px 4px;
+  font-size: 85%;
+  font-family: var(--font-mono, ui-monospace, SFMono-Regular, Menlo, monospace);
+}
+.easel-chat-body a {
+  color: var(--accent-text);
+  text-decoration: underline;
+  text-decoration-color: color-mix(in srgb, var(--accent-text) 40%, transparent);
+  text-underline-offset: 2px;
+}
+.easel-chat-code {
+  margin: 4px 0;
+  max-width: 100%;
+  overflow-x: auto;
+  border-radius: 6px;
+  border: 1px solid var(--border);
+  background: var(--bg-secondary);
+  padding: 8px 10px;
+  font-size: 13px;
+  line-height: 19px;
+  font-family: var(--font-mono, ui-monospace, SFMono-Regular, Menlo, monospace);
+  white-space: pre;
+}
+.easel-chat-code code {
+  background: none;
+  color: inherit;
+  padding: 0;
+  font-size: inherit;
+}
+.easel-chat-quote {
+  margin: 2px 0;
+  border-left: 3px solid var(--border-strong);
+  padding-left: 10px;
+  color: var(--text-secondary);
+}
+.easel-chat-jumbo {
+  font-size: 40px;
+  line-height: 50px;
+  animation: easel-chat-pop 380ms var(--ease-spatial) both;
+}
+
+.easel-chat-mention {
+  border-radius: 4px;
+  background: var(--accent-bg);
+  color: var(--accent-text);
+  padding: 0 3px;
+  font-weight: 500;
+  transition: background-color var(--dur-hover) var(--ease-out);
+}
+a.easel-chat-mention:hover {
+  background: var(--accent-bg-hover);
+}
+.easel-chat-mention.is-me {
+  background: rgba(250, 186, 0, 0.28);
+  color: inherit;
+}
+.easel-chat-mention.is-agent {
+  background: var(--color-bg-purple);
+  color: var(--color-text-purple);
+}
+.easel-chat-mention.is-muted {
+  background: var(--bg-hover);
+  color: var(--text-tertiary);
+}
+
+/* Inline replies: a curve from the avatar up to a one-line quote, as on Discord. */
+.easel-chat-replyref {
+  position: relative;
+  display: flex;
+  max-width: 100%;
+  align-items: center;
+  gap: 6px;
+  margin-top: 2px;
+  padding: 2px 0 2px 48px;
+  font-size: 12.5px;
+  line-height: 18px;
+  color: var(--text-secondary);
+  text-align: left;
+  opacity: 0.9;
+  transition: opacity var(--dur-hover) var(--ease-out);
+}
+.easel-chat-replyref:not(:disabled):hover {
+  opacity: 1;
+  color: var(--text-primary);
+}
+.easel-chat-replyref-curve {
+  position: absolute;
+  left: 17px;
+  top: 50%;
+  width: 26px;
+  height: calc(50% + 6px);
+  border-left: 2px solid var(--border-strong);
+  border-top: 2px solid var(--border-strong);
+  border-top-left-radius: 6px;
+}
+.easel-chat-message:has(.easel-chat-replyref) {
+  margin-top: 14px;
+}
+
+/* The hover toolbar. */
+.easel-chat-toolbar {
+  position: absolute;
+  top: -16px;
+  right: 16px;
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  gap: 1px;
+  padding: 2px;
+  border-radius: 8px;
+  background: var(--bg-primary);
+  box-shadow: var(--shadow-popover);
+  opacity: 0;
+  pointer-events: none;
+  transform: translateY(3px) scale(0.97);
+  transform-origin: right bottom;
+  transition: opacity var(--dur-pop-in) var(--ease-out), transform var(--dur-pop-in) var(--ease-out);
+}
+.easel-chat-message:hover .easel-chat-toolbar,
+.easel-chat-message.is-active .easel-chat-toolbar,
+.easel-chat-message:focus-within .easel-chat-toolbar {
+  opacity: 1;
+  pointer-events: auto;
+  transform: none;
+}
+.easel-chat-tool {
+  display: flex;
+  height: 28px;
+  min-width: 28px;
+  align-items: center;
+  justify-content: center;
+  border-radius: 6px;
+  color: var(--text-secondary);
+  transition: background-color var(--dur-hover) var(--ease-out), transform var(--dur-press)
+    var(--ease-out);
+}
+.easel-chat-tool:hover {
+  background: var(--bg-hover);
+  color: var(--text-primary);
+}
+.easel-chat-tool:active {
+  transform: scale(0.9);
+}
+
+/* Reactions. */
+.easel-chat-reaction {
+  display: inline-flex;
+  height: 24px;
+  align-items: center;
+  gap: 4px;
+  padding: 0 7px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--bg-secondary);
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--text-secondary);
+  animation: easel-chat-pop 280ms var(--ease-spatial) both;
+  transition: background-color var(--dur-hover) var(--ease-out), border-color var(--dur-hover)
+    var(--ease-out), transform var(--dur-press) var(--ease-out);
+}
+.easel-chat-reaction:hover:not(:disabled) {
+  border-color: var(--border-strong);
+}
+.easel-chat-reaction:active:not(:disabled) {
+  transform: scale(0.92);
+}
+.easel-chat-reaction.is-on {
+  border-color: color-mix(in srgb, var(--accent) 55%, transparent);
+  background: var(--accent-bg);
+  color: var(--accent-text);
+}
+.easel-chat-reaction.is-add {
+  padding: 0 6px;
+  color: var(--text-tertiary);
+  opacity: 0;
+  animation: none;
+}
+.easel-chat-message:hover .easel-chat-reaction.is-add,
+.easel-chat-reaction.is-add[data-state="open"] {
+  opacity: 1;
+}
+.easel-chat-reaction-emoji {
+  font-size: 14px;
+  line-height: 1;
+}
+.easel-chat-reaction-count {
+  display: inline-block;
+  min-width: 8px;
+  font-variant-numeric: tabular-nums;
+  animation: easel-chat-count 220ms var(--ease-spatial) both;
+}
+
+.easel-chat-editbox {
+  margin-top: 2px;
+  border-radius: 8px;
+  background: var(--bg-input);
+  padding: 8px 10px 6px;
+  box-shadow: var(--shadow-focus);
+}
+
+.easel-chat-system {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  padding: 3px 20px 3px 16px;
+  margin-top: 4px;
+}
+.easel-chat-thinking {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  padding: 8px 20px 4px 16px;
+  margin-top: 10px;
+}
+
+.easel-chat-day,
+.easel-chat-newline {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 18px 20px 4px 16px;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--text-tertiary);
+}
+.easel-chat-day::before,
+.easel-chat-day::after {
+  content: "";
+  height: 1px;
+  flex: 1;
+  background: var(--border);
+}
+.easel-chat-newline {
+  margin-top: 10px;
+  color: var(--danger-fill);
+}
+.easel-chat-newline::before {
+  content: "";
+  height: 1px;
+  flex: 1;
+  background: var(--danger-fill);
+  transform-origin: right;
+  animation: easel-chat-grow 420ms var(--ease-spatial) both;
+}
+.easel-chat-newline span {
+  border-radius: 4px;
+  background: var(--danger-fill);
+  color: white;
+  padding: 1px 5px;
+  font-size: 10px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  animation: easel-chat-pop 300ms var(--ease-spatial) 120ms both;
+}
+
+.easel-chat-intro {
+  padding: 40px 20px 12px 16px;
+  animation: easel-chat-rise var(--dur-arrive) var(--ease-spatial) both;
+}
+.easel-chat-intro-mark {
+  display: flex;
+  width: 64px;
+  height: 64px;
+  align-items: center;
+  justify-content: center;
+  border-radius: 18px;
+  background: var(--bg-hover);
+  color: var(--text-secondary);
+  animation: easel-chat-pop 420ms var(--ease-spatial) 60ms both;
+}
+
+.easel-chat-typing {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+.easel-chat-typing i {
+  display: block;
+  width: 5px;
+  height: 5px;
+  border-radius: 999px;
+  background: currentColor;
+  animation: easel-chat-dot 1.2s var(--ease-in-out) infinite;
+}
+.easel-chat-typing i:nth-child(2) {
+  animation-delay: 0.15s;
+}
+.easel-chat-typing i:nth-child(3) {
+  animation-delay: 0.3s;
+}
+
+/* ---------- Composer ------------------------------------------------------------------------ */
+
+.easel-chat-foot {
+  flex-shrink: 0;
+  padding: 0 16px max(2px, var(--safe-bottom, 0px));
+}
+.easel-chat-composer-wrap {
+  position: relative;
+}
+.easel-chat-composer {
+  overflow: hidden;
+  border-radius: 10px;
+  background: var(--bg-primary);
+  box-shadow: inset 0 0 0 1px var(--border-strong);
+  transition: box-shadow var(--dur-fade) var(--ease-out);
+}
+.easel-chat-composer:focus-within {
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 65%, transparent), 0 0 0 3px
+    var(--accent-bg);
+}
+.easel-chat-composer.is-disabled {
+  opacity: 0.6;
+}
+.easel-chat-replybar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 8px 6px 12px;
+  border-bottom: 1px solid var(--border);
+  background: var(--bg-secondary);
+  font-size: 12.5px;
+  color: var(--text-secondary);
+  animation: easel-chat-reveal var(--dur-collapse) var(--ease-out) both;
+}
+.easel-chat-input {
+  min-height: 34px;
+  max-height: 40vh;
+  flex: 1;
+  resize: none;
+  overflow-y: auto;
+  background: transparent;
+  padding: 6px 6px;
+  font-size: 14px;
+  line-height: 21px;
+  color: var(--text-primary);
+  outline: none;
+}
+.easel-chat-input::placeholder {
+  color: var(--text-tertiary);
+}
+@media (pointer: coarse) {
+  .easel-chat-input {
+    font-size: 16px;
+  }
+}
+.easel-chat-composer-btn {
+  display: flex;
+  height: 32px;
+  width: 32px;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  border-radius: 8px;
+  color: var(--text-tertiary);
+  transition: background-color var(--dur-hover) var(--ease-out), color var(--dur-hover)
+    var(--ease-out);
+}
+.easel-chat-composer-btn:hover:not(:disabled) {
+  background: var(--bg-hover);
+  color: var(--text-secondary);
+}
+.easel-chat-send {
+  display: flex;
+  height: 32px;
+  width: 32px;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  border-radius: 8px;
+  color: var(--text-quaternary, var(--text-tertiary));
+  transition: background-color var(--dur-fade) var(--ease-out), color var(--dur-fade)
+    var(--ease-out), transform var(--dur-press) var(--ease-out);
+}
+.easel-chat-send.is-ready {
+  background: var(--accent-fill);
+  color: white;
+  animation: easel-chat-pop 260ms var(--ease-spatial);
+}
+.easel-chat-send.is-ready:hover {
+  background: var(--accent-fill-hover);
+}
+.easel-chat-send.is-ready:active {
+  transform: scale(0.9);
+}
+.easel-chat-status {
+  display: flex;
+  height: 22px;
+  align-items: center;
+  gap: 6px;
+  padding: 0 4px;
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+.easel-chat-status > * {
+  animation: easel-chat-reveal var(--dur-collapse) var(--ease-out) both;
+}
+.easel-chat-preview {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: var(--bg-secondary);
+  padding: 10px 12px;
+  animation: easel-chat-rise var(--dur-panel) var(--ease-spatial) both;
+}
+
+.easel-chat-suggest {
+  position: absolute;
+  bottom: calc(100% + 6px);
+  left: 0;
+  right: 0;
+  z-index: 30;
+  max-height: 320px;
+  overflow-y: auto;
+  border-radius: 10px;
+  background: var(--bg-primary);
+  padding: 4px;
+  box-shadow: var(--shadow-popover);
+}
+.easel-chat-suggest-row {
+  display: flex;
+  width: 100%;
+  height: 34px;
+  align-items: center;
+  gap: 8px;
+  padding: 0 8px;
+  border-radius: 6px;
+  font-size: 14px;
+  text-align: left;
+}
+.easel-chat-suggest-row.is-active {
+  background: var(--bg-hover);
+}
+
+/* ---------- Side panel ---------------------------------------------------------------------- */
+
+.easel-chat-panel {
+  display: flex;
+  width: 320px;
+  flex-shrink: 0;
+  flex-direction: column;
+  border-left: 1px solid var(--border);
+  background: var(--bg-primary);
+  animation: easel-chat-slide-in var(--dur-panel) var(--ease-spatial) both;
+}
+@media (max-width: 900px) {
+  .easel-chat-room {
+    position: relative;
+  }
+  .easel-chat-panel {
+    position: absolute;
+    inset: 0 0 0 auto;
+    z-index: 20;
+    width: min(100%, 360px);
+    box-shadow: var(--shadow-popover);
+  }
+}
+.easel-chat-panel-body {
+  animation: easel-chat-reveal var(--dur-collapse) var(--ease-out) both;
+}
+.easel-chat-person {
+  display: flex;
+  height: 38px;
+  align-items: center;
+  gap: 10px;
+  padding: 0 8px;
+  border-radius: 6px;
+  font-size: 14px;
+  animation: easel-chat-rise var(--dur-panel) var(--ease-spatial) both;
+}
+.easel-chat-person:hover {
+  background: var(--bg-hover);
+}
+.easel-chat-dot {
+  position: absolute;
+  right: -2px;
+  bottom: -2px;
+  width: 10px;
+  height: 10px;
+  border-radius: 999px;
+  border: 2px solid var(--bg-primary);
+  background: var(--text-tertiary);
+  transition: background-color var(--dur-fade) var(--ease-out);
+}
+.easel-chat-dot.is-online {
+  background: rgb(46, 170, 105);
+}
+.easel-chat-card {
+  display: flex;
+  width: 100%;
+  gap: 10px;
+  padding: 8px;
+  border-radius: 8px;
+  text-align: left;
+  animation: easel-chat-rise var(--dur-panel) var(--ease-spatial) both;
+  transition: background-color var(--dur-hover) var(--ease-out);
+}
+.easel-chat-card:hover {
+  background: var(--bg-hover);
+}
+.easel-chat-search {
+  display: flex;
+  height: 32px;
+  align-items: center;
+  gap: 8px;
+  padding: 0 10px;
+  border-radius: 8px;
+  background: var(--bg-input);
+  box-shadow: inset 0 0 0 1px var(--border);
+  transition: box-shadow var(--dur-fade) var(--ease-out);
+}
+.easel-chat-search:focus-within {
+  box-shadow: var(--shadow-focus);
+}
+.easel-chat-spinner {
+  width: 12px;
+  height: 12px;
+  flex-shrink: 0;
+  border-radius: 999px;
+  border: 2px solid var(--border-strong);
+  border-top-color: var(--accent);
+  animation: easel-chat-spin 700ms linear infinite;
+}
+.easel-chat-mark {
+  border-radius: 2px;
+  background: var(--search-highlight);
+  color: inherit;
+}
+.easel-chat-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 36px 24px;
+  text-align: center;
+  animation: easel-chat-rise var(--dur-panel) var(--ease-spatial) both;
+}
+.easel-chat-empty-icon {
+  display: flex;
+  width: 40px;
+  height: 40px;
+  align-items: center;
+  justify-content: center;
+  border-radius: 12px;
+  background: var(--bg-hover);
+  color: var(--text-tertiary);
+  margin-bottom: 4px;
+}
+
+/* ---------- Counts -------------------------------------------------------------------------- */
+
+.easel-chat-pill {
+  display: inline-flex;
+  height: 16px;
+  min-width: 16px;
+  align-items: center;
+  justify-content: center;
+  border-radius: 999px;
+  background: var(--danger-fill);
+  padding: 0 4px;
+  color: white;
+  font-size: 10.5px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  animation: easel-chat-pop 280ms var(--ease-spatial) both;
+}
+.easel-chat-unread-dot {
+  width: 8px;
+  height: 8px;
+  flex-shrink: 0;
+  border-radius: 999px;
+  background: var(--text-primary);
+  animation: easel-chat-pop 280ms var(--ease-spatial) both;
+}
+
+/* ---------- Home ---------------------------------------------------------------------------- */
+
+.easel-chat-roomcard {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: var(--bg-primary);
+  animation: easel-chat-rise var(--dur-arrive) var(--ease-spatial) both;
+  transition: box-shadow var(--dur-fade) var(--ease-out), transform var(--dur-fade) var(--ease-out),
+    border-color var(--dur-fade) var(--ease-out);
+}
+.easel-chat-roomcard:hover {
+  border-color: transparent;
+  box-shadow: var(--shadow-card-hover);
+  transform: translateY(-1px);
+}
+.easel-chat-homerow {
+  display: flex;
+  height: 34px;
+  align-items: center;
+  gap: 8px;
+  padding: 0 8px;
+  border-radius: 6px;
+  font-size: 14px;
+  color: var(--text-secondary);
+  text-align: left;
+  transition: background-color var(--dur-hover) var(--ease-out);
+}
+.easel-chat-homerow:hover {
+  background: var(--bg-hover);
+  color: var(--text-primary);
+}
+.easel-chat-homerow.is-unread {
+  color: var(--text-primary);
+  font-weight: 600;
+}
+.easel-chat-caughtup {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 14px 16px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+}
+.easel-chat-caughtup-mark {
+  display: flex;
+  width: 32px;
+  height: 32px;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  border-radius: 999px;
+  background: var(--color-bg-green);
+  color: var(--color-text-green);
+  font-weight: 700;
+  animation: easel-chat-pop 420ms var(--ease-spatial) 120ms both;
+}
+.easel-chat-welcome {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 56px 24px;
+  border-radius: 14px;
+  border: 1px dashed var(--border-strong);
+  text-align: center;
+}
+.easel-chat-welcome-art {
+  display: flex;
+  gap: 10px;
+}
+.easel-chat-welcome-art span {
+  display: flex;
+  width: 52px;
+  height: 52px;
+  align-items: center;
+  justify-content: center;
+  border-radius: 16px;
+  background: var(--bg-hover);
+  color: var(--text-secondary);
+  font-size: 22px;
+  font-weight: 700;
+  animation: easel-chat-float 3.2s var(--ease-in-out) infinite;
+}
+.easel-chat-welcome-art span:nth-child(1) {
+  --tilt: -6deg;
+  background: var(--accent-bg);
+  color: var(--accent-text);
+}
+.easel-chat-welcome-art span:nth-child(2) {
+  animation-delay: 0.4s;
+  background: var(--color-bg-purple);
+  color: var(--color-text-purple);
+}
+.easel-chat-welcome-art span:nth-child(3) {
+  --tilt: 6deg;
+  animation-delay: 0.8s;
+}
+
+/* ---------- Dialogs ------------------------------------------------------------------------- */
+
+.easel-chat-option {
+  display: flex;
+  flex-direction: column;
+  padding: 10px 12px;
+  border-radius: 8px;
+  border: 1px solid var(--border-strong);
+  text-align: left;
+  transition: border-color var(--dur-fade) var(--ease-out), background-color var(--dur-fade)
+    var(--ease-out);
+}
+.easel-chat-option:hover {
+  background: var(--bg-hover);
+}
+.easel-chat-option.is-selected {
+  border-color: var(--accent);
+  background: var(--accent-bg);
+}
+.easel-chat-option-check {
+  color: var(--accent-text);
+  opacity: 0;
+  transform: scale(0.5);
+  transition: opacity var(--dur-fade) var(--ease-out), transform var(--dur-fade) var(--ease-spatial);
+}
+.easel-chat-option.is-selected .easel-chat-option-check {
+  opacity: 1;
+  transform: none;
+}
+.easel-chat-picker {
+  display: flex;
+  min-height: 36px;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 8px;
+  border-radius: 8px;
+  background: var(--bg-input);
+  box-shadow: inset 0 0 0 1px var(--border);
+  transition: box-shadow var(--dur-fade) var(--ease-out);
+}
+.easel-chat-picker:focus-within {
+  box-shadow: var(--shadow-focus);
+}
+.easel-chat-token {
+  display: inline-flex;
+  height: 24px;
+  align-items: center;
+  gap: 5px;
+  padding: 0 4px 0 3px;
+  border-radius: 999px;
+  background: var(--accent-bg);
+  color: var(--accent-text);
+  font-size: 13px;
+  animation: easel-chat-pop 240ms var(--ease-spatial) both;
+}
+.easel-chat-token button {
+  display: flex;
+  width: 16px;
+  height: 16px;
+  align-items: center;
+  justify-content: center;
+  border-radius: 999px;
+}
+.easel-chat-token button:hover {
+  background: var(--accent-bg-hover);
+}
+.easel-chat-pick {
+  display: flex;
+  width: 100%;
+  min-height: 40px;
+  align-items: center;
+  gap: 10px;
+  padding: 4px 8px;
+  border-radius: 6px;
+  font-size: 14px;
+  transition: background-color var(--dur-hover) var(--ease-out);
+}
+button.easel-chat-pick:hover {
+  background: var(--bg-hover);
+}
+.easel-chat-pick-check {
+  color: var(--accent-text);
+  opacity: 0;
+  transform: scale(0.5);
+  transition: opacity var(--dur-fade) var(--ease-out), transform var(--dur-fade) var(--ease-spatial);
+}
+.easel-chat-pick.is-on .easel-chat-pick-check {
+  opacity: 1;
+  transform: none;
+}
+.easel-chat-browse-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  animation: easel-chat-rise var(--dur-panel) var(--ease-spatial) both;
+  transition: background-color var(--dur-hover) var(--ease-out);
+}
+.easel-chat-browse-row:hover {
+  background: var(--bg-hover);
+}
+.easel-chat-seg {
+  height: 28px;
+  border-radius: 6px;
+  font-size: 13px;
+  color: var(--text-secondary);
+  transition: background-color var(--dur-fade) var(--ease-out), color var(--dur-fade)
+    var(--ease-out), box-shadow var(--dur-fade) var(--ease-out);
+}
+.easel-chat-seg.is-on {
+  background: var(--bg-primary);
+  color: var(--text-primary);
+  box-shadow: var(--shadow-card);
+}
+
+/* ---------- Sidebar ------------------------------------------------------------------------- */
+
+.easel-sidebar-chat-row.is-unread {
+  color: var(--text-primary);
+  font-weight: 600;
+}
+.easel-sidebar-chat-row.is-muted {
+  opacity: 0.6;
+}

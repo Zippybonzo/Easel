@@ -1,0 +1,134 @@
+import { sql } from "drizzle-orm";
+import {
+  index,
+  integer,
+  primaryKey,
+  sqliteTable,
+  text,
+  uniqueIndex,
+} from "drizzle-orm/sqlite-core";
+
+/**
+ * Easel Chat (docs/chat.md). Rooms are channels, group conversations and DMs inside one
+ * workspace; D1 holds every message, and the ChatRoom / ChatHub Durable Objects only relay.
+ * Most reads and writes are plain SQL in `src/server/chat/`; these definitions keep the tables
+ * visible to drizzle and to anyone reading the schema.
+ */
+
+export const chatRoomKinds = ["channel", "group", "dm"] as const;
+export type ChatRoomKind = (typeof chatRoomKinds)[number];
+export type ChatVisibility = "public" | "private";
+export type ChatPostPolicy = "everyone" | "admins";
+export type ChatNotify = "all" | "mentions" | "none";
+
+export const chatRooms = sqliteTable(
+  "chat_rooms",
+  {
+    id: text("id").primaryKey(),
+    workspaceId: text("workspace_id").notNull(),
+    kind: text("kind").$type<ChatRoomKind>().notNull(),
+    name: text("name"),
+    topic: text("topic"),
+    icon: text("icon"),
+    visibility: text("visibility").$type<ChatVisibility>().notNull().default("public"),
+    minRole: text("min_role").notNull().default("member"),
+    teamspaceId: text("teamspace_id"),
+    teamspaceLevel: text("teamspace_level"),
+    postPolicy: text("post_policy").$type<ChatPostPolicy>().notNull().default("everyone"),
+    dmKey: text("dm_key"),
+    createdBy: text("created_by").notNull(),
+    createdAt: text("created_at").notNull(),
+    updatedAt: text("updated_at").notNull(),
+    archivedAt: text("archived_at"),
+    lastSeq: integer("last_seq").notNull().default(0),
+    lastMessageAt: text("last_message_at"),
+  },
+  (t) => [
+    index("chat_rooms_ws_idx").on(t.workspaceId, t.kind),
+    uniqueIndex("chat_rooms_dm_uq").on(t.workspaceId, t.dmKey).where(sql`dm_key IS NOT NULL`),
+  ],
+);
+
+export const chatMembers = sqliteTable(
+  "chat_members",
+  {
+    roomId: text("room_id").notNull(),
+    userId: text("user_id").notNull(),
+    role: text("role").$type<"owner" | "member">().notNull().default("member"),
+    joinedAt: text("joined_at").notNull(),
+    lastReadSeq: integer("last_read_seq").notNull().default(0),
+    notify: text("notify").$type<ChatNotify>().notNull().default("all"),
+    hidden: integer("hidden").notNull().default(0),
+  },
+  (t) => [
+    primaryKey({ columns: [t.roomId, t.userId] }),
+    index("chat_members_user_idx").on(t.userId, t.roomId),
+  ],
+);
+
+export const chatMessages = sqliteTable(
+  "chat_messages",
+  {
+    id: text("id").primaryKey(),
+    roomId: text("room_id").notNull(),
+    seq: integer("seq").notNull(),
+    authorId: text("author_id").notNull(),
+    agentId: text("agent_id"),
+    kind: text("kind").$type<"text" | "system">().notNull().default("text"),
+    body: text("body").notNull(),
+    replyToId: text("reply_to_id"),
+    createdAt: text("created_at").notNull(),
+    editedAt: text("edited_at"),
+    deletedAt: text("deleted_at"),
+    pinnedAt: text("pinned_at"),
+    pinnedBy: text("pinned_by"),
+    searchRowid: integer("search_rowid"),
+  },
+  (t) => [uniqueIndex("chat_messages_room_seq_uq").on(t.roomId, t.seq)],
+);
+
+export const chatReactions = sqliteTable(
+  "chat_reactions",
+  {
+    messageId: text("message_id").notNull(),
+    userId: text("user_id").notNull(),
+    emoji: text("emoji").notNull(),
+    createdAt: text("created_at").notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.messageId, t.userId, t.emoji] })],
+);
+
+export const chatMentions = sqliteTable(
+  "chat_mentions",
+  {
+    userId: text("user_id").notNull(),
+    messageId: text("message_id").notNull(),
+    roomId: text("room_id").notNull(),
+    seq: integer("seq").notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.userId, t.messageId] }),
+    index("chat_mentions_room_idx").on(t.userId, t.roomId, t.seq),
+  ],
+);
+
+export const chatRoomAgents = sqliteTable(
+  "chat_room_agents",
+  {
+    roomId: text("room_id").notNull(),
+    agentId: text("agent_id").notNull(),
+    addedBy: text("added_by").notNull(),
+    addedAt: text("added_at").notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.roomId, t.agentId] })],
+);
+
+export const chatLive = sqliteTable(
+  "chat_live",
+  {
+    workspaceId: text("workspace_id").notNull(),
+    userId: text("user_id").notNull(),
+    since: text("since").notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.workspaceId, t.userId] })],
+);

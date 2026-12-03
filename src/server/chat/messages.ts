@@ -1,0 +1,692 @@
+import { type BodyMentions, excerpt, ftsQuery, parseMentions, plainBody } from "@/lib/chat/format";
+import {
+  CHAT_BODY_MAX,
+  CHAT_PAGE_SIZE,
+  type ChatAgent,
+  type ChatDirectory,
+  type ChatMessage,
+  type ChatMessagesPage,
+  type ChatPerson,
+  type ChatReaction,
+  type ChatSearchHit,
+} from "@/lib/chat/types";
+import { badRequest, forbidden, notFound } from "@/lib/errors";
+import { isId, newId } from "@/lib/ids";
+import { nowIso } from "@/lib/time";
+import { all, first, raw } from "../db/client";
+import { chunked, placeholders } from "../db/in-list";
+import { type ChatCtx, type GateCache, type RoomRow, requireRoom, roomAccess } from "./access";
+import { activeWorkspaceMembers, agentsById, peopleById } from "./directory";
+import { later, publishToRoom, publishUnread } from "./realtime";
+
+type MessageRow = {
+  id: string;
+  room_id: string;
+  seq: number;
+  author_id: string;
+  agent_id: string | null;
+  kind: "text" | "system";
+  body: string;
+  reply_to_id: string | null;
+  created_at: string;
+  edited_at: string | null;
+  deleted_at: string | null;
+  pinned_at: string | null;
+};
+
+const MESSAGE_COLUMNS =
+  "m.id, m.room_id, m.seq, m.author_id, m.agent_id, m.kind, m.body, m.reply_to_id, m.created_at, m.edited_at, m.deleted_at, m.pinned_at";
+
+const MAX_REACTION_KINDS = 20;
+const EMOJI = /^[^\s<>"'`]{1,32}$/u;
+
+// ---------------------------------------------------------------------------------------------
+// Reading
+
+async function reactionsFor(ids: string[]): Promise<Map<string, ChatReaction[]>> {
+  const out = new Map<string, ChatReaction[]>();
+  for (const part of chunked(ids)) {
+    const rows = await all<{ message_id: string; user_id: string; emoji: string }>(
+      `SELECT message_id, user_id, emoji FROM chat_reactions WHERE message_id IN (${placeholders(part)}) ORDER BY created_at`,
+      part,
+    );
+    for (const r of rows) {
+      const list = out.get(r.message_id) ?? [];
+      let entry = list.find((x) => x.emoji === r.emoji);
+      if (!entry) {
+        entry = { emoji: r.emoji, count: 0, users: [] };
+        list.push(entry);
+      }
+      entry.count++;
+      entry.users.push(r.user_id);
+      out.set(r.message_id, list);
+    }
+  }
+  return out;
+}
+
+/** Turns rows into messages with their reply excerpts and reactions, plus who they name. */
+export async function hydrate(
+  workspaceId: string,
+  rows: MessageRow[],
+): Promise<{ messages: ChatMessage[] } & ChatDirectory> {
+  if (!rows.length) return { messages: [], people: {}, agents: {} };
+  const replyIds = [...new Set(rows.map((r) => r.reply_to_id).filter((v): v is string => !!v))];
+  const replies = new Map<string, MessageRow>();
+  for (const part of chunked(replyIds)) {
+    const found = await all<MessageRow>(
+      `SELECT ${MESSAGE_COLUMNS} FROM chat_messages m WHERE m.id IN (${placeholders(part)})`,
+      part,
+    );
+    for (const r of found) replies.set(r.id, r);
+  }
+  const reactions = await reactionsFor(rows.map((r) => r.id));
+
+  const peopleIds = new Set<string>();
+  const agentIds = new Set<string>();
+  const roomIds = new Set<string>();
+  const note = (row: MessageRow) => {
+    peopleIds.add(row.author_id);
+    if (row.agent_id) agentIds.add(row.agent_id);
+    if (row.deleted_at) return;
+    const m = parseMentions(row.body);
+    for (const id of m.users) peopleIds.add(id);
+    for (const id of m.agents) agentIds.add(id);
+    for (const id of m.rooms) roomIds.add(id);
+  };
+  for (const r of rows) note(r);
+  for (const r of replies.values()) note(r);
+  for (const list of reactions.values())
+    for (const x of list) for (const u of x.users) peopleIds.add(u);
+
+  const [people, agents] = await Promise.all([
+    peopleById(peopleIds),
+    agentsById(workspaceId, agentIds),
+  ]);
+  const roomNames = await roomNamesById(workspaceId, roomIds);
+  const names = {
+    person: (id: string) => people[id]?.name,
+    agent: (id: string) => agents[id]?.name,
+    room: (id: string) => roomNames.get(id),
+  };
+
+  const messages = rows.map((r): ChatMessage => {
+    const reply = r.reply_to_id ? replies.get(r.reply_to_id) : undefined;
+    return {
+      id: r.id,
+      roomId: r.room_id,
+      seq: r.seq,
+      authorId: r.author_id,
+      agentId: r.agent_id,
+      kind: r.kind,
+      body: r.deleted_at ? "" : r.body,
+      replyTo: reply
+        ? {
+            id: reply.id,
+            seq: reply.seq,
+            authorId: reply.author_id,
+            agentId: reply.agent_id,
+            excerpt: reply.deleted_at ? "" : excerpt(reply.body, 120, names),
+            deleted: !!reply.deleted_at,
+          }
+        : r.reply_to_id
+          ? { id: r.reply_to_id, seq: 0, authorId: "", agentId: null, excerpt: "", deleted: true }
+          : null,
+      createdAt: r.created_at,
+      editedAt: r.edited_at,
+      deleted: !!r.deleted_at,
+      pinnedAt: r.pinned_at,
+      reactions: r.deleted_at ? [] : (reactions.get(r.id) ?? []),
+    };
+  });
+  return { messages, people, agents };
+}
+
+/** Channel names for `<#id>` chips; the client re-checks access before linking. */
+async function roomNamesById(workspaceId: string, ids: Set<string>): Promise<Map<string, string>> {
+  const out = new Map<string, string>();
+  const list = [...ids].filter(isId);
+  for (const part of chunked(list)) {
+    const rows = await all<{ id: string; name: string | null; visibility: string }>(
+      `SELECT id, name, visibility FROM chat_rooms WHERE workspace_id = ? AND kind = 'channel' AND id IN (${placeholders(part)})`,
+      [workspaceId, ...part],
+    );
+    for (const r of rows) if (r.name && r.visibility === "public") out.set(r.id, r.name);
+  }
+  return out;
+}
+
+export async function listMessages(
+  ctx: ChatCtx,
+  roomId: string,
+  opts: { before?: number; after?: number; around?: string; limit?: number },
+): Promise<ChatMessagesPage> {
+  await requireRoom(ctx, roomId);
+  const limit = Math.min(100, Math.max(1, opts.limit ?? CHAT_PAGE_SIZE));
+  let rows: MessageRow[];
+  let hasOlder = false;
+  let hasNewer = false;
+  if (opts.around) {
+    const target = await first<{ seq: number }>(
+      "SELECT seq FROM chat_messages WHERE id = ? AND room_id = ?",
+      [opts.around, roomId],
+    );
+    if (!target) throw notFound("That message isn’t here any more");
+    const half = Math.floor(limit / 2);
+    const older = await all<MessageRow>(
+      `SELECT ${MESSAGE_COLUMNS} FROM chat_messages m WHERE m.room_id = ? AND m.seq <= ? ORDER BY m.seq DESC LIMIT ?`,
+      [roomId, target.seq, half + 1],
+    );
+    const newer = await all<MessageRow>(
+      `SELECT ${MESSAGE_COLUMNS} FROM chat_messages m WHERE m.room_id = ? AND m.seq > ? ORDER BY m.seq ASC LIMIT ?`,
+      [roomId, target.seq, half + 1],
+    );
+    hasOlder = older.length > half;
+    hasNewer = newer.length > half;
+    rows = [...older.slice(0, half).reverse(), ...newer.slice(0, half)];
+  } else if (opts.after !== undefined) {
+    const found = await all<MessageRow>(
+      `SELECT ${MESSAGE_COLUMNS} FROM chat_messages m WHERE m.room_id = ? AND m.seq > ? ORDER BY m.seq ASC LIMIT ?`,
+      [roomId, opts.after, limit + 1],
+    );
+    hasNewer = found.length > limit;
+    rows = found.slice(0, limit);
+  } else {
+    const found = await all<MessageRow>(
+      `SELECT ${MESSAGE_COLUMNS} FROM chat_messages m WHERE m.room_id = ?${opts.before !== undefined ? " AND m.seq < ?" : ""} ORDER BY m.seq DESC LIMIT ?`,
+      opts.before !== undefined ? [roomId, opts.before, limit + 1] : [roomId, limit + 1],
+    );
+    hasOlder = found.length > limit;
+    rows = found.slice(0, limit).reverse();
+  }
+  const hydrated = await hydrate(ctx.workspaceId, rows);
+  return { ...hydrated, hasOlder, hasNewer };
+}
+
+export async function listPinned(ctx: ChatCtx, roomId: string): Promise<ChatMessagesPage> {
+  await requireRoom(ctx, roomId);
+  const rows = await all<MessageRow>(
+    `SELECT ${MESSAGE_COLUMNS} FROM chat_messages m WHERE m.room_id = ? AND m.pinned_at IS NOT NULL AND m.deleted_at IS NULL ORDER BY m.pinned_at DESC LIMIT 50`,
+    [roomId],
+  );
+  return { ...(await hydrate(ctx.workspaceId, rows)), hasOlder: false, hasNewer: false };
+}
+
+async function loadMessage(roomId: string | null, id: string): Promise<MessageRow | null> {
+  return first<MessageRow>(
+    `SELECT ${MESSAGE_COLUMNS} FROM chat_messages m WHERE m.id = ?${roomId ? " AND m.room_id = ?" : ""}`,
+    roomId ? [id, roomId] : [id],
+  );
+}
+
+// ---------------------------------------------------------------------------------------------
+// Writing
+
+/** Who a message pings: people it mentions who belong here, and the author of what it answers. */
+async function pingsFor(
+  room: RoomRow,
+  mentions: BodyMentions,
+  replyTo: MessageRow | null,
+  authorId: string,
+): Promise<string[]> {
+  const ids = new Set(mentions.users);
+  if (replyTo && !replyTo.agent_id && replyTo.kind === "text") ids.add(replyTo.author_id);
+  ids.delete(authorId);
+  if (!ids.size) return [];
+  return [...(await activeWorkspaceMembers(room.workspace_id, [...ids]))];
+}
+
+export type InsertInput = {
+  room: RoomRow;
+  id?: string;
+  authorId: string;
+  agentId?: string | null;
+  kind?: "text" | "system";
+  body: string;
+  replyToId?: string | null;
+  pings?: string[];
+  /** Words for search: the body with names spelled out. */
+  searchText?: string;
+  /** The author has now read everything up to this message. */
+  markRead?: boolean;
+};
+
+/**
+ * Writes one message in one atomic batch: the room's sequence moves on, the message takes the
+ * new number, it is indexed for search, the people it pings are noted, and closed DMs reopen.
+ */
+export async function insertMessage(input: InsertInput): Promise<MessageRow> {
+  const db = raw();
+  const id = input.id ?? newId();
+  const now = nowIso();
+  const room = input.room;
+  const stmts: D1PreparedStatement[] = [
+    db
+      .prepare(
+        "UPDATE chat_rooms SET last_seq = last_seq + 1, last_message_at = ?, updated_at = ? WHERE id = ?",
+      )
+      .bind(now, now, room.id),
+    db
+      .prepare(
+        `INSERT INTO chat_messages (id, room_id, seq, author_id, agent_id, kind, body, reply_to_id, created_at)
+         VALUES (?, ?, (SELECT last_seq FROM chat_rooms WHERE id = ?), ?, ?, ?, ?, ?, ?)`,
+      )
+      .bind(
+        id,
+        room.id,
+        room.id,
+        input.authorId,
+        input.agentId ?? null,
+        input.kind ?? "text",
+        input.body,
+        input.replyToId ?? null,
+        now,
+      ),
+  ];
+  if ((input.kind ?? "text") === "text") {
+    stmts.push(
+      db
+        .prepare("INSERT INTO chat_fts (ws, room, body) VALUES (?, ?, ?)")
+        .bind(room.workspace_id, room.id, input.searchText ?? plainBody(input.body)),
+      db
+        .prepare("UPDATE chat_messages SET search_rowid = last_insert_rowid() WHERE id = ?")
+        .bind(id),
+    );
+  }
+  for (const userId of input.pings ?? [])
+    stmts.push(
+      db
+        .prepare(
+          "INSERT OR IGNORE INTO chat_mentions (user_id, message_id, room_id, seq) SELECT ?, id, room_id, seq FROM chat_messages WHERE id = ?",
+        )
+        .bind(userId, id),
+    );
+  if (input.markRead)
+    stmts.push(
+      db
+        .prepare(
+          "UPDATE chat_members SET last_read_seq = (SELECT seq FROM chat_messages WHERE id = ?), hidden = 0 WHERE room_id = ? AND user_id = ?",
+        )
+        .bind(id, room.id, input.authorId),
+    );
+  if (room.kind !== "channel")
+    stmts.push(
+      db
+        .prepare("UPDATE chat_members SET hidden = 0 WHERE room_id = ? AND hidden = 1")
+        .bind(room.id),
+    );
+  await db.batch(stmts);
+  const row = await loadMessage(room.id, id);
+  if (!row) throw new Error("message vanished after insert");
+  return row;
+}
+
+export async function roomMemberIds(roomId: string): Promise<string[]> {
+  const rows = await all<{ user_id: string }>(
+    "SELECT user_id FROM chat_members WHERE room_id = ?",
+    [roomId],
+  );
+  return rows.map((r) => r.user_id);
+}
+
+/**
+ * After a message is written: the people in the room see it at once (if anyone else is there),
+ * live members get an unread nudge, and agents it asks for are woken. All in the background.
+ */
+export function fanOut(input: {
+  room: RoomRow;
+  row: MessageRow;
+  message: ChatMessage;
+  directory: ChatDirectory;
+  pings: string[];
+  writerId: string | null;
+}): void {
+  const { room, message, directory } = input;
+  later(
+    (async () => {
+      await publishToRoom(room.id, {
+        t: "message",
+        message,
+        people: directory.people,
+        agents: directory.agents,
+      });
+      const members = await roomMemberIds(room.id);
+      // Every message in a DM or group pings its members; in a channel only mentions and replies.
+      const pings = new Set(room.kind === "channel" ? input.pings : members);
+      const author = message.agentId
+        ? directory.agents[message.agentId]?.name
+        : directory.people[message.authorId]?.name;
+      await publishUnread({
+        workspaceId: room.workspace_id,
+        writerId: input.writerId,
+        members,
+        pings,
+        event: {
+          t: "unread",
+          roomId: room.id,
+          seq: message.seq,
+          from: author ?? undefined,
+          preview:
+            message.kind === "text"
+              ? excerpt(message.body, 90, {
+                  person: (id) => directory.people[id]?.name,
+                  agent: (id) => directory.agents[id]?.name,
+                })
+              : undefined,
+        },
+      });
+    })(),
+  );
+}
+
+export const postSchemaLimits = { body: CHAT_BODY_MAX };
+
+export async function postMessage(
+  ctx: ChatCtx,
+  roomId: string,
+  input: { body: string; replyTo?: string | null; id?: string | null },
+): Promise<{ message: ChatMessage; woken: string[] } & ChatDirectory> {
+  const body = input.body.replace(/\r\n?/g, "\n").replace(/\s+$/, "").replace(/^\n+/, "");
+  if (!body.trim()) throw badRequest("Write something first");
+  if (body.length > CHAT_BODY_MAX)
+    throw badRequest(`Messages can be ${CHAT_BODY_MAX} characters at most`);
+  const { room, access } = await requireRoom(ctx, roomId);
+  if (!access.post)
+    throw forbidden(
+      room.archived_at ? "This conversation is archived" : "Only admins can post in this channel",
+    );
+
+  // A client-made id keeps retries from posting twice, and lets the sender match the echo.
+  const clientId = input.id && isId(input.id) ? input.id : null;
+  if (clientId) {
+    const existing = await loadMessage(room.id, clientId);
+    if (existing) {
+      if (existing.author_id !== ctx.user.id) throw badRequest("That message id is taken");
+      const hydrated = await hydrate(ctx.workspaceId, [existing]);
+      return {
+        message: hydrated.messages[0]!,
+        people: hydrated.people,
+        agents: hydrated.agents,
+        woken: [],
+      };
+    }
+  }
+
+  // Posting in a public channel you can see joins it, as on Discord.
+  if (!access.member) await joinRoomRow(room, ctx.user.id, "member");
+
+  const replyTo = input.replyTo ? await loadMessage(room.id, input.replyTo) : null;
+  if (input.replyTo && (!replyTo || replyTo.deleted_at)) throw badRequest("That message is gone");
+  const mentions = parseMentions(body);
+  const pings = await pingsFor(room, mentions, replyTo, ctx.user.id);
+  const named = await peopleById(mentions.users);
+  const agentNames = await agentsById(ctx.workspaceId, mentions.agents);
+  const searchText = plainBody(body, {
+    person: (id) => named[id]?.name,
+    agent: (id) => agentNames[id]?.name,
+  });
+
+  const row = await insertMessage({
+    room,
+    id: clientId ?? undefined,
+    authorId: ctx.user.id,
+    body,
+    replyToId: replyTo?.id ?? null,
+    pings,
+    searchText,
+    markRead: true,
+  });
+  const hydrated = await hydrate(ctx.workspaceId, [row]);
+  const message = hydrated.messages[0]!;
+  const directory = { people: hydrated.people, agents: hydrated.agents };
+  fanOut({ room, row, message, directory, pings, writerId: ctx.user.id });
+
+  const { wakeAgents } = await import("./agents");
+  const woken = await wakeAgents({ ctx, room, message: row, mentions, replyTo });
+  return { message, ...directory, woken };
+}
+
+export async function editMessage(
+  ctx: ChatCtx,
+  roomId: string,
+  messageId: string,
+  body: string,
+): Promise<ChatMessage> {
+  const text = body.replace(/\r\n?/g, "\n").replace(/\s+$/, "");
+  if (!text.trim()) throw badRequest("A message can’t be empty. Delete it instead.");
+  if (text.length > CHAT_BODY_MAX)
+    throw badRequest(`Messages can be ${CHAT_BODY_MAX} characters at most`);
+  const { room, access } = await requireRoom(ctx, roomId);
+  const row = await loadMessage(room.id, messageId);
+  if (!row || row.deleted_at) throw notFound("That message isn’t here any more");
+  if (row.author_id !== ctx.user.id || row.agent_id || row.kind !== "text")
+    throw forbidden("You can only edit your own messages");
+  if (!access.see || room.archived_at) throw forbidden("This conversation is archived");
+  const mentions = parseMentions(text);
+  const replyTo = row.reply_to_id ? await loadMessage(room.id, row.reply_to_id) : null;
+  const pings = await pingsFor(room, mentions, replyTo, ctx.user.id);
+  const named = await peopleById(mentions.users);
+  const db = raw();
+  const now = nowIso();
+  await db.batch([
+    db
+      .prepare("UPDATE chat_messages SET body = ?, edited_at = ? WHERE id = ?")
+      .bind(text, now, row.id),
+    db
+      .prepare(
+        "UPDATE chat_fts SET body = ? WHERE rowid = (SELECT search_rowid FROM chat_messages WHERE id = ?)",
+      )
+      .bind(plainBody(text, { person: (id) => named[id]?.name }), row.id),
+    ...pings.map((userId) =>
+      db
+        .prepare(
+          "INSERT OR IGNORE INTO chat_mentions (user_id, message_id, room_id, seq) VALUES (?, ?, ?, ?)",
+        )
+        .bind(userId, row.id, room.id, row.seq),
+    ),
+  ]);
+  const fresh = await loadMessage(room.id, row.id);
+  const hydrated = await hydrate(ctx.workspaceId, [fresh!]);
+  const message = hydrated.messages[0]!;
+  later(publishToRoom(room.id, { t: "edit", message }));
+  return message;
+}
+
+export async function deleteMessage(
+  ctx: ChatCtx,
+  roomId: string,
+  messageId: string,
+): Promise<void> {
+  const { room, access } = await requireRoom(ctx, roomId);
+  const row = await loadMessage(room.id, messageId);
+  if (!row || row.deleted_at) return;
+  // Your own messages, an agent's answer to you, or anything if you moderate the room.
+  if (row.author_id !== ctx.user.id && !access.moderate)
+    throw forbidden("You can only delete your own messages");
+  const db = raw();
+  const now = nowIso();
+  await db.batch([
+    db
+      .prepare(
+        "DELETE FROM chat_fts WHERE rowid = (SELECT search_rowid FROM chat_messages WHERE id = ?)",
+      )
+      .bind(row.id),
+    db
+      .prepare(
+        "UPDATE chat_messages SET deleted_at = ?, body = '', pinned_at = NULL, pinned_by = NULL, search_rowid = NULL WHERE id = ?",
+      )
+      .bind(now, row.id),
+    db.prepare("DELETE FROM chat_mentions WHERE message_id = ?").bind(row.id),
+    db.prepare("DELETE FROM chat_reactions WHERE message_id = ?").bind(row.id),
+  ]);
+  later(publishToRoom(room.id, { t: "delete", id: row.id, seq: row.seq }));
+}
+
+export async function toggleReaction(
+  ctx: ChatCtx,
+  roomId: string,
+  messageId: string,
+  emoji: string,
+  on: boolean,
+): Promise<ChatReaction[]> {
+  if (!EMOJI.test(emoji)) throw badRequest("That isn’t an emoji");
+  const { room, access } = await requireRoom(ctx, roomId);
+  if (room.archived_at) throw forbidden("This conversation is archived");
+  // Reacting is lighter than writing: anyone who can read a public channel may, as on Discord,
+  // but not in an announcements channel you can't post in unless you're a member.
+  if (!access.post && !access.member) throw forbidden("You can’t react here");
+  const row = await loadMessage(room.id, messageId);
+  if (!row || row.deleted_at) throw notFound("That message isn’t here any more");
+  if (on) {
+    const kinds = await first<{ n: number; mine: number }>(
+      "SELECT COUNT(DISTINCT emoji) AS n, SUM(CASE WHEN emoji = ? THEN 1 ELSE 0 END) AS mine FROM chat_reactions WHERE message_id = ?",
+      [emoji, row.id],
+    );
+    if ((kinds?.n ?? 0) >= MAX_REACTION_KINDS && !kinds?.mine)
+      throw badRequest("That message has as many different reactions as it can hold");
+    await raw()
+      .prepare(
+        "INSERT OR IGNORE INTO chat_reactions (message_id, user_id, emoji, created_at) VALUES (?, ?, ?, ?)",
+      )
+      .bind(row.id, ctx.user.id, emoji, nowIso())
+      .run();
+  } else
+    await raw()
+      .prepare("DELETE FROM chat_reactions WHERE message_id = ? AND user_id = ? AND emoji = ?")
+      .bind(row.id, ctx.user.id, emoji)
+      .run();
+  const reactions = (await reactionsFor([row.id])).get(row.id) ?? [];
+  later(publishToRoom(room.id, { t: "reactions", id: row.id, reactions }));
+  return reactions;
+}
+
+export async function setPinned(
+  ctx: ChatCtx,
+  roomId: string,
+  messageId: string,
+  pinned: boolean,
+): Promise<string | null> {
+  const { room, access } = await requireRoom(ctx, roomId);
+  if (!access.moderate) throw forbidden("Only the channel’s owners and workspace admins can pin");
+  const row = await loadMessage(room.id, messageId);
+  if (!row || row.deleted_at) throw notFound("That message isn’t here any more");
+  const at = pinned ? nowIso() : null;
+  await raw()
+    .prepare("UPDATE chat_messages SET pinned_at = ?, pinned_by = ? WHERE id = ?")
+    .bind(at, pinned ? ctx.user.id : null, row.id)
+    .run();
+  later(publishToRoom(room.id, { t: "pin", id: row.id, pinnedAt: at }));
+  return at;
+}
+
+/** Moves your read marker forward (never back), up to the newest message. */
+export async function markRead(ctx: ChatCtx, roomId: string, seq: number): Promise<number> {
+  const result = await first<{ last_read_seq: number }>(
+    `UPDATE chat_members SET last_read_seq = MAX(last_read_seq, MIN(?, (SELECT last_seq FROM chat_rooms WHERE id = ?)))
+      WHERE room_id = ? AND user_id = ? RETURNING last_read_seq`,
+    [Math.max(0, Math.floor(seq)), roomId, roomId, ctx.user.id],
+  );
+  return result?.last_read_seq ?? 0;
+}
+
+/** Marks a room unread from a message on (the "Mark unread" in a message's menu). */
+export async function markUnreadFrom(ctx: ChatCtx, roomId: string, seq: number): Promise<void> {
+  await raw()
+    .prepare("UPDATE chat_members SET last_read_seq = ? WHERE room_id = ? AND user_id = ?")
+    .bind(Math.max(0, Math.floor(seq) - 1), roomId, ctx.user.id)
+    .run();
+}
+
+// ---------------------------------------------------------------------------------------------
+// Search
+
+/**
+ * Full-text search over every room this person can read: their rooms and the public channels
+ * whose gates they pass. `in` narrows to one room, `from` to one author.
+ */
+export async function searchMessages(
+  ctx: ChatCtx,
+  query: string,
+  opts: { roomId?: string | null; authorId?: string | null; limit?: number } = {},
+): Promise<{ hits: ChatSearchHit[] } & ChatDirectory> {
+  const words = ftsQuery(query);
+  if (!words && !opts.authorId) return { hits: [], people: {}, agents: {} };
+  const limit = Math.min(50, opts.limit ?? 25);
+
+  const rooms = await all<RoomRow & { member: number }>(
+    `SELECT r.id, r.workspace_id, r.kind, r.name, r.topic, r.icon, r.visibility, r.min_role, r.teamspace_id, r.teamspace_level,
+            r.post_policy, r.dm_key, r.created_by, r.created_at, r.updated_at, r.archived_at, r.last_seq, r.last_message_at,
+            (SELECT 1 FROM chat_members m WHERE m.room_id = r.id AND m.user_id = ?) AS member
+       FROM chat_rooms r WHERE r.workspace_id = ?${opts.roomId ? " AND r.id = ?" : ""}`,
+    opts.roomId ? [ctx.user.id, ctx.workspaceId, opts.roomId] : [ctx.user.id, ctx.workspaceId],
+  );
+  const cache: GateCache = new Map();
+  const visible = new Map<string, RoomRow>();
+  for (const r of rooms) {
+    const access = await roomAccess(
+      ctx,
+      r,
+      r.member
+        ? { role: "member", last_read_seq: 0, notify: "all", hidden: 0, joined_at: "" }
+        : null,
+      cache,
+    );
+    if (access.see) visible.set(r.id, r);
+  }
+  if (!visible.size) return { hits: [], people: {}, agents: {} };
+
+  let rows: (MessageRow & { snippet: string | null })[];
+  if (words) {
+    const match = `ws:"${ctx.workspaceId}" AND body:(${words})${opts.roomId ? ` AND room:"${opts.roomId}"` : ""}`;
+    rows = await all<MessageRow & { snippet: string | null }>(
+      `SELECT ${MESSAGE_COLUMNS}, snippet(chat_fts, 2, char(1), char(2), '…', 18) AS snippet
+         FROM chat_fts JOIN chat_messages m ON m.search_rowid = chat_fts.rowid
+        WHERE chat_fts MATCH ? AND m.deleted_at IS NULL${opts.authorId ? " AND m.author_id = ? AND m.agent_id IS NULL" : ""}
+        ORDER BY m.created_at DESC LIMIT 300`,
+      opts.authorId ? [match, opts.authorId] : [match],
+    );
+  } else {
+    const ids = [...visible.keys()];
+    rows = [];
+    for (const part of chunked(ids)) {
+      rows.push(
+        ...(await all<MessageRow & { snippet: string | null }>(
+          `SELECT ${MESSAGE_COLUMNS}, NULL AS snippet FROM chat_messages m
+            WHERE m.room_id IN (${placeholders(part)}) AND m.author_id = ? AND m.agent_id IS NULL AND m.kind = 'text' AND m.deleted_at IS NULL
+            ORDER BY m.created_at DESC LIMIT ?`,
+          [...part, opts.authorId, limit],
+        )),
+      );
+    }
+    rows.sort((a, b) => b.created_at.localeCompare(a.created_at));
+  }
+  const kept = rows.filter((r) => visible.has(r.room_id)).slice(0, limit);
+  const hydrated = await hydrate(ctx.workspaceId, kept);
+  const hits = hydrated.messages.map((message, i): ChatSearchHit => {
+    const room = visible.get(message.roomId)!;
+    return {
+      message,
+      room: { id: room.id, kind: room.kind, name: room.name },
+      snippet: kept[i]?.snippet ?? excerpt(message.body, 200),
+    };
+  });
+  return { hits, people: hydrated.people, agents: hydrated.agents };
+}
+
+// ---------------------------------------------------------------------------------------------
+// Membership rows, shared with rooms.ts (kept here so posting can join without a cycle).
+
+export async function joinRoomRow(
+  room: Pick<RoomRow, "id" | "last_seq">,
+  userId: string,
+  role: "owner" | "member",
+): Promise<void> {
+  await raw()
+    .prepare(
+      "INSERT OR IGNORE INTO chat_members (room_id, user_id, role, joined_at, last_read_seq) VALUES (?, ?, ?, ?, ?)",
+    )
+    .bind(room.id, userId, role, nowIso(), room.last_seq)
+    .run();
+}
+
+export type { ChatAgent, ChatPerson };

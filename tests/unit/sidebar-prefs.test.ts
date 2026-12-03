@@ -1,4 +1,6 @@
 import {
+  CHAT_ITEMS,
+  CHAT_PRESET_ID,
   DEFAULT_PRESET_ID,
   MAX_PRESETS,
   SIDEBAR_ITEMS,
@@ -22,7 +24,7 @@ describe("normalizeSidebarPrefs", () => {
   it("falls back to defaults for junk", () => {
     for (const junk of [null, undefined, 3, "x", [], { presets: "nope" }]) {
       const prefs = normalizeSidebarPrefs(junk);
-      expect(prefs.presets.map((p) => p.id)).toEqual([DEFAULT_PRESET_ID]);
+      expect(prefs.presets.map((p) => p.id)).toEqual([DEFAULT_PRESET_ID, CHAT_PRESET_ID]);
       expect(prefs.activePresetId).toBe(DEFAULT_PRESET_ID);
       expect(prefs.presets[0]!.items.map((i) => i.id)).toEqual(SIDEBAR_ITEM_IDS);
     }
@@ -34,6 +36,8 @@ describe("normalizeSidebarPrefs", () => {
       "new-page",
       "new-chat",
       "new-database",
+      "channels",
+      "direct-messages",
       "settings",
     ]);
   });
@@ -60,7 +64,8 @@ describe("normalizeSidebarPrefs", () => {
       ],
       activePresetId: "gone",
     });
-    expect(prefs.presets.map((p) => p.id)).toEqual([DEFAULT_PRESET_ID, "work"]);
+    // Saves from before Easel Chat gain its layout once, after the ones they had.
+    expect(prefs.presets.map((p) => p.id)).toEqual([DEFAULT_PRESET_ID, "work", CHAT_PRESET_ID]);
     expect(prefs.presets[0]!.name).toBe("Mine");
     expect(prefs.activePresetId).toBe(DEFAULT_PRESET_ID);
   });
@@ -80,7 +85,7 @@ describe("normalizeSidebarPrefs", () => {
         { id: "ok", name: "x".repeat(100) },
       ],
     });
-    expect(prefs.presets.map((p) => p.id)).toEqual([DEFAULT_PRESET_ID, "ok"]);
+    expect(prefs.presets.map((p) => p.id)).toEqual([DEFAULT_PRESET_ID, "ok", CHAT_PRESET_ID]);
     expect(prefs.presets[1]!.name.length).toBe(40);
   });
 
@@ -164,6 +169,31 @@ describe("merging", () => {
   });
 });
 
+describe("the Chat layout", () => {
+  it("comes with every workspace and shows chat's rows first", () => {
+    const chat = defaultSidebarPrefs().presets.find((p) => p.id === CHAT_PRESET_ID)!;
+    expect(chat.icon).toBe("chat");
+    const shown = chat.items.filter((i) => i.visible).map((i) => i.id);
+    expect(shown).toEqual(CHAT_ITEMS);
+    expect(chat.items.map((i) => i.id).sort()).toEqual([...SIDEBAR_ITEM_IDS].sort());
+  });
+
+  it("is added once to older saves, and stays deleted once the layout is current", () => {
+    const older = normalizeSidebarPrefs({ layout: 3, presets: [{ id: DEFAULT_PRESET_ID }] });
+    expect(older.presets.map((p) => p.id)).toEqual([DEFAULT_PRESET_ID, CHAT_PRESET_ID]);
+    const removed = normalizeSidebarPrefs({ ...older, presets: [older.presets[0]!] });
+    expect(removed.presets.map((p) => p.id)).toEqual([DEFAULT_PRESET_ID]);
+  });
+
+  it("isn't added when there's no room for another layout", () => {
+    const full = Array.from({ length: MAX_PRESETS }, (_, i) => ({
+      id: i ? `p${i}` : DEFAULT_PRESET_ID,
+    }));
+    const prefs = normalizeSidebarPrefs({ layout: 3, presets: full });
+    expect(prefs.presets.map((p) => p.id)).not.toContain(CHAT_PRESET_ID);
+  });
+});
+
 describe("layouts", () => {
   const ids = (items: { id: string; visible: boolean }[]) =>
     items.filter((i) => i.visible).map((i) => i.id);
@@ -172,7 +202,15 @@ describe("layouts", () => {
 
   it("starts with shortcuts, then sections, then the quieter rows, and no Bases", () => {
     const shown = ids(defaultSidebarPrefs().presets[0]!.items);
-    expect(shown.slice(0, 6)).toEqual(["search", "home", "chat", "calendar", "mail", "inbox"]);
+    expect(shown.slice(0, 7)).toEqual([
+      "search",
+      "home",
+      "chat",
+      "calendar",
+      "mail",
+      "messages",
+      "inbox",
+    ]);
     expect(shown.slice(-3)).toEqual(["updates", "templates", "trash"]);
     expect(shown).not.toContain("new-page");
     expect(Object.keys(SIDEBAR_ITEMS)).not.toContain("bases");
@@ -206,7 +244,7 @@ describe("layouts", () => {
     expect(all.indexOf("private")).toBeLessThan(all.indexOf("updates"));
     expect(all.indexOf("updates")).toBeLessThan(all.indexOf("trash"));
     expect(old.presets[0]!.items.find((i) => i.id === "calendar")!.visible).toBe(false);
-    expect(old.layout).toBe(3);
+    expect(old.layout).toBe(4);
     // A current save keeps its order as it is.
     const mine = normalizeSidebarPrefs({
       ...old,

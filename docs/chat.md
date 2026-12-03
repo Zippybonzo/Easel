@@ -1,0 +1,139 @@
+# Easel Chat
+
+Channels, group conversations and direct messages inside a workspace, at `/w/<slug>/chat`. It is
+part of the workspace rather than an app of its own (compare [Mail](mail.md)): rooms live in the
+sidebar, ⌘K finds them, mentions show up like everything else, and agents join conversations.
+
+Chat belongs to a workspace's **members**. Guests have none, the same as Mail.
+
+## Rooms
+
+| Kind      | Who's in it                                                   | Name                      |
+| --------- | ------------------------------------------------------------- | ------------------------- |
+| `channel` | Anyone who passes its gates (public) or is added (private)    | `#lower-case-slug`, unique |
+| `group`   | The people added; anyone in it can add more                   | Optional; else the names   |
+| `dm`      | Exactly two people. One per pair (`dm_key`), opening it twice reuses it | The other person  |
+
+**Gates** (channels only, `src/server/chat/access.ts`). A channel can require a workspace role
+(`min_role`: member or admin) and access to a teamspace at a level (`teamspace_id` +
+`teamspace_level`, checked with `resolveTeamspacePermission`). Gates apply to members too, so
+losing access to a teamspace takes you out of its channels without anyone tidying up. An
+**announcements** channel (`post_policy = "admins"`) lets everyone read and only admins post.
+Changing a channel's gates or visibility closes every live socket on it with code 4000, and the
+browsers reconnect through the check again.
+
+Channel managers are the creator (`owner`) and workspace admins. Archiving hides a channel from
+everyone and stops new posts; it can be restored.
+
+## Messages
+
+D1 is the store of record (`drizzle/0036_chat.sql`):
+
+- `chat_messages` has a per-room `seq` (from `chat_rooms.last_seq`). Unread counts are
+  `last_seq - chat_members.last_read_seq`, so marking read is a single number.
+- **Inline replies, not threads.** `reply_to` points at another message in the room; the reply
+  shows a quoted line above it, and clicking that line jumps to the original.
+- Reactions (`chat_reactions`), pins (`pinned_at`), edits (`edited_at`) and deletes (a tombstone:
+  the body is cleared, the row stays so replies still point somewhere).
+- Mentions are tokens in the body: `<@userId>`, `<@agent:agentId>`, `<#roomId>`. `chat_mentions`
+  indexes who was mentioned so the unread badge can count mentions. Mentioning someone who isn't
+  in a private room doesn't let them in.
+- **Search** is FTS5 (`chat_fts`, `unicode61 remove_diacritics 2`), filtered to rooms you can read
+  at query time. Results come back with the matched words between `\u0001` and `\u0002`, which
+  the client turns into highlights.
+
+Agents' messages are written with `agent_id` set and `author_id` = the person who asked.
+
+## Live delivery
+
+Built so that a quiet workspace costs nothing (`src/server/chat/realtime.ts`).
+
+**In a room: `ChatRoom` Durable Object** (`src/server/durable-objects/chat-room.ts`), one per room,
+hibernating WebSockets.
+
+- A browser only connects when presence (the workspace's `WorkspacePresence` object, which every
+  page already reports to) shows **someone else in the same room** (`pageId = chat:<roomId>`). On
+  your own you read and write over plain HTTP and the object never wakes.
+- While it has sockets the object keeps a `room_occupancy` row (`chat:<roomId>`). A write reads
+  that row through a short isolate cache and only publishes when it's there.
+- Typing, read receipts ("seen by") and who's here travel over the socket; nothing is stored.
+- Removing someone from a room closes their socket with code 4003.
+
+**Unreads: `ChatHub` Durable Object** (`src/server/durable-objects/chat-hub.ts`), one per workspace.
+
+- One SSE stream per browser (`/api/chat/stream`), opened only while presence shows **at least
+  one other person online in the workspace**. Alone, there's nobody to write to you, so there's
+  no stream at all.
+- The hub keeps `chat_live` (who has a stream). A write tells only the room's members who are in
+  that list, and nobody when fewer than two people are live.
+- Events are small: a room id, its new `last_seq`, and whether it mentions you. The sidebar
+  updates its counts; mentions also get a toast with **Open**.
+
+**Without WebSockets** (`wsBlocked()` from `src/lib/ws-health.ts`) a room polls
+`/api/chat/rooms/<id>/poll`, which records an `http_presence` row (scope `chat:<roomId>`) and
+answers with how many other people are there. It polls every 45 s on its own and every 3 s while
+someone else is in the room (15 s while the tab is hidden), and says goodbye with a keepalive
+request on the way out. The room list refreshes once a minute while visible.
+
+When you post alone and an agent is in the room, the browser polls briefly for its reply, since
+no socket would bring it.
+
+## Agents
+
+Easel Agent and custom agents (`src/server/chat/agents.ts`) can be brought into channels and
+groups from the room header (**Agents**). Up to ten per room.
+
+- An agent replies when it's **mentioned** (`@Easel Agent`) or when someone **replies to one of its
+  messages**. At most three agents wake per message.
+- Each reply is a queued job (`chat_agent`), run once per agent per message
+  (`agent_once:chat:<agentId>:<messageId>`), as the person who asked: the agent can only see and
+  do what they can. It gets the last 30 messages of the room as fenced context, uses the usual AI
+  limits and costs, and answers as an inline reply.
+- If it fails, it says so in the room as a system line.
+
+## Client
+
+`src/ui/chat/`:
+
+- `store.tsx`: `ChatProvider` (in the workspace layout) holds the room list, unread totals, the
+  people and agents directory, and the unread stream. The sidebar, ⌘K and the chat screen all
+  read it.
+- `room-view.tsx`: a room. Optimistic sends with a client-made id, scroll anchoring, load older
+  and newer around a linked message, an unread divider, jump to present.
+- `message.tsx`, `composer.tsx`, `body.tsx`: rows (grouped within seven minutes), hover tools,
+  reactions, the composer with `@`/`#` suggestions and per-room drafts.
+- `dialogs.tsx`: create channel, new message, browse, add people, room settings, agents.
+- Styles and motion are in `src/ui/styles/chat.css` (`easel-chat-*`). Animations respect reduced
+  motion through the global rules in `globals.css`.
+
+**Sidebar.** Three items in `src/lib/sidebar-prefs.ts`: *Easel Chat* (a link with the mention
+count), and the *Channels* and *Direct messages* sections. They are hidden in the default layout
+and shown in the **Chat** layout, which every workspace gets (existing ones gain it on load,
+`LAYOUT = 4`). Opening any chat screen switches the sidebar to the Chat layout without saving it,
+so leaving chat puts back what you had.
+
+**Quick find.** Matching rooms show under *Easel Chat* while you type, after the best page
+matches; typing `#name` shows only rooms. Commands: *Go to Easel Chat*, *New message*,
+*New channel*, *Browse channels*.
+
+## API
+
+All under `/api/chat`, all workspace-scoped (`requireChat`, `src/server/chat/context.ts`):
+
+| Route                                           | Methods            |
+| ----------------------------------------------- | ------------------ |
+| `rooms`                                         | GET, POST (channel / group / dm) |
+| `rooms/:id`                                     | GET, PATCH, DELETE (`?restore=1`) |
+| `rooms/:id/join`, `rooms/:id/leave`             | POST               |
+| `rooms/:id/members`                             | GET, POST, DELETE `?userId=` |
+| `rooms/:id/prefs`                               | PATCH (notify, hidden) |
+| `rooms/:id/read`                                | POST `{seq, unread?}` |
+| `rooms/:id/messages`                            | GET (`before`/`after`/`around`), POST |
+| `rooms/:id/messages/:messageId`                 | PATCH, DELETE      |
+| `rooms/:id/messages/:messageId/reactions`, `/pin` | POST            |
+| `rooms/:id/pins`, `rooms/:id/agents`, `rooms/:id/poll` | GET / POST / DELETE |
+| `search`, `browse`, `agents`, `people`          | GET                |
+| `stream`                                        | GET (SSE)          |
+
+The room socket is `/ws/chat/<roomId>` in the Worker (`src/server/ws.ts`), checked with
+`admitChatRoom` before it reaches the object.

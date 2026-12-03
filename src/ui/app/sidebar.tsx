@@ -2,9 +2,13 @@
 
 import { useAi } from "@/ai/context";
 import { openAgent } from "@/ai/open";
+import { roomLabel } from "@/lib/chat/format";
 import { EaselAgentFace } from "@/ui/ai/agent-avatar";
 import { useAgentUnread } from "@/ui/ai/agent/panel-state";
 import { SidebarAgentRows } from "@/ui/ai/agent/sidebar-agents";
+import { CountPill, RoomIcon } from "@/ui/chat/bits";
+import { openChatDialog } from "@/ui/chat/dialog-host";
+import { sortRooms, useOptionalChat } from "@/ui/chat/store";
 import { useMailUnread } from "@/ui/mail/unread";
 
 import { SidebarViewItem } from "@/database/ui/sidebar-view-item";
@@ -16,6 +20,7 @@ import type { MenuInput } from "@/lib/menu-entries";
 import { pageTitleText } from "@/lib/page-title";
 import { isWorkspaceHome, isWorkspaceScreen, workspacePath } from "@/lib/paths";
 import {
+  CHAT_PRESET_ID,
   DEFAULT_PRESET_ID,
   MAX_RECENTS,
   type SidebarItemId,
@@ -48,6 +53,7 @@ import {
   EyeOff,
   FileText,
   Grid3X3,
+  Hash,
   Home,
   Inbox,
   LayoutGrid,
@@ -56,6 +62,7 @@ import {
   Lock,
   LogOut,
   Mail,
+  MessageSquare,
   MessageSquarePlus,
   MoreHorizontal,
   PanelLeft,
@@ -568,8 +575,25 @@ export const Sidebar = memo(function Sidebar({
   const [animate, setAnimate] = useState(false);
   const [data, setData] = useState(tree);
   const [prefs, updatePrefs] = useSidebarPrefs(data.prefs, workspace.id);
-  const preset = activePreset(prefs);
-  const items = useMemo(() => visibleItems(prefs), [prefs]);
+  const chat = useOptionalChat();
+  const chatBase = workspacePath(workspace.slug, "chat");
+  const onChatRoute = pathname === chatBase || pathname.startsWith(`${chatBase}/`);
+  // On Easel Chat's screens the sidebar shows the Chat layout (its rooms), without changing
+  // the saved choice: leaving chat puts back whatever was picked. Picking a tab while there wins.
+  const hasChatPreset = !guest && prefs.presets.some((p) => p.id === CHAT_PRESET_ID);
+  const [chatOverride, setChatOverride] = useState(() => onChatRoute && hasChatPreset);
+  useEffect(() => {
+    setChatOverride(onChatRoute && hasChatPreset);
+  }, [onChatRoute, hasChatPreset]);
+  const viewPrefs = useMemo(
+    () =>
+      chatOverride && prefs.activePresetId !== CHAT_PRESET_ID
+        ? { ...prefs, activePresetId: CHAT_PRESET_ID }
+        : prefs,
+    [prefs, chatOverride],
+  );
+  const preset = activePreset(viewPrefs);
+  const items = useMemo(() => visibleItems(viewPrefs), [viewPrefs]);
   const [inboxOpen, setInboxOpen] = useState(false);
   const shortcuts = useShortcuts(workspace.id);
   const asideRef = useRef<HTMLElement | null>(null);
@@ -1092,6 +1116,27 @@ export const Sidebar = memo(function Sidebar({
             href={aiPath}
             active={inChat}
             badge={chatUnread}
+          />
+        );
+      case "messages":
+        return guest || !chat ? null : (
+          <NavLink
+            key={id}
+            icon={<MessageSquare size={16} />}
+            label="Easel Chat"
+            href={chatBase}
+            active={pathname === chatBase}
+            badge={chat.totals.mentions}
+          />
+        );
+      case "channels":
+      case "direct-messages":
+        return guest || !chat ? null : (
+          <ChatSection
+            key={id}
+            kind={id}
+            defaultOpen={!startsCollapsed(id)}
+            showCounts={prefs.showCounts}
           />
         );
       case "calendar":
@@ -1657,11 +1702,15 @@ export const Sidebar = memo(function Sidebar({
               </button>
             </div>
             <LayoutTabs
-              presets={prefs.presets}
+              presets={guest ? prefs.presets.filter((p) => p.id !== CHAT_PRESET_ID) : prefs.presets}
               activeId={preset.id}
-              onSelect={(activePresetId) => updatePrefs({ activePresetId })}
+              onSelect={(activePresetId) => {
+                setChatOverride(false);
+                updatePrefs({ activePresetId });
+              }}
               onNew={newLayout}
               onEdit={(activePresetId) => {
+                setChatOverride(false);
                 updatePrefs({ activePresetId });
                 setEditing(true);
               }}
@@ -2161,6 +2210,105 @@ function hideSidebarItem(id: SidebarItemId) {
   }));
 }
 
+/** Sections whose rows are not pages, so "expand all pages" means nothing there. */
+const flatSection = (id: string) =>
+  id === "recents" || id === "channels" || id === "direct-messages";
+
+/**
+ * Easel Chat's rooms in the sidebar: channels, or DMs and groups. Unread rooms read bold, a
+ * mention count shows like Inbox's. Hidden conversations come back on their own when something
+ * new arrives in them.
+ */
+function ChatSection({
+  kind,
+  defaultOpen,
+  showCounts,
+}: {
+  kind: "channels" | "direct-messages";
+  defaultOpen: boolean;
+  showCounts: boolean;
+}) {
+  const chat = useOptionalChat();
+  const pathname = usePathname();
+  const rooms = chat?.rooms;
+  const list = useMemo(() => {
+    const mine = (rooms ?? []).filter((r) =>
+      kind === "channels"
+        ? r.kind === "channel" && r.joined && !r.hidden
+        : r.kind !== "channel" && (!r.hidden || r.unread > 0),
+    );
+    return sortRooms(mine);
+  }, [rooms, kind]);
+  if (!chat) return null;
+  const channels = kind === "channels";
+  return (
+    <Section
+      id={kind}
+      title={channels ? "Channels" : "Direct messages"}
+      defaultOpen={defaultOpen}
+      count={showCounts ? list.length : undefined}
+      onAdd={() => openChatDialog(channels ? "channel" : "message")}
+      addLabel={channels ? "New channel" : "New message"}
+      extraEntries={[
+        channels
+          ? {
+              type: "item",
+              label: "Browse channels",
+              icon: <Hash size={15} />,
+              onSelect: () => openChatDialog("browse"),
+            }
+          : {
+              type: "item",
+              label: "New message",
+              icon: <MessageSquarePlus size={15} />,
+              onSelect: () => openChatDialog("message"),
+            },
+      ]}
+    >
+      {list.map((room) => {
+        const href = chat.href(room.id);
+        const active = pathname === href || pathname.startsWith(`${href}/`);
+        const unread = room.unread > 0 && room.notify !== "none";
+        return (
+          <Link
+            key={room.id}
+            href={href}
+            prefetch={false}
+            aria-current={active ? "page" : undefined}
+            className={cn(
+              "group easel-sidebar-chat-row",
+              navRowClass(active),
+              unread && !active && "is-unread",
+              room.notify === "none" && !unread && "is-muted",
+            )}
+          >
+            <span className="flex h-5 w-5 shrink-0 items-center justify-center">
+              <RoomIcon room={room} size={channels ? 15 : 14} />
+            </span>
+            <span className="min-w-0 flex-1 truncate">{roomLabel(room)}</span>
+            <CountPill count={room.mentions} className="mr-1" />
+          </Link>
+        );
+      })}
+      {channels ? (
+        <SidebarRow
+          icon={<Plus size={15} />}
+          label="Browse channels"
+          muted
+          onClick={() => openChatDialog("browse")}
+        />
+      ) : !list.length ? (
+        <SidebarRow
+          icon={<MessageSquarePlus size={15} />}
+          label="New message"
+          muted
+          onClick={() => openChatDialog("message")}
+        />
+      ) : null}
+    </Section>
+  );
+}
+
 function Section({
   id,
   title,
@@ -2234,7 +2382,7 @@ function Section({
       icon: open ? <ChevronDown size={15} /> : <ChevronRight size={15} />,
       onSelect: () => setOpen((v) => !v),
     },
-    id !== "recents" && {
+    !flatSection(id) && {
       type: "item",
       label: "Expand all pages",
       icon: <ChevronsUpDown size={15} />,
@@ -2243,7 +2391,7 @@ function Section({
         toggleAll(id, true);
       },
     },
-    id !== "recents" && {
+    !flatSection(id) && {
       type: "item",
       label: "Collapse all pages",
       icon: <ChevronsDownUp size={15} />,

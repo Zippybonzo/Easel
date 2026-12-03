@@ -1,5 +1,7 @@
 export { PageDocument, WorkspacePresence } from "../../src/server/durable-objects";
 export { MailStream } from "../../src/server/durable-objects/mail-stream";
+export { ChatHub } from "../../src/server/durable-objects/chat-hub";
+export { ChatRoom } from "../../src/server/durable-objects/chat-room";
 
 export default {
   async fetch(request: Request, env: any): Promise<Response> {

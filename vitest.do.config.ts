@@ -22,6 +22,8 @@ export default defineWorkersConfig({
             PAGE_DOC: { className: "PageDocument", useSQLite: true },
             PRESENCE: { className: "WorkspacePresence", useSQLite: true },
             MAIL_STREAM: { className: "MailStream", useSQLite: true },
+            CHAT_ROOM: { className: "ChatRoom", useSQLite: true },
+            CHAT_HUB: { className: "ChatHub", useSQLite: true },
           },
           d1Databases: ["DB"],
           queueProducers: { JOBS: "easel-jobs" },

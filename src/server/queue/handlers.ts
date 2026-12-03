@@ -59,6 +59,10 @@ export async function handleJob(job: Job): Promise<void> {
       const { handleEaselMentionJob } = await import("../ai/agents/mention-run");
       return handleEaselMentionJob(job);
     }
+    case "chat_agent": {
+      const { handleChatAgentJob } = await import("../chat/agents");
+      return handleChatAgentJob(job);
+    }
     case "sync_file_refs":
       return handleSyncFileRefs(job);
     case "maybe_version":
