@@ -4,10 +4,26 @@ import * as encoding from "lib0/encoding";
 import * as awarenessProtocol from "y-protocols/awareness";
 import * as syncProtocol from "y-protocols/sync";
 import * as Y from "yjs";
-import { firstLineOf } from "../../lib/page-title";
+import {
+  type HttpSyncEvent,
+  REQ_DO,
+  REQ_LEAVE,
+  RES_LOCKED,
+  RES_READONLY,
+  RES_VIA_DO,
+  awarenessClientIds,
+  decodeSyncRequest,
+  encodeSyncResponse,
+} from "../../lib/collab-http";
 import type { EaselEnv } from "../cf";
 import { captureSessionVersion } from "../db/queries/version-capture";
-import { type ReminderRow, reminderStatements } from "../reminders/extract";
+import { reminderStatements } from "../reminders/extract";
+import {
+  ACTIVE_WORKSPACE_GUARD,
+  VERSION_INTERVAL_MS,
+  deriveSnapshot,
+  writeBlockIndex,
+} from "./snapshot";
 
 const MESSAGE_SYNC = 0;
 const MESSAGE_AWARENESS = 1;
@@ -50,22 +66,25 @@ const SNAPSHOT_DEBOUNCE_MS = 2000;
 const SNAPSHOT_MAX_WAIT_MS = 10_000;
 /** A file reference is a 26-character id; anything shorter cannot carry one. */
 const MIN_CLAIM_BYTES = 26;
-const VERSION_INTERVAL_MS = 10 * 60 * 1000;
-/** Cap on the plain-text column; it feeds search, which does not need a whole book. */
-const PLAIN_TEXT_LIMIT = 100_000;
-const BLOCK_INDEX_LIMIT = 500;
-const BLOCK_INDEX_CHUNK = 100;
 const CLAIMS_PER_JOB = 500;
 
 const CLIENT_EVENTS: ReadonlySet<string> = new Set();
 
-const WORKSPACE_CHECK_TTL_MS = 30_000;
 const REFUSAL_BACKOFF_MS = 30_000;
 
 class WorkspaceUnavailable extends Error {}
 
-const ACTIVE_WORKSPACE_GUARD =
-  "EXISTS (SELECT 1 FROM pages p JOIN workspace w ON w.id = p.workspace_id WHERE p.id = ? AND w.status = 'active')";
+/** Origin of updates that arrived over the HTTP fallback (see `httpSync`). */
+class HttpOrigin {
+  constructor(readonly userId: string) {}
+}
+
+/** An HTTP client that is collaborating here, remembered in memory only. */
+type HttpClient = { userId: string; seen: number };
+/** HTTP clients sync at least every minute while active; silent for this long, they have gone. */
+const HTTP_CLIENT_TTL_MS = 90_000;
+/** Custom events kept for HTTP clients, which have no socket to receive them on. */
+const HTTP_EVENT_LOG = 20;
 
 type Attachment = {
   userId: string;
@@ -91,13 +110,6 @@ const TRASHED_REASON = "This page is in Trash. Restore it to edit.";
 const OCCUPANCY_REASSERT_MS = 10 * 60_000;
 
 type DocumentRow = { yjs_state: ArrayBuffer | null; snapshot_json: string | null };
-
-const fingerprint = async (value: string): Promise<string> =>
-  btoa(
-    String.fromCharCode(
-      ...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(value))),
-    ),
-  );
 
 const isSocket = (origin: unknown): origin is WebSocket =>
   !!origin && typeof origin === "object" && "serializeAttachment" in origin;
@@ -152,6 +164,15 @@ export class PageDocument extends DurableObject<EaselEnv> {
   private heldTimer: ReturnType<typeof setTimeout> | null = null;
   /** When the log was last written, so the first update after a quiet spell goes in at once. */
   private loggedAt = 0;
+  /**
+   * Highest `page_http_updates` row merged into the document at load (saves the Worker made
+   * while this object slept). The rows are deleted by the next snapshot, in the same batch.
+   */
+  private httpMergedSeq = 0;
+  private httpClients = new Map<number, HttpClient>();
+  private readonly eventEpoch = Math.random().toString(36).slice(2, 10);
+  private eventSeq = 0;
+  private eventLog: (HttpSyncEvent & { seq: number })[] = [];
 
   private trace(event: string, data?: Record<string, unknown>): void {
     if (this.env.EASEL_PERF_LOG === "1")
@@ -208,15 +229,46 @@ export class PageDocument extends DurableObject<EaselEnv> {
     return this.loading;
   }
 
-  private async assertWorkspaceActive(pageId: string): Promise<void> {
-    if (Date.now() - this.workspaceCheckedAt < WORKSPACE_CHECK_TTL_MS) return;
+  /**
+   * Checked on every document load (one D1 read), which also says whether the Worker saved
+   * edits over HTTP while this object slept (see src/server/collab/http-sync.ts).
+   */
+  private async checkWorkspace(pageId: string): Promise<{ httpPending: boolean }> {
     const row = await this.env.DB.prepare(
-      "SELECT w.status AS status FROM pages p JOIN workspace w ON w.id = p.workspace_id WHERE p.id = ?",
+      "SELECT w.status AS status, EXISTS (SELECT 1 FROM page_http_updates u WHERE u.page_id = p.id) AS pending FROM pages p JOIN workspace w ON w.id = p.workspace_id WHERE p.id = ?",
     )
       .bind(pageId)
-      .first<{ status: string }>();
+      .first<{ status: string; pending: number }>();
     if (row?.status !== "active") throw new WorkspaceUnavailable();
     this.workspaceCheckedAt = Date.now();
+    return { httpPending: !!row.pending };
+  }
+
+  /** Applies the Worker's HTTP saves to a document being loaded; true if there were any. */
+  private async mergeHttpSaves(doc: Y.Doc, pageId: string): Promise<boolean> {
+    const rows = await this.env.DB.prepare(
+      "SELECT seq, bytes FROM page_http_updates WHERE page_id = ? ORDER BY seq",
+    )
+      .bind(pageId)
+      .all<{ seq: number; bytes: ArrayBuffer }>();
+    let max = 0;
+    Y.transact(doc, () => {
+      for (const row of rows.results ?? []) {
+        try {
+          Y.applyUpdate(doc, new Uint8Array(row.bytes));
+        } catch (e) {
+          console.error("HTTP save could not be applied", pageId, row.seq, e);
+        }
+        max = Math.max(max, row.seq);
+      }
+    });
+    if (!max) return false;
+    this.httpMergedSeq = Math.max(this.httpMergedSeq, max);
+    // What D1 holds was written by the Worker: compare against nothing.
+    this.indexedTextHash = null;
+    this.blockIndexHash = null;
+    this.remindersHash = null;
+    return true;
   }
 
   private async membershipStillActive(ws: WebSocket, attachment: Attachment): Promise<boolean> {
@@ -249,7 +301,7 @@ export class PageDocument extends DurableObject<EaselEnv> {
   }
 
   private async loadDoc(pageId: string): Promise<Y.Doc> {
-    await this.assertWorkspaceActive(pageId);
+    const { httpPending } = await this.checkWorkspace(pageId);
     if (this.pageId !== pageId) {
       this.pageId = pageId;
       await this.ctx.storage.put("pageId", pageId);
@@ -276,6 +328,8 @@ export class PageDocument extends DurableObject<EaselEnv> {
       await this.mergeFromD1(doc, pageId);
       rewrite = true;
     }
+    const mergedHttp = httpPending && (await this.mergeHttpSaves(doc, pageId));
+    if (mergedHttp) rewrite = true;
     if (repairYDoc(doc)) rewrite = true;
     if (!doc.getXmlFragment("document").length) {
       Y.applyUpdate(doc, Y.encodeStateAsUpdate(blocksToYDoc([])));
@@ -298,17 +352,27 @@ export class PageDocument extends DurableObject<EaselEnv> {
       const socket = isSocket(origin) ? origin : null;
       const userId = socket
         ? ((socket.deserializeAttachment() as Attachment | null)?.userId ?? null)
-        : null;
+        : origin instanceof HttpOrigin
+          ? origin.userId
+          : null;
       if (socket) {
         this.lastEditor = userId;
         this.hadEditors = true;
-      }
+      } else if (userId) this.lastEditor = userId;
       this.broadcastUpdate(update, socket);
       this.persistUpdate(update, userId);
       if (userId && update.byteLength >= MIN_CLAIM_BYTES)
         this.claimFiles(userId, () => fileIdsInUpdate(update));
     });
     this.doc = doc;
+    if (mergedHttp) {
+      // D1's yjs_state predates those saves: the next snapshot brings it up to date and
+      // deletes the rows it now holds.
+      this.markDirty();
+      this.dirtySince ||= Date.now();
+      this.lastEditAt = Date.now();
+      this.scheduleSnapshot();
+    }
     return doc;
   }
 
@@ -330,6 +394,8 @@ export class PageDocument extends DurableObject<EaselEnv> {
   private releaseDoc(): void {
     if (this.dirty || this.held.length || this.loading || this.ctx.getWebSockets().length > 0)
       return;
+    // A collaborating HTTP client syncs every few seconds; keep what it would reload.
+    if (this.liveHttpClients(Date.now()) > 0) return;
     if (this.awareness) {
       this.awareness.off("update", this.onAwarenessUpdate);
       this.awareness.destroy();
@@ -613,6 +679,7 @@ export class PageDocument extends DurableObject<EaselEnv> {
       return Response.json({ ok: true, delivered: this.ctx.getWebSockets().length });
     }
     if (url.pathname.endsWith("/room")) return await this.acceptRoomSocket(request, url);
+    if (url.pathname.endsWith("/http-sync")) return await this.httpSync(request, url);
     if (url.pathname.endsWith("/snapshot")) {
       const pageId = url.searchParams.get("pageId") ?? this.pageId;
       try {
@@ -673,10 +740,19 @@ export class PageDocument extends DurableObject<EaselEnv> {
     const color = request.headers.get("x-easel-color") ?? "#2383e2";
     if (!pageId) return new Response("Missing pageId", { status: 400 });
 
+    // Occupancy is written alongside the load (not after it), so an HTTP client saving through
+    // the Worker, which only does so while the page is unoccupied, stops as this socket syncs.
+    // Anything that slips through the gap is handed over by that client's first object sync.
+    const first = !this.ctx.getWebSockets().length;
+    const occupying = first ? this.setOccupied(`page:${pageId}`, true, false) : null;
     let doc: Y.Doc;
     try {
       doc = await this.ensureDoc(pageId);
+      await occupying;
     } catch (e) {
+      await occupying;
+      if (first && !this.ctx.getWebSockets().length)
+        await this.setOccupied(`page:${pageId}`, false, false);
       if (e instanceof WorkspaceUnavailable) return new Response("Not found", { status: 404 });
       console.error("page document failed to load", e);
       return new Response("Document unavailable", { status: 503 });
@@ -846,7 +922,7 @@ export class PageDocument extends DurableObject<EaselEnv> {
    * this object. Written on the first join and the last leave, and re-asserted at most every
    * OCCUPANCY_REASSERT_MS while sockets are present (which heals a lost row).
    */
-  private async setOccupied(roomId: string, occupied: boolean): Promise<void> {
+  private async setOccupied(roomId: string, occupied: boolean, persist = true): Promise<void> {
     try {
       if (occupied) {
         await this.env.DB.prepare(
@@ -861,7 +937,9 @@ export class PageDocument extends DurableObject<EaselEnv> {
           .run();
         this.occupiedAt = 0;
       }
-      await this.ctx.storage.put("occupiedAt", this.occupiedAt);
+      // A page's row is written on first join and deleted on last leave only, so it needs no
+      // re-assert clock, and keeping one would cost a storage row per session.
+      if (persist) await this.ctx.storage.put("occupiedAt", this.occupiedAt);
     } catch (e) {
       console.error("room occupancy could not be recorded", e);
     }
@@ -917,6 +995,141 @@ export class PageDocument extends DurableObject<EaselEnv> {
     this.broadcastRaw(new Uint8Array(raw), ws);
   }
 
+  private liveHttpClients(now: number, except?: number): number {
+    let count = 0;
+    for (const [id, client] of this.httpClients)
+      if (id !== except && now - client.seen < HTTP_CLIENT_TTL_MS) count++;
+    return count;
+  }
+
+  /** No timer does this (it would keep the object awake): it happens on the next request. */
+  private pruneHttpClients(now: number): void {
+    const gone: number[] = [];
+    for (const [id, client] of this.httpClients)
+      if (now - client.seen >= HTTP_CLIENT_TTL_MS) gone.push(id);
+    for (const id of gone) this.httpClients.delete(id);
+    if (!this.httpClients.size) this.eventLog = [];
+    this.dropHttpAwareness(gone);
+  }
+
+  private dropHttpAwareness(ids: number[]): void {
+    const awareness = this.awareness;
+    if (!awareness) return;
+    const held = ids.filter((id) => awareness.states.has(id));
+    if (held.length) awarenessProtocol.removeAwarenessStates(awareness, held, "http");
+  }
+
+  /**
+   * One round of the HTTP fallback (src/editor/collab/http-sync.ts), forwarded by the Worker
+   * once someone else is on the page or the client asks to collaborate: the client's update
+   * goes through the same path as a socket's (applied, relayed, logged), its cursor is relayed
+   * as awareness, and it gets back what it lacks plus everyone's cursors. Nothing here arms a
+   * timer: a client that stops syncing is dropped on the next request.
+   */
+  private async httpSync(request: Request, url: URL): Promise<Response> {
+    const pageId = url.searchParams.get("pageId") ?? "";
+    if (!pageId) return new Response("Missing pageId", { status: 400 });
+    const req = decodeSyncRequest(new Uint8Array(await request.arrayBuffer()));
+    if (!req) return new Response("Bad request", { status: 400 });
+    const userId = request.headers.get("x-easel-user") ?? "anonymous";
+    const role = request.headers.get("x-easel-role") ?? "view";
+    const now = Date.now();
+    this.pruneHttpClients(now);
+
+    let doc: Y.Doc;
+    try {
+      doc = await this.ensureDoc(pageId);
+    } catch (e) {
+      if (e instanceof WorkspaceUnavailable) return new Response("Gone", { status: 410 });
+      console.error("page document failed to load", e);
+      return new Response("Document unavailable", { status: 503 });
+    }
+
+    const collaborating = (req.flags & REQ_DO) !== 0;
+    const leaving = (req.flags & REQ_LEAVE) !== 0;
+    const readOnly = !["edit", "full"].includes(role) || this.locked || this.archived;
+    let dropped = false;
+    if (req.update.byteLength > 2) {
+      if (readOnly) dropped = true;
+      else
+        try {
+          Y.applyUpdate(doc, req.update, new HttpOrigin(userId));
+        } catch {
+          return new Response("Bad update", { status: 400 });
+        }
+    }
+
+    if (leaving) {
+      this.httpClients.delete(req.clientId);
+      this.dropHttpAwareness([req.clientId]);
+    } else if (collaborating) {
+      this.httpClients.set(req.clientId, { userId, seen: now });
+      // A client speaks for its own cursor only.
+      const ids = req.awareness.byteLength ? awarenessClientIds(req.awareness) : null;
+      if (
+        ids?.length &&
+        ids.every((id) => id === req.clientId) &&
+        req.awareness.byteLength <= ROOM_MAX_AWARENESS_BYTES
+      )
+        awarenessProtocol.applyAwarenessUpdate(this.ensureAwareness(), req.awareness, "http");
+    }
+
+    let diff: Uint8Array;
+    try {
+      diff = Y.encodeStateAsUpdate(doc, req.stateVector);
+    } catch {
+      diff = Y.encodeStateAsUpdate(doc);
+    }
+    const stateVector = Y.encodeStateVector(doc);
+    const others = [...(this.awareness?.getStates().keys() ?? [])].filter(
+      (id) => id !== req.clientId,
+    );
+    const awareness =
+      collaborating && others.length && this.awareness
+        ? awarenessProtocol.encodeAwarenessUpdate(this.awareness, others)
+        : new Uint8Array(0);
+
+    const sockets = this.ctx.getWebSockets().length;
+    // The Worker saw an occupancy row but nobody is here: an eviction skipped the last close.
+    if (!sockets && request.headers.get("x-easel-ws") === "1")
+      await this.setOccupied(`page:${pageId}`, false, false);
+    const peers = Math.max(
+      sockets + this.liveHttpClients(now, req.clientId),
+      Number(request.headers.get("x-easel-others-http") ?? 0) || 0,
+    );
+
+    let events: HttpSyncEvent[] = [];
+    if (req.eventEpoch === this.eventEpoch)
+      events = this.eventLog
+        .filter((e) => e.seq > req.eventSeq)
+        .map(({ event, payload }) => ({ event, payload }));
+
+    // The Worker could not answer on its own because D1 had no Yjs state for this page yet.
+    if (url.searchParams.get("seed") === "1") await this.writeSnapshot(true);
+
+    const body = encodeSyncResponse({
+      flags: RES_VIA_DO | (dropped ? RES_READONLY : 0) | (this.locked ? RES_LOCKED : 0),
+      peers: leaving ? 0 : peers,
+      reason: dropped
+        ? this.archived
+          ? TRASHED_REASON
+          : this.locked
+            ? "This page is locked"
+            : "You have view-only access"
+        : "",
+      diff,
+      stateVector,
+      awareness,
+      eventEpoch: this.eventEpoch,
+      eventSeq: this.eventSeq,
+      events,
+    });
+    if (!collaborating || leaving) this.releaseDoc();
+    return new Response(body as Uint8Array<ArrayBuffer>, {
+      headers: { "content-type": "application/octet-stream" },
+    });
+  }
+
   private sendDenied(ws: WebSocket, reason: string): void {
     const encoder = encoding.createEncoder();
     encoding.writeVarUint(encoder, MESSAGE_AUTH);
@@ -951,6 +1164,11 @@ export class PageDocument extends DurableObject<EaselEnv> {
   }
 
   broadcastCustom(event: string, payload?: unknown, exclude?: WebSocket | null): void {
+    // HTTP clients collect these with their next sync.
+    if (this.httpClients.size) {
+      this.eventLog.push({ seq: ++this.eventSeq, event, payload: payload ?? null });
+      if (this.eventLog.length > HTTP_EVENT_LOG) this.eventLog.shift();
+    }
     if (!this.ctx.getWebSockets().length) return;
     const encoder = encoding.createEncoder();
     encoding.writeVarUint(encoder, MESSAGE_CUSTOM);
@@ -983,8 +1201,10 @@ export class PageDocument extends DurableObject<EaselEnv> {
   override async webSocketClose(ws: WebSocket): Promise<void> {
     if (!this.awareness) this.announceRoomLeave(ws);
     const leaving = (ws.deserializeAttachment() as Attachment | null)?.room;
-    if (leaving && !this.ctx.getWebSockets().some((socket) => socket !== ws))
-      await this.setOccupied(`${leaving.kind}:${leaving.id}`, false);
+    const lastOut = !this.ctx.getWebSockets().some((socket) => socket !== ws);
+    if (leaving && lastOut) await this.setOccupied(`${leaving.kind}:${leaving.id}`, false);
+    else if (!leaving && lastOut && this.pageId)
+      await this.setOccupied(`page:${this.pageId}`, false, false);
     if (this.awareness) {
       const live = new Set<number>();
       for (const socket of this.ctx.getWebSockets()) {
@@ -1164,6 +1384,7 @@ export class PageDocument extends DurableObject<EaselEnv> {
     if (Date.now() < this.refusedUntil) return;
     const startedAt = Date.now();
     const previousTextHash = this.indexedTextHash;
+    const httpMergedSeq = this.httpMergedSeq;
     this.dirty = false;
     this.dirtySince = 0;
     const claimed = this.ctx.storage.sql
@@ -1171,40 +1392,25 @@ export class PageDocument extends DurableObject<EaselEnv> {
       .toArray();
     await this.ctx.storage.put("dirty", false);
 
-    const { yDocToBlocks, blocksToPlainText, extractBlockIndex, isBlankDocument } = await import(
-      "./yjs-blocks"
-    );
     const now = new Date().toISOString();
     const lastEditor = this.lastEditorId();
-
-    // Derive everything the snapshot needs from `blocks`, then let it go before the
-    // Yjs state update is encoded — otherwise peak memory holds the block tree, its
-    // JSON string and the binary state all at once.
-    let snapshotJson: string;
-    let plainText: string;
-    let firstLine: string;
-    let entries: ReturnType<typeof extractBlockIndex>;
-    const reminders: ReminderRow[] = [];
-    let blank: boolean;
-    {
-      const blocks = yDocToBlocks(doc);
-      blank = isBlankDocument(blocks);
-      snapshotJson = JSON.stringify(blocks);
-      plainText = blocksToPlainText(blocks).slice(0, PLAIN_TEXT_LIMIT);
-      firstLine = firstLineOf(blocks);
-      entries = extractBlockIndex(blocks, reminders).slice(0, BLOCK_INDEX_LIMIT);
-    }
+    const {
+      snapshotJson,
+      plainText,
+      firstLine,
+      entries,
+      reminders,
+      blank,
+      textHash,
+      blockIndexHash,
+      remindersHash,
+    } = await deriveSnapshot(doc);
     if (blank && (await this.wouldBlankStoredContent(doc, pageId))) {
       console.error("refusing to replace stored content with a blank document", pageId);
       this.flushHeld();
       return;
     }
     if (!blank) await this.markHadContent();
-    const [textHash, blockIndexHash, remindersHash] = await Promise.all([
-      fingerprint(plainText),
-      fingerprint(JSON.stringify(entries)),
-      fingerprint(JSON.stringify(reminders)),
-    ]);
     const blockIndexChanged = blockIndexHash !== this.blockIndexHash;
     const remindersChanged = remindersHash !== this.remindersHash;
     const state = Y.encodeStateAsUpdate(doc);
@@ -1250,6 +1456,14 @@ export class PageDocument extends DurableObject<EaselEnv> {
          WHERE id = ? AND workspace_id IN (SELECT id FROM workspace WHERE status = 'active')`,
       ).bind(now, lastEditor, now, firstLine, pageId),
       ...(remindersChanged ? reminderStatements(this.env.DB, pageId, reminders) : []),
+      // The Worker's HTTP saves merged at load are in `state` now.
+      ...(httpMergedSeq
+        ? [
+            this.env.DB.prepare(
+              `DELETE FROM page_http_updates WHERE page_id = ? AND seq <= ? AND ${ACTIVE_WORKSPACE_GUARD}`,
+            ).bind(pageId, httpMergedSeq, pageId),
+          ]
+        : []),
     ]);
     if (!written[0]?.meta?.changes) {
       this.dirty = true;
@@ -1258,31 +1472,11 @@ export class PageDocument extends DurableObject<EaselEnv> {
       return;
     }
     if (remindersChanged) this.remindersHash = remindersHash;
+    if (httpMergedSeq && this.httpMergedSeq === httpMergedSeq) this.httpMergedSeq = 0;
 
     // Index rows go out in chunks so we never hold one enormous statement array
     // alongside the encoded document.
-    let chunk: D1PreparedStatement[] = [];
-    for (const entry of blockIndexChanged ? entries : []) {
-      chunk.push(
-        this.env.DB.prepare(
-          `INSERT OR REPLACE INTO page_block_index (page_id, block_id, block_type, ref_page_id, ref_database_id, ref_view_id, ref_file_id)
-           VALUES (?, ?, ?, ?, ?, ?, ?)`,
-        ).bind(
-          pageId,
-          entry.blockId,
-          entry.blockType,
-          entry.refPageId ?? null,
-          entry.refDatabaseId ?? null,
-          entry.refViewId ?? null,
-          entry.refFileId ?? null,
-        ),
-      );
-      if (chunk.length >= BLOCK_INDEX_CHUNK) {
-        await this.env.DB.batch(chunk);
-        chunk = [];
-      }
-    }
-    if (chunk.length) await this.env.DB.batch(chunk);
+    if (blockIndexChanged) await writeBlockIndex(this.env.DB, pageId, entries);
     if (blockIndexChanged) this.blockIndexHash = blockIndexHash;
 
     if (textHash !== this.indexedTextHash) {

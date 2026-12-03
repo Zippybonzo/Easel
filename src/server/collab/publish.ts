@@ -1,7 +1,7 @@
 import type { RoomDelta } from "@/collab/room";
 import { localGet, localSet } from "../cache/local";
 import { env, waitUntil } from "../cf";
-import { first } from "../db/client";
+import { first, run } from "../db/client";
 import { roomStub } from "../durable-objects/client";
 
 export type RoomDeltaInput = Omit<RoomDelta, "seq">;
@@ -17,16 +17,40 @@ export const EMPTY_TTL_MS = 3_000;
  * first, so a few stale seconds cost nothing).
  */
 export async function isRoomOccupied(roomId: string): Promise<boolean> {
+  const listeners = await roomListeners(roomId);
+  return listeners.ws || listeners.http;
+}
+
+/**
+ * Who is in a room: sockets (`room_occupancy`) and HTTP clients, whose network blocks sockets
+ * (`http_presence`, see src/server/collab/http-sync.ts). One D1 read, cached like occupancy.
+ */
+export async function roomListeners(roomId: string): Promise<{ ws: boolean; http: boolean }> {
   const key = `room-occ:${roomId}`;
-  const cached = localGet<boolean>(key);
+  const cached = localGet<{ ws: boolean; http: boolean }>(key);
   if (cached !== undefined) return cached;
-  const row = await first<{ room_id: string }>(
-    "SELECT room_id FROM room_occupancy WHERE room_id = ?",
+  const row = await first<{ ws: number | null; http: number | null }>(
+    `SELECT (SELECT 1 FROM room_occupancy WHERE room_id = ?) AS ws,
+       (SELECT 1 FROM http_presence WHERE scope = ? AND seen_at > ? LIMIT 1) AS http`,
+    [roomId, roomId, Date.now() - HTTP_ROOM_PRESENCE_TTL_MS],
+  );
+  const listeners = { ws: !!row?.ws, http: !!row?.http };
+  localSet(key, listeners, listeners.ws || listeners.http ? OCCUPIED_TTL_MS : EMPTY_TTL_MS);
+  return listeners;
+}
+
+/** Matches HTTP_PRESENCE_TTL_MS in http-sync.ts (not imported: that module pulls in Yjs). */
+const HTTP_ROOM_PRESENCE_TTL_MS = 150_000;
+
+/**
+ * HTTP clients cannot be sent a delta; they poll a revision instead and refetch when it moves.
+ * One D1 write per publish, only while one of them is in the room.
+ */
+async function bumpRoomRevision(roomId: string): Promise<void> {
+  await run(
+    "INSERT INTO room_revs (room_id, rev) VALUES (?, 1) ON CONFLICT (room_id) DO UPDATE SET rev = rev + 1",
     [roomId],
   );
-  const occupied = !!row;
-  localSet(key, occupied, occupied ? OCCUPIED_TTL_MS : EMPTY_TTL_MS);
-  return occupied;
 }
 
 /**
@@ -44,7 +68,10 @@ export async function publishRoomDelta(
   try {
     if (!env().PAGE_DOC) return;
     const deltas = Array.isArray(delta) ? delta : [delta];
-    if (!deltas.length || !(await isRoomOccupied(roomId))) return;
+    if (!deltas.length) return;
+    const listeners = await roomListeners(roomId);
+    if (listeners.http) await bumpRoomRevision(roomId);
+    if (!listeners.ws) return;
     const res = await roomStub(roomId).fetch(
       `https://do/room-publish?room=${encodeURIComponent(roomId)}`,
       {
@@ -54,7 +81,7 @@ export async function publishRoomDelta(
       },
     );
     const { delivered } = (await res.json()) as { delivered?: number };
-    if (!delivered) localSet(`room-occ:${roomId}`, false, EMPTY_TTL_MS);
+    if (!delivered) localSet(`room-occ:${roomId}`, { ...listeners, ws: false }, EMPTY_TTL_MS);
   } catch (e) {
     console.error("room delta could not be published", roomId, e);
   }

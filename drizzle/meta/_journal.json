@@ -246,6 +246,13 @@
       "when": 1794930000000,
       "tag": "0034_mail_contacts_sent",
       "breakpoints": true
+    },
+    {
+      "idx": 35,
+      "version": "6",
+      "when": 1794940000000,
+      "tag": "0035_http_collab",
+      "breakpoints": true
     }
   ]
 }

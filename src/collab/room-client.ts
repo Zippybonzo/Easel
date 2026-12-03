@@ -6,6 +6,13 @@ import {
   reconnectDelay,
 } from "@/editor/collab/provider";
 import { setRoomWriteHints } from "@/lib/fetcher";
+import {
+  markWsBlocked,
+  onWsHealth,
+  probeWebSocket,
+  reprobeIfDue,
+  wsBlocked,
+} from "@/lib/ws-health";
 import * as decoding from "lib0/decoding";
 import * as encoding from "lib0/encoding";
 import * as awarenessProtocol from "y-protocols/awareness";
@@ -35,6 +42,14 @@ const CLOSE_FINAL = new Set([1008, 4403]);
 const MAX_COLD_RETRIES = 5;
 const MAX_EVENT_BYTES = 8 * 1024;
 const ACTIVITY_EVENTS = ["pointerdown", "pointermove", "keydown", "wheel", "touchstart", "focus"];
+/**
+ * Over HTTP (sockets blocked on this network) the room is polled from the Worker, never the
+ * room's object: who else is here and a revision that published writes bump. These are how
+ * often, while the tab is in use and while it is idle; a hidden tab does not poll at all.
+ */
+export const HTTP_ROOM_POLL_MS = 15_000;
+export const HTTP_ROOM_IDLE_POLL_MS = 60_000;
+const HTTP_ROOM_HEARTBEAT_MS = 50_000;
 
 type LocalState = { user: RoomUser; cursor: unknown; lastActive: number };
 type Handler = (payload: unknown, from: RoomPeer<any> | null) => void;
@@ -44,6 +59,9 @@ export type RoomClientOptions = {
   createSocket?: (url: string) => WebSocket;
   url?: string;
   now?: () => number;
+  fetch?: typeof fetch;
+  /** Whether sockets are known not to get through (defaults to src/lib/ws-health.ts). */
+  socketsBlocked?: () => boolean;
 };
 
 export function roomSocketUrl(roomId: string): string {
@@ -81,6 +99,14 @@ export class RoomClient {
   private url: string;
   private createSocket: (url: string) => WebSocket;
   private now: () => number;
+  private fetchImpl: typeof fetch;
+  /** Polling over HTTP instead of a socket (see HTTP_ROOM_POLL_MS). */
+  private http = false;
+  private pollTimer: ReturnType<typeof setTimeout> | null = null;
+  private roomRev: number | null = null;
+  private lastHeartbeat = 0;
+  private detecting = false;
+  private offHealth: (() => void) | null = null;
 
   constructor(
     readonly roomId: string,
@@ -92,6 +118,7 @@ export class RoomClient {
     this.lastActivity = this.now();
     this.url = options.url ?? roomSocketUrl(roomId);
     this.createSocket = options.createSocket ?? ((url) => new WebSocket(url));
+    this.fetchImpl = options.fetch ?? ((...args) => fetch(...args));
     this.awareness = new awarenessProtocol.Awareness(this.doc);
     clearInterval(this.awareness._checkInterval);
     this.awareness.on("change", this.onChange);
@@ -113,7 +140,114 @@ export class RoomClient {
       }
     }
     this.checkTimer = setInterval(() => this.check(), CHECK_MS);
+    this.offHealth = onWsHealth((blocked) => {
+      if (blocked) this.useHttp();
+      else this.useSockets();
+    });
+    if ((options.socketsBlocked ?? (() => wsBlocked()))()) this.useHttp();
+    else this.connect();
+  }
+
+  // ----- HTTP fallback ----------------------------------------------------------------
+
+  /** Sockets don't get through: stop trying them and poll the room's revision instead. */
+  private useHttp(): void {
+    if (this.closed || this.http) return;
+    this.http = true;
+    if (this.retryTimer) clearTimeout(this.retryTimer);
+    this.retryTimer = null;
+    this.stopPing();
+    const socket = this.socket;
+    this.socket = null;
+    try {
+      socket?.close();
+    } catch {}
+    this.publish(false);
+    this.schedulePoll(0);
+  }
+
+  private useSockets(): void {
+    if (this.closed || !this.http) return;
+    this.http = false;
+    if (this.pollTimer) clearTimeout(this.pollTimer);
+    this.pollTimer = null;
+    this.leaveHttp();
+    this.retries = 0;
     this.connect();
+    // What changed while polling may have been missed between the last poll and now.
+    this.emitData({ seq: -1, actor: null, scope: "", kind: "resync" });
+  }
+
+  private schedulePoll(delay: number): void {
+    if (this.pollTimer) clearTimeout(this.pollTimer);
+    this.pollTimer = null;
+    if (this.closed || !this.http || this.isHidden()) return;
+    this.pollTimer = setTimeout(() => {
+      this.pollTimer = null;
+      void this.poll();
+    }, delay);
+  }
+
+  private pollUrl(): string {
+    return `/collab/room/${encodeURIComponent(this.roomId)}`;
+  }
+
+  /** Exposed for tests. */
+  async poll(): Promise<void> {
+    if (this.closed || !this.http) return;
+    const now = this.now();
+    const heartbeat = now - this.lastHeartbeat >= HTTP_ROOM_HEARTBEAT_MS;
+    let next = now - this.lastActivity >= IDLE_PARK_MS ? HTTP_ROOM_IDLE_POLL_MS : HTTP_ROOM_POLL_MS;
+    try {
+      const res = await this.fetchImpl(this.pollUrl(), {
+        method: "POST",
+        credentials: "same-origin",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ c: this.doc.clientID, h: heartbeat ? 1 : 0 }),
+      });
+      if (res.status === 404 || res.status === 401) return; // not ours to watch any more
+      if (res.ok) {
+        const body = (await res.json()) as { rev?: number };
+        if (heartbeat) this.lastHeartbeat = now;
+        const rev = typeof body.rev === "number" ? body.rev : 0;
+        if (this.roomRev !== null && rev !== this.roomRev)
+          this.emitData({ seq: -1, actor: null, scope: "", kind: "resync" });
+        this.roomRev = rev;
+      } else next = HTTP_ROOM_IDLE_POLL_MS;
+    } catch {
+      next = HTTP_ROOM_IDLE_POLL_MS;
+    }
+    // Networks change; this only probes if no tab has in the last ten minutes.
+    void reprobeIfDue().catch(() => {});
+    this.schedulePoll(next);
+  }
+
+  private leaveHttp(): void {
+    if (!this.lastHeartbeat) return;
+    this.lastHeartbeat = 0;
+    try {
+      void this.fetchImpl(this.pollUrl(), {
+        method: "POST",
+        credentials: "same-origin",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ c: this.doc.clientID, l: 1 }),
+        keepalive: true,
+      }).catch(() => {});
+    } catch {}
+  }
+
+  /** Two sockets failed before one ever opened: are sockets blocked here, or is it us? */
+  private async detectBlocked(): Promise<void> {
+    if (this.detecting || this.closed || this.http) return;
+    this.detecting = true;
+    try {
+      if (!(await probeWebSocket())) {
+        markWsBlocked();
+        this.useHttp();
+      }
+    } finally {
+      this.detecting = false;
+    }
   }
 
   // ----- external store ---------------------------------------------------------------
@@ -329,8 +463,10 @@ export class RoomClient {
   }
 
   private onActivity = () => {
+    const wasIdle = this.now() - this.lastActivity >= IDLE_PARK_MS;
     this.lastActivity = this.now();
     if (this.parked && !this.isHidden()) this.unpark();
+    if (wasIdle && this.http) this.schedulePoll(0);
   };
 
   private onVisibility = () => {
@@ -340,6 +476,7 @@ export class RoomClient {
     }
     this.hiddenSince = null;
     this.onActivity();
+    if (this.http) this.schedulePoll(0);
   };
 
   private park(): void {
@@ -381,6 +518,10 @@ export class RoomClient {
 
   private onOnline = () => {
     if (this.closed) return;
+    if (this.http) {
+      this.schedulePoll(0);
+      return;
+    }
     const state = this.socket?.readyState;
     if (state === 0 || state === 1) return;
     if (this.retryTimer) clearTimeout(this.retryTimer);
@@ -392,7 +533,7 @@ export class RoomClient {
   // ----- socket -----------------------------------------------------------------------
 
   private connect(): void {
-    if (this.closed) return;
+    if (this.closed || this.http) return;
     let socket: WebSocket;
     try {
       socket = this.createSocket(this.url);
@@ -465,6 +606,7 @@ export class RoomClient {
       if (CLOSE_FINAL.has(event.code)) return;
       if (!this.everOpened && this.retries >= MAX_COLD_RETRIES) return;
       this.retries++;
+      if (!this.everOpened && this.retries === 2) void this.detectBlocked();
       this.retryTimer = setTimeout(() => {
         this.retryTimer = null;
         this.connect();
@@ -501,7 +643,10 @@ export class RoomClient {
     if (this.flushTimer) clearTimeout(this.flushTimer);
     if (this.retryTimer) clearTimeout(this.retryTimer);
     if (this.checkTimer) clearInterval(this.checkTimer);
+    if (this.pollTimer) clearTimeout(this.pollTimer);
     this.stopPing();
+    this.offHealth?.();
+    if (this.http) this.leaveHttp();
     this.awareness.off("change", this.onChange);
     this.awareness.off("update", this.onUpdate);
     if (typeof window !== "undefined") {

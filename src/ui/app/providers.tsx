@@ -5,6 +5,7 @@ import type { ResolvedFormat } from "@/lib/active-format";
 import { setApiWorkspace } from "@/lib/fetcher";
 import type { FormatPrefs } from "@/lib/personal-format";
 import { readStorage, writeStorage } from "@/lib/storage";
+import { markWsBlocked, onWsHealth, probeWebSocket, wsBlocked } from "@/lib/ws-health";
 import {
   createContext,
   useCallback,
@@ -265,15 +266,22 @@ export function WorkspaceProvider({
     let timer: ReturnType<typeof setTimeout>;
     const pagesSignal = createPagesSignalHandler();
     let hasConnected = false;
+    let coldFailures = 0;
 
     const connect = () => {
       if (closed) return;
+      // Sockets don't get through on this network (src/lib/ws-health.ts): no live presence,
+      // and the sidebar is refreshed whenever the tab comes back into view instead.
+      if (wsBlocked()) return;
+      let opened = false;
       const protocol = location.protocol === "https:" ? "wss:" : "ws:";
       const socket = new WebSocket(
         `${protocol}//${location.host}/ws/presence?ws=${encodeURIComponent(workspace.id)}`,
       );
       socketRef.current = socket;
       socket.onopen = () => {
+        opened = true;
+        coldFailures = 0;
         retry = 0;
         // Anything that changed while the socket was down is only caught by looking again.
         if (hasConnected) pagesSignal.handle({ type: "pages", all: true });
@@ -297,6 +305,10 @@ export function WorkspaceProvider({
       };
       socket.onclose = () => {
         if (closed) return;
+        if (!opened && ++coldFailures === 2)
+          void probeWebSocket().then((ok) => {
+            if (!ok) markWsBlocked();
+          });
         retry++;
         timer = setTimeout(connect, Math.min(30000, 1000 * 2 ** retry));
       };
@@ -309,10 +321,25 @@ export function WorkspaceProvider({
       socketRef.current?.readyState === WebSocket.OPEN && socketRef.current.send("ping");
     }, 30000);
 
+    const offHealth = onWsHealth((blocked) => {
+      const state = socketRef.current?.readyState;
+      if (blocked || state === WebSocket.OPEN || state === WebSocket.CONNECTING) return;
+      clearTimeout(timer);
+      retry = 0;
+      connect();
+    });
+    const onVisible = () => {
+      if (document.visibilityState === "visible" && wsBlocked())
+        pagesSignal.handle({ type: "pages", all: true });
+    };
+    document.addEventListener("visibilitychange", onVisible);
+
     return () => {
       closed = true;
       clearTimeout(timer);
       clearInterval(heartbeat);
+      offHealth();
+      document.removeEventListener("visibilitychange", onVisible);
       pagesSignal.dispose();
       socketRef.current?.close();
     };

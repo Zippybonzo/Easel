@@ -24,7 +24,13 @@ const readCookie = (request: Request, name: string): string | null => {
 export const isWebSocketRoute = (url: URL): boolean => url.pathname.startsWith("/ws/");
 
 export type SocketAdmission =
-  | { ok: true; level: PermissionLevel; workspaceId: string; readOnly: boolean }
+  | {
+      ok: true;
+      level: PermissionLevel;
+      workspaceId: string;
+      readOnly: boolean;
+      trashed?: boolean;
+    }
   | { ok: false; status: 404 };
 
 const REFUSED: SocketAdmission = { ok: false, status: 404 };
@@ -49,6 +55,7 @@ export async function admitPageSocket(
     level: effective,
     workspaceId,
     readOnly: !atLeast(effective, "edit"),
+    trashed,
   };
 }
 
@@ -62,16 +69,21 @@ export function handleWebSocket(
   return runWithEnv(workerEnv, executionCtx, () => upgrade(request));
 }
 
-async function upgrade(request: Request): Promise<Response> {
-  const url = new URL(request.url);
+/** Who is asking, from the session cookie (or the e2e test header in test mode). */
+export async function requestUser(request: Request): Promise<SessionUser | null> {
   const sessionId = readCookie(request, SESSION_COOKIE);
   const testUser = env().E2E_TEST_MODE === "1" ? request.headers.get("x-easel-test-user") : null;
-
   let user = sessionId ? ((await readSession(sessionId))?.user ?? null) : null;
   if (!user && testUser) {
     const row = await db().query.users.findFirst({ where: eq(users.id, testUser) });
     if (row && !row.bannedAt) user = toSessionUser(row);
   }
+  return user;
+}
+
+async function upgrade(request: Request): Promise<Response> {
+  const url = new URL(request.url);
+  const user = await requestUser(request);
 
   const headers = new Headers();
   headers.set("upgrade", "websocket");

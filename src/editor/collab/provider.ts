@@ -1,11 +1,20 @@
 "use client";
 
 import { workspaceHeaders } from "@/lib/fetcher";
+import {
+  REPROBE_MS,
+  markWsBlocked,
+  onWsHealth,
+  probeWebSocket,
+  reprobeIfDue,
+  wsBlocked,
+} from "@/lib/ws-health";
 import * as decoding from "lib0/decoding";
 import * as encoding from "lib0/encoding";
 import * as awarenessProtocol from "y-protocols/awareness";
 import * as syncProtocol from "y-protocols/sync";
 import * as Y from "yjs";
+import { HttpSync } from "./http-sync";
 import { OfflineDoc } from "./offline";
 
 const MESSAGE_SYNC = 0;
@@ -36,12 +45,19 @@ const PING_INTERVAL_MS = 30_000;
 const SYNC_TIMEOUT_MS = 15_000;
 const HEALTHY_AFTER_MS = 10_000;
 const MAX_RETRY_DELAY_MS = 30_000;
+/**
+ * Sockets that fail this many times in a row without ever working make the provider ask
+ * whether WebSockets get through at all (see src/lib/ws-health.ts). If they don't, it
+ * switches to the HTTP transport (./http-sync.ts) instead of retrying forever.
+ */
+const FAILURES_BEFORE_PROBE = 2;
 
 const ACCESS_ENDED = "Your access to this page has ended";
 const WORKSPACE_UNAVAILABLE = "This workspace is unavailable";
 const SESSION_EXPIRED = "Your session has expired. Sign in again to keep editing";
 
 export type ConnectionStatus = "connecting" | "connected" | "disconnected" | "readonly";
+export type Transport = "ws" | "http";
 
 export type CustomEventHandler = (event: string, payload: unknown) => void;
 
@@ -81,6 +97,13 @@ export class EaselProvider {
   private opened = false;
   private probing = false;
   private authSeen = false;
+  /** Sockets that closed without ever syncing, since the last one that did. */
+  private socketFailures = 0;
+  private detecting = false;
+  private http: HttpSync | null = null;
+  private reprobeTimer: ReturnType<typeof setInterval> | null = null;
+  private offHealth: (() => void) | null = null;
+  transport: Transport = "ws";
   status: ConnectionStatus = "connecting";
   reason: string | undefined;
   synced = false;
@@ -108,12 +131,105 @@ export class EaselProvider {
         if (this.isHidden()) this.hiddenSince = Date.now();
       }
       this.checkTimer = setInterval(() => this.checkAwareness(), AWARENESS_CHECK_MS);
+      window.addEventListener("pagehide", this.onPageHide);
+      this.offHealth = onWsHealth((blocked) => {
+        if (!blocked && this.transport === "http") this.useSockets();
+      });
       if (userId) {
         this.offline = new OfflineDoc(pageId, this.doc, userId);
-        void this.offline.ready.then(() => this.connect());
-      } else this.connect();
+        void this.offline.ready.then(() => this.start());
+      } else this.start();
     }
   }
+
+  /** Sockets, unless this browser is known to have them blocked. */
+  private start() {
+    if (this.closed) return;
+    if (wsBlocked()) this.useHttp();
+    else this.connect();
+  }
+
+  /**
+   * Sockets keep failing before they ever sync. Ask the Worker's own probe socket (no
+   * Durable Object involved) and check the page is reachable over HTTP: if the probe fails
+   * and HTTP works, WebSockets are being blocked on this network, so use HTTP.
+   */
+  private async detectBlocked() {
+    if (this.detecting || this.closed || this.transport !== "ws") return;
+    this.detecting = true;
+    try {
+      const [socketsWork, access] = await Promise.all([probeWebSocket(), this.probeAccess()]);
+      if (this.closed || this.transport !== "ws") return;
+      if (!socketsWork && access === "ok") {
+        markWsBlocked();
+        this.useHttp();
+      }
+    } finally {
+      this.detecting = false;
+    }
+  }
+
+  private useHttp() {
+    if (this.closed || this.transport === "http") return;
+    this.transport = "http";
+    this.clearTimers();
+    const socket = this.socket;
+    this.socket = null;
+    try {
+      socket?.close();
+    } catch {}
+    this.setStatus("connecting");
+    this.http = new HttpSync(
+      {
+        doc: this.doc,
+        awareness: this.awareness,
+        origin: this,
+        isHidden: () => this.isHidden(),
+        isIdle: () => Date.now() - this.lastActivity >= IDLE_PARK_MS,
+        onSynced: () => this.markSynced(),
+        onConnected: () => this.setStatus("connected"),
+        onDisconnected: () => this.setStatus("disconnected"),
+        onReadOnly: (reason) => {
+          this.authSeen = true;
+          this.offline?.setReadOnly(true);
+          this.setStatus("readonly", reason);
+        },
+        onRevoked: () => this.revoke(),
+        onHalt: (reason) => this.halt(reason),
+        onCustom: (event, payload) => {
+          for (const listener of this.customListeners) listener(event, payload);
+        },
+      },
+      this.pageId,
+      { headers: () => workspaceHeaders() },
+    );
+    // Networks change (a laptop leaves the office): every so often, see if sockets work now.
+    this.reprobeTimer = setInterval(() => {
+      if (this.isHidden()) return;
+      void reprobeIfDue().then((ok) => {
+        if (ok) this.useSockets();
+      });
+    }, REPROBE_MS);
+  }
+
+  /** Back to sockets: hand anything unsaved to the server first, then sync as usual. */
+  private useSockets() {
+    if (this.closed || this.transport !== "http") return;
+    if (this.reprobeTimer) clearInterval(this.reprobeTimer);
+    this.reprobeTimer = null;
+    this.http?.destroy();
+    this.http = null;
+    this.transport = "ws";
+    this.socketFailures = 0;
+    this.retries = 0;
+    this.connect();
+  }
+
+  private onPageHide = (event: PageTransitionEvent) => {
+    // A page kept in the back/forward cache comes back with its state; only a real unload
+    // tells the server this client has gone.
+    if (!event.persisted) this.http?.destroy();
+  };
 
   get hasLocal() {
     return !!this.offline?.hasLocal && !this.offline.localReadOnly;
@@ -154,6 +270,7 @@ export class EaselProvider {
   private halt(reason: string) {
     this.closed = true;
     this.clearTimers();
+    this.stopHttp();
     this.socket?.close();
     this.setStatus("readonly", reason);
   }
@@ -163,25 +280,41 @@ export class EaselProvider {
     this.halt(ACCESS_ENDED);
   }
 
-  private async probeAccess() {
-    if (this.probing || typeof fetch === "undefined") return;
+  private async probeAccess(): Promise<"ok" | "denied" | "error"> {
+    if (this.probing || typeof fetch === "undefined") return "error";
     this.probing = true;
     try {
       const res = await fetch(`/api/pages/${this.pageId}?summary=1`, {
         headers: workspaceHeaders(),
         credentials: "same-origin",
       });
-      if (this.closed) return;
-      if (res.status === 403 || res.status === 404) this.revoke();
-      else if (res.status === 401) this.halt(SESSION_EXPIRED);
+      if (this.closed) return "error";
+      if (res.status === 403 || res.status === 404) {
+        this.revoke();
+        return "denied";
+      }
+      if (res.status === 401) {
+        this.halt(SESSION_EXPIRED);
+        return "denied";
+      }
+      return res.ok ? "ok" : "error";
     } catch {
+      return "error";
     } finally {
       this.probing = false;
     }
   }
 
+  private stopHttp() {
+    if (this.reprobeTimer) clearInterval(this.reprobeTimer);
+    this.reprobeTimer = null;
+    this.http?.destroy();
+    this.http = null;
+  }
+
   private onDocUpdate = (update: Uint8Array, origin: unknown) => {
-    if (origin === this) return;
+    // Over HTTP the transport collects updates itself.
+    if (origin === this || this.transport === "http") return;
     const encoder = encoding.createEncoder();
     encoding.writeVarUint(encoder, MESSAGE_SYNC);
     syncProtocol.writeUpdate(encoder, update);
@@ -245,6 +378,12 @@ export class EaselProvider {
     if (this.awarenessTimer) clearTimeout(this.awarenessTimer);
     this.awarenessTimer = null;
     if (!this.pendingAwareness.size) return;
+    if (this.transport === "http") {
+      // Every object sync carries our current state; this only asks for one soon.
+      this.pendingAwareness.clear();
+      this.http?.awarenessChanged();
+      return;
+    }
     const changed = [...this.pendingAwareness];
     this.pendingAwareness.clear();
     const encoder = encoding.createEncoder();
@@ -261,17 +400,23 @@ export class EaselProvider {
   }
 
   private onActivity = () => {
+    const wasIdle = Date.now() - this.lastActivity >= IDLE_PARK_MS;
     this.lastActivity = Date.now();
     if (this.parked && !this.isHidden()) this.unpark();
+    // Polling slows right down while idle; catch up as soon as someone is back.
+    if (wasIdle) this.http?.wake();
   };
 
   private onVisibility = () => {
     if (this.isHidden()) {
       this.hiddenSince ??= Date.now();
+      // Anything unsaved goes now: a hidden tab may never come back.
+      this.http?.wake();
       return;
     }
     this.hiddenSince = null;
     this.onActivity();
+    this.http?.wake();
   };
 
   /**
@@ -321,6 +466,10 @@ export class EaselProvider {
 
   private onOnline = () => {
     if (this.closed) return;
+    if (this.transport === "http") {
+      this.http?.wake();
+      return;
+    }
     const state = this.socket?.readyState;
     if (state === WebSocket.CONNECTING || state === WebSocket.OPEN) return;
     if (this.timer) clearTimeout(this.timer);
@@ -362,7 +511,7 @@ export class EaselProvider {
   }
 
   private connect() {
-    if (this.closed) return;
+    if (this.closed || this.transport === "http") return;
     this.setStatus("connecting");
     const socket = new WebSocket(this.url);
     socket.binaryType = "arraybuffer";
@@ -408,6 +557,7 @@ export class EaselProvider {
         if (encoding.length(encoder) > 1) socket.send(encoding.toUint8Array(encoder));
         if (syncType === syncProtocol.messageYjsSyncStep2 && !socketSynced) {
           socketSynced = true;
+          this.socketFailures = 0;
           if (this.syncTimer) clearTimeout(this.syncTimer);
           this.syncTimer = null;
           this.healthyTimer = setTimeout(() => {
@@ -452,8 +602,15 @@ export class EaselProvider {
         this.halt(event.reason || WORKSPACE_UNAVAILABLE);
         return;
       }
-      if (!this.opened && typeof navigator !== "undefined" && navigator.onLine !== false)
-        void this.probeAccess();
+      const online = typeof navigator === "undefined" || navigator.onLine !== false;
+      // What a blocking proxy looks like: the upgrade never completes, or it does and the
+      // frames never arrive. A socket that opens and later drops is a blip, not a block.
+      if (!this.opened || (!socketSynced && event.code === CLOSE_SYNC_TIMEOUT))
+        this.socketFailures++;
+      if (online && this.socketFailures >= FAILURES_BEFORE_PROBE) {
+        // Probing also checks access, which is what a lone failed open used to do.
+        void this.detectBlocked();
+      } else if (!this.opened && online) void this.probeAccess();
       this.setStatus("disconnected");
       this.retries++;
       this.timer = setTimeout(() => {
@@ -477,6 +634,9 @@ export class EaselProvider {
   destroy() {
     this.closed = true;
     this.clearTimers();
+    this.stopHttp();
+    this.offHealth?.();
+    this.offHealth = null;
     if (this.awarenessTimer) clearTimeout(this.awarenessTimer);
     this.awarenessTimer = null;
     if (this.checkTimer) clearInterval(this.checkTimer);
@@ -487,6 +647,7 @@ export class EaselProvider {
     if (typeof window !== "undefined") {
       window.removeEventListener("beforeunload", this.onUnload);
       window.removeEventListener("online", this.onOnline);
+      window.removeEventListener("pagehide", this.onPageHide);
       for (const type of ACTIVITY_EVENTS) window.removeEventListener(type, this.onActivity);
       if (typeof document !== "undefined")
         document.removeEventListener("visibilitychange", this.onVisibility);

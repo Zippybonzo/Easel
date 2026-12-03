@@ -1,5 +1,6 @@
 import handler from "../.open-next/worker.js";
 import { type EaselEnv, runWithEnv } from "../src/server/cf";
+import { handleCollab, isCollabRoute } from "../src/server/collab/http-sync";
 import { runScheduled } from "../src/server/cron";
 import { AgentRun as AgentRunDO } from "../src/server/durable-objects/agent-run";
 import { MailStream as MailStreamDO } from "../src/server/durable-objects/mail-stream";
@@ -12,7 +13,10 @@ import type { Job } from "../src/server/queue/types";
 import { handleWebSocket, isWebSocketRoute } from "../src/server/ws";
 
 function serve(request: Request, env: EaselEnv, ctx: ExecutionContext): Promise<Response> {
-  if (isWebSocketRoute(new URL(request.url))) return handleWebSocket(request, env, ctx);
+  const url = new URL(request.url);
+  if (isWebSocketRoute(url)) return handleWebSocket(request, env, ctx);
+  // The HTTP fallback for collaboration (and its socket probe), kept out of Next.js.
+  if (isCollabRoute(url)) return handleCollab(request, env, ctx);
   return handler.fetch(request as never, env as never, ctx) as Promise<Response>;
 }
 

@@ -19,6 +19,8 @@ const SCHEMA = [
   `CREATE TABLE IF NOT EXISTS page_documents (page_id TEXT PRIMARY KEY, snapshot_json TEXT, yjs_state BLOB, plain_text TEXT, snapshot_version TEXT, updated_at TEXT)`,
   `CREATE TABLE IF NOT EXISTS workspace_members (workspace_id TEXT, user_id TEXT, status TEXT, PRIMARY KEY (workspace_id, user_id))`,
   `CREATE TABLE IF NOT EXISTS page_block_index (page_id TEXT, block_id TEXT, block_type TEXT, ref_page_id TEXT, ref_database_id TEXT, ref_view_id TEXT, ref_file_id TEXT, PRIMARY KEY (page_id, block_id))`,
+  `CREATE TABLE IF NOT EXISTS room_occupancy (room_id TEXT PRIMARY KEY NOT NULL, since TEXT NOT NULL)`,
+  `CREATE TABLE IF NOT EXISTS page_http_updates (seq INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, page_id TEXT NOT NULL, bytes BLOB NOT NULL, user_id TEXT, created_at TEXT NOT NULL)`,
   `CREATE TABLE IF NOT EXISTS page_reminders (page_id TEXT NOT NULL, block_id TEXT NOT NULL, mention_key TEXT NOT NULL, user_id TEXT NOT NULL, remind_at TEXT NOT NULL, workspace_id TEXT NOT NULL, sent_at TEXT, PRIMARY KEY (page_id, mention_key))`,
 ];
 

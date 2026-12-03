@@ -123,6 +123,55 @@ Next.js. Each runs inside `runWithEnv` (`src/server/cf.ts`), an `AsyncLocalStora
 carries that invocation's env and execution context, so concurrent handlers in one isolate
 never see each other's bindings.
 
+### Without WebSockets
+
+Some networks (corporate proxies, a few antivirus suites) block WebSocket upgrades outright. The
+client notices when two page sockets in a row never open (or open but never finish syncing),
+then opens a probe socket to `/collab/probe`, which the Worker answers itself with an echo and
+never touches an object. If the probe also fails while a plain fetch to the page succeeds, the
+browser is marked blocked in `localStorage` (`easel:ws-blocked`, six hours, shared by every tab)
+and pages, rooms and the workspace socket switch to HTTP. A blocked browser re-probes at most
+every ten minutes and switches every tab back once a probe gets through (`src/lib/ws-health.ts`).
+
+Pages talk to `POST /collab/page/<id>` with a small binary frame (`src/lib/collab-http.ts`): the
+client's state vector, any unsent update, its awareness and a flag saying whether it wants the
+object. The Worker reads the page's state in one D1 batch (workspace status, lock, whether a
+socket is on the page, how many other HTTP clients are present, a revision) and decides:
+
+- **Alone.** Nobody else is on the page, so the object is left asleep. Edits are saved by the
+  Worker itself (`src/server/collab/http-save.ts`): the update is appended to
+  `page_http_updates`, and the snapshot, plain text, block index, reminders, versions and
+  `index_page` job are derived the same way the object derives them. The Worker never writes
+  `yjs_state`; when the object next loads it merges the pending rows and deletes them in the
+  same batch as its next snapshot, so the two writers never race. A page with no `yjs_state`
+  yet is seeded once through the object. Polls that bring nothing and find an unchanged
+  revision return without touching the document.
+- **Someone else is here** (a socket, or another HTTP client seen in the last 150s). Edits and
+  the occasional full sync go through the object's `/http-sync`, which applies the update,
+  relays it to sockets, returns the diff and other people's cursors, and remembers the HTTP
+  client for 90s so it keeps the document loaded only while someone is actually syncing.
+
+Cadence (`src/editor/collab/http-sync.ts`):
+
+| State | Saves | Polls |
+|---|---|---|
+| Alone | 4s after typing stops, at least every 20s while it doesn't | Worker only, every 30s (120s once idle) |
+| Collaborating, active in the last 30s | 0.8s debounce, 2.5s max | object every 4s |
+| Collaborating, quiet up to 3 min | same | object every 12s |
+| Collaborating, quieter | same | Worker-only revision check every 20s, an object sync at least once a minute |
+| Collaborating, idle | same | Worker only, every 60s |
+| Hidden | unsaved edits sent at once | nothing |
+
+A presence heartbeat goes to `http_presence` every 50s (the first ~20s in, so hover-prefetched
+connections leave nothing behind), and closing the tab sends a keepalive goodbye with anything
+unsaved. Two people collaborating over HTTP see each other's edits within a few seconds and each
+other's cursors at the object poll rate.
+
+Rooms poll `POST /collab/room/<id>` every 15s (60s idle) for a revision in `room_revs`, bumped by
+`publishRoomDelta` only when an HTTP listener is present, and refetch on change. The workspace
+socket is skipped and the sidebar refreshes when the tab becomes visible. Live room cursors and
+workspace presence are not available over HTTP.
+
 ## Computed values
 
 Formula and rollup results are persisted in `property_values` like any other value. A write
@@ -199,6 +248,9 @@ object, so the rules below keep idle-but-open tabs quiet as well.
 | Data delta publish | Costs a Durable Object `fetch` only while the room is occupied, when the object is resident anyway. An unoccupied room costs no wake. The writer's own tab does not receive its echo. | `publishRoomDelta` |
 | Room ping | Same auto-answered `"ping"` every 30s. | `RoomClient` |
 | Pages-changed signal | One `WorkspacePresence` wake per coalesced burst of page mutations (250ms window), sent to every workspace socket. No state kept. | `notifyPagesChanged` |
+| HTTP fallback, alone | Worker and D1 only: no object request or duration at all. A save is one D1 batch plus the derived writes; an empty poll is one D1 batch. | `soloSync` |
+| HTTP fallback, collaborating | Object requests at the adaptive cadence above, falling to a Worker-only revision check and at most one object sync a minute when quiet, and none while hidden or idle. The object keeps the document only while an HTTP client synced in the last 90s. | `HttpSync.plan`, `PageDocument.httpSync` |
+| Page occupancy | Two D1 writes per page session (first socket, last close), written alongside the document load so an HTTP saver stops when a socket arrives. Never re-asserted. | `PageDocument` |
 | Rate limiter | Memory-only, pruned lazily on the request path; no prune alarm (it used to wake each limiter shard every minute while any bucket lived). | `rate-limiter.ts` |
 
 Rough effect for one page open in two idle visible tabs: before, each tab renewed every 15s,
