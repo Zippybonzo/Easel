@@ -32,8 +32,8 @@ async function join(roomId: string, userId: string) {
   socket.accept();
   const inbox: Record<string, unknown>[] = [];
   let closed: number | null = null;
-  socket.addEventListener("message", (e) => inbox.push(JSON.parse(e.data as string)));
-  socket.addEventListener("close", (e) => {
+  socket.addEventListener("message", (e: MessageEvent) => inbox.push(JSON.parse(e.data as string)));
+  socket.addEventListener("close", (e: CloseEvent) => {
     closed = e.code;
   });
   return { socket, inbox, closed: () => closed };

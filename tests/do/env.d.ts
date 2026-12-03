@@ -5,6 +5,8 @@ declare module "cloudflare:test" {
     PAGE_DOC: DurableObjectNamespace;
     PRESENCE: DurableObjectNamespace;
     MAIL_STREAM: DurableObjectNamespace;
+    CHAT_ROOM: DurableObjectNamespace;
+    CHAT_HUB: DurableObjectNamespace;
     DB: D1Database;
     FILES: R2Bucket;
     CACHE: KVNamespace;

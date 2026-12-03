@@ -385,7 +385,9 @@ function PeoplePicker({
             </button>
           ))
         ) : (
-          <div className="p-3 text-[13px] text-[var(--text-tertiary)]">Nobody by that name.</div>
+          <div className="p-3 text-[13px] text-[var(--text-tertiary)]">
+            {q.trim() ? "Nobody by that name." : "Everyone’s already in here."}
+          </div>
         )}
       </div>
     </div>
@@ -490,15 +492,19 @@ export function AddPeopleDialog({
   open: boolean;
   onOpenChange: (open: boolean) => void;
   room: ChatRoomSummary;
-  onAdded: () => void;
+  /** With a room when adding to a DM started a new group (a DM stays between two people). */
+  onAdded: (group?: ChatRoomSummary) => void;
 }) {
   const { toast } = useToast();
   const [selected, setSelected] = useState<ChatPerson[]>([]);
+  const [name, setName] = useState("");
+  const dm = room.kind === "dm";
   const [busy, setBusy] = useState(false);
   const [existing, setExisting] = useState<Set<string>>(new Set());
   useEffect(() => {
     if (!open) return;
     setSelected([]);
+    setName("");
     apiGet<{ members: { id: string }[] }>(`/api/chat/rooms/${room.id}/members`)
       .then((res) => setExisting(new Set(res.members.map((m) => m.id))))
       .catch(() => {});
@@ -507,6 +513,17 @@ export function AddPeopleDialog({
   const add = async () => {
     setBusy(true);
     try {
+      if (dm) {
+        // Like Slack: the DM stays as it is, and the three (or more) of you get a new group.
+        const res = await apiPost<{ room: ChatRoomSummary }>("/api/chat/rooms", {
+          kind: "group",
+          members: [...room.members.map((m) => m.id), ...selected.map((p) => p.id)],
+          name: name.trim() || null,
+        });
+        onOpenChange(false);
+        onAdded(res.room);
+        return;
+      }
       await apiPost(`/api/chat/rooms/${room.id}/members`, { userIds: selected.map((p) => p.id) });
       toast(
         selected.length === 1 ? `Added ${selected[0]!.name}` : `Added ${selected.length} people`,
@@ -525,11 +542,19 @@ export function AddPeopleDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent maxWidth={480}>
         <DialogHeader
-          title={`Add people to ${room.kind === "channel" ? `#${room.name}` : roomLabel(room)}`}
+          title={
+            dm
+              ? `Start a group with ${roomLabel(room)}`
+              : `Add people to ${room.kind === "channel" ? `#${room.name}` : roomLabel(room)}`
+          }
           description={
-            room.kind === "channel" && (room.teamspaceId || room.minRole === "admin")
-              ? "Only people who pass the channel’s rules can be added."
-              : undefined
+            dm
+              ? "Your direct message stays just the two of you; this starts a new group."
+              : room.kind === "channel" && (room.teamspaceId || room.minRole === "admin")
+                ? "Only people who pass the channel’s rules can be added."
+                : room.kind === "group"
+                  ? "They’ll see the whole conversation so far."
+                  : undefined
           }
         />
         <DialogBody>
@@ -537,8 +562,22 @@ export function AddPeopleDialog({
             selected={selected}
             onChange={setSelected}
             exclude={existing}
-            max={room.kind === "group" ? Math.max(0, CHAT_GROUP_MAX - room.memberCount) : 100}
+            max={
+              room.kind === "channel"
+                ? 100
+                : Math.max(0, CHAT_GROUP_MAX - (dm ? 2 : room.memberCount))
+            }
           />
+          {dm && selected.length ? (
+            <div className="easel-chat-arrive mt-3">
+              <Input
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                placeholder="Name the group (optional)"
+                maxLength={80}
+              />
+            </div>
+          ) : null}
         </DialogBody>
         <DialogFooter>
           <Button variant="subtle" onClick={() => onOpenChange(false)}>
@@ -550,7 +589,7 @@ export function AddPeopleDialog({
             loading={busy}
             onClick={() => void add()}
           >
-            Add
+            {dm ? "Start group" : "Add"}
           </Button>
         </DialogFooter>
       </DialogContent>

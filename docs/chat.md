@@ -11,8 +11,12 @@ Chat belongs to a workspace's **members**. Guests have none, the same as Mail.
 | Kind      | Who's in it                                                   | Name                      |
 | --------- | ------------------------------------------------------------- | ------------------------- |
 | `channel` | Anyone who passes its gates (public) or is added (private)    | `#lower-case-slug`, unique |
-| `group`   | The people added; anyone in it can add more                   | Optional; else the names   |
+| `group`   | The people added; anyone in it can add more (up to 9 others)  | Optional; else the names   |
 | `dm`      | Exactly two people. One per pair (`dm_key`), opening it twice reuses it | The other person  |
+
+Anyone in a group can bring more people in (**Add people** in the header, the members panel
+or the room's intro); they see the conversation so far. Adding people to a **DM** starts a new
+group with everyone in it, as Slack does, so the DM itself stays between the two of you.
 
 **Gates** (channels only, `src/server/chat/access.ts`). A channel can require a workspace role
 (`min_role`: member or admin) and access to a teamspace at a level (`teamspace_id` +

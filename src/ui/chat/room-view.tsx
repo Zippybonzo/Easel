@@ -349,6 +349,9 @@ export function RoomView({ roomId, focusId }: { roomId: string; focusId?: string
             return rest;
           });
           if (!atBottomRef.current && m.authorId !== me) setNewBelow((n) => n + 1);
+          // Joins, leaves, renames and agents coming and going all post a system line: the
+          // header (member count, name, topic) follows them.
+          if (m.kind === "system") void loadSummary();
           chat.patchRoom(roomId, {
             lastSeq: Math.max(m.seq, chat.room(roomId)?.lastSeq ?? 0),
             lastMessageAt: m.createdAt,
@@ -670,6 +673,22 @@ export function RoomView({ roomId, focusId }: { roomId: string; focusId?: string
     if (mine) setEditing(mine.id);
   };
 
+  // Opening a room puts the caret in its composer, as chat apps do, unless you're on a touch
+  // screen (where it would raise the keyboard) or typing somewhere else already.
+  const canWrite = !!room?.joined && !!room.canPost;
+  useEffect(() => {
+    if (!canWrite || window.matchMedia("(pointer: coarse)").matches) return;
+    const timer = setTimeout(() => {
+      const el = document.activeElement as HTMLElement | null;
+      const busy =
+        el &&
+        (el.matches("input, textarea, select, [contenteditable='true']") ||
+          el.closest("[role='dialog']"));
+      if (!busy) composerRef.current?.focus();
+    }, 60);
+    return () => clearTimeout(timer);
+  }, [canWrite]);
+
   const join = async () => {
     try {
       const res = await apiPost<{ room: ChatRoomSummary }>(`/api/chat/rooms/${roomId}/join`);
@@ -797,6 +816,14 @@ export function RoomView({ roomId, focusId }: { roomId: string; focusId?: string
               >
                 <Pin size={16} />
               </HeaderButton>
+              {room && room.kind !== "channel" && room.joined ? (
+                <HeaderButton
+                  label={room.kind === "dm" ? "Start a group" : "Add people"}
+                  onClick={() => setDialog("people")}
+                >
+                  <UserPlus size={16} />
+                </HeaderButton>
+              ) : null}
               {room && room.kind !== "dm" ? (
                 <HeaderButton
                   label="Members"
@@ -1007,7 +1034,11 @@ export function RoomView({ roomId, focusId }: { roomId: string; focusId?: string
             open={dialog === "people"}
             onOpenChange={(o) => setDialog(o ? "people" : null)}
             room={room}
-            onAdded={() => void loadSummary()}
+            onAdded={(group) => {
+              if (!group) return void loadSummary();
+              chat.upsertRoom(group);
+              router.push(chat.href(group.id));
+            }}
           />
           <AgentsDialog
             open={dialog === "agents"}
@@ -1104,9 +1135,9 @@ function RoomIntro({
             : "This is the start of this group conversation. Only the people in it can see it."}
       </p>
       <div className="mt-4 flex flex-wrap gap-2">
-        {room.kind !== "dm" ? (
+        {room.joined ? (
           <Button variant="outline" size="sm" onClick={onAddPeople}>
-            <UserPlus size={14} /> Add people
+            <UserPlus size={14} /> {room.kind === "dm" ? "Start a group" : "Add people"}
           </Button>
         ) : null}
         {room.kind !== "dm" ? (
