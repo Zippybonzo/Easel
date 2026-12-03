@@ -6,5 +6,6 @@ CREATE TABLE `chat_agent_runs` (
 	`agent_id` text NOT NULL,
 	`reply_to` text NOT NULL,
 	`started_at` text NOT NULL,
+	`activity` text,
 	PRIMARY KEY(`room_id`, `agent_id`, `reply_to`)
 );

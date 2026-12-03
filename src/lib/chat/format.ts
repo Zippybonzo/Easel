@@ -2,26 +2,70 @@ import { CHANNEL_NAME_MAX, type ChatPerson, type ChatRoomKind } from "./types";
 
 /**
  * How a message body names things. Bodies are Markdown-ish text; a mention is a token that
- * survives renames: `<@userId>`, `<@agent:id>` (`easel` is Easel Agent) and `<#roomId>`.
- * The composer writes tokens, the renderer draws them as chips, and the server reads them to
- * decide whom to ping and which agents to wake.
+ * survives renames: `<@userId>`, `<@agent:id>` (`easel` is Easel Agent), `<@page:pageId>`,
+ * `<#roomId>`, and the room-wide `<!here>` / `<!channel>`. The composer writes tokens, the
+ * renderer draws them as chips (a page's title is looked up for each reader, so nobody learns
+ * the name of a page they can't open), and the server reads them to decide whom to ping and
+ * which agents to wake.
  */
-export const MENTION_TOKEN = /<(@agent:|@|#)([A-Za-z0-9_-]{1,40})>/g;
+export const MENTION_TOKEN = /<(@agent:|@page:|@|#|!)([A-Za-z0-9_-]{1,40})>/g;
 
-export type BodyMentions = { users: string[]; agents: string[]; rooms: string[] };
+/** A workspace's own emoji, Discord style: `<:name:fileId>`. */
+export const CUSTOM_EMOJI_TOKEN = /<:([A-Za-z0-9_+-]{1,32}):([A-Za-z0-9_-]{8,40})>/g;
+/** An icon from Easel's icon set, optionally coloured: `<icon:Rocket>`, `<icon:Rocket:blue>`. */
+export const ICON_TOKEN = /<icon:([A-Za-z0-9-]{1,48})(?::([a-z]{1,12}))?>/g;
+
+export const ICON_COLORS = [
+  "gray",
+  "brown",
+  "orange",
+  "yellow",
+  "green",
+  "blue",
+  "purple",
+  "pink",
+  "red",
+] as const;
+
+export type Broadcast = "here" | "channel";
+
+/** `<!everyone>` is accepted as Discord's name for `<!channel>`. */
+export const broadcastOf = (id: string): Broadcast | null =>
+  id === "here" ? "here" : id === "channel" || id === "everyone" ? "channel" : null;
+
+export type BodyMentions = {
+  users: string[];
+  agents: string[];
+  rooms: string[];
+  pages: string[];
+  /** The widest room-wide ping in the body, if any. */
+  broadcast: Broadcast | null;
+};
 
 export function parseMentions(body: string): BodyMentions {
   const users = new Set<string>();
   const agents = new Set<string>();
   const rooms = new Set<string>();
+  const pages = new Set<string>();
+  let broadcast: Broadcast | null = null;
   for (const match of body.matchAll(MENTION_TOKEN)) {
     const [, kind, id] = match;
     if (!id) continue;
     if (kind === "@") users.add(id);
     else if (kind === "@agent:") agents.add(id);
-    else rooms.add(id);
+    else if (kind === "@page:") pages.add(id);
+    else if (kind === "!") {
+      const wide = broadcastOf(id);
+      if (wide === "channel" || (wide === "here" && !broadcast)) broadcast = wide;
+    } else rooms.add(id);
   }
-  return { users: [...users], agents: [...agents], rooms: [...rooms] };
+  return {
+    users: [...users],
+    agents: [...agents],
+    rooms: [...rooms],
+    pages: [...pages],
+    broadcast,
+  };
 }
 
 /** A channel name the way Slack and Discord write them: lower case, dashes, no spaces. */
@@ -42,17 +86,29 @@ type Names = {
   person?: (id: string) => string | null | undefined;
   agent?: (id: string) => string | null | undefined;
   room?: (id: string) => string | null | undefined;
+  page?: (id: string) => string | null | undefined;
 };
 
 /** The body as plain words (mentions spelled out, Markdown marks dropped), for previews. */
-export function plainBody(body: string, names: Names = {}): string {
+export function plainBody(
+  body: string,
+  names: Names = {},
+  /** For the search index: spoilers are words too. For previews they stay hidden. */
+  opts: { spoilers?: boolean } = {},
+): string {
   return body
     .replace(MENTION_TOKEN, (_m, kind: string, id: string) => {
       if (kind === "@") return `@${names.person?.(id) ?? "someone"}`;
       if (kind === "@agent:")
         return `@${names.agent?.(id) ?? (id === "easel" ? "Easel Agent" : "agent")}`;
+      if (kind === "@page:") return names.page?.(id) ?? "a page";
+      if (kind === "!") return `@${broadcastOf(id) ?? id}`;
       return `#${names.room?.(id) ?? "channel"}`;
     })
+    .replace(CUSTOM_EMOJI_TOKEN, ":$1:")
+    .replace(ICON_TOKEN, "")
+    .replace(/\|\|([^|]+)\|\|/g, opts.spoilers ? "$1" : "(spoiler)")
+    .replace(/^(?:#{1,3}|-#|>>>)\s+/gm, "")
     .replace(/```[\w+#.-]*\n?([\s\S]*?)```/g, "$1")
     .replace(/`([^`]+)`/g, "$1")
     .replace(/\*\*([^*]+)\*\*/g, "$1")
@@ -121,3 +177,19 @@ export function dayLabel(iso: string, now = new Date()): string {
 
 export const timeLabel = (iso: string): string =>
   new Date(iso).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
+
+const EMOJI_ONLY =
+  /^(?:(?:\p{Extended_Pictographic}|\p{Regional_Indicator})(?:️|‍\p{Extended_Pictographic}|\p{Emoji_Modifier}|\p{Regional_Indicator})*\s*){0,6}$/u;
+const PICTURES =
+  /<:[A-Za-z0-9_+-]{1,32}:[A-Za-z0-9_-]{8,40}>|<icon:[A-Za-z0-9-]{1,48}(?::[a-z]{1,12})?>/g;
+
+/** Up to six emoji (Unicode or the workspace's own) and nothing else: shown large. */
+export function isJumbo(body: string): boolean {
+  const text = body.trim();
+  if (!text || text.length > 400) return false;
+  const pictures = text.match(PICTURES)?.length ?? 0;
+  const rest = text.replace(PICTURES, "").replace(/\s+/g, "");
+  if (pictures > 6) return false;
+  const emoji = rest.match(/\p{Extended_Pictographic}/gu)?.length ?? 0;
+  return pictures + emoji > 0 && pictures + emoji <= 6 && EMOJI_ONLY.test(rest);
+}

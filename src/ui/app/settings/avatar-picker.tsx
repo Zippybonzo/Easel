@@ -6,7 +6,7 @@ import { Button } from "@/ui/button";
 import { ImagePlus } from "@/ui/icons";
 import { useToast } from "@/ui/toast";
 import { useRouter } from "next/navigation";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 const SIZE = 256;
 
@@ -59,6 +59,8 @@ export function ProfilePicture({
   children: React.ReactNode;
 }) {
   const [src, setSrc] = useState(user.avatarUrl);
+  // Another copy of this screen (or the server, after a refresh) may know a newer picture.
+  useEffect(() => setSrc(user.avatarUrl), [user.avatarUrl]);
   const [busy, setBusy] = useState(false);
   const input = useRef<HTMLInputElement>(null);
   const { toast } = useToast();

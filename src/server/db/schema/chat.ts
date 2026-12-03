@@ -131,6 +131,8 @@ export const chatAgentRuns = sqliteTable(
     agentId: text("agent_id").notNull(),
     replyTo: text("reply_to").notNull(),
     startedAt: text("started_at").notNull(),
+    /** What it is doing right now ("Searching the workspace for “Q3”"), while it works. */
+    activity: text("activity"),
   },
   (t) => [primaryKey({ columns: [t.roomId, t.agentId, t.replyTo] })],
 );

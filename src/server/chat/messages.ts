@@ -1,4 +1,13 @@
-import { type BodyMentions, excerpt, ftsQuery, parseMentions, plainBody } from "@/lib/chat/format";
+import {
+  type BodyMentions,
+  CUSTOM_EMOJI_TOKEN,
+  MENTION_TOKEN,
+  broadcastOf,
+  excerpt,
+  ftsQuery,
+  parseMentions,
+  plainBody,
+} from "@/lib/chat/format";
 import {
   CHAT_BODY_MAX,
   CHAT_PAGE_SIZE,
@@ -17,7 +26,7 @@ import { all, first, raw } from "../db/client";
 import { chunked, placeholders } from "../db/in-list";
 import { type ChatCtx, type GateCache, type RoomRow, requireRoom, roomAccess } from "./access";
 import { activeWorkspaceMembers, agentsById, peopleById } from "./directory";
-import { later, publishToRoom, publishUnread } from "./realtime";
+import { later, liveMembers, publishToRoom, publishUnread } from "./realtime";
 
 type MessageRow = {
   id: string;
@@ -38,7 +47,54 @@ const MESSAGE_COLUMNS =
   "m.id, m.room_id, m.seq, m.author_id, m.agent_id, m.kind, m.body, m.reply_to_id, m.created_at, m.edited_at, m.deleted_at, m.pinned_at";
 
 const MAX_REACTION_KINDS = 20;
-const EMOJI = /^[^\s<>"'`]{1,32}$/u;
+/** A Unicode emoji, or one of the workspace's own (`<:name:fileId>`). */
+const EMOJI = /^(?:[^\s<>"'`]{1,32}|<:[A-Za-z0-9_+-]{1,32}:[A-Za-z0-9_-]{8,40}>)$/u;
+
+/** The workspace's own emoji by file id, for checking `<:name:fileId>` tokens. */
+async function workspaceEmojiFiles(workspaceId: string, fileIds: string[]): Promise<Set<string>> {
+  const out = new Set<string>();
+  for (const part of chunked([...new Set(fileIds)])) {
+    const rows = await all<{ file_id: string }>(
+      `SELECT file_id FROM workspace_emoji WHERE workspace_id = ? AND file_id IN (${placeholders(part)})`,
+      [workspaceId, ...part],
+    );
+    for (const r of rows) out.add(r.file_id);
+  }
+  return out;
+}
+
+/**
+ * What the server keeps of a body: custom emoji that aren't this workspace's become plain
+ * `:name:`, and a room-wide ping this person may not send becomes plain words.
+ */
+async function settleBody(
+  workspaceId: string,
+  body: string,
+  mayBroadcast: (wide: "here" | "channel") => boolean,
+): Promise<string> {
+  const emojiIds = [...body.matchAll(CUSTOM_EMOJI_TOKEN)].map((m) => m[2]!);
+  const known = emojiIds.length ? await workspaceEmojiFiles(workspaceId, emojiIds) : new Set();
+  return body
+    .replace(CUSTOM_EMOJI_TOKEN, (token, name: string, fileId: string) =>
+      known.has(fileId) ? token : `:${name}:`,
+    )
+    .replace(MENTION_TOKEN, (token, kind: string, id: string) => {
+      if (kind !== "!") return token;
+      const wide = broadcastOf(id);
+      return wide && mayBroadcast(wide) ? `<!${wide}>` : `@${id}`;
+    });
+}
+
+/**
+ * Who may ping a whole room. In a DM or group every message already reaches everyone. In a
+ * channel anyone who can post may use @here (only the people around right now); @channel, which
+ * reaches everyone in it, is for its managers, or anyone while the channel is small.
+ */
+export const BROADCAST_OPEN_UP_TO = 20;
+function broadcastRule(room: RoomRow, manage: boolean, memberCount: number) {
+  return (wide: "here" | "channel") =>
+    room.kind !== "channel" || wide === "here" || manage || memberCount <= BROADCAST_OPEN_UP_TO;
+}
 
 // ---------------------------------------------------------------------------------------------
 // Reading
@@ -228,9 +284,15 @@ async function pingsFor(
   mentions: BodyMentions,
   replyTo: MessageRow | null,
   authorId: string,
+  members?: string[],
 ): Promise<string[]> {
   const ids = new Set(mentions.users);
   if (replyTo && !replyTo.agent_id && replyTo.kind === "text") ids.add(replyTo.author_id);
+  if (mentions.broadcast && members) {
+    // @here reaches the members who are around (have Easel open); @channel all of them.
+    const around = mentions.broadcast === "here" ? await liveMembers(room.workspace_id) : null;
+    for (const id of members) if (!around || around.has(id)) ids.add(id);
+  }
   ids.delete(authorId);
   if (!ids.size) return [];
   return [...(await activeWorkspaceMembers(room.workspace_id, [...ids]))];
@@ -385,10 +447,17 @@ export async function postMessage(
   ctx: ChatCtx,
   roomId: string,
   input: { body: string; replyTo?: string | null; id?: string | null },
-): Promise<{ message: ChatMessage; woken: string[] } & ChatDirectory> {
-  const body = input.body.replace(/\r\n?/g, "\n").replace(/\s+$/, "").replace(/^\n+/, "");
-  if (!body.trim()) throw badRequest("Write something first");
-  if (body.length > CHAT_BODY_MAX)
+): Promise<
+  {
+    message: ChatMessage;
+    woken: string[];
+    /** People it mentions who aren't in the room, so weren't told (the sender may add them). */
+    notInRoom: string[];
+  } & ChatDirectory
+> {
+  const typed = input.body.replace(/\r\n?/g, "\n").replace(/\s+$/, "").replace(/^\n+/, "");
+  if (!typed.trim()) throw badRequest("Write something first");
+  if (typed.length > CHAT_BODY_MAX)
     throw badRequest(`Messages can be ${CHAT_BODY_MAX} characters at most`);
   const { room, access } = await requireRoom(ctx, roomId);
   if (!access.post)
@@ -408,6 +477,7 @@ export async function postMessage(
         people: hydrated.people,
         agents: hydrated.agents,
         woken: [],
+        notInRoom: [],
       };
     }
   }
@@ -417,14 +487,24 @@ export async function postMessage(
 
   const replyTo = input.replyTo ? await loadMessage(room.id, input.replyTo) : null;
   if (input.replyTo && (!replyTo || replyTo.deleted_at)) throw badRequest("That message is gone");
+  const members = await roomMemberIds(room.id);
+  const body = await settleBody(
+    ctx.workspaceId,
+    typed,
+    broadcastRule(room, access.manage, members.length),
+  );
   const mentions = parseMentions(body);
-  const pings = await pingsFor(room, mentions, replyTo, ctx.user.id);
+  const pings = await pingsFor(room, mentions, replyTo, ctx.user.id, members);
   const named = await peopleById(mentions.users);
   const agentNames = await agentsById(ctx.workspaceId, mentions.agents);
-  const searchText = plainBody(body, {
-    person: (id) => named[id]?.name,
-    agent: (id) => agentNames[id]?.name,
-  });
+  const searchText = plainBody(
+    body,
+    { person: (id) => named[id]?.name, agent: (id) => agentNames[id]?.name },
+    { spoilers: true },
+  );
+  const inRoom = new Set(members);
+  inRoom.add(ctx.user.id);
+  const notInRoom = mentions.users.filter((id) => !inRoom.has(id) && named[id]);
 
   const row = await insertMessage({
     room,
@@ -443,7 +523,7 @@ export async function postMessage(
 
   const { wakeAgents } = await import("./agents");
   const woken = await wakeAgents({ ctx, room, message: row, mentions, replyTo });
-  return { message, ...directory, woken };
+  return { message, ...directory, woken, notInRoom };
 }
 
 export async function editMessage(
@@ -452,17 +532,24 @@ export async function editMessage(
   messageId: string,
   body: string,
 ): Promise<ChatMessage> {
-  const text = body.replace(/\r\n?/g, "\n").replace(/\s+$/, "");
-  if (!text.trim()) throw badRequest("A message can’t be empty. Delete it instead.");
-  if (text.length > CHAT_BODY_MAX)
+  const typed = body.replace(/\r\n?/g, "\n").replace(/\s+$/, "");
+  if (!typed.trim()) throw badRequest("A message can’t be empty. Delete it instead.");
+  if (typed.length > CHAT_BODY_MAX)
     throw badRequest(`Messages can be ${CHAT_BODY_MAX} characters at most`);
   const { room, access } = await requireRoom(ctx, roomId);
+  // An edit never pings a whole room: a room-wide ping only stays if the message had it.
+  const had = parseMentions((await loadMessage(room.id, messageId))?.body ?? "").broadcast;
+  const text = await settleBody(
+    ctx.workspaceId,
+    typed,
+    (wide) => had === wide || (had === "channel" && wide === "here"),
+  );
   const row = await loadMessage(room.id, messageId);
   if (!row || row.deleted_at) throw notFound("That message isn’t here any more");
   if (row.author_id !== ctx.user.id || row.agent_id || row.kind !== "text")
     throw forbidden("You can only edit your own messages");
   if (!access.see || room.archived_at) throw forbidden("This conversation is archived");
-  const mentions = parseMentions(text);
+  const mentions = { ...parseMentions(text), broadcast: null };
   const replyTo = row.reply_to_id ? await loadMessage(room.id, row.reply_to_id) : null;
   const pings = await pingsFor(room, mentions, replyTo, ctx.user.id);
   const named = await peopleById(mentions.users);
@@ -476,7 +563,7 @@ export async function editMessage(
       .prepare(
         "UPDATE chat_fts SET body = ? WHERE rowid = (SELECT search_rowid FROM chat_messages WHERE id = ?)",
       )
-      .bind(plainBody(text, { person: (id) => named[id]?.name }), row.id),
+      .bind(plainBody(text, { person: (id) => named[id]?.name }, { spoilers: true }), row.id),
     ...pings.map((userId) =>
       db
         .prepare(
@@ -530,6 +617,9 @@ export async function toggleReaction(
   on: boolean,
 ): Promise<ChatReaction[]> {
   if (!EMOJI.test(emoji)) throw badRequest("That isn’t an emoji");
+  const custom = /^<:[^:]+:([^>]+)>$/.exec(emoji)?.[1];
+  if (on && custom && !(await workspaceEmojiFiles(ctx.workspaceId, [custom])).has(custom))
+    throw badRequest("That emoji isn’t in this workspace any more");
   const { room, access } = await requireRoom(ctx, roomId);
   if (room.archived_at) throw forbidden("This conversation is archived");
   // Reacting is lighter than writing: anyone who can read a public channel may, as on Discord,

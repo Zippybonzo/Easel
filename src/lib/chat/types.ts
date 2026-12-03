@@ -49,7 +49,7 @@ export type ChatRoomSummary = {
   agents: string[];
   createdAt: string;
   /** Only when one room is asked for: agents working on a reply, and the message each answers. */
-  thinking?: { agentId: string; replyTo: string }[];
+  thinking?: ChatThinking[];
 };
 
 export type ChatReaction = { emoji: string; count: number; users: string[] };
@@ -112,7 +112,14 @@ export type ChatRoomEvent =
   | { t: "reactions"; id: string; reactions: ChatReaction[] }
   | { t: "pin"; id: string; pinnedAt: string | null }
   | { t: "room" }
-  | { t: "agent"; agentId: string; state: "thinking" | "done"; replyTo: string | null }
+  | {
+      t: "agent";
+      agentId: string;
+      state: "thinking" | "done";
+      replyTo: string | null;
+      /** What it is doing right now, while it works ("Searching the workspace for …"). */
+      activity?: string;
+    }
   | { t: "typing"; userId: string }
   | { t: "peers"; users: string[] };
 
@@ -136,3 +143,6 @@ export const CHAT_TOPIC_MAX = 250;
 export const CHAT_PAGE_SIZE = 50;
 /** The quick reactions offered on hover, Discord style. */
 export const QUICK_REACTIONS = ["👍", "❤️", "😂", "🎉", "👀", "🙏"] as const;
+
+/** An agent working on a reply, and what it is doing at the moment. */
+export type ChatThinking = { agentId: string; replyTo: string; activity?: string | null };

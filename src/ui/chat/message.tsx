@@ -3,6 +3,13 @@
 import { excerpt, timeLabel } from "@/lib/chat/format";
 import { type ChatMessage, QUICK_REACTIONS } from "@/lib/chat/types";
 import { cn } from "@/lib/cn";
+import {
+  ContextMenu,
+  ContextMenuContent,
+  ContextMenuItem,
+  ContextMenuSeparator,
+  ContextMenuTrigger,
+} from "@/ui/context-menu";
 import { IconPicker } from "@/ui/emoji-picker";
 import {
   ArrowLeftRight,
@@ -13,6 +20,7 @@ import {
   Pencil,
   Pin,
   PinOff,
+  Quote,
   Reply,
   SmilePlus,
   Trash2,
@@ -23,8 +31,10 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/ui/popover";
 import { Tooltip } from "@/ui/tooltip";
 import { memo, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { AgentBadge, AuthorAvatar } from "./bits";
-import { MessageBody } from "./body";
+import { EmojiGlyph, MessageBody, emojiLabel } from "./body";
+import { loadCustomEmoji } from "./emoji";
 import { toDisplay, toTokens } from "./mentions";
+import { knownPageTitle } from "./page-refs";
 import { useChat } from "./store";
 
 /** Messages from one author within this long read as one block, Discord style. */
@@ -48,6 +58,8 @@ export type MessageActions = {
   markUnread: (m: ChatMessage) => void;
   jump: (messageId: string) => void;
   copyLink: (m: ChatMessage) => void;
+  /** Quotes it in the composer (as `> …`). */
+  quote?: (m: ChatMessage) => void;
 };
 
 export const MessageRow = memo(function MessageRow({
@@ -84,9 +96,12 @@ export const MessageRow = memo(function MessageRow({
   const mine = m.authorId === me && !m.agentId;
   const [menuOpen, setMenuOpen] = useState(false);
   const [pickerOpen, setPickerOpen] = useState(false);
+  const [contextOpen, setContextOpen] = useState(false);
   const mentionsMe =
     !m.deleted &&
-    (m.body.includes(`<@${me}>`) || (m.replyTo?.authorId === me && !m.replyTo.agentId && !mine));
+    (m.body.includes(`<@${me}>`) ||
+      (!mine && /<!(here|channel|everyone)>/.test(m.body)) ||
+      (m.replyTo?.authorId === me && !m.replyTo.agentId && !mine));
 
   if (m.kind === "system") return <SystemRow message={m} me={me} fresh={fresh} />;
 
@@ -97,259 +112,366 @@ export const MessageRow = memo(function MessageRow({
     timeStyle: "short",
   });
 
+  const quick = canPost && !m.deleted && !pending;
+  const reacted = (emoji: string) =>
+    m.reactions.some((r) => r.emoji === emoji && r.users.includes(me));
+
   return (
-    <div
-      id={`m-${m.id}`}
-      data-message={m.id}
-      className={cn(
-        "easel-chat-message group/msg",
-        grouped ? "is-grouped" : "is-head",
-        fresh && "is-fresh",
-        highlight && "is-highlight",
-        mentionsMe && "is-mention",
-        (menuOpen || pickerOpen) && "is-active",
-        editing && "is-editing",
-        pending && "is-pending",
-        failed && "is-failed",
-      )}
-    >
-      {m.replyTo ? <ReplyRef reply={m.replyTo} me={me} onJump={actions.jump} /> : null}
-      <div className="flex gap-3">
-        <div className="easel-chat-gutter">
-          {grouped ? (
-            <Tooltip label={full} side="left">
-              <span className="easel-chat-stamp">{time}</span>
-            </Tooltip>
-          ) : (
-            <AuthorAvatar person={person} agent={agent} />
+    <ContextMenu onOpenChange={setContextOpen}>
+      <ContextMenuTrigger
+        asChild
+        disabled={m.deleted || editing || pending}
+        onContextMenuCapture={(event) => {
+          // Selected words or a link keep the browser's menu (copy, open in a new tab).
+          const target = event.target as Element | null;
+          const picked = window.getSelection()?.toString();
+          if (picked || target?.closest("a[href], img")) event.stopPropagation();
+        }}
+      >
+        <div
+          id={`m-${m.id}`}
+          data-message={m.id}
+          className={cn(
+            "easel-chat-message group/msg",
+            grouped ? "is-grouped" : "is-head",
+            fresh && "is-fresh",
+            highlight && "is-highlight",
+            mentionsMe && "is-mention",
+            (menuOpen || pickerOpen || contextOpen) && "is-active",
+            editing && "is-editing",
+            pending && "is-pending",
+            failed && "is-failed",
           )}
-        </div>
-        <div className="min-w-0 flex-1">
-          {grouped ? null : (
-            <div className="flex items-baseline gap-1.5 leading-[20px]">
-              <span className="truncate text-[14px] font-semibold text-[var(--text-primary)]">
-                {name}
-              </span>
-              {agent ? <AgentBadge /> : null}
-              {agent && person ? (
-                <span className="truncate text-[12px] text-[var(--text-tertiary)]">
-                  for {person.name}
-                </span>
-              ) : null}
-              <Tooltip label={full}>
-                <time
-                  dateTime={m.createdAt}
-                  className="shrink-0 text-[12px] text-[var(--text-tertiary)]"
-                >
-                  {time}
-                </time>
-              </Tooltip>
-              {m.pinnedAt ? (
-                <Pin
-                  size={12}
-                  className="shrink-0 self-center text-[var(--text-tertiary)]"
-                  aria-label="Pinned"
-                />
-              ) : null}
-            </div>
-          )}
-          {m.deleted ? (
-            <div className="text-[14px] italic text-[var(--text-tertiary)]">Message deleted</div>
-          ) : editing ? (
-            <EditBox
-              initial={m.body}
-              onCancel={() => actions.edit(null)}
-              onSave={(body) => actions.save(m, body)}
-            />
-          ) : (
-            <div className="relative">
-              <MessageBody body={m.body} me={me} />
-              {m.editedAt ? (
-                <Tooltip label={`Edited ${new Date(m.editedAt).toLocaleString()}`}>
-                  <span className="ml-1 text-[11px] text-[var(--text-tertiary)]">(edited)</span>
+        >
+          {m.replyTo ? <ReplyRef reply={m.replyTo} me={me} onJump={actions.jump} /> : null}
+          <div className="flex gap-3">
+            <div className="easel-chat-gutter">
+              {grouped ? (
+                <Tooltip label={full} side="left">
+                  <span className="easel-chat-stamp">{time}</span>
                 </Tooltip>
-              ) : null}
-              {grouped && m.pinnedAt ? (
-                <Pin
-                  size={11}
-                  className="ml-1 inline text-[var(--text-tertiary)]"
-                  aria-label="Pinned"
+              ) : (
+                <AuthorAvatar person={person} agent={agent} />
+              )}
+            </div>
+            <div className="min-w-0 flex-1">
+              {grouped ? null : (
+                <div className="flex items-baseline gap-1.5 leading-[20px]">
+                  <span className="truncate text-[14px] font-semibold text-[var(--text-primary)]">
+                    {name}
+                  </span>
+                  {agent ? <AgentBadge /> : null}
+                  {agent && person ? (
+                    <span className="truncate text-[12px] text-[var(--text-tertiary)]">
+                      for {person.name}
+                    </span>
+                  ) : null}
+                  <Tooltip label={full}>
+                    <time
+                      dateTime={m.createdAt}
+                      className="shrink-0 text-[12px] text-[var(--text-tertiary)]"
+                    >
+                      {time}
+                    </time>
+                  </Tooltip>
+                  {m.pinnedAt ? (
+                    <Pin
+                      size={12}
+                      className="shrink-0 self-center text-[var(--text-tertiary)]"
+                      aria-label="Pinned"
+                    />
+                  ) : null}
+                </div>
+              )}
+              {m.deleted ? (
+                <div className="text-[14px] italic text-[var(--text-tertiary)]">
+                  Message deleted
+                </div>
+              ) : editing ? (
+                <EditBox
+                  initial={m.body}
+                  onCancel={() => actions.edit(null)}
+                  onSave={(body) => actions.save(m, body)}
                 />
+              ) : (
+                <div className="relative">
+                  <MessageBody body={m.body} me={me} />
+                  {m.editedAt ? (
+                    <Tooltip label={`Edited ${new Date(m.editedAt).toLocaleString()}`}>
+                      <span className="ml-1 text-[11px] text-[var(--text-tertiary)]">(edited)</span>
+                    </Tooltip>
+                  ) : null}
+                  {grouped && m.pinnedAt ? (
+                    <Pin
+                      size={11}
+                      className="ml-1 inline text-[var(--text-tertiary)]"
+                      aria-label="Pinned"
+                    />
+                  ) : null}
+                </div>
+              )}
+              {failed ? (
+                <button
+                  type="button"
+                  onClick={onRetry}
+                  className="mt-0.5 text-[12px] text-[var(--danger-text)] hover:underline"
+                >
+                  Couldn’t send. Try again
+                </button>
+              ) : null}
+              {m.reactions.length && !m.deleted ? (
+                <div className="mt-1 flex flex-wrap gap-1">
+                  {m.reactions.map((r) => {
+                    const on = r.users.includes(me);
+                    const who = r.users
+                      .slice(0, 6)
+                      .map((id) => (id === me ? "You" : (chat.people[id]?.name ?? "Someone")))
+                      .join(", ");
+                    return (
+                      <Tooltip
+                        key={r.emoji}
+                        label={`${who}${r.users.length > 6 ? ` and ${r.users.length - 6} more` : ""} reacted with ${emojiLabel(r.emoji)}`}
+                      >
+                        <button
+                          type="button"
+                          disabled={!canPost}
+                          onClick={() => actions.react(m, r.emoji, !on)}
+                          className={cn("easel-chat-reaction", on && "is-on")}
+                          aria-pressed={on}
+                        >
+                          <span className="easel-chat-reaction-emoji">
+                            <EmojiGlyph emoji={r.emoji} />
+                          </span>
+                          <span key={r.count} className="easel-chat-reaction-count">
+                            {r.count}
+                          </span>
+                        </button>
+                      </Tooltip>
+                    );
+                  })}
+                  {canPost ? (
+                    <ReactionPicker
+                      open={pickerOpen}
+                      onOpenChange={setPickerOpen}
+                      onPick={(picked) => actions.react(m, reactionOf(picked), true)}
+                    >
+                      <button
+                        type="button"
+                        className="easel-chat-reaction is-add"
+                        aria-label="Add reaction"
+                      >
+                        <SmilePlus size={14} />
+                      </button>
+                    </ReactionPicker>
+                  ) : null}
+                </div>
               ) : null}
             </div>
-          )}
-          {failed ? (
-            <button
-              type="button"
-              onClick={onRetry}
-              className="mt-0.5 text-[12px] text-[var(--danger-text)] hover:underline"
-            >
-              Couldn’t send. Try again
-            </button>
-          ) : null}
-          {m.reactions.length && !m.deleted ? (
-            <div className="mt-1 flex flex-wrap gap-1">
-              {m.reactions.map((r) => {
-                const on = r.users.includes(me);
-                const who = r.users
-                  .slice(0, 6)
-                  .map((id) => (id === me ? "You" : (chat.people[id]?.name ?? "Someone")))
-                  .join(", ");
-                return (
-                  <Tooltip
-                    key={r.emoji}
-                    label={`${who}${r.users.length > 6 ? ` and ${r.users.length - 6} more` : ""} reacted with ${r.emoji}`}
-                  >
-                    <button
-                      type="button"
-                      disabled={!canPost}
-                      onClick={() => actions.react(m, r.emoji, !on)}
-                      className={cn("easel-chat-reaction", on && "is-on")}
-                      aria-pressed={on}
-                    >
-                      <span className="easel-chat-reaction-emoji">{r.emoji}</span>
-                      <span key={r.count} className="easel-chat-reaction-count">
-                        {r.count}
-                      </span>
-                    </button>
-                  </Tooltip>
-                );
-              })}
+          </div>
+
+          {m.deleted || editing || pending ? null : (
+            <div className="easel-chat-toolbar" role="toolbar" aria-label="Message actions">
+              {canPost
+                ? QUICK_REACTIONS.slice(0, 3).map((emoji) => (
+                    <Tooltip key={emoji} label={`React with ${emoji}`}>
+                      <button
+                        type="button"
+                        className="easel-chat-tool text-[15px]"
+                        onClick={() =>
+                          actions.react(
+                            m,
+                            emoji,
+                            !m.reactions.some((r) => r.emoji === emoji && r.users.includes(me)),
+                          )
+                        }
+                      >
+                        {emoji}
+                      </button>
+                    </Tooltip>
+                  ))
+                : null}
               {canPost ? (
                 <ReactionPicker
                   open={pickerOpen}
                   onOpenChange={setPickerOpen}
-                  onPick={(emoji) => actions.react(m, emoji, true)}
+                  onPick={(picked) => actions.react(m, reactionOf(picked), true)}
                 >
-                  <button
-                    type="button"
-                    className="easel-chat-reaction is-add"
-                    aria-label="Add reaction"
-                  >
-                    <SmilePlus size={14} />
+                  <button type="button" className="easel-chat-tool" aria-label="Add reaction">
+                    <SmilePlus size={16} />
                   </button>
                 </ReactionPicker>
               ) : null}
-            </div>
-          ) : null}
-        </div>
-      </div>
-
-      {m.deleted || editing || pending ? null : (
-        <div className="easel-chat-toolbar" role="toolbar" aria-label="Message actions">
-          {canPost
-            ? QUICK_REACTIONS.slice(0, 3).map((emoji) => (
-                <Tooltip key={emoji} label={`React with ${emoji}`}>
+              {canPost ? (
+                <Tooltip label="Reply">
                   <button
                     type="button"
-                    className="easel-chat-tool text-[15px]"
-                    onClick={() =>
-                      actions.react(
-                        m,
-                        emoji,
-                        !m.reactions.some((r) => r.emoji === emoji && r.users.includes(me)),
-                      )
-                    }
+                    className="easel-chat-tool"
+                    aria-label="Reply"
+                    onClick={() => actions.reply(m)}
                   >
-                    {emoji}
+                    <Reply size={16} />
                   </button>
                 </Tooltip>
-              ))
-            : null}
-          {canPost ? (
-            <ReactionPicker
-              open={pickerOpen}
-              onOpenChange={setPickerOpen}
-              onPick={(emoji) => actions.react(m, emoji, true)}
-            >
-              <button type="button" className="easel-chat-tool" aria-label="Add reaction">
-                <SmilePlus size={16} />
-              </button>
-            </ReactionPicker>
-          ) : null}
-          {canPost ? (
-            <Tooltip label="Reply">
-              <button
-                type="button"
-                className="easel-chat-tool"
-                aria-label="Reply"
-                onClick={() => actions.reply(m)}
-              >
-                <Reply size={16} />
-              </button>
-            </Tooltip>
-          ) : null}
-          {mine && canPost ? (
-            <Tooltip label="Edit">
-              <button
-                type="button"
-                className="easel-chat-tool"
-                aria-label="Edit"
-                onClick={() => actions.edit(m)}
-              >
-                <Pencil size={15} />
-              </button>
-            </Tooltip>
-          ) : null}
-          <Menu open={menuOpen} onOpenChange={setMenuOpen}>
-            <Tooltip label="More">
-              <MenuTrigger asChild>
-                <button type="button" className="easel-chat-tool" aria-label="More">
-                  <MoreHorizontal size={16} />
-                </button>
-              </MenuTrigger>
-            </Tooltip>
-            <MenuContent align="end" className="w-[210px]">
-              {canPost ? (
-                <MenuItem icon={<Reply size={15} />} onSelect={() => actions.reply(m)}>
-                  Reply
-                </MenuItem>
               ) : null}
               {mine && canPost ? (
-                <MenuItem icon={<Pencil size={15} />} onSelect={() => actions.edit(m)}>
-                  Edit message
-                </MenuItem>
+                <Tooltip label="Edit">
+                  <button
+                    type="button"
+                    className="easel-chat-tool"
+                    aria-label="Edit"
+                    onClick={() => actions.edit(m)}
+                  >
+                    <Pencil size={15} />
+                  </button>
+                </Tooltip>
               ) : null}
-              {canModerate ? (
-                <MenuItem
-                  icon={m.pinnedAt ? <PinOff size={15} /> : <Pin size={15} />}
-                  onSelect={() => actions.pin(m, !m.pinnedAt)}
-                >
-                  {m.pinnedAt ? "Unpin" : "Pin message"}
-                </MenuItem>
-              ) : null}
-              <MenuItem icon={<MailOpen size={15} />} onSelect={() => actions.markUnread(m)}>
-                Mark unread
-              </MenuItem>
-              <MenuSeparator />
-              <MenuItem
-                icon={<Copy size={15} />}
-                onSelect={() => void navigator.clipboard?.writeText(m.body)}
-              >
-                Copy text
-              </MenuItem>
-              <MenuItem icon={<LinkIcon size={15} />} onSelect={() => actions.copyLink(m)}>
-                Copy link
-              </MenuItem>
-              {mine || canModerate ? (
-                <>
+              <Menu open={menuOpen} onOpenChange={setMenuOpen}>
+                <Tooltip label="More">
+                  <MenuTrigger asChild>
+                    <button type="button" className="easel-chat-tool" aria-label="More">
+                      <MoreHorizontal size={16} />
+                    </button>
+                  </MenuTrigger>
+                </Tooltip>
+                <MenuContent align="end" className="w-[210px]">
+                  {canPost ? (
+                    <MenuItem icon={<Reply size={15} />} onSelect={() => actions.reply(m)}>
+                      Reply
+                    </MenuItem>
+                  ) : null}
+                  {mine && canPost ? (
+                    <MenuItem icon={<Pencil size={15} />} onSelect={() => actions.edit(m)}>
+                      Edit message
+                    </MenuItem>
+                  ) : null}
+                  {canPost && actions.quote ? (
+                    <MenuItem icon={<Quote size={15} />} onSelect={() => actions.quote?.(m)}>
+                      Quote
+                    </MenuItem>
+                  ) : null}
+                  {canModerate ? (
+                    <MenuItem
+                      icon={m.pinnedAt ? <PinOff size={15} /> : <Pin size={15} />}
+                      onSelect={() => actions.pin(m, !m.pinnedAt)}
+                    >
+                      {m.pinnedAt ? "Unpin" : "Pin message"}
+                    </MenuItem>
+                  ) : null}
+                  <MenuItem icon={<MailOpen size={15} />} onSelect={() => actions.markUnread(m)}>
+                    Mark unread
+                  </MenuItem>
                   <MenuSeparator />
                   <MenuItem
-                    destructive
-                    icon={<Trash2 size={15} />}
-                    onSelect={() => actions.remove(m)}
+                    icon={<Copy size={15} />}
+                    onSelect={() => void navigator.clipboard?.writeText(copyText(m.body, chat))}
                   >
-                    Delete message
+                    Copy text
                   </MenuItem>
-                </>
-              ) : null}
-            </MenuContent>
-          </Menu>
+                  <MenuItem icon={<LinkIcon size={15} />} onSelect={() => actions.copyLink(m)}>
+                    Copy link
+                  </MenuItem>
+                  {mine || canModerate ? (
+                    <>
+                      <MenuSeparator />
+                      <MenuItem
+                        destructive
+                        icon={<Trash2 size={15} />}
+                        onSelect={() => actions.remove(m)}
+                      >
+                        Delete message
+                      </MenuItem>
+                    </>
+                  ) : null}
+                </MenuContent>
+              </Menu>
+            </div>
+          )}
         </div>
-      )}
-    </div>
+      </ContextMenuTrigger>
+      <ContextMenuContent className="w-[230px]">
+        {quick ? (
+          <div className="flex items-center justify-between gap-0.5 px-1.5 pb-1 pt-1">
+            {QUICK_REACTIONS.slice(0, 6).map((emoji) => (
+              <ContextMenuItem
+                key={emoji}
+                className="easel-chat-context-emoji"
+                onSelect={() => actions.react(m, emoji, !reacted(emoji))}
+              >
+                {emoji}
+              </ContextMenuItem>
+            ))}
+          </div>
+        ) : null}
+        {quick ? (
+          <ContextMenuItem icon={<SmilePlus size={15} />} onSelect={() => setPickerOpen(true)}>
+            Add reaction
+          </ContextMenuItem>
+        ) : null}
+        {canPost ? (
+          <ContextMenuItem icon={<Reply size={15} />} onSelect={() => actions.reply(m)}>
+            Reply
+          </ContextMenuItem>
+        ) : null}
+        {canPost && actions.quote ? (
+          <ContextMenuItem icon={<Quote size={15} />} onSelect={() => actions.quote?.(m)}>
+            Quote
+          </ContextMenuItem>
+        ) : null}
+        {mine && canPost ? (
+          <ContextMenuItem icon={<Pencil size={15} />} onSelect={() => actions.edit(m)}>
+            Edit message
+          </ContextMenuItem>
+        ) : null}
+        {canModerate ? (
+          <ContextMenuItem
+            icon={m.pinnedAt ? <PinOff size={15} /> : <Pin size={15} />}
+            onSelect={() => actions.pin(m, !m.pinnedAt)}
+          >
+            {m.pinnedAt ? "Unpin" : "Pin message"}
+          </ContextMenuItem>
+        ) : null}
+        <ContextMenuItem icon={<MailOpen size={15} />} onSelect={() => actions.markUnread(m)}>
+          Mark unread
+        </ContextMenuItem>
+        <ContextMenuSeparator />
+        <ContextMenuItem
+          icon={<Copy size={15} />}
+          onSelect={() => void navigator.clipboard?.writeText(copyText(m.body, chat))}
+        >
+          Copy text
+        </ContextMenuItem>
+        <ContextMenuItem icon={<LinkIcon size={15} />} onSelect={() => actions.copyLink(m)}>
+          Copy link
+        </ContextMenuItem>
+        {mine || canModerate ? (
+          <>
+            <ContextMenuSeparator />
+            <ContextMenuItem
+              destructive
+              icon={<Trash2 size={15} />}
+              onSelect={() => actions.remove(m)}
+            >
+              Delete message
+            </ContextMenuItem>
+          </>
+        ) : null}
+      </ContextMenuContent>
+    </ContextMenu>
   );
 });
+
+/** A message as words someone would paste elsewhere: names, not tokens. */
+function copyText(body: string, chat: ReturnType<typeof useChat>): string {
+  return toDisplay(body, {
+    person: (id) => chat.people[id]?.name,
+    agent: (id) => chat.agents[id]?.name,
+    room: (id) => chat.room(id)?.name ?? undefined,
+    page: (id) => knownPageTitle(id),
+  }).text;
+}
+
+const reactionOf = (picked: PickedEmoji) =>
+  picked.kind === "native" ? picked.emoji : picked.token;
 
 function ReplyRef({
   reply,
@@ -432,15 +554,26 @@ function SystemRow({
   );
 }
 
+/** What the picker hands back: a Unicode emoji, or a token with the words that stand for it. */
+export type PickedEmoji =
+  | { kind: "native"; emoji: string }
+  | { kind: "custom" | "icon"; label: string; token: string };
+
+/**
+ * The emoji picker (with the workspace's own emoji). `withIcons` adds Easel's icon set, for
+ * messages; reactions are emoji only.
+ */
 export function ReactionPicker({
   open,
   onOpenChange,
   onPick,
+  withIcons,
   children,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  onPick: (emoji: string) => void;
+  onPick: (picked: PickedEmoji) => void;
+  withIcons?: boolean;
   children: React.ReactNode;
 }) {
   return (
@@ -448,11 +581,27 @@ export function ReactionPicker({
       <PopoverTrigger asChild>{children}</PopoverTrigger>
       <PopoverContent align="end" side="top" className="w-[352px] p-0">
         <IconPicker
-          allowedTabs={["Emoji"]}
+          allowedTabs={withIcons ? ["Emoji", "Icons"] : ["Emoji"]}
           onChange={(icon) => {
             if (icon?.type === "emoji") {
-              onPick(icon.emoji);
+              onPick({ kind: "native", emoji: icon.emoji });
               onOpenChange(false);
+            } else if (icon?.type === "lucide" && withIcons) {
+              const color = icon.color && icon.color !== "default" ? `:${icon.color}` : "";
+              onPick({
+                kind: "icon",
+                label: `:${icon.name}:`,
+                token: `<icon:${icon.name}${color}>`,
+              });
+              onOpenChange(false);
+            } else if (icon?.type === "file") {
+              // A workspace emoji: the picker gives its file; the name comes from the list.
+              const fileId = icon.fileId;
+              onOpenChange(false);
+              void loadCustomEmoji().then((list) => {
+                const name = list.find((e) => e.fileId === fileId)?.name ?? "emoji";
+                onPick({ kind: "custom", label: `:${name}:`, token: `<:${name}:${fileId}>` });
+              });
             }
           }}
         />
@@ -477,6 +626,7 @@ function EditBox({
       person: (id) => chat.people[id]?.name,
       agent: (id) => chat.agents[id]?.name,
       room: (id) => chat.room(id)?.name ?? undefined,
+      page: (id) => knownPageTitle(id),
     }),
   );
   const onSave = (value: string) => save(toTokens(value, shown.pairs));

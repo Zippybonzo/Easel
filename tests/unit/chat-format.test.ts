@@ -3,11 +3,12 @@ import {
   dmKey,
   excerpt,
   ftsQuery,
+  isJumbo,
   parseMentions,
   plainBody,
   roomLabel,
 } from "@/lib/chat/format";
-import { activeTrigger, toDisplay, toTokens } from "@/ui/chat/mentions";
+import { activeTrigger, applyFormat, toDisplay, toTokens } from "@/ui/chat/mentions";
 import { describe, expect, it } from "vitest";
 
 const U = "01M7GTD51PJ8XPDYZNZ0DW5KHD";
@@ -16,7 +17,34 @@ const R = "01M7GTD51R7T4965PY4VBMAFPG";
 describe("chat bodies", () => {
   it("finds each kind of mention once", () => {
     const m = parseMentions(`hey <@${U}> and <@${U}>, ask <@agent:easel> in <#${R}>`);
-    expect(m).toEqual({ users: [U], agents: ["easel"], rooms: [R] });
+    expect(m).toEqual({ users: [U], agents: ["easel"], rooms: [R], pages: [], broadcast: null });
+  });
+
+  it("reads pages and room-wide pings, the widest ping winning", () => {
+    expect(parseMentions(`see <@page:${R}>, <!here> <!channel>`)).toMatchObject({
+      pages: [R],
+      broadcast: "channel",
+    });
+    expect(parseMentions("<!here>").broadcast).toBe("here");
+    expect(parseMentions("<!everyone>").broadcast).toBe("channel");
+    expect(parseMentions("<!nobody>").broadcast).toBeNull();
+  });
+
+  it("previews pages, pings, emoji, icons and spoilers as words", () => {
+    const body = `# Plan\n-# small\nread <@page:${R}> <!here> <:party:${R}><icon:Rocket:blue> ||secret||`;
+    expect(plainBody(body, { page: () => "Roadmap" })).toBe(
+      "Plan small read Roadmap @here :party: (spoiler)",
+    );
+    expect(plainBody("||secret||", {}, { spoilers: true })).toBe("secret");
+  });
+
+  it("shows a few emoji, of any kind, large", () => {
+    expect(isJumbo("🎉")).toBe(true);
+    expect(isJumbo("🎉 👍🏽 🇬🇧")).toBe(true);
+    expect(isJumbo(`<:party:${R}> 🎉`)).toBe(true);
+    expect(isJumbo("🎉 yes")).toBe(false);
+    expect(isJumbo("🎉".repeat(7))).toBe(false);
+    expect(isJumbo("")).toBe(false);
   });
 
   it("spells mentions out and drops Markdown for previews", () => {
@@ -73,10 +101,51 @@ describe("composer mentions", () => {
     expect(toTokens(text, pairs)).toBe(`<@${U}> in <#${R}>`);
   });
 
+  it("turns @here, @channel and @everyone typed by hand into pings", () => {
+    expect(toTokens("@here look, cc @channel and @everyone", [])).toBe(
+      "<!here> look, cc <!channel> and <!everyone>",
+    );
+    expect(toTokens("mail@here.com @hereby", [])).toBe("mail@here.com @hereby");
+  });
+
+  it("edits pages, emoji and icons as words and puts them back", () => {
+    const names = {
+      person: () => undefined,
+      agent: () => undefined,
+      room: () => undefined,
+      page: () => "Roadmap",
+    };
+    const body = `<@page:${R}> <:party:${R}> <icon:Rocket:blue> <!here>`;
+    const { text, pairs } = toDisplay(body, names);
+    expect(text).toBe("@Roadmap :party: :Rocket: @here");
+    expect(toTokens(text, pairs)).toBe(body);
+  });
+
+  it("wraps, unwraps, quotes and links the selection", () => {
+    expect(applyFormat("make bold", 5, 9, ["**", "**"])).toEqual({
+      text: "make **bold**",
+      start: 7,
+      end: 11,
+    });
+    expect(applyFormat("make **bold**", 7, 11, ["**", "**"])).toEqual({
+      text: "make bold",
+      start: 5,
+      end: 9,
+    });
+    expect(applyFormat("one\ntwo", 0, 7, "quote").text).toBe("> one\n> two");
+    expect(applyFormat("> one\n> two", 0, 11, "quote").text).toBe("one\ntwo");
+    const link = applyFormat("see docs", 4, 8, "link");
+    expect(link.text).toBe("see [docs](https://)");
+    expect(link.text.slice(link.start, link.end)).toBe("https://");
+  });
+
   it("knows what's being typed after @ or #", () => {
     expect(activeTrigger("hello @ad", 9)).toEqual({ kind: "@", query: "ad", start: 6 });
     expect(activeTrigger("#gen", 4)).toEqual({ kind: "#", query: "gen", start: 0 });
     expect(activeTrigger("mail@example", 12)).toBeNull();
     expect(activeTrigger("hi @Ada Lo", 10)).toEqual({ kind: "@", query: "Ada Lo", start: 3 });
+    expect(activeTrigger("nice :tad", 9)).toEqual({ kind: ":", query: "tad", start: 5 });
+    expect(activeTrigger("at 10:30", 8)).toBeNull();
+    expect(activeTrigger("a :b", 4)).toBeNull();
   });
 });

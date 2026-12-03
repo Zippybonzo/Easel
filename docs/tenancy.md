@@ -8,7 +8,7 @@ in each workspace.
 
 | Thing | Where it lives |
 |---|---|
-| Identity (Discord id, name, avatar) | `users` — global, one row per Discord account |
+| Identity (Discord id, name, avatar) | `users` — global, one row per account. Discord accounts take their name and avatar from Discord at each sign-in; accounts without Discord (`discord_id` `local:…`) upload their own picture from Account settings (`PUT /api/me/avatar`, a 256px square cropped in the browser, stored in R2 under `avatars/<userId>/<hash>` and served from `/api/avatars/…` to signed-in people only) |
 | Membership and role | `workspace_members (workspace_id, user_id)` — `role` is `owner`, `admin`, `member` or `guest`; `status` is `active`, `suspended` or `removed` |
 | Workspace | `workspace` — `discord_guild_id` (unique), `status` (`active`, `suspended`, `deleted`), `slug` (unique) |
 | Tenant key | `workspace_id` on `teamspaces`, `pages` (every page, database and row), `files`, `activity`, `notifications`, `api_tokens`, `import_jobs`, `job_failures`, `published_pages`, `search_rowmap`; everything else is reached through a page |

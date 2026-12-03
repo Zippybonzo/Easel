@@ -39,9 +39,28 @@ D1 is the store of record (`drizzle/0036_chat.sql`):
   shows a quoted line above it, and clicking that line jumps to the original.
 - Reactions (`chat_reactions`), pins (`pinned_at`), edits (`edited_at`) and deletes (a tombstone:
   the body is cleared, the row stays so replies still point somewhere).
-- Mentions are tokens in the body: `<@userId>`, `<@agent:agentId>`, `<#roomId>`. `chat_mentions`
-  indexes who was mentioned so the unread badge can count mentions. Mentioning someone who isn't
-  in a private room doesn't let them in.
+- Mentions are tokens in the body: `<@userId>`, `<@agent:agentId>`, `<@page:pageId>`, `<#roomId>`,
+  and the room-wide `<!here>` / `<!channel>` (`<!everyone>` is read as `<!channel>`).
+  `chat_mentions` indexes who was pinged so the unread badge can count mentions.
+  - **Pages** show as a chip with the page's icon and title, looked up for each reader
+    (`/api/pages/lookup`, batched in `src/ui/chat/page-refs.ts`), so someone who can't open the
+    page sees "Private page", never its name.
+  - **People outside the room** can be mentioned. They aren't told (and a mention never lets
+    anyone in); the sender gets "Ada isn't in this conversation, so they weren't notified" with
+    **Add them**, as on Slack. The post answers with `notInRoom` for this.
+  - **@here** pings the members who have Easel open (`chat_live`); **@channel** pings every
+    member. In a channel anyone who can post may use @here; @channel is for the channel's managers,
+    or anyone while it has 20 members or fewer. A ping you may not send is kept as plain words.
+    An edit never adds a room-wide ping.
+- **Formatting** is what Discord and Slack people already type: `**bold**`, `*italic*`,
+  `__underline__`, `~~strike~~`, `` `code` ``, fenced code, `> quote` (`>>>` quotes the rest),
+  `#`/`##`/`###` headings, `-# small print`, `-`/`1.` lists, `||spoilers||` and links. The composer
+  has the usual shortcuts (⌘B, ⌘I, ⌘U, ⌘⇧X, ⌘E, ⌘⇧S spoiler, ⌘⇧. quote, ⌘K link) and a bar of them
+  over selected text.
+- **Emoji and icons.** `:name` autocompletes emoji (Unicode and the workspace's own); the picker
+  adds Easel's icon set. The workspace's emoji are `<:name:fileId>` (checked against
+  `workspace_emoji` when posted, else kept as `:name:`), icons `<icon:Name>` or `<icon:Name:color>`.
+  Reactions take either kind of emoji. A message of up to six emoji is shown large.
 - **Search** is FTS5 (`chat_fts`, `unicode61 remove_diacritics 2`), filtered to rooms you can read
   at query time. Results come back with the matched words between `\u0001` and `\u0002`, which
   the client turns into highlights.
@@ -80,7 +99,7 @@ someone else is in the room (15 s while the tab is hidden), and says goodbye wit
 request on the way out. The room list refreshes once a minute while visible.
 
 When you post alone and an agent is in the room, the browser polls briefly for its reply, since
-no socket would bring it.
+no socket would bring it (and `/api/chat/rooms/<id>/thinking` for what it's doing).
 
 ## Agents
 
@@ -93,6 +112,19 @@ groups from the room header (**Agents**). Up to ten per room.
   (`agent_once:chat:<agentId>:<messageId>`), as the person who asked: the agent can only see and
   do what they can. It gets the last 30 messages of the room as fenced context, uses the usual AI
   limits and costs, and answers as an inline reply.
+- It has the usual agent tools (search and read pages, write pages and databases, the web,
+  images), plus two for chat (`src/server/chat/agent-tools.ts`): `read_chat` reads further back in
+  the conversation (or a public channel) and `search_chat` searches it and the public channels.
+  The answer is read by everyone in the room, so these never reach the asker's DMs, groups or
+  private channels.
+- While it works the room shows what it's doing ("Searching the workspace for …"), at most every
+  1.2 s. Pending replies are kept in `chat_agent_runs` (`drizzle/0037`) with that line, so a
+  reload mid-answer still shows the agent thinking.
+- It links pages as `<@page:id>` chips, and its answer ends with small print naming the pages it
+  made and the sources it cited. It never pings anyone: person, agent and room-wide mentions in
+  its text become plain words.
+- When the provider has retired the chosen model, the next offered model answers instead (the
+  dead one is remembered for half an hour), and so do @mentions in comments.
 - If it fails, it says so in the room as a system line.
 
 ## Client
@@ -105,7 +137,11 @@ groups from the room header (**Agents**). Up to ten per room.
 - `room-view.tsx`: a room. Optimistic sends with a client-made id, scroll anchoring, load older
   and newer around a linked message, an unread divider, jump to present.
 - `message.tsx`, `composer.tsx`, `body.tsx`: rows (grouped within seven minutes), hover tools,
-  reactions, the composer with `@`/`#` suggestions and per-room drafts.
+  a right-click menu (quick reactions, reply, quote, edit, pin, mark unread, copy, delete;
+  selected text and links keep the browser's own menu), reactions, and the composer with
+  `@`/`#`/`:` suggestions and per-room drafts. The `@` list puts who's in the room now and whoever
+  spoke last first, then other members, @here/@channel, people outside the room (marked "won't be
+  notified") and matching pages.
 - `dialogs.tsx`: create channel, new message, browse, add people, room settings, agents.
 - Styles and motion are in `src/ui/styles/chat.css` (`easel-chat-*`). Animations respect reduced
   motion through the global rules in `globals.css`.
@@ -135,7 +171,7 @@ All under `/api/chat`, all workspace-scoped (`requireChat`, `src/server/chat/con
 | `rooms/:id/messages`                            | GET (`before`/`after`/`around`), POST |
 | `rooms/:id/messages/:messageId`                 | PATCH, DELETE      |
 | `rooms/:id/messages/:messageId/reactions`, `/pin` | POST            |
-| `rooms/:id/pins`, `rooms/:id/agents`, `rooms/:id/poll` | GET / POST / DELETE |
+| `rooms/:id/pins`, `rooms/:id/agents`, `rooms/:id/poll`, `rooms/:id/thinking` | GET / POST / DELETE |
 | `search`, `browse`, `agents`, `people`          | GET                |
 | `stream`                                        | GET (SSE)          |
 

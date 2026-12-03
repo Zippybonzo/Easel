@@ -1055,3 +1055,220 @@ button.easel-chat-pick:hover {
 .easel-sidebar-chat-row.is-muted {
   opacity: 0.6;
 }
+
+/* ---------- Richer bodies: Discord/Slack Markdown, pages, emoji, icons ---------------------- */
+
+.easel-chat-h {
+  margin: 6px 0 2px;
+  font-weight: 650;
+  color: var(--text-primary);
+}
+.easel-chat-h1 {
+  font-size: 20px;
+  line-height: 28px;
+}
+.easel-chat-h2 {
+  font-size: 17px;
+  line-height: 24px;
+}
+.easel-chat-h3 {
+  font-size: 15px;
+  line-height: 22px;
+}
+.easel-chat-small {
+  margin: 1px 0 0;
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--text-tertiary);
+}
+.easel-chat-small .easel-chat-mention {
+  font-weight: 500;
+}
+.easel-chat-list {
+  margin: 2px 0;
+  padding-left: 22px;
+}
+ul.easel-chat-list {
+  list-style: disc;
+}
+ol.easel-chat-list {
+  list-style: decimal;
+}
+.easel-chat-list li::marker {
+  color: var(--text-tertiary);
+}
+.easel-chat-body u {
+  text-decoration-thickness: 1px;
+  text-underline-offset: 2px;
+}
+
+.easel-chat-mention.is-page {
+  display: inline-flex;
+  max-width: min(100%, 320px);
+  align-items: center;
+  gap: 4px;
+  vertical-align: bottom;
+  background: var(--bg-hover);
+  color: var(--text-primary);
+  padding: 0 5px 0 3px;
+  text-decoration: none;
+}
+a.easel-chat-mention.is-page:hover {
+  background: var(--bg-active);
+}
+.easel-chat-mention.is-page.is-archived {
+  color: var(--text-tertiary);
+  text-decoration: line-through;
+}
+.easel-chat-mention.is-page.is-loading {
+  color: transparent;
+  min-width: 64px;
+  animation: easel-chat-dot 1.4s ease-in-out infinite;
+}
+.easel-chat-mention.is-page.is-muted svg {
+  opacity: 0.7;
+}
+.easel-chat-mention.is-broadcast {
+  font-weight: 600;
+}
+
+.easel-chat-emoji {
+  display: inline-block;
+  width: 1.375em;
+  height: 1.375em;
+  margin: 0 1px;
+  vertical-align: -0.35em;
+  object-fit: contain;
+}
+.easel-chat-jumbo .easel-chat-emoji {
+  width: 48px;
+  height: 48px;
+  vertical-align: middle;
+}
+.easel-chat-reaction-emoji .easel-chat-emoji {
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  vertical-align: middle;
+}
+.easel-chat-icon {
+  display: inline-flex;
+  vertical-align: -3px;
+  margin: 0 1px;
+  color: var(--text-secondary);
+}
+.easel-chat-jumbo .easel-chat-icon svg {
+  width: 40px;
+  height: 40px;
+}
+
+/* Spoilers: a dark bar until clicked, then the words fade in. */
+.easel-chat-spoiler {
+  border-radius: 4px;
+  background: var(--text-primary);
+  cursor: pointer;
+  transition: background-color var(--dur-fade) var(--ease-out);
+}
+.easel-chat-spoiler > span {
+  opacity: 0;
+  transition: opacity var(--dur-fade) var(--ease-out);
+}
+.easel-chat-spoiler:not(.is-shown):hover {
+  background: color-mix(in srgb, var(--text-primary) 85%, transparent);
+}
+.easel-chat-spoiler.is-shown {
+  background: var(--bg-hover);
+  cursor: auto;
+}
+.easel-chat-spoiler.is-shown > span {
+  opacity: 1;
+}
+
+/* ---------- Composer extras ---------------------------------------------------------------- */
+
+.easel-chat-suggest-head {
+  padding: 8px 8px 3px;
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--text-tertiary);
+}
+.easel-chat-suggest-row.is-away {
+  color: var(--text-secondary);
+}
+.easel-chat-suggest-row.is-away img,
+.easel-chat-suggest-row.is-away [data-avatar] {
+  opacity: 0.75;
+}
+
+.easel-chat-formatbar {
+  position: absolute;
+  bottom: calc(100% + 6px);
+  left: 8px;
+  z-index: 30;
+  display: flex;
+  gap: 1px;
+  border-radius: 8px;
+  background: var(--bg-primary);
+  padding: 3px;
+  box-shadow: var(--shadow-popover);
+  animation: easel-chat-rise 160ms var(--ease-out) both;
+}
+.easel-chat-format-btn {
+  display: flex;
+  width: 28px;
+  height: 28px;
+  align-items: center;
+  justify-content: center;
+  border-radius: 6px;
+  color: var(--text-secondary);
+  transition: background-color var(--dur-hover) var(--ease-out), color var(--dur-hover)
+    var(--ease-out);
+}
+.easel-chat-format-btn:hover {
+  background: var(--bg-hover);
+  color: var(--text-primary);
+}
+
+.easel-chat-outside {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 6px;
+  border-radius: 8px;
+  background: var(--bg-secondary);
+  padding: 6px 6px 6px 12px;
+  font-size: 13px;
+  line-height: 18px;
+  color: var(--text-secondary);
+  animation: easel-chat-rise 220ms var(--ease-spatial) both;
+}
+.easel-chat-outside strong {
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+/* What a working agent is doing: each new step slides in. */
+.easel-chat-activity {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  animation: easel-chat-rise 260ms var(--ease-spatial) both;
+}
+
+/* Right-click menu: a row of quick reactions across the top, as on Discord. */
+.easel-chat-context-emoji {
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border-radius: 999px;
+  font-size: 18px;
+  transition: transform var(--dur-hover) var(--ease-out);
+}
+.easel-chat-context-emoji:hover,
+.easel-chat-context-emoji[data-highlighted] {
+  transform: scale(1.15);
+}

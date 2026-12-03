@@ -1,20 +1,27 @@
 "use client";
 
-import { MENTION_TOKEN } from "@/lib/chat/format";
+import { ICON_COLORS, broadcastOf, isJumbo } from "@/lib/chat/format";
 import { cn } from "@/lib/cn";
 import { renderInline } from "@/ui/ai/markdown";
+import { Icon } from "@/ui/icon";
+import { Lock } from "@/ui/icons";
+import { PageIcon } from "@/ui/page-icon";
 import Link from "next/link";
-import { Fragment, type ReactNode, memo } from "react";
+import { Fragment, type ReactNode, memo, useState } from "react";
+import { usePageChip } from "./page-refs";
 import { useChat } from "./store";
 
 /**
- * A message body: light Markdown (bold, italics, strikethrough, `code`, fenced code, quotes,
- * links) and mention chips. Bodies are text written by people, so nothing here is ever HTML:
- * every part is a React text node or an element we make.
+ * A message body, written the way Discord and Slack people already type: **bold**, *italics*,
+ * __underline__, ~~strikethrough~~, `code`, fenced code, > quotes (and >>> for the rest of the
+ * message), # headings, -# small print, lists, ||spoilers||, links, plus chips for mentions,
+ * pages and room-wide pings, the workspace's own emoji and Easel's icons. Bodies are text written
+ * by people, so nothing here is ever HTML: every part is a React text node or an element we make.
  */
 
-const EMOJI_ONLY =
-  /^(?:\p{Extended_Pictographic}(?:️|‍\p{Extended_Pictographic}|\p{Emoji_Modifier})*\s*){1,4}$/u;
+/** Pieces the inline pass handles itself, before the shared Markdown pass sees the rest. */
+const INLINE_TOKEN =
+  /(`[^`\n]+`)|<(@agent:|@page:|@|#|!)([A-Za-z0-9_-]{1,40})>|<:([A-Za-z0-9_+-]{1,32}):([A-Za-z0-9_-]{8,40})>|<icon:([A-Za-z0-9-]{1,48})(?::([a-z]{1,12}))?>|\|\|([^|\n][^|]*?)\|\||__([^_\n]+?)__/g;
 
 export const MessageBody = memo(function MessageBody({
   body,
@@ -25,9 +32,12 @@ export const MessageBody = memo(function MessageBody({
   me: string;
   className?: string;
 }) {
-  const jumbo = body.length <= 40 && EMOJI_ONLY.test(body.trim());
-  if (jumbo)
-    return <div className={cn("easel-chat-jumbo select-text", className)}>{body.trim()}</div>;
+  if (isJumbo(body))
+    return (
+      <div className={cn("easel-chat-jumbo select-text", className)}>
+        <Inline text={body.trim()} me={me} />
+      </div>
+    );
   return <div className={cn("easel-chat-body select-text", className)}>{blocks(body, me)}</div>;
 });
 
@@ -49,42 +59,106 @@ function blocks(body: string, me: string): ReactNode[] {
   return out;
 }
 
+type Line =
+  | { kind: "p" | "quote" | "small"; text: string }
+  | { kind: "h"; level: 1 | 2 | 3; text: string }
+  | { kind: "li"; ordered: boolean; start: number; depth: number; text: string };
+
+function classify(line: string): Line {
+  const heading = /^(#{1,3})\s+(.+)$/.exec(line);
+  if (heading) return { kind: "h", level: heading[1]!.length as 1 | 2 | 3, text: heading[2]! };
+  const small = /^-#\s+(.+)$/.exec(line);
+  if (small) return { kind: "small", text: small[1]! };
+  const quote = /^>\s?(.*)$/.exec(line);
+  if (quote) return { kind: "quote", text: quote[1] ?? "" };
+  const item = /^(\s*)(?:([-*•])|(\d{1,3})[.)])\s+(.*)$/.exec(line);
+  if (item)
+    return {
+      kind: "li",
+      ordered: !!item[3],
+      start: Number(item[3] ?? 1),
+      depth: Math.min(3, Math.floor((item[1]?.length ?? 0) / 2)),
+      text: item[4] ?? "",
+    };
+  return { kind: "p", text: line };
+}
+
 function prose(text: string, me: string, key: string): ReactNode[] {
   if (!text) return [];
+  // `>>>` quotes everything after it, as on Discord.
+  const rest = /(^|\n)>>>\s?([\s\S]*)$/.exec(text);
+  const before = rest ? text.slice(0, rest.index) : text;
   const out: ReactNode[] = [];
-  const lines = text.split("\n");
-  let quote: string[] = [];
-  let plain: string[] = [];
-  const flushPlain = (k: string) => {
-    if (!plain.length) return;
-    out.push(
-      <p key={`${key}p${k}`} className="easel-chat-p">
-        <Inline text={plain.join("\n")} me={me} />
-      </p>,
-    );
-    plain = [];
+  let run: Line[] = [];
+  let n = 0;
+  const flush = () => {
+    if (!run.length) return;
+    const first = run[0]!;
+    const k = `${key}${n++}`;
+    const joined = run.map((l) => l.text).join("\n");
+    if (first.kind === "p")
+      out.push(
+        <p key={k} className="easel-chat-p">
+          <Inline text={joined} me={me} />
+        </p>,
+      );
+    else if (first.kind === "quote")
+      out.push(
+        <blockquote key={k} className="easel-chat-quote">
+          <Inline text={joined} me={me} />
+        </blockquote>,
+      );
+    else if (first.kind === "small")
+      out.push(
+        <p key={k} className="easel-chat-small">
+          <Inline text={joined} me={me} />
+        </p>,
+      );
+    else if (first.kind === "h") {
+      const Tag = (["h3", "h4", "h5"] as const)[first.level - 1]!;
+      out.push(
+        <Tag key={k} className={`easel-chat-h easel-chat-h${first.level}`}>
+          <Inline text={first.text} me={me} />
+        </Tag>,
+      );
+    } else {
+      const items = run as Extract<Line, { kind: "li" }>[];
+      const head = items[0]!;
+      const List = head.ordered ? "ol" : "ul";
+      out.push(
+        <List
+          key={k}
+          className="easel-chat-list"
+          start={head.ordered && head.start !== 1 ? head.start : undefined}
+        >
+          {items.map((item, i) => (
+            <li key={i} style={item.depth ? { marginLeft: item.depth * 18 } : undefined}>
+              <Inline text={item.text} me={me} />
+            </li>
+          ))}
+        </List>,
+      );
+    }
+    run = [];
   };
-  const flushQuote = (k: string) => {
-    if (!quote.length) return;
+  for (const raw of before.split("\n")) {
+    const line = classify(raw);
+    const last = run[run.length - 1];
+    const joins =
+      last &&
+      last.kind === line.kind &&
+      line.kind !== "h" &&
+      (line.kind !== "li" || (last as Extract<Line, { kind: "li" }>).ordered === line.ordered);
+    if (!joins) flush();
+    run.push(line);
+  }
+  flush();
+  if (rest)
     out.push(
-      <blockquote key={`${key}q${k}`} className="easel-chat-quote">
-        <Inline text={quote.join("\n")} me={me} />
+      <blockquote key={`${key}rest`} className="easel-chat-quote">
+        <Inline text={rest[2] ?? ""} me={me} />
       </blockquote>,
     );
-    quote = [];
-  };
-  lines.forEach((line, index) => {
-    const q = /^>\s?(.*)$/.exec(line);
-    if (q) {
-      flushPlain(String(index));
-      quote.push(q[1] ?? "");
-    } else {
-      flushQuote(String(index));
-      plain.push(line);
-    }
-  });
-  flushPlain("end");
-  flushQuote("end");
   return out;
 }
 
@@ -92,13 +166,42 @@ function Inline({ text, me }: { text: string; me: string }) {
   const out: ReactNode[] = [];
   let last = 0;
   let n = 0;
-  for (const match of text.matchAll(MENTION_TOKEN)) {
+  let plain = "";
+  const flushPlain = () => {
+    if (plain) out.push(...renderInline(plain, {}, `s${n++}`));
+    plain = "";
+  };
+  for (const match of text.matchAll(INLINE_TOKEN)) {
     const index = match.index ?? 0;
-    if (index > last) out.push(...renderInline(text.slice(last, index), {}, `s${n++}`));
-    out.push(<Mention key={`m${n++}`} kind={match[1]!} id={match[2]!} me={me} />);
+    plain += text.slice(last, index);
     last = index + match[0].length;
+    const [whole, code, kind, id, emojiName, emojiFile, icon, iconColor, spoiler, underline] =
+      match;
+    if (code) {
+      // Code keeps everything literal: the Markdown pass draws it.
+      plain += whole;
+      continue;
+    }
+    flushPlain();
+    const key = `t${n++}`;
+    if (kind) out.push(<Mention key={key} kind={kind} id={id!} me={me} />);
+    else if (emojiFile) out.push(<CustomEmoji key={key} name={emojiName!} fileId={emojiFile} />);
+    else if (icon) out.push(<InlineIcon key={key} name={icon} color={iconColor} />);
+    else if (spoiler !== undefined)
+      out.push(
+        <Spoiler key={key}>
+          <Inline text={spoiler} me={me} />
+        </Spoiler>,
+      );
+    else if (underline !== undefined)
+      out.push(
+        <u key={key}>
+          <Inline text={underline} me={me} />
+        </u>,
+      );
   }
-  if (last < text.length) out.push(...renderInline(text.slice(last), {}, `s${n++}`));
+  plain += text.slice(last);
+  flushPlain();
   return (
     <>
       {out.map((node, i) =>
@@ -108,8 +211,97 @@ function Inline({ text, me }: { text: string; me: string }) {
   );
 }
 
+export function CustomEmoji({ name, fileId }: { name: string; fileId: string }) {
+  return (
+    <img
+      src={`/api/files/${fileId}?v=thumb`}
+      alt={`:${name}:`}
+      title={`:${name}:`}
+      draggable={false}
+      className="easel-chat-emoji"
+    />
+  );
+}
+
+/** A reaction or a message's emoji: Unicode as text, or one of the workspace's own. */
+export function EmojiGlyph({ emoji }: { emoji: string }) {
+  const custom = /^<:([A-Za-z0-9_+-]{1,32}):([A-Za-z0-9_-]{8,40})>$/.exec(emoji);
+  return custom ? <CustomEmoji name={custom[1]!} fileId={custom[2]!} /> : <>{emoji}</>;
+}
+
+/** A readable name for an emoji, for "reacted with …" labels. */
+export const emojiLabel = (emoji: string) =>
+  emoji.replace(/^<:([A-Za-z0-9_+-]{1,32}):[A-Za-z0-9_-]+>$/, ":$1:");
+
+function InlineIcon({ name, color }: { name: string; color?: string }) {
+  const tone = color && (ICON_COLORS as readonly string[]).includes(color) ? color : null;
+  return (
+    <span className="easel-chat-icon" aria-label={name.replace(/-/g, " ")} role="img">
+      <Icon
+        name={name}
+        size={16}
+        style={tone ? { color: `var(--color-text-${tone})` } : undefined}
+      />
+    </span>
+  );
+}
+
+function Spoiler({ children }: { children: ReactNode }) {
+  const [shown, setShown] = useState(false);
+  return (
+    <span
+      className={cn("easel-chat-spoiler", shown && "is-shown")}
+      onClick={(e) => {
+        if (shown) return;
+        e.preventDefault();
+        e.stopPropagation();
+        setShown(true);
+      }}
+      onKeyDown={(e) => {
+        if (!shown && (e.key === "Enter" || e.key === " ")) {
+          e.preventDefault();
+          setShown(true);
+        }
+      }}
+      role={shown ? undefined : "button"}
+      tabIndex={shown ? undefined : 0}
+      aria-label={shown ? undefined : "Spoiler, select to reveal"}
+    >
+      <span aria-hidden={!shown}>{children}</span>
+    </span>
+  );
+}
+
+function PageMention({ id }: { id: string }) {
+  const page = usePageChip(id);
+  if (!page) return <span className="easel-chat-mention is-page is-loading">Page</span>;
+  if (page.noAccess)
+    return (
+      <span className="easel-chat-mention is-page is-muted" title="You can’t open this page">
+        <Lock size={12} />
+        Private page
+      </span>
+    );
+  return (
+    <Link
+      href={`/${page.id}`}
+      className={cn("easel-chat-mention is-page", page.archived && "is-archived")}
+      title={page.archived ? `${page.title} (in Trash)` : page.title}
+    >
+      <PageIcon icon={page.icon} size={14} />
+      <span className="truncate">{page.title || "Untitled"}</span>
+    </Link>
+  );
+}
+
 export function Mention({ kind, id, me }: { kind: string; id: string; me: string }) {
   const chat = useChat();
+  if (kind === "@page:") return <PageMention id={id} />;
+  if (kind === "!") {
+    const wide = broadcastOf(id);
+    if (!wide) return <>{`<!${id}>`}</>;
+    return <span className="easel-chat-mention is-broadcast is-me">@{wide}</span>;
+  }
   if (kind === "#") {
     const room = chat.room(id);
     return room ? (

@@ -6,6 +6,7 @@ import type {
   ChatMessagesPage,
   ChatRoomEvent,
   ChatRoomSummary,
+  ChatThinking,
 } from "@/lib/chat/types";
 import { cn } from "@/lib/cn";
 import { ApiError, apiDelete, apiGet, apiPatch, apiPost } from "@/lib/fetcher";
@@ -42,7 +43,9 @@ import {
 import { AuthorAvatar, RoomIcon, TypingDots } from "./bits";
 import { Composer, type ComposerHandle } from "./composer";
 import { AddPeopleDialog, AgentsDialog, RoomSettingsDialog } from "./dialogs";
+import { toDisplay } from "./mentions";
 import { type MessageActions, MessageRow, continues } from "./message";
+import { knownPageTitle } from "./page-refs";
 import { type PanelKind, RoomPanel } from "./panels";
 import { type LiveMode, useRoomLive } from "./realtime";
 import { CHAT_NEWS_EVENT, useChat } from "./store";
@@ -87,6 +90,10 @@ export function RoomView({ roomId, focusId }: { roomId: string; focusId?: string
   const [highlight, setHighlight] = useState<string | null>(null);
   const [typing, setTyping] = useState<Record<string, number>>({});
   const [thinking, setThinking] = useState<Record<string, string>>({});
+  // What each working agent is doing ("Searching the workspace for …"), when it says.
+  const [activity, setActivity] = useState<Record<string, string>>({});
+  // People a message just named who aren't in the room (so weren't told), until handled.
+  const [outside, setOutside] = useState<string[]>([]);
   const [panel, setPanel] = useState<PanelKind | null>(null);
   const [dialog, setDialog] = useState<"settings" | "people" | "agents" | null>(null);
   const [atBottom, setAtBottom] = useState(true);
@@ -147,6 +154,8 @@ export function RoomView({ roomId, focusId }: { roomId: string; focusId?: string
     setEditing(null);
     setPanel(null);
     setThinking({});
+    setActivity({});
+    setOutside([]);
     setTyping({});
     setNewBelow(0);
     setReadMark(chat.room(roomId)?.lastReadSeq ?? null);
@@ -341,6 +350,10 @@ export function RoomView({ roomId, focusId }: { roomId: string; focusId?: string
               const { [m.agentId!]: _done, ...rest } = prev;
               return rest;
             });
+            setActivity((prev) => {
+              const { [m.agentId!]: _done, ...rest } = prev;
+              return rest;
+            });
             awaitingAgents.current = 0;
           }
           setTyping((prev) => {
@@ -390,6 +403,13 @@ export function RoomView({ roomId, focusId }: { roomId: string; focusId?: string
           setThinking((prev) => {
             if (event.state === "thinking")
               return { ...prev, [event.agentId]: event.replyTo ?? "" };
+            const { [event.agentId]: _done, ...rest } = prev;
+            return rest;
+          });
+          setActivity((prev) => {
+            if (event.state === "thinking" && event.activity)
+              return { ...prev, [event.agentId]: event.activity };
+            if (event.state === "thinking" || !prev[event.agentId]) return prev;
             const { [event.agentId]: _done, ...rest } = prev;
             return rest;
           });
@@ -458,11 +478,24 @@ export function RoomView({ roomId, focusId }: { roomId: string; focusId?: string
         if (awaitingAgents.current === started) setThinking({});
         return;
       }
-      if (modeRef.current !== "socket") catchUp();
+      if (modeRef.current !== "socket") {
+        catchUp();
+        // Without a socket nobody says what the agent is up to; ask.
+        apiGet<{ thinking: ChatThinking[] }>(`/api/chat/rooms/${roomId}/thinking`)
+          .then((res) => {
+            if (awaitingAgents.current !== started) return;
+            setActivity(
+              Object.fromEntries(
+                res.thinking.filter((t) => t.activity).map((t) => [t.agentId, t.activity!]),
+              ),
+            );
+          })
+          .catch(() => {});
+      }
       setTimeout(tick, 2500);
     };
     setTimeout(tick, 2500);
-  }, [catchUp]);
+  }, [catchUp, roomId]);
 
   // Opened (or reloaded) while an agent was still working on a reply: show it thinking, and
   // watch for the answer as if this person had just asked.
@@ -473,6 +506,12 @@ export function RoomView({ roomId, focusId }: { roomId: string; focusId?: string
     if (!room.thinking.length) return;
     setThinking((prev) => ({
       ...Object.fromEntries(room.thinking!.map((t) => [t.agentId, t.replyTo])),
+      ...prev,
+    }));
+    setActivity((prev) => ({
+      ...Object.fromEntries(
+        room.thinking!.filter((t) => t.activity).map((t) => [t.agentId, t.activity!]),
+      ),
       ...prev,
     }));
     waitForAgents();
@@ -519,6 +558,7 @@ export function RoomView({ roomId, focusId }: { roomId: string; focusId?: string
         const res = await apiPost<{
           message: ChatMessage;
           woken: string[];
+          notInRoom?: string[];
           people: ChatMessagesPage["people"];
           agents: ChatMessagesPage["agents"];
         }>(`/api/chat/rooms/${roomId}/messages`, { body, replyTo: reply?.id ?? null, id });
@@ -542,6 +582,7 @@ export function RoomView({ roomId, focusId }: { roomId: string; focusId?: string
         });
         sentRead.current = res.message.seq;
         if (current && !current.joined) void loadSummary();
+        setOutside(res.notInRoom ?? []);
         if (res.woken.length) {
           setThinking((prev) => ({
             ...prev,
@@ -668,6 +709,19 @@ export function RoomView({ roomId, focusId }: { roomId: string; focusId?: string
         void navigator.clipboard?.writeText(`${location.origin}${chat.href(roomId, m.id)}`);
         toast("Link copied");
       },
+      quote: (m) => {
+        const words = toDisplay(m.body, {
+          person: (id) => chat.people[id]?.name,
+          agent: (id) => chat.agents[id]?.name,
+          room: (id) => chat.room(id)?.name ?? undefined,
+          page: (id) => knownPageTitle(id),
+        }).text;
+        const quoted = words
+          .split("\n")
+          .map((line) => `> ${line}`)
+          .join("\n");
+        composerRef.current?.insert(`${quoted}\n`);
+      },
     }),
     [roomId, me, chat, toast, confirm, router, lastSeq],
   );
@@ -755,6 +809,37 @@ export function RoomView({ roomId, focusId }: { roomId: string; focusId?: string
   const readers = live.readers
     .map((id) => chat.people[id])
     .filter((p): p is NonNullable<typeof p> => !!p);
+  // For the composer's @ list: who's in the room now, then whoever spoke last, newest first.
+  const active = [
+    ...new Set([
+      ...live.readers,
+      ...Object.keys(typing),
+      ...rows
+        .slice(-80)
+        .reverse()
+        .flatMap((r) => (r.agentId ? [r.agentId] : r.kind === "text" ? [r.authorId] : [])),
+    ]),
+  ];
+  const canBroadcast = {
+    here: !!room && room.kind !== "dm",
+    channel:
+      !!room &&
+      room.kind !== "dm" &&
+      (room.kind !== "channel" || room.canManage || room.memberCount <= 20),
+  };
+  const outsidePeople = outside
+    .map((id) => chat.people[id])
+    .filter((p): p is NonNullable<typeof p> => !!p);
+  const addOutside = async () => {
+    const ids = outside;
+    setOutside([]);
+    try {
+      await apiPost(`/api/chat/rooms/${roomId}/members`, { userIds: ids });
+      void loadSummary();
+    } catch (e) {
+      toast(e instanceof ApiError ? e.message : "Couldn’t add them", { tone: "error" });
+    }
+  };
   const canPost = !!room?.canPost;
   const canModerate = !!room && (room.canManage || room.kind !== "channel");
   const previewing = !!room && !room.joined && room.kind === "channel";
@@ -945,7 +1030,13 @@ export function RoomView({ roomId, focusId }: { roomId: string; focusId?: string
                           <span className="font-semibold text-[var(--text-primary)]">
                             {agent!.name}
                           </span>
-                          is thinking
+                          {activity[agent!.id] ? (
+                            <span key={activity[agent!.id]} className="easel-chat-activity">
+                              {activity[agent!.id]}
+                            </span>
+                          ) : (
+                            "is thinking"
+                          )}
                           <TypingDots />
                         </div>
                       </div>
@@ -991,18 +1082,46 @@ export function RoomView({ roomId, focusId }: { roomId: string; focusId?: string
                 )}
               </div>
             ) : room ? (
-              <Composer
-                key={room.id}
-                ref={composerRef}
-                room={room}
-                me={me}
-                placeholder={placeholder}
-                replyTo={replyTo}
-                onCancelReply={() => setReplyTo(null)}
-                onSend={(body) => void send(body)}
-                onTyping={live.typing}
-                onEditLast={editLast}
-              />
+              <>
+                {outsidePeople.length ? (
+                  <div className="easel-chat-outside" role="status">
+                    <span className="min-w-0 flex-1">
+                      <strong>
+                        {outsidePeople.length === 1
+                          ? outsidePeople[0]!.name
+                          : `${outsidePeople
+                              .slice(0, -1)
+                              .map((p) => p.name)
+                              .join(", ")} and ${outsidePeople[outsidePeople.length - 1]!.name}`}
+                      </strong>{" "}
+                      {outsidePeople.length === 1 ? "isn’t" : "aren’t"} in this conversation, so
+                      they weren’t notified.
+                    </span>
+                    {room.kind !== "dm" && room.joined ? (
+                      <Button size="sm" variant="outline" onClick={() => void addOutside()}>
+                        {outsidePeople.length === 1 ? "Add them" : "Add them all"}
+                      </Button>
+                    ) : null}
+                    <Button size="sm" variant="subtle" onClick={() => setOutside([])}>
+                      Dismiss
+                    </Button>
+                  </div>
+                ) : null}
+                <Composer
+                  key={room.id}
+                  ref={composerRef}
+                  room={room}
+                  me={me}
+                  placeholder={placeholder}
+                  replyTo={replyTo}
+                  onCancelReply={() => setReplyTo(null)}
+                  onSend={(body) => void send(body)}
+                  onTyping={live.typing}
+                  onEditLast={editLast}
+                  active={active}
+                  canBroadcast={canBroadcast}
+                />
+              </>
             ) : null}
             <div className="easel-chat-status" aria-live="polite">
               {typingNames.length ? (

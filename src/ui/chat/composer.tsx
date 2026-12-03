@@ -8,7 +8,19 @@ import {
   type ChatRoomSummary,
 } from "@/lib/chat/types";
 import { cn } from "@/lib/cn";
-import { Hash, Lock, SendHorizontal, SmilePlus, X } from "@/ui/icons";
+import { apiGet } from "@/lib/fetcher";
+import { Icon } from "@/ui/icon";
+import {
+  AtSign,
+  Hash,
+  Link as LinkIcon,
+  Lock,
+  Quote,
+  SendHorizontal,
+  SmilePlus,
+  X,
+} from "@/ui/icons";
+import { PageIcon, type PageIconValue } from "@/ui/page-icon";
 import { Tooltip } from "@/ui/tooltip";
 import {
   forwardRef,
@@ -21,17 +33,225 @@ import {
   useState,
 } from "react";
 import { AgentBadge, AuthorAvatar } from "./bits";
-import { type MentionPair, activeTrigger, toTokens } from "./mentions";
-import { ReactionPicker } from "./message";
+import { CustomEmoji } from "./body";
+import { loadCustomEmoji } from "./emoji";
+import {
+  type FormatWrap,
+  type MentionPair,
+  activeTrigger,
+  applyFormat,
+  toTokens,
+} from "./mentions";
+import { type PickedEmoji, ReactionPicker } from "./message";
+import { rememberPage } from "./page-refs";
 import { sortRooms, useChat } from "./store";
 
 /** Unsent words survive switching rooms (for this tab). */
 const drafts = new Map<string, { text: string; pairs: MentionPair[] }>();
 
+type PageHit = {
+  id: string;
+  title: string;
+  icon: PageIconValue;
+  kind: "page" | "database" | "base";
+};
+type EmojiHit = { id: string; native?: string; fileId?: string; name: string };
+
 type Suggestion =
-  | { kind: "person"; id: string; label: string; person: ChatPerson }
+  | { kind: "person"; id: string; label: string; person: ChatPerson; inRoom: boolean }
   | { kind: "agent"; id: string; label: string }
-  | { kind: "room"; id: string; label: string; room: ChatRoomSummary };
+  | { kind: "room"; id: string; label: string; room: ChatRoomSummary }
+  | { kind: "page"; id: string; label: string; page: PageHit }
+  | { kind: "broadcast"; id: "here" | "channel"; label: string }
+  | { kind: "emoji"; id: string; label: string; emoji: EmojiHit };
+
+const SECTION: Record<string, string> = {
+  here: "In this conversation",
+  broadcast: "Notify",
+  away: "Not in this conversation",
+  page: "Pages",
+  room: "Channels",
+  emoji: "Emoji",
+};
+const sectionOf = (s: Suggestion): string =>
+  s.kind === "person"
+    ? s.inRoom
+      ? "here"
+      : "away"
+    : s.kind === "agent"
+      ? "here"
+      : s.kind === "broadcast"
+        ? "broadcast"
+        : s.kind;
+
+// ----- Emoji by name ------------------------------------------------------------------------
+
+type EmojiData = {
+  emojis: Record<
+    string,
+    { id: string; name: string; keywords: string[]; skins: { native: string }[] }
+  >;
+};
+let emojiData: Promise<EmojiData> | null = null;
+function loadEmojiData(): Promise<EmojiData> {
+  emojiData ??= import("@emoji-mart/data").then((m) => m.default as unknown as EmojiData);
+  return emojiData;
+}
+
+function useEmojiSearch(query: string | null): EmojiHit[] {
+  const [hits, setHits] = useState<EmojiHit[]>([]);
+  useEffect(() => {
+    if (query === null) return;
+    let live = true;
+    const q = query.toLowerCase();
+    void Promise.all([loadEmojiData(), loadCustomEmoji()]).then(([data, custom]) => {
+      if (!live) return;
+      const mine = custom
+        .filter((e) => e.name.includes(q))
+        .sort((a, b) => Number(b.name.startsWith(q)) - Number(a.name.startsWith(q)))
+        .map((e) => ({ id: `c:${e.fileId}`, fileId: e.fileId, name: e.name }));
+      const all = Object.values(data.emojis);
+      const scored: { hit: EmojiHit; score: number }[] = [];
+      for (const e of all) {
+        const score =
+          e.id === q
+            ? 0
+            : e.id.startsWith(q)
+              ? 1
+              : e.id.includes(q)
+                ? 2
+                : e.keywords.some((k) => k.startsWith(q))
+                  ? 3
+                  : -1;
+        if (score >= 0 && e.skins[0])
+          scored.push({ hit: { id: e.id, native: e.skins[0].native, name: e.id }, score });
+      }
+      scored.sort((a, b) => a.score - b.score || a.hit.name.length - b.hit.name.length);
+      setHits([...mine, ...scored.map((s) => s.hit)].slice(0, 8));
+    });
+    return () => {
+      live = false;
+    };
+  }, [query]);
+  return query === null ? [] : hits;
+}
+
+// ----- Pages --------------------------------------------------------------------------------
+
+function usePageSearch(query: string | null): PageHit[] {
+  const [hits, setHits] = useState<PageHit[]>([]);
+  useEffect(() => {
+    if (query === null || !query.trim()) {
+      setHits([]);
+      return;
+    }
+    let live = true;
+    const timer = setTimeout(() => {
+      apiGet<{
+        hits: {
+          pageId: string;
+          title: string;
+          icon: PageIconValue;
+          kind: PageHit["kind"];
+          row: boolean;
+        }[];
+      }>(`/api/search?q=${encodeURIComponent(query)}&titleOnly=1&limit=6`)
+        .then((res) => {
+          if (!live) return;
+          setHits(
+            res.hits
+              .filter((h) => !h.row)
+              .map((h) => ({
+                id: h.pageId,
+                title: h.title || "Untitled",
+                icon: h.icon,
+                kind: h.kind,
+              })),
+          );
+        })
+        .catch(() => live && setHits([]));
+    }, 160);
+    return () => {
+      live = false;
+      clearTimeout(timer);
+    };
+  }, [query]);
+  return hits;
+}
+
+// ----- Formatting ---------------------------------------------------------------------------
+
+type Format = {
+  key: string;
+  label: string;
+  icon: React.ReactNode;
+  shortcut: string;
+  wrap: [string, string] | "quote" | "link";
+};
+const FORMATS: Format[] = [
+  {
+    key: "bold",
+    label: "Bold",
+    icon: <Icon name="Bold" size={15} />,
+    shortcut: "mod+b",
+    wrap: ["**", "**"],
+  },
+  {
+    key: "italic",
+    label: "Italic",
+    icon: <Icon name="Italic" size={15} />,
+    shortcut: "mod+i",
+    wrap: ["*", "*"],
+  },
+  {
+    key: "underline",
+    label: "Underline",
+    icon: <Icon name="Underline" size={15} />,
+    shortcut: "mod+u",
+    wrap: ["__", "__"],
+  },
+  {
+    key: "strike",
+    label: "Strikethrough",
+    icon: <Icon name="Strikethrough" size={15} />,
+    shortcut: "mod+shift+x",
+    wrap: ["~~", "~~"],
+  },
+  {
+    key: "code",
+    label: "Code",
+    icon: <Icon name="Code" size={15} />,
+    shortcut: "mod+e",
+    wrap: ["`", "`"],
+  },
+  {
+    key: "spoiler",
+    label: "Spoiler",
+    icon: <Icon name="EyeOff" size={15} />,
+    shortcut: "mod+shift+s",
+    wrap: ["||", "||"],
+  },
+  {
+    key: "quote",
+    label: "Quote",
+    icon: <Quote size={15} />,
+    shortcut: "mod+shift+.",
+    wrap: "quote",
+  },
+  { key: "link", label: "Link", icon: <LinkIcon size={15} />, shortcut: "mod+k", wrap: "link" },
+];
+
+function matchesShortcut(e: React.KeyboardEvent, shortcut: string): boolean {
+  const parts = shortcut.split("+");
+  const key = parts[parts.length - 1]!;
+  const mod = e.metaKey || e.ctrlKey;
+  return (
+    parts.includes("mod") === mod &&
+    parts.includes("shift") === e.shiftKey &&
+    !e.altKey &&
+    (e.key.toLowerCase() === key || (key === "." && (e.key === ">" || e.key === ".")))
+  );
+}
 
 export type ComposerHandle = { focus: () => void; insert: (text: string) => void };
 
@@ -46,10 +266,26 @@ export const Composer = forwardRef<
     onSend: (body: string) => void;
     onTyping: () => void;
     onEditLast: () => void;
+    /** People most active here first: those in the room now, then whoever spoke last. */
+    active?: string[];
+    /** May this person ping the whole room? (@here always, @channel in small rooms or as a manager) */
+    canBroadcast?: { here: boolean; channel: boolean };
     disabled?: boolean;
   }
 >(function Composer(
-  { room, me, placeholder, replyTo, onCancelReply, onSend, onTyping, onEditLast, disabled },
+  {
+    room,
+    me,
+    placeholder,
+    replyTo,
+    onCancelReply,
+    onSend,
+    onTyping,
+    onEditLast,
+    active = [],
+    canBroadcast = { here: false, channel: false },
+    disabled,
+  },
   handle,
 ) {
   const chat = useChat();
@@ -58,10 +294,12 @@ export const Composer = forwardRef<
   const pairs = useRef<MentionPair[]>(saved?.pairs ?? []);
   const ref = useRef<HTMLTextAreaElement | null>(null);
   const [caret, setCaret] = useState(0);
+  const [selection, setSelection] = useState<[number, number]>([0, 0]);
   const [index, setIndex] = useState(0);
   const [dismissed, setDismissed] = useState<number | null>(null);
   const [people, setPeople] = useState<ChatPerson[] | null>(null);
   const [emojiOpen, setEmojiOpen] = useState(false);
+  const [focused, setFocused] = useState(false);
 
   useEffect(() => {
     drafts.set(room.id, { text, pairs: pairs.current });
@@ -90,33 +328,110 @@ export const Composer = forwardRef<
     if (trigger?.kind === "@" && !people) chat.loadPeople().then(setPeople, () => setPeople([]));
   }, [trigger?.kind, people, chat]);
 
+  // A channel's summary only carries a few of its members: the @ list needs all of them, to
+  // say who's in it and who wouldn't be told.
+  const [channelMembers, setChannelMembers] = useState<Set<string> | null>(null);
+  // Someone joined or left: ask again next time.
+  useEffect(() => setChannelMembers(null), [room.memberCount]);
+  useEffect(() => {
+    if (trigger?.kind !== "@" || room.kind !== "channel" || channelMembers) return;
+    apiGet<{ members: { id: string }[] }>(`/api/chat/rooms/${room.id}/members`)
+      .then((res) => setChannelMembers(new Set(res.members.map((m) => m.id))))
+      .catch(() => setChannelMembers(new Set()));
+  }, [trigger?.kind, room.kind, room.id, channelMembers]);
+
+  const pageHits = usePageSearch(open && trigger?.kind === "@" ? trigger.query : null);
+  const emojiHits = useEmojiSearch(open && trigger?.kind === ":" ? trigger.query : null);
+
   const suggestions = useMemo<Suggestion[]>(() => {
     if (!trigger) return [];
     const q = trigger.query.toLowerCase();
-    const hit = (name: string) =>
-      !q ||
-      name.toLowerCase().startsWith(q) ||
-      name
-        .toLowerCase()
-        .split(/\s+/)
-        .some((w) => w.startsWith(q));
+    // 0: starts with what's typed, 1: a later word does, -1: no match.
+    const score = (name: string) => {
+      if (!q) return 0;
+      const n = name.toLowerCase();
+      if (n.startsWith(q)) return 0;
+      return n.split(/\s+/).some((w) => w.startsWith(q)) || n.includes(q) ? 1 : -1;
+    };
+    if (trigger.kind === ":")
+      return emojiHits.map((e) => ({
+        kind: "emoji" as const,
+        id: e.id,
+        label: e.fileId ? `:${e.name}:` : (e.native ?? ""),
+        emoji: e,
+      }));
     if (trigger.kind === "#")
       return sortRooms((chat.rooms ?? []).filter((r) => r.kind === "channel"))
-        .filter((r) => hit(r.name ?? ""))
+        .filter((r) => score(r.name ?? "") >= 0)
         .slice(0, 8)
         .map((r) => ({ kind: "room" as const, id: r.id, label: `#${r.name}`, room: r }));
-    const agents: Suggestion[] = room.agents
-      .map((id) => chat.agents[id])
-      .filter((a): a is NonNullable<typeof a> => !!a && hit(a.name))
-      .map((a) => ({ kind: "agent" as const, id: a.id, label: `@${a.name}` }));
+
+    // Who's around ranks first: in the room right now, then whoever spoke most recently.
+    const rank = new Map(active.map((id, i) => [id, i]));
     const members = new Set(room.members.map((m) => m.id));
-    const list = (people ?? room.members)
-      .filter((p) => p.id !== me && hit(p.name))
-      .sort((a, b) => Number(members.has(b.id)) - Number(members.has(a.id)))
-      .slice(0, 8)
-      .map((p) => ({ kind: "person" as const, id: p.id, label: `@${p.name}`, person: p }));
-    return [...agents, ...list].slice(0, 9);
-  }, [trigger, chat.rooms, chat.agents, room.agents, room.members, people, me]);
+    const byActivity = (a: string, b: string) => (rank.get(a) ?? 1e6) - (rank.get(b) ?? 1e6);
+
+    const agents = room.agents
+      .map((id) => chat.agents[id])
+      .filter((a): a is NonNullable<typeof a> => !!a && score(a.name) >= 0)
+      .sort((a, b) => score(a.name) - score(b.name) || byActivity(a.id, b.id))
+      .map((a) => ({ kind: "agent" as const, id: a.id, label: `@${a.name}` }));
+
+    const everyone = new Map<string, ChatPerson>();
+    for (const p of [...room.members, ...(people ?? [])]) everyone.set(p.id, p);
+    // In a channel `room.members` is a sample; anyone who spoke or is here is in it too.
+    const inRoom = (id: string) =>
+      members.has(id) || !!channelMembers?.has(id) || (room.kind === "channel" && rank.has(id));
+    const candidates = [...everyone.values()].filter((p) => p.id !== me && score(p.name) >= 0);
+    const order = (a: ChatPerson, b: ChatPerson) =>
+      score(a.name) - score(b.name) || byActivity(a.id, b.id) || a.name.localeCompare(b.name);
+    const here = candidates.filter((p) => inRoom(p.id)).sort(order);
+    const away =
+      room.kind === "channel" || room.kind === "group" || room.kind === "dm"
+        ? candidates.filter((p) => !inRoom(p.id)).sort(order)
+        : [];
+    const asPerson = (p: ChatPerson, isIn: boolean) => ({
+      kind: "person" as const,
+      id: p.id,
+      label: `@${p.name}`,
+      person: p,
+      inRoom: isIn,
+    });
+
+    const broadcast: Suggestion[] = [];
+    if (room.kind === "channel" || room.kind === "group")
+      for (const id of ["here", "channel"] as const)
+        if (
+          canBroadcast[id] &&
+          (!q || id.startsWith(q) || (id === "channel" && "everyone".startsWith(q)))
+        )
+          broadcast.push({ kind: "broadcast", id, label: `@${id}` });
+
+    const inHere = [...agents, ...here.slice(0, 6).map((p) => asPerson(p, true))];
+    return [
+      ...inHere.slice(0, 7),
+      ...broadcast,
+      ...away.slice(0, q ? 4 : 2).map((p) => asPerson(p, false)),
+      ...pageHits.slice(0, 5).map((page) => ({
+        kind: "page" as const,
+        id: page.id,
+        label: `@${page.title}`,
+        page,
+      })),
+    ];
+  }, [
+    trigger,
+    chat.rooms,
+    chat.agents,
+    room,
+    people,
+    me,
+    active,
+    canBroadcast,
+    pageHits,
+    emojiHits,
+    channelMembers,
+  ]);
 
   useEffect(() => setIndex(0), [trigger?.kind, trigger?.query]);
 
@@ -132,20 +447,58 @@ export const Composer = forwardRef<
     });
   };
 
+  /** Puts a picture (emoji, the workspace's own, or an icon) in at the caret. */
+  const insertPicture = (picked: PickedEmoji) => {
+    if (picked.kind === "native") return insertAtCaret(picked.emoji);
+    pairs.current = [...pairs.current, { label: picked.label, token: picked.token }];
+    insertAtCaret(`${picked.label} `);
+  };
+
   const choose = (s: Suggestion) => {
     if (!trigger) return;
-    const token =
-      s.kind === "person" ? `<@${s.id}>` : s.kind === "agent" ? `<@agent:${s.id}>` : `<#${s.id}>`;
-    pairs.current = [...pairs.current, { label: s.label, token }];
     const before = text.slice(0, trigger.start);
-    const after = text.slice(caret);
-    const insert = `${s.label} `;
+    const after = text.slice(Math.max(caret, ref.current?.selectionStart ?? caret));
+    let insert: string;
+    if (s.kind === "emoji") {
+      if (s.emoji.fileId) {
+        const token = `<:${s.emoji.name}:${s.emoji.fileId}>`;
+        pairs.current = [...pairs.current, { label: s.label, token }];
+      }
+      insert = `${s.label} `;
+    } else if (s.kind === "broadcast") {
+      insert = `${s.label} `;
+    } else {
+      const token =
+        s.kind === "person"
+          ? `<@${s.id}>`
+          : s.kind === "agent"
+            ? `<@agent:${s.id}>`
+            : s.kind === "page"
+              ? `<@page:${s.id}>`
+              : `<#${s.id}>`;
+      if (s.kind === "page") rememberPage({ id: s.id, title: s.page.title, icon: s.page.icon });
+      pairs.current = [...pairs.current, { label: s.label, token }];
+      insert = `${s.label} `;
+    }
     const next = before + insert + after.replace(/^\S*/, "");
     setText(next);
     const at = before.length + insert.length;
     requestAnimationFrame(() => {
       ref.current?.setSelectionRange(at, at);
       setCaret(at);
+    });
+  };
+
+  const format = (f: Format) => {
+    const el = ref.current;
+    if (!el) return;
+    const result = applyFormat(text, el.selectionStart, el.selectionEnd, f.wrap);
+    setText(result.text);
+    requestAnimationFrame(() => {
+      el.focus();
+      el.setSelectionRange(result.start, result.end);
+      setSelection([result.start, result.end]);
+      setCaret(result.end);
     });
   };
 
@@ -162,44 +515,104 @@ export const Composer = forwardRef<
   const replyPerson = replyTo ? chat.people[replyTo.authorId] : undefined;
   const replyAgent = replyTo?.agentId ? chat.agents[replyTo.agentId] : null;
   const over = text.length > CHAT_BODY_MAX;
+  const selecting = focused && selection[1] > selection[0] && !open;
 
   return (
     <div className="easel-chat-composer-wrap">
       {open && suggestions.length ? (
         <div className="easel-chat-suggest easel-popper" role="listbox" aria-label="Suggestions">
-          <div className="px-2 pb-1 pt-1.5 text-[11px] font-medium uppercase tracking-[0.04em] text-[var(--text-tertiary)]">
-            {trigger?.kind === "#" ? "Channels" : "People and agents"}
-          </div>
-          {suggestions.map((s, i) => (
-            <button
-              key={`${s.kind}:${s.id}`}
-              type="button"
-              role="option"
-              aria-selected={i === index}
-              onMouseEnter={() => setIndex(i)}
-              onMouseDown={(e) => {
-                e.preventDefault();
-                choose(s);
-              }}
-              className={cn("easel-chat-suggest-row", i === index && "is-active")}
-            >
-              {s.kind === "person" ? (
-                <AuthorAvatar person={s.person} size={20} />
-              ) : s.kind === "agent" ? (
-                <AuthorAvatar agent={chat.agents[s.id] ?? null} size={20} />
-              ) : s.room.visibility === "private" ? (
-                <Lock size={15} className="text-[var(--text-tertiary)]" />
-              ) : (
-                <Hash size={15} className="text-[var(--text-tertiary)]" />
-              )}
-              <span className="truncate">{s.label.slice(1)}</span>
-              {s.kind === "agent" ? <AgentBadge /> : null}
-              {s.kind === "room" && s.room.topic ? (
-                <span className="truncate text-[12px] text-[var(--text-tertiary)]">
-                  {s.room.topic}
-                </span>
-              ) : null}
-            </button>
+          {suggestions.map((s, i) => {
+            const section = sectionOf(s);
+            const head = i === 0 || sectionOf(suggestions[i - 1]!) !== section;
+            return (
+              <div key={`${s.kind}:${s.id}`}>
+                {head ? (
+                  <div className="easel-chat-suggest-head">
+                    {trigger?.kind === "#" ? "Channels" : SECTION[section]}
+                    {section === "away" ? (
+                      <span className="normal-case tracking-normal"> · won’t be notified</span>
+                    ) : null}
+                  </div>
+                ) : null}
+                <button
+                  type="button"
+                  role="option"
+                  aria-selected={i === index}
+                  onMouseEnter={() => setIndex(i)}
+                  onMouseDown={(e) => {
+                    e.preventDefault();
+                    choose(s);
+                  }}
+                  className={cn(
+                    "easel-chat-suggest-row",
+                    i === index && "is-active",
+                    s.kind === "person" && !s.inRoom && "is-away",
+                  )}
+                >
+                  {s.kind === "person" ? (
+                    <AuthorAvatar person={s.person} size={20} />
+                  ) : s.kind === "agent" ? (
+                    <AuthorAvatar agent={chat.agents[s.id] ?? null} size={20} />
+                  ) : s.kind === "page" ? (
+                    <span className="flex w-5 justify-center">
+                      <PageIcon icon={s.page.icon} kind={s.page.kind} size={16} />
+                    </span>
+                  ) : s.kind === "broadcast" ? (
+                    <span className="flex h-5 w-5 items-center justify-center rounded-full bg-[var(--accent-bg)] text-[var(--accent-text)]">
+                      <AtSign size={13} />
+                    </span>
+                  ) : s.kind === "emoji" ? (
+                    <span className="flex w-5 justify-center text-[17px] leading-none">
+                      {s.emoji.fileId ? (
+                        <CustomEmoji name={s.emoji.name} fileId={s.emoji.fileId} />
+                      ) : (
+                        s.emoji.native
+                      )}
+                    </span>
+                  ) : s.room.visibility === "private" ? (
+                    <Lock size={15} className="text-[var(--text-tertiary)]" />
+                  ) : (
+                    <Hash size={15} className="text-[var(--text-tertiary)]" />
+                  )}
+                  <span className="truncate">
+                    {s.kind === "emoji" ? `:${s.emoji.name}:` : s.label.slice(1)}
+                  </span>
+                  {s.kind === "agent" ? <AgentBadge /> : null}
+                  {s.kind === "broadcast" ? (
+                    <span className="truncate text-[12px] text-[var(--text-tertiary)]">
+                      {s.id === "here"
+                        ? "Everyone here who’s online now"
+                        : `Everyone in ${room.kind === "channel" ? "this channel" : "this group"}`}
+                    </span>
+                  ) : null}
+                  {s.kind === "room" && s.room.topic ? (
+                    <span className="truncate text-[12px] text-[var(--text-tertiary)]">
+                      {s.room.topic}
+                    </span>
+                  ) : null}
+                </button>
+              </div>
+            );
+          })}
+        </div>
+      ) : null}
+
+      {selecting && !disabled ? (
+        <div className="easel-chat-formatbar easel-popper" role="toolbar" aria-label="Formatting">
+          {FORMATS.map((f) => (
+            <Tooltip key={f.key} label={f.label} shortcut={f.shortcut}>
+              <button
+                type="button"
+                className="easel-chat-format-btn"
+                aria-label={f.label}
+                onMouseDown={(e) => {
+                  e.preventDefault();
+                  format(f);
+                }}
+              >
+                {f.icon}
+              </button>
+            </Tooltip>
           ))}
         </div>
       ) : null}
@@ -238,13 +651,20 @@ export const Composer = forwardRef<
             placeholder={placeholder}
             aria-label={placeholder}
             spellCheck
+            onFocus={() => setFocused(true)}
+            onBlur={() => setFocused(false)}
             onChange={(e) => {
               setText(e.target.value);
               setCaret(e.target.selectionStart);
+              setSelection([e.target.selectionStart, e.target.selectionEnd]);
               setDismissed(null);
               if (e.target.value) onTyping();
             }}
-            onSelect={(e) => setCaret((e.target as HTMLTextAreaElement).selectionStart)}
+            onSelect={(e) => {
+              const el = e.target as HTMLTextAreaElement;
+              setCaret(el.selectionStart);
+              setSelection([el.selectionStart, el.selectionEnd]);
+            }}
             onKeyDown={(e) => {
               if (e.nativeEvent.isComposing) return;
               if (open && suggestions.length) {
@@ -268,6 +688,17 @@ export const Composer = forwardRef<
                   setDismissed(trigger?.start ?? null);
                   return;
                 }
+              }
+              const shortcut = FORMATS.find((f) => matchesShortcut(e, f.shortcut));
+              if (
+                shortcut &&
+                (shortcut.key !== "link" ||
+                  e.currentTarget.selectionEnd > e.currentTarget.selectionStart)
+              ) {
+                e.preventDefault();
+                e.stopPropagation();
+                format(shortcut);
+                return;
               }
               if (e.key === "Escape" && replyTo) {
                 e.preventDefault();
@@ -294,13 +725,14 @@ export const Composer = forwardRef<
           <ReactionPicker
             open={emojiOpen}
             onOpenChange={setEmojiOpen}
-            onPick={(emoji) => insertAtCaret(emoji)}
+            withIcons
+            onPick={insertPicture}
           >
             <button
               type="button"
               disabled={disabled}
               className="easel-chat-composer-btn"
-              aria-label="Emoji"
+              aria-label="Emoji and icons"
             >
               <SmilePlus size={18} />
             </button>

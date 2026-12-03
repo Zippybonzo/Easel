@@ -9,6 +9,7 @@ import {
   type ChatPostPolicy,
   type ChatRoomSummary,
   type ChatTeamspaceLevel,
+  type ChatThinking,
   type ChatVisibility,
 } from "@/lib/chat/types";
 import { badRequest, conflict, forbidden, notFound } from "@/lib/errors";
@@ -180,11 +181,7 @@ export async function roomSummary(ctx: ChatCtx, roomId: string): Promise<ChatRoo
       : null,
     room.kind === "channel" ? null : membersOf([room.id], ctx.user.id),
     agentsOf([room.id]),
-    // A run that died without cleaning up stops counting after a few minutes.
-    all<{ agent_id: string; reply_to: string }>(
-      "SELECT agent_id, reply_to FROM chat_agent_runs WHERE room_id = ? AND started_at > ? LIMIT 10",
-      [room.id, new Date(Date.now() - 5 * 60_000).toISOString()],
-    ),
+    agentRuns(room.id),
   ]);
   const ids = (members?.get(room.id) ?? []).slice(0, SHOWN_MEMBERS);
   const people = await peopleById(ids);
@@ -195,8 +192,23 @@ export async function roomSummary(ctx: ChatCtx, roomId: string): Promise<ChatRoo
       members: ids.map((id) => people[id]).filter((p): p is ChatPerson => !!p),
       agents: agents.get(room.id) ?? [],
     }),
-    thinking: thinking.map((t) => ({ agentId: t.agent_id, replyTo: t.reply_to })),
+    thinking,
   };
+}
+
+/** Agents working on a reply in a room. A run that died without cleaning up stops counting after a few minutes. */
+export async function agentRuns(roomId: string): Promise<ChatThinking[]> {
+  const rows = await all<{ agent_id: string; reply_to: string; activity: string | null }>(
+    "SELECT agent_id, reply_to, activity FROM chat_agent_runs WHERE room_id = ? AND started_at > ? LIMIT 10",
+    [roomId, new Date(Date.now() - 5 * 60_000).toISOString()],
+  );
+  return rows.map((t) => ({ agentId: t.agent_id, replyTo: t.reply_to, activity: t.activity }));
+}
+
+/** Who is working on a reply in a room the caller can see (for browsers without a socket). */
+export async function roomThinking(ctx: ChatCtx, roomId: string): Promise<ChatThinking[]> {
+  await requireRoom(ctx, roomId);
+  return agentRuns(roomId);
 }
 
 /** Public channels this person can find (Browse channels), joined or not. */
