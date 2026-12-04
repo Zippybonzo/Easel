@@ -445,7 +445,9 @@ function HitPlace({ hit }: { hit: ChatSearchHit }) {
       <span className="truncate">
         {hit.room.kind === "channel"
           ? hit.room.name
-          : roomLabel({ ...hit.room, members: chat.room(hit.room.id)?.members ?? [] })}
+          : hit.room.kind === "dm"
+            ? "Direct message"
+            : roomLabel({ ...hit.room, members: chat.room(hit.room.id)?.members ?? [] })}
       </span>
       {hit.room.kind === "channel" && hit.room.joined === false ? (
         <span className="easel-chat-badge is-muted">Not joined</span>

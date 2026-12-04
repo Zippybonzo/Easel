@@ -1611,8 +1611,9 @@ const Bar = memo(function Bar({
 }) {
   const rowId = row.id;
   const icon = row.icon;
-  // Notion keeps a card the length of its dates; a title too long for it reads on beside it.
-  const inside = width >= Math.min(240, title.length * 7.4 + (icon ? 46 : 26));
+  // Notion keeps a card the length of its dates and truncates its title inside; only a card
+  // too narrow for a few letters puts its title beside it (an empty card reads as broken).
+  const inside = width >= Math.min(72, title.length * 7.4 + (icon ? 46 : 26));
   const handle = "absolute top-0 z-[1] h-full w-[7px] cursor-ew-resize";
   const shown = props.filter((p) => {
     const value = row.values[p.id];
@@ -1671,11 +1672,12 @@ const Bar = memo(function Bar({
             </span>
           ) : null}
           {inside && width >= 150 && !dragging ? (
-            // Pointer only (the bar itself opens with Enter); pressed, it opens without a drag.
+            // Pointer only (the bar itself opens with Enter); pressed, it opens without a drag. It
+            // floats over the card's end, so while hidden it takes no room from the title.
             <span
               data-open=""
               aria-hidden
-              className="ml-auto mr-2 flex h-[22px] shrink-0 cursor-pointer items-center gap-1 rounded-[6px] bg-[var(--bg-primary)] px-1.5 text-[12px] font-medium text-[var(--text-secondary)] opacity-0 shadow-[var(--shadow-card)] transition-opacity hover:text-[var(--text-primary)] group-hover/bar:opacity-100 [@media(pointer:coarse)]:hidden"
+              className="absolute right-2 top-1/2 flex h-[22px] -translate-y-1/2 cursor-pointer items-center gap-1 rounded-[6px] bg-[var(--bg-primary)] px-1.5 text-[12px] font-medium text-[var(--text-secondary)] opacity-0 shadow-[var(--shadow-card)] transition-opacity hover:text-[var(--text-primary)] group-hover/bar:opacity-100 [@media(pointer:coarse)]:hidden"
             >
               <Maximize2 size={14} aria-hidden /> Open
             </span>

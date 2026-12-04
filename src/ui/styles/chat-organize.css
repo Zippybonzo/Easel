@@ -296,3 +296,11 @@
 .easel-chat-filter.is-set:hover {
   background: var(--accent-bg-hover);
 }
+/* The box draws the focus ring; the field inside it stays bare. */
+.easel-chat-search input,
+.easel-chat-search input:focus {
+  border: 0;
+  outline: none;
+  box-shadow: none;
+  background: transparent;
+}
