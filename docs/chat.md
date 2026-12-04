@@ -147,7 +147,7 @@ hibernating WebSockets.
   one other person online in the workspace**. Alone, there's nobody to write to you, so there's
   no stream at all.
 - The hub keeps `chat_live` (who has a stream). A write tells only the room's members who are in
-  that list, and nobody when fewer than two people are live.
+  that list, and nobody when nobody is live.
 - Events are small: a room id, its new `last_seq`, and whether it mentions you. The sidebar
   updates its counts; mentions also get a toast with **Open**.
 
@@ -157,8 +157,45 @@ answers with how many other people are there. It polls every 45 s on its own and
 someone else is in the room (15 s while the tab is hidden), and says goodbye with a keepalive
 request on the way out. The room list refreshes once a minute while visible.
 
+**Mixed rooms.** A polling browser also puts itself in workspace presence through the poll
+(`announce` on arriving and once a minute, `leave` on the way out): the `WorkspacePresence`
+object keeps it as a *visitor* in storage, with an alarm that drops it after 150 s without a
+renewal. People with sockets see the visitor in the room and connect to it, so the poller counts
+them (`room_occupancy`) and polls every 3 s, and its messages are pushed to them live.
+
 When you post alone and an agent is in the room, the browser polls briefly for its reply, since
 no socket would bring it (and `/api/chat/rooms/<id>/thinking` for what it's doing).
+
+## Images
+
+The composer's image button, a paste, or a drop on the composer or the room attaches pictures
+(PNG, JPEG, GIF, WebP, AVIF; up to 25 MB and 10 a message). They upload at once (`/api/files`)
+and go below the words as `<img:WxH:fileId>`. The server keeps only the author's own finished
+image uploads in the workspace (`settleImages`; anything else becomes the word "Image") and
+notes each in `chat_files` (drizzle/0040). `fileAccess` lets whoever can read a room the file
+was posted in read it (`admitChatRoom`); an edit that drops an image, or a delete, takes the
+row away. Previews, search and agents read them as "Image", and agents can't post one.
+
+## Notifications
+
+For the messages that get the in-app toast (mentions, replies, DMs and groups; rooms set to
+*Nothing* never):
+
+- **Easel open, looking elsewhere**: the unread stream shows a desktop notification
+  (`src/ui/chat/notifications.tsx`), through the service worker when there is one.
+- **Easel closed**: Web Push (`src/server/push`). Browsers that turned notifications on keep a
+  row in `push_subscriptions` (drizzle/0041). After a message is written, members it pings who
+  aren't in `chat_live` are pushed to, unless the room is muted for them or they're on do not
+  disturb: one D1 read, then one encrypted request per browser (RFC 8291 / 8292 on WebCrypto,
+  VAPID tokens reused for hours), all after the response. Push services answering 404/410 lose
+  their row. Only push service hosts are accepted as endpoints. `public/sw.js` shows the push
+  (unless an Easel tab is focused) and opens the message when clicked. Needs the
+  `VAPID_PRIVATE_KEY` secret (a P-256 private JWK); without it only open tabs notify.
+- **Asking.** The chat screen invites people to turn them on, once per device, only while the
+  browser hasn't been asked. Settings → Notifications has *Notifications on this device*
+  (on/off just for that browser) and **Do not disturb** (30 min to "until I turn it off",
+  `notification_prefs.dndUntil`), which holds chat toasts, desktop notifications, pushes and
+  Discord DMs. Signing out unsubscribes the browser first.
 
 ## Agents
 

@@ -47,6 +47,8 @@ export type EaselEnv = {
   /** GIF search in Easel Chat (src/server/chat/gifs.ts). GIPHY wins when both are set. */
   GIPHY_API_KEY?: string;
   TENOR_API_KEY?: string;
+  /** Web Push (src/server/push): the VAPID key pair as a private JWK. Without it, no push. */
+  VAPID_PRIVATE_KEY?: string;
   /** Google OAuth client for connecting Gmail inboxes (Mail). Without it only worker addresses work. */
   GOOGLE_CLIENT_ID?: string;
   GOOGLE_CLIENT_SECRET?: string;

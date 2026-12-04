@@ -3,7 +3,15 @@
 import { viewerTimezone } from "@/database/properties/date";
 import { cn } from "@/lib/cn";
 import { ApiError, apiGet, apiPost } from "@/lib/fetcher";
+import { useOptionalWorkspace } from "@/ui/app/providers";
 import { Button } from "@/ui/button";
+import {
+  disableNotifications,
+  enableNotifications,
+  notificationsOnHere,
+  notificationsSupported,
+  setDndUntil,
+} from "@/ui/chat/notifications";
 import { ChevronRight } from "@/ui/icons";
 import { Select, Switch } from "@/ui/inputs";
 import { useToast } from "@/ui/toast";
@@ -77,6 +85,149 @@ const DM_PRIMARY = ["mention", "date_reminder"];
 const OTHER_DM = KINDS.filter(
   (kind) => !DM_PRIMARY.includes(kind.key) && !IN_APP_ONLY.has(kind.key),
 );
+
+/** "Until I turn it off" (matches DND_FOREVER on the server). */
+const DND_FOREVER = "9999-12-31T00:00:00.000Z";
+
+const DND_OPTIONS = [
+  { value: "off", label: "Off" },
+  { value: "30", label: "For 30 minutes" },
+  { value: "60", label: "For 1 hour" },
+  { value: "120", label: "For 2 hours" },
+  { value: "480", label: "For 8 hours" },
+  { value: "tomorrow", label: "Until tomorrow morning" },
+  { value: "forever", label: "Until I turn it off" },
+];
+
+/** When a do not disturb choice ends. Tomorrow morning is 9:00 local time. */
+function dndEnd(choice: string): string | null {
+  if (choice === "off") return null;
+  if (choice === "forever") return DND_FOREVER;
+  if (choice === "tomorrow") {
+    const at = new Date();
+    at.setDate(at.getDate() + 1);
+    at.setHours(9, 0, 0, 0);
+    return at.toISOString();
+  }
+  return new Date(Date.now() + Number(choice) * 60_000).toISOString();
+}
+
+function dndLabel(until: string | null | undefined): string {
+  if (!until || Date.parse(until) <= Date.now()) return "Off";
+  if (until === DND_FOREVER) return "On until you turn it off";
+  const at = new Date(until);
+  const sameDay = at.toDateString() === new Date().toDateString();
+  const time = at.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
+  return sameDay
+    ? `On until ${time}`
+    : `On until ${at.toLocaleDateString(undefined, { weekday: "short" })} ${time}`;
+}
+
+type DeviceState = "unsupported" | "blocked" | "on" | "off";
+const deviceState = (): DeviceState =>
+  !notificationsSupported()
+    ? "unsupported"
+    : Notification.permission === "denied"
+      ? "blocked"
+      : notificationsOnHere()
+        ? "on"
+        : "off";
+
+/**
+ * Do not disturb, and whether this browser shows notifications (Easel Chat's mentions and
+ * messages, with Easel open or closed).
+ */
+function DndAndDevice({ initial }: { initial: string | null | undefined }) {
+  const { toast } = useToast();
+  const userId = useOptionalWorkspace()?.user.id ?? null;
+  const [until, setUntil] = useState<string | null>(initial ?? null);
+  const [device, setDevice] = useState<DeviceState>("off");
+  const [busy, setBusy] = useState(false);
+  // Read once mounted: the browser's answer isn't known on the server.
+  useEffect(() => setDevice(deviceState()), []);
+  useEffect(() => setDndUntil(until), [until]);
+  const active = !!until && Date.parse(until) > Date.now();
+
+  const saveDnd = async (choice: string) => {
+    const next = dndEnd(choice);
+    const before = until;
+    setUntil(next);
+    try {
+      await apiPost("/api/notifications/prefs", { dndUntil: next });
+    } catch (error) {
+      setUntil(before);
+      toast(error instanceof ApiError ? error.message : "Could not save", { tone: "error" });
+    }
+  };
+
+  const setHere = async (on: boolean) => {
+    if (!userId) return;
+    setBusy(true);
+    try {
+      if (on) {
+        const answer = await enableNotifications(userId);
+        if (answer === "denied")
+          toast("Your browser blocked notifications. Allow them in its site settings.", {
+            tone: "error",
+          });
+      } else await disableNotifications(userId);
+    } finally {
+      setDevice(deviceState());
+      setBusy(false);
+    }
+  };
+
+  return (
+    <SettingsSection
+      title="Do not disturb and this device"
+      description="Mentions and messages in Easel Chat."
+    >
+      <SettingsRow
+        label="Do not disturb"
+        description={
+          active
+            ? `${dndLabel(until)}. No toasts, desktop notifications or Discord messages until then.`
+            : "Pause toasts, desktop notifications and Discord messages for a while."
+        }
+        control={
+          <Select
+            value={active ? "on" : "off"}
+            onValueChange={saveDnd}
+            options={
+              active
+                ? [
+                    { value: "on", label: until === DND_FOREVER ? "On" : dndLabel(until) },
+                    ...DND_OPTIONS.filter((o) => o.value !== "off"),
+                    { value: "off", label: "Turn off" },
+                  ]
+                : DND_OPTIONS
+            }
+            aria-label="Do not disturb"
+          />
+        }
+      />
+      <SettingsRow
+        label="Notifications on this device"
+        description={
+          device === "unsupported"
+            ? "This browser can’t show notifications."
+            : device === "blocked"
+              ? "Blocked in this browser. Allow notifications for Easel in its site settings."
+              : "Mentions and messages, even when Easel isn’t open. Just for this browser."
+        }
+        htmlFor="notify-device"
+        control={
+          <Switch
+            id="notify-device"
+            checked={device === "on"}
+            disabled={busy || !userId || device === "unsupported" || device === "blocked"}
+            onCheckedChange={setHere}
+          />
+        }
+      />
+    </SettingsSection>
+  );
+}
 
 const DIGEST_OPTIONS = [
   { value: "off", label: "Off" },
@@ -167,6 +318,7 @@ export function NotificationSettings({ prefs }: { prefs: any }) {
           {saved ? "Saved" : null}
         </span>
       </div>
+      <DndAndDevice initial={prefs.dndUntil} />
       <SettingsSection title="In Easel" description="What shows up in your inbox.">
         {(platformAdmin ? [...KINDS, ...ADMIN_KINDS] : KINDS).map((kind) => (
           <SettingsRow

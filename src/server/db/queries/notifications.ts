@@ -54,7 +54,13 @@ export type Prefs = {
   digestHour: number;
   timezone?: string;
   lastDigestAt?: string;
+  /** Do not disturb until this time (ISO). */
+  dndUntil?: string | null;
 };
+
+/** Is this person on do not disturb right now? */
+export const inDnd = (prefs: Pick<Prefs, "dndUntil">, now = Date.now()): boolean =>
+  !!prefs.dndUntil && Date.parse(prefs.dndUntil) > now;
 
 export function normalizePrefs(stored: unknown): Prefs {
   const base = defaultPrefs();
@@ -74,7 +80,7 @@ export function normalizePrefs(stored: unknown): Prefs {
 }
 
 export const dmAllowed = (prefs: Prefs, kind: string): boolean =>
-  prefs.discordDmEnabled === true && prefs.discordDm[kind] === true;
+  prefs.discordDmEnabled === true && prefs.discordDm[kind] === true && !inDnd(prefs);
 
 export async function getPrefs(userId: string): Promise<Prefs> {
   const row = await db().query.notificationPrefs.findFirst({

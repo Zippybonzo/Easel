@@ -24,7 +24,18 @@ import {
   useState,
 } from "react";
 import { ChatDialogHost } from "./dialog-host";
-import { lookingAtEasel, notifyChat } from "./notifications";
+import { dndActive, lookingAtEasel, notifyChat, setDndUntil, syncPush } from "./notifications";
+
+/** Do not disturb, asked of the server once, the first time something would notify. */
+let dndLoaded: Promise<void> | null = null;
+const loadDnd = (): Promise<void> => {
+  dndLoaded ??= apiGet<{ prefs: { dndUntil?: string | null } }>("/api/notifications/prefs")
+    .then((res) => setDndUntil(res.prefs.dndUntil))
+    .catch(() => {
+      dndLoaded = null;
+    });
+  return dndLoaded;
+};
 
 /**
  * Easel Chat's client state, shared by the sidebar, the quick switcher and the chat screen: the
@@ -154,6 +165,12 @@ export function ChatProvider({ children }: { children: React.ReactNode }) {
     void refresh();
   }, [workspace.id, refresh]);
 
+  // Where notifications are on, keep this browser's push subscription with the server (no
+  // request at all when it already has it), so pings reach you with Easel closed.
+  useEffect(() => {
+    if (enabled) void syncPush(user.id);
+  }, [enabled, user.id]);
+
   const patchRoom = useCallback((id: string, patch: Partial<ChatRoomSummary>) => {
     setRooms((prev) => prev?.map((r) => (r.id === id ? { ...r, ...patch } : r)) ?? prev);
     setExtra((prev) => (prev[id] ? { ...prev, [id]: { ...prev[id], ...patch } } : prev));
@@ -271,19 +288,27 @@ export function ChatProvider({ children }: { children: React.ReactNode }) {
       hidden: false,
     });
     const where = known.kind === "channel" ? `#${known.name}` : roomLabel(known);
-    if (ping && event.from)
-      toast(`${event.from} in ${where}${event.preview ? `: ${event.preview}` : ""}`, {
-        action: { label: "Open", onClick: () => router.push(href(event.roomId)) },
-        duration: 6000,
-      });
-    // Away from Easel (another tab or app), the same news reaches the desktop, if allowed.
-    if (event.ping && event.from && known.notify !== "none" && !lookingAtEasel())
-      notifyChat({
-        roomId: event.roomId,
-        title: known.kind === "dm" ? event.from : `${event.from} in ${where}`,
-        body: event.preview || "Sent a message",
-        onOpen: () => router.push(href(event.roomId)),
-      });
+    const from = event.from;
+    const away = event.ping && known.notify !== "none" && !lookingAtEasel();
+    if (!from || !(ping || away)) return;
+    // Do not disturb holds the toast and the desktop notification alike.
+    void loadDnd().then(() => {
+      if (dndActive()) return;
+      if (ping)
+        toast(`${from} in ${where}${event.preview ? `: ${event.preview}` : ""}`, {
+          action: { label: "Open", onClick: () => router.push(href(event.roomId)) },
+          duration: 6000,
+        });
+      // Away from Easel (another tab or app), the same news reaches the desktop, if allowed.
+      if (away)
+        notifyChat({
+          roomId: event.roomId,
+          title: known.kind === "dm" ? from : `${from} in ${where}`,
+          body: event.preview || "Sent a message",
+          url: href(event.roomId),
+          onOpen: () => router.push(href(event.roomId)),
+        });
+    });
   };
 
   useEffect(() => {

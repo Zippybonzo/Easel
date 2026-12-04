@@ -57,7 +57,12 @@ npx wrangler secret put GOOGLE_CLIENT_ID        # optional: connect Gmail in Mai
 npx wrangler secret put GOOGLE_CLIENT_SECRET
 npx wrangler secret put UNSPLASH_ACCESS_KEY     # optional: Unsplash tab in the cover picker
 npx wrangler secret put GIPHY_API_KEY           # optional: GIF search in chat (or TENOR_API_KEY)
+npx wrangler secret put VAPID_PRIVATE_KEY       # optional: chat notifications with Easel closed
 ```
+
+`VAPID_PRIVATE_KEY` is a P-256 private key as JWK JSON. Make one with
+`node -e "crypto.subtle.generateKey({name:'ECDSA',namedCurve:'P-256'},true,['sign']).then(k=>crypto.subtle.exportKey('jwk',k.privateKey)).then(j=>console.log(JSON.stringify(j)))"`.
+Changing it later means browsers subscribe again the next time they open chat.
 
 Without the R2 keys, uploads are proxied through the Worker instead of going straight to R2.
 Everything still works; large files are just slower.

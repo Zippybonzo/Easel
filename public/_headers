@@ -8,3 +8,8 @@
 # script with the server before it could run.
 /_next/static/*
   Cache-Control: public, max-age=31536000, immutable
+
+# The service worker is checked for updates on every visit, and may control the whole site.
+/sw.js
+  Cache-Control: no-cache
+  Service-Worker-Allowed: /

@@ -489,6 +489,13 @@ export function fanOut(input: {
       const author = message.agentId
         ? directory.agents[message.agentId]?.name
         : directory.people[message.authorId]?.name;
+      const preview =
+        message.kind === "text"
+          ? excerpt(message.body, 90, {
+              person: (id) => directory.people[id]?.name,
+              agent: (id) => directory.agents[id]?.name,
+            })
+          : undefined;
       await publishUnread({
         workspaceId: room.workspace_id,
         writerId: input.writerId,
@@ -499,15 +506,26 @@ export function fanOut(input: {
           roomId: room.id,
           seq: message.seq,
           from: author ?? undefined,
-          preview:
-            message.kind === "text"
-              ? excerpt(message.body, 90, {
-                  person: (id) => directory.people[id]?.name,
-                  agent: (id) => directory.agents[id]?.name,
-                })
-              : undefined,
+          preview,
         },
       });
+      // People it pings who don't have Easel open hear about it on their devices.
+      const away = [...pings].filter((id) => id !== input.writerId && members.includes(id));
+      if (away.length && author && message.kind === "text") {
+        const { pushChatMessage } = await import("../push");
+        await pushChatMessage({
+          workspaceId: room.workspace_id,
+          roomId: room.id,
+          messageId: message.id,
+          users: away,
+          live: await liveMembers(room.workspace_id),
+          title:
+            room.kind === "dm"
+              ? author
+              : `${author} in ${room.kind === "channel" ? `#${room.name}` : (room.name ?? "a group")}`,
+          body: preview || "Sent a message",
+        });
+      }
     })(),
   );
 }

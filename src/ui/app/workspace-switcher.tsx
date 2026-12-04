@@ -7,6 +7,7 @@ import { formatCombo, isMac } from "@/lib/keyboard";
 import { type SwitcherWorkspace, pausedNote, roleLabel } from "@/lib/membership-labels";
 import type { MenuInput } from "@/lib/menu-entries";
 import { workspacePath } from "@/lib/paths";
+import { forgetPushHere } from "@/ui/chat/notifications";
 import {
   ArrowLeftRight,
   Check,
@@ -67,6 +68,8 @@ const openSettingsTab = (tab = "") =>
 
 async function logOut() {
   try {
+    // This browser stops getting pushes for whoever is signing out.
+    await forgetPushHere();
     await apiPost("/api/auth/logout");
   } catch {
   } finally {

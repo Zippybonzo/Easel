@@ -35,6 +35,19 @@ export const notifications = sqliteTable(
   ],
 );
 
+/** Web Push subscriptions (drizzle/0041): one per browser that turned notifications on. */
+export const pushSubscriptions = sqliteTable(
+  "push_subscriptions",
+  {
+    endpoint: text("endpoint").primaryKey(),
+    userId: text("user_id").notNull(),
+    p256dh: text("p256dh").notNull(),
+    auth: text("auth").notNull(),
+    ...timestamps,
+  },
+  (t) => [index("push_subscriptions_user_idx").on(t.userId)],
+);
+
 export type NotificationPrefs = {
   inApp: Record<string, boolean>;
   discordDm: Record<string, boolean>;
@@ -44,6 +57,8 @@ export type NotificationPrefs = {
   digestHour?: number;
   timezone?: string;
   lastDigestAt?: string;
+  /** Do not disturb until this time (ISO). Chat toasts, desktop, push and Discord DMs wait. */
+  dndUntil?: string | null;
 };
 
 export const notificationPrefs = sqliteTable("notification_prefs", {

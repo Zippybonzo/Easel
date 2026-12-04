@@ -1,6 +1,7 @@
 "use client";
 
 import { isId } from "@/lib/ids";
+import { useWorkspace } from "@/ui/app/providers";
 import { ChatHome } from "./chat-home";
 import { ChatNotificationPrompt } from "./notifications";
 import { RoomView } from "./room-view";
@@ -14,6 +15,7 @@ import { useOptionalChat } from "./store";
  */
 export function ChatScreen({ path }: { path: string[] }) {
   const chat = useOptionalChat();
+  const { user } = useWorkspace();
   const [roomId, messageId] = path;
   if (!chat?.enabled)
     return (
@@ -36,7 +38,7 @@ export function ChatScreen({ path }: { path: string[] }) {
       ) : (
         <ChatHome />
       )}
-      <ChatNotificationPrompt />
+      <ChatNotificationPrompt userId={user.id} />
     </div>
   );
 }

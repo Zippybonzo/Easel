@@ -3,6 +3,7 @@
 import { clearOfflineDocs } from "@/editor/collab/offline-store";
 import { apiPost } from "@/lib/fetcher";
 import { Button } from "@/ui/button";
+import { forgetPushHere } from "@/ui/chat/notifications";
 import { useConfirm } from "@/ui/confirm";
 import { Select } from "@/ui/inputs";
 import { useToast } from "@/ui/toast";
@@ -125,6 +126,8 @@ export function AccountSettings({
               onClick={async () => {
                 setLoggingOut(true);
                 try {
+                  // This browser stops getting pushes for whoever is signing out.
+                  await forgetPushHere();
                   await apiPost("/api/auth/logout");
                 } catch {}
                 await clearOfflineDocs().catch(() => {});

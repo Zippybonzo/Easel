@@ -2,6 +2,7 @@
 
 import { clearOfflineDocs } from "@/editor/collab/offline-store";
 import { apiPost } from "@/lib/fetcher";
+import { forgetPushHere } from "@/ui/chat/notifications";
 import { useState } from "react";
 
 export function SwitchAccount({ redirectTo }: { redirectTo: string }) {
@@ -15,6 +16,8 @@ export function SwitchAccount({ redirectTo }: { redirectTo: string }) {
       onClick={async () => {
         setLeaving(true);
         try {
+          // This browser stops getting pushes for whoever is signing out.
+          await forgetPushHere();
           await apiPost("/api/auth/logout");
         } catch {
         } finally {
