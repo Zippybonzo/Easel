@@ -24,6 +24,7 @@ import {
   useState,
 } from "react";
 import { ChatDialogHost } from "./dialog-host";
+import { lookingAtEasel, notifyChat } from "./notifications";
 
 /**
  * Easel Chat's client state, shared by the sidebar, the quick switcher and the chat screen: the
@@ -269,14 +270,20 @@ export function ChatProvider({ children }: { children: React.ReactNode }) {
       mentions: known.mentions + (ping ? 1 : 0),
       hidden: false,
     });
+    const where = known.kind === "channel" ? `#${known.name}` : roomLabel(known);
     if (ping && event.from)
-      toast(
-        `${event.from} in ${known.kind === "channel" ? `#${known.name}` : roomLabel(known)}${event.preview ? `: ${event.preview}` : ""}`,
-        {
-          action: { label: "Open", onClick: () => router.push(href(event.roomId)) },
-          duration: 6000,
-        },
-      );
+      toast(`${event.from} in ${where}${event.preview ? `: ${event.preview}` : ""}`, {
+        action: { label: "Open", onClick: () => router.push(href(event.roomId)) },
+        duration: 6000,
+      });
+    // Away from Easel (another tab or app), the same news reaches the desktop, if allowed.
+    if (event.ping && event.from && known.notify !== "none" && !lookingAtEasel())
+      notifyChat({
+        roomId: event.roomId,
+        title: known.kind === "dm" ? event.from : `${event.from} in ${where}`,
+        body: event.preview || "Sent a message",
+        onOpen: () => router.push(href(event.roomId)),
+      });
   };
 
   useEffect(() => {

@@ -417,14 +417,31 @@ export async function fileAccess(
           [workspaceId, file.id],
         ))) &&
       (await isMember(workspaceId));
+    const viaChat = !viaPage && !viaUploader && !viaIcon && (await inReadableChat(user, file.id));
     out.set(
       file.id,
-      viaPage || viaUploader || viaIcon
+      viaPage || viaUploader || viaIcon || viaChat
         ? { allowed: true, publicPage: false }
         : await formAccess(user, workspaceId, forms),
     );
   }
   return out;
+}
+
+/**
+ * An image posted in Easel Chat (`chat_files`) is readable by whoever can read a room it was
+ * posted in, checked the same way as the room's socket (members only, gates, chat turned on).
+ */
+async function inReadableChat(user: SessionUser, fileId: string): Promise<boolean> {
+  const rooms = await all<{ room_id: string }>(
+    "SELECT DISTINCT room_id FROM chat_files WHERE file_id = ? LIMIT 20",
+    [fileId],
+  );
+  if (!rooms.length) return false;
+  // Loaded late: chat's access rules reach back into permissions, which reach files.
+  const { admitChatRoom } = await import("../chat/access");
+  for (const { room_id } of rooms) if (await admitChatRoom(user, room_id)) return true;
+  return false;
 }
 
 export async function canReadFile(user: SessionUser | null, file: FileOwner): Promise<FileAccess> {

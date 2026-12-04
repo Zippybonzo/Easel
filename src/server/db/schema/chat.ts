@@ -106,6 +106,20 @@ export const chatMessages = sqliteTable(
   (t) => [uniqueIndex("chat_messages_room_seq_uq").on(t.roomId, t.seq)],
 );
 
+/** Images shown in a message (drizzle/0040): readable by whoever can read the room. */
+export const chatFiles = sqliteTable(
+  "chat_files",
+  {
+    messageId: text("message_id").notNull(),
+    fileId: text("file_id").notNull(),
+    roomId: text("room_id").notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.messageId, t.fileId] }),
+    index("chat_files_file_idx").on(t.fileId),
+  ],
+);
+
 export const chatReactions = sqliteTable(
   "chat_reactions",
   {

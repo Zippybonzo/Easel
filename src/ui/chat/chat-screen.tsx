@@ -2,6 +2,7 @@
 
 import { isId } from "@/lib/ids";
 import { ChatHome } from "./chat-home";
+import { ChatNotificationPrompt } from "./notifications";
 import { RoomView } from "./room-view";
 import { ChatSearchScreen } from "./search-screen";
 import { useOptionalChat } from "./store";
@@ -35,6 +36,7 @@ export function ChatScreen({ path }: { path: string[] }) {
       ) : (
         <ChatHome />
       )}
+      <ChatNotificationPrompt />
     </div>
   );
 }

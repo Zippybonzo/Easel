@@ -90,6 +90,51 @@ export function splitGifs(body: string): { text: string; gifs: GifRef[] } {
   return { text, gifs };
 }
 
+/**
+ * An image uploaded into chat: `<img:1200x800:fileId>`. Like a GIF, the size is the picture's
+ * own so the room can hold its space before it loads. The server only keeps one whose file is
+ * the author's own upload in this workspace, and notes it (`chat_files`) so the room's readers
+ * may open it.
+ */
+export const IMAGE_TOKEN = /<img:(\d{1,5})x(\d{1,5}):([A-Za-z0-9_-]{8,40})>/g;
+
+/** Most images one message holds; past that they stay as the word. */
+export const IMAGES_PER_MESSAGE = 10;
+
+export type ImageRef = { fileId: string; width: number; height: number };
+
+export const imageToken = (image: ImageRef): string =>
+  `<img:${clampGifSize(image.width)}x${clampGifSize(image.height)}:${image.fileId}>`;
+
+/** The file ids of a body's images, in order, without repeats. */
+export function imageFileIds(body: string): string[] {
+  return [...new Set([...body.matchAll(IMAGE_TOKEN)].map((m) => m[3]!))];
+}
+
+/**
+ * What the server keeps of a body's images: one it may not show (not the author's, not an
+ * image, past the limit) becomes the word "Image", so the message isn't left empty.
+ */
+export function settleImages(body: string, allowed: Set<string>): string {
+  const kept = new Set<string>();
+  return body.replace(IMAGE_TOKEN, (_m, w: string, h: string, fileId: string) => {
+    if (!allowed.has(fileId) || (!kept.has(fileId) && kept.size >= IMAGES_PER_MESSAGE))
+      return "Image";
+    kept.add(fileId);
+    return imageToken({ fileId, width: Number(w), height: Number(h) });
+  });
+}
+
+/** A body's images in order, and the words around them. */
+export function splitImages(body: string): { text: string; images: ImageRef[] } {
+  const images: ImageRef[] = [];
+  const text = body.replace(IMAGE_TOKEN, (_m, w: string, h: string, fileId: string) => {
+    images.push({ fileId, width: clampGifSize(Number(w)), height: clampGifSize(Number(h)) });
+    return "";
+  });
+  return { text, images };
+}
+
 export const ICON_COLORS = [
   "gray",
   "brown",
@@ -181,6 +226,7 @@ export function plainBody(
       return `#${names.room?.(id) ?? "channel"}`;
     })
     .replace(GIF_TOKEN, " GIF ")
+    .replace(IMAGE_TOKEN, " Image ")
     .replace(CUSTOM_EMOJI_TOKEN, ":$1:")
     .replace(ICON_TOKEN, "")
     .replace(/\|\|([^|]+)\|\|/g, opts.spoilers ? "$1" : "(spoiler)")

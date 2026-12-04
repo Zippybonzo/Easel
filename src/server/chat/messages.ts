@@ -5,9 +5,11 @@ import {
   broadcastOf,
   excerpt,
   ftsQuery,
+  imageFileIds,
   parseMentions,
   plainBody,
   settleGifs,
+  settleImages,
 } from "@/lib/chat/format";
 import {
   CHAT_SEARCH_MAX_OFFSET,
@@ -32,6 +34,7 @@ import { isId, newId } from "@/lib/ids";
 import { nowIso } from "@/lib/time";
 import { all, first, raw } from "../db/client";
 import { chunked, placeholders } from "../db/in-list";
+import { isImage } from "../files";
 import {
   type ChatCtx,
   type GateCache,
@@ -80,18 +83,45 @@ async function workspaceEmojiFiles(workspaceId: string, fileIds: string[]): Prom
 }
 
 /**
+ * The images a person may put in a message: their own finished uploads in this workspace, and
+ * only pictures. Anyone else's file stays out, so a message can't hand a room a file from a page
+ * its readers can't open.
+ */
+async function ownImages(
+  workspaceId: string,
+  authorId: string,
+  fileIds: string[],
+): Promise<Set<string>> {
+  const out = new Set<string>();
+  for (const part of chunked(fileIds.filter(isId))) {
+    const rows = await all<{ id: string; mime: string }>(
+      `SELECT id, mime FROM files WHERE workspace_id = ? AND uploaded_by = ? AND status = 'ready' AND kind = 'upload' AND id IN (${placeholders(part)})`,
+      [workspaceId, authorId, ...part],
+    );
+    for (const r of rows) if (isImage(r.mime)) out.add(r.id);
+  }
+  return out;
+}
+
+/**
  * What the server keeps of a body: custom emoji that aren't this workspace's become plain
- * `:name:`, a room-wide ping this person may not send becomes plain words, and a GIF from a host
- * we don't proxy becomes the word "GIF" (`settleGifs`).
+ * `:name:`, a room-wide ping this person may not send becomes plain words, a GIF from a host
+ * we don't proxy becomes the word "GIF" (`settleGifs`), and an image that isn't the author's
+ * own upload becomes the word "Image" (`settleImages`).
  */
 async function settleBody(
   workspaceId: string,
+  authorId: string,
   body: string,
   mayBroadcast: (wide: "here" | "channel") => boolean,
 ): Promise<string> {
   const emojiIds = [...body.matchAll(CUSTOM_EMOJI_TOKEN)].map((m) => m[2]!);
   const known = emojiIds.length ? await workspaceEmojiFiles(workspaceId, emojiIds) : new Set();
-  return settleGifs(body)
+  const imageIds = imageFileIds(body);
+  const images = imageIds.length
+    ? await ownImages(workspaceId, authorId, imageIds)
+    : new Set<string>();
+  return settleImages(settleGifs(body), images)
     .replace(CUSTOM_EMOJI_TOKEN, (token, name: string, fileId: string) =>
       known.has(fileId) ? token : `:${name}:`,
     )
@@ -387,6 +417,15 @@ export async function insertMessage(input: InsertInput): Promise<MessageRow> {
         .bind(id),
     );
   }
+  if ((input.kind ?? "text") === "text")
+    for (const fileId of imageFileIds(input.body))
+      stmts.push(
+        db
+          .prepare(
+            "INSERT OR IGNORE INTO chat_files (message_id, file_id, room_id) VALUES (?, ?, ?)",
+          )
+          .bind(id, fileId, room.id),
+      );
   for (const userId of input.pings ?? [])
     stmts.push(
       db
@@ -528,6 +567,7 @@ export async function postMessage(
   const members = await roomMemberIds(room.id);
   const body = await settleBody(
     ctx.workspaceId,
+    ctx.user.id,
     typed,
     broadcastRule(room, access.manage, members.length),
   );
@@ -588,6 +628,7 @@ export async function editMessage(
   const had = parseMentions((await loadMessage(room.id, messageId))?.body ?? "").broadcast;
   const text = await settleBody(
     ctx.workspaceId,
+    ctx.user.id,
     typed,
     (wide) => had === wide || (had === "channel" && wide === "here"),
   );
@@ -618,6 +659,15 @@ export async function editMessage(
         "UPDATE chat_fts SET body = ? WHERE rowid = (SELECT search_rowid FROM chat_messages WHERE id = ?)",
       )
       .bind(plainBody(text, { person: (id) => named[id]?.name }, { spoilers: true }), row.id),
+    // The room may read the images the message shows now, and no longer the ones it dropped.
+    db
+      .prepare("DELETE FROM chat_files WHERE message_id = ?")
+      .bind(row.id),
+    ...imageFileIds(text).map((fileId) =>
+      db
+        .prepare("INSERT OR IGNORE INTO chat_files (message_id, file_id, room_id) VALUES (?, ?, ?)")
+        .bind(row.id, fileId, room.id),
+    ),
     ...pings.map((userId) =>
       db
         .prepare(
@@ -659,6 +709,7 @@ export async function deleteMessage(
       .bind(now, row.id),
     db.prepare("DELETE FROM chat_mentions WHERE message_id = ?").bind(row.id),
     db.prepare("DELETE FROM chat_reactions WHERE message_id = ?").bind(row.id),
+    db.prepare("DELETE FROM chat_files WHERE message_id = ?").bind(row.id),
   ]);
   later(publishToRoom(room.id, { t: "delete", id: row.id, seq: row.seq }));
 }

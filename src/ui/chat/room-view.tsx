@@ -961,8 +961,20 @@ export function RoomView({ roomId, focusId }: { roomId: string; focusId?: string
             </div>
           </header>
 
-          {/* History */}
-          <div className="relative min-h-0 flex-1">
+          {/* History. Pictures dropped anywhere on it join the message being written. */}
+          <div
+            className="relative min-h-0 flex-1"
+            onDragOver={(e) => {
+              if (!canPost || !Array.from(e.dataTransfer.types).includes("Files")) return;
+              e.preventDefault();
+              e.dataTransfer.dropEffect = "copy";
+            }}
+            onDrop={(e) => {
+              if (!canPost || !e.dataTransfer.files.length) return;
+              e.preventDefault();
+              composerRef.current?.attach(Array.from(e.dataTransfer.files));
+            }}
+          >
             <div
               ref={scrollRef}
               onScroll={onScroll}

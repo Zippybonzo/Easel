@@ -3,12 +3,15 @@
 import {
   type GifRef,
   ICON_COLORS,
+  type ImageRef,
   broadcastOf,
   gifHostAllowed,
   isJumbo,
   splitGifs,
+  splitImages,
 } from "@/lib/chat/format";
 import { cn } from "@/lib/cn";
+import { fileSrc } from "@/lib/upload";
 import { renderInline } from "@/ui/ai/markdown";
 import { Icon } from "@/ui/icon";
 import { Lock, Play } from "@/ui/icons";
@@ -41,7 +44,10 @@ export const MessageBody = memo(function MessageBody({
   me: string;
   className?: string;
 }) {
-  const { text, gifs } = useMemo(() => splitGifs(body), [body]);
+  const { text, gifs, images } = useMemo(() => {
+    const { text: rest, images } = splitImages(body);
+    return { ...splitGifs(rest), images };
+  }, [body]);
   const words = !text.trim() ? null : isJumbo(text) ? (
     <div className={cn("easel-chat-jumbo select-text", className)}>
       <Inline text={text.trim()} me={me} />
@@ -51,18 +57,66 @@ export const MessageBody = memo(function MessageBody({
   );
   // The server already drops GIFs from other hosts; checking again costs nothing.
   const shown = gifs.filter((g) => gifHostAllowed(g.url));
-  if (!shown.length) return words;
+  if (!shown.length && !images.length) return words;
   return (
     <>
       {words}
-      <div className="easel-chat-gifs">
-        {shown.map((gif, i) => (
-          <ChatGif key={`${i}:${gif.url}`} gif={gif} />
-        ))}
-      </div>
+      {images.length ? (
+        <div className={cn("easel-chat-images", images.length > 1 && "is-many")}>
+          {images.map((image, i) => (
+            <ChatImage key={`${i}:${image.fileId}`} image={image} many={images.length > 1} />
+          ))}
+        </div>
+      ) : null}
+      {shown.length ? (
+        <div className="easel-chat-gifs">
+          {shown.map((gif, i) => (
+            <ChatGif key={`${i}:${gif.url}`} gif={gif} />
+          ))}
+        </div>
+      ) : null}
     </>
   );
 });
+
+/**
+ * An uploaded image: its space is held from the token's size, shown from a smaller variant
+ * once the server has made one, and opened at full size in a new tab.
+ */
+function ChatImage({ image, many }: { image: ImageRef; many: boolean }) {
+  const box = many ? { width: 200, height: 200 } : gifBox(image.width, image.height);
+  const [variant, setVariant] = useState<"medium" | null>("medium");
+  const [failed, setFailed] = useState(false);
+  const style = { width: box.width, aspectRatio: `${box.width} / ${box.height}` };
+  if (failed)
+    return (
+      <div className="easel-chat-image is-gone" style={style}>
+        Image unavailable
+      </div>
+    );
+  return (
+    <a
+      className="easel-chat-image"
+      style={style}
+      href={fileSrc(image.fileId)}
+      target="_blank"
+      rel="noreferrer"
+      aria-label="Open image"
+    >
+      <img
+        src={fileSrc(image.fileId, variant ?? undefined)}
+        alt=""
+        loading="lazy"
+        decoding="async"
+        draggable={false}
+        width={box.width}
+        height={box.height}
+        // A fresh upload may not have its variants yet: fall back to the original once.
+        onError={() => (variant ? setVariant(null) : setFailed(true))}
+      />
+    </a>
+  );
+}
 
 /** Every GIF picture comes through Easel, so GIPHY and Tenor never see who is reading. */
 export const gifSrc = (url: string) => `/api/chat/gifs/media?u=${encodeURIComponent(url)}`;

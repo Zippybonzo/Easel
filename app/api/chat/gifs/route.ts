@@ -16,7 +16,10 @@ export const GET = route(async (request) => {
   );
   const limit = await rateLimit(`gifs:${ctx.user.id}`, 90, 60);
   if (!limit.ok) throw rateLimited("That’s a lot of GIF searches. Try again in a minute.");
-  return json(await searchGifs(q.q ?? "", q.next || null), {
-    headers: { "cache-control": "private, max-age=300" },
+  const page = await searchGifs(q.q ?? "", q.next || null);
+  // "Not set up" is never kept: once an admin adds a key, the very next look should find it,
+  // not a browser's copy of the trending page from before.
+  return json(page, {
+    headers: { "cache-control": page.provider ? "private, max-age=300" : "no-store" },
   });
 });

@@ -1,6 +1,6 @@
 "use client";
 
-import { excerpt } from "@/lib/chat/format";
+import { IMAGES_PER_MESSAGE, excerpt, imageToken } from "@/lib/chat/format";
 import {
   CHAT_BODY_MAX,
   type ChatMessage,
@@ -9,10 +9,13 @@ import {
 } from "@/lib/chat/types";
 import { cn } from "@/lib/cn";
 import { apiGet } from "@/lib/fetcher";
+import { newId } from "@/lib/ids";
+import { uploadFile } from "@/lib/upload";
 import { Icon } from "@/ui/icon";
 import {
   AtSign,
   Hash,
+  ImagePlus,
   Link as LinkIcon,
   Lock,
   Quote,
@@ -46,6 +49,40 @@ import {
 import { type PickedEmoji, ReactionPicker } from "./message";
 import { rememberPage } from "./page-refs";
 import { sortRooms, useChat } from "./store";
+
+// ----- Images -------------------------------------------------------------------------------
+
+/** Pictures chat shows inline. SVG is left out: the server never serves it as an image. */
+const IMAGE_TYPES = new Set(["image/png", "image/jpeg", "image/gif", "image/webp", "image/avif"]);
+const IMAGE_MAX_BYTES = 25 * 1024 * 1024;
+
+type Attachment = {
+  key: string;
+  name: string;
+  preview: string;
+  width: number;
+  height: number;
+  /** Set once the upload has finished. */
+  fileId: string | null;
+  progress: number;
+  error: string | null;
+};
+
+/** A picture's own size, so the message can hold its space before it loads. */
+async function imageSize(file: File): Promise<{ width: number; height: number }> {
+  try {
+    const bitmap = await createImageBitmap(file);
+    const size = { width: bitmap.width, height: bitmap.height };
+    bitmap.close();
+    return size;
+  } catch {
+    return { width: 400, height: 300 };
+  }
+}
+
+/** The images among some files (a paste, a drop, the picker). */
+export const imagesIn = (files: Iterable<File> | ArrayLike<File>): File[] =>
+  Array.from(files).filter((f) => IMAGE_TYPES.has(f.type));
 
 /** Unsent words survive switching rooms (for this tab). */
 const drafts = new Map<string, { text: string; pairs: MentionPair[] }>();
@@ -254,7 +291,12 @@ function matchesShortcut(e: React.KeyboardEvent, shortcut: string): boolean {
   );
 }
 
-export type ComposerHandle = { focus: () => void; insert: (text: string) => void };
+export type ComposerHandle = {
+  focus: () => void;
+  insert: (text: string) => void;
+  /** Adds pictures to the message being written (a drop on the room, say). */
+  attach: (files: File[]) => void;
+};
 
 export const Composer = forwardRef<
   ComposerHandle,
@@ -306,6 +348,63 @@ export const Composer = forwardRef<
   const [people, setPeople] = useState<ChatPerson[] | null>(null);
   const [emojiOpen, setEmojiOpen] = useState(false);
   const [focused, setFocused] = useState(false);
+  const [attachments, setAttachments] = useState<Attachment[]>([]);
+  const [dropping, setDropping] = useState(false);
+  const fileInput = useRef<HTMLInputElement | null>(null);
+  const attachmentsRef = useRef(attachments);
+  attachmentsRef.current = attachments;
+
+  // Previews are object URLs: let them go with the composer.
+  useEffect(
+    () => () => {
+      for (const a of attachmentsRef.current) URL.revokeObjectURL(a.preview);
+    },
+    [],
+  );
+
+  const patchAttachment = (key: string, patch: Partial<Attachment>) =>
+    setAttachments((prev) => prev.map((a) => (a.key === key ? { ...a, ...patch } : a)));
+
+  const removeAttachment = (key: string) =>
+    setAttachments((prev) => {
+      const gone = prev.find((a) => a.key === key);
+      if (gone) URL.revokeObjectURL(gone.preview);
+      return prev.filter((a) => a.key !== key);
+    });
+
+  /** Starts uploading pictures straight away, so they're usually ready by the time you send. */
+  const attach = (files: File[]) => {
+    if (disabled) return;
+    const space = IMAGES_PER_MESSAGE - attachmentsRef.current.length;
+    for (const file of files.slice(0, Math.max(0, space))) {
+      const key = newId();
+      const tooBig = file.size > IMAGE_MAX_BYTES;
+      const item: Attachment = {
+        key,
+        name: file.name || "Image",
+        preview: URL.createObjectURL(file),
+        width: 400,
+        height: 300,
+        fileId: null,
+        progress: 0,
+        error: tooBig ? "Images can be 25 MB at most" : null,
+      };
+      setAttachments((prev) => [...prev, item]);
+      if (tooBig) continue;
+      void imageSize(file).then((size) => patchAttachment(key, size));
+      uploadFile(file, {
+        onProgress: (loaded, total) =>
+          patchAttachment(key, { progress: total ? loaded / total : 0 }),
+      }).then(
+        (fileId) => patchAttachment(key, { fileId, progress: 1 }),
+        (e: unknown) =>
+          patchAttachment(key, {
+            error: (e as Error)?.message || "That image couldn’t be uploaded",
+          }),
+      );
+    }
+    requestAnimationFrame(() => ref.current?.focus());
+  };
 
   useEffect(() => {
     drafts.set(room.id, { text, pairs: pairs.current });
@@ -314,6 +413,7 @@ export const Composer = forwardRef<
   useImperativeHandle(handle, () => ({
     focus: () => ref.current?.focus(),
     insert: (value) => insertAtCaret(value),
+    attach: (files) => attach(imagesIn(files)),
   }));
 
   useLayoutEffect(() => {
@@ -508,19 +608,29 @@ export const Composer = forwardRef<
     });
   };
 
+  const uploading = attachments.some((a) => !a.fileId && !a.error);
+  const ready = attachments.filter((a) => a.fileId);
   const send = useCallback(() => {
-    const body = toTokens(text, pairs.current).trim();
-    if (!body || disabled) return;
+    const words = toTokens(text, pairs.current).trim();
+    // Pictures go below the words, as on Discord; ones that failed stay behind to retry or drop.
+    const images = ready.map((a) =>
+      imageToken({ fileId: a.fileId!, width: a.width, height: a.height }),
+    );
+    const body = [words, images.join("\n")].filter(Boolean).join("\n");
+    if (!body || disabled || uploading) return;
     if (body.length > CHAT_BODY_MAX) return;
     onSend(body);
     setText("");
     pairs.current = [];
     drafts.delete(room.id);
-  }, [text, disabled, onSend, room.id]);
+    for (const a of ready) URL.revokeObjectURL(a.preview);
+    setAttachments((prev) => prev.filter((a) => !a.fileId));
+  }, [text, disabled, onSend, room.id, ready, uploading]);
 
   const replyPerson = replyTo ? chat.people[replyTo.authorId] : undefined;
   const replyAgent = replyTo?.agentId ? chat.agents[replyTo.agentId] : null;
   const over = text.length > CHAT_BODY_MAX;
+  const canSend = (!!text.trim() || ready.length > 0) && !over && !uploading;
   const selecting = focused && selection[1] > selection[0] && !open;
 
   return (
@@ -623,7 +733,31 @@ export const Composer = forwardRef<
         </div>
       ) : null}
 
-      <div className={cn("easel-chat-composer", replyTo && "has-reply", disabled && "is-disabled")}>
+      <div
+        className={cn(
+          "easel-chat-composer",
+          replyTo && "has-reply",
+          disabled && "is-disabled",
+          dropping && "is-dropping",
+        )}
+        onDragOver={(e) => {
+          if (disabled || !Array.from(e.dataTransfer.types).includes("Files")) return;
+          e.preventDefault();
+          e.dataTransfer.dropEffect = "copy";
+          setDropping(true);
+        }}
+        onDragLeave={(e) => {
+          if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDropping(false);
+        }}
+        onDrop={(e) => {
+          setDropping(false);
+          const files = imagesIn(e.dataTransfer.files);
+          if (!files.length) return;
+          e.preventDefault();
+          e.stopPropagation();
+          attach(files);
+        }}
+      >
         {replyTo ? (
           <div className="easel-chat-replybar">
             <span className="min-w-0 truncate">
@@ -672,7 +806,59 @@ export const Composer = forwardRef<
             </button>
           </div>
         ) : null}
+        {attachments.length ? (
+          <div className="easel-chat-attachments">
+            {attachments.map((a) => (
+              <Tooltip key={a.key} label={a.error ?? a.name}>
+                <div
+                  className={cn(
+                    "easel-chat-attachment",
+                    !a.fileId && !a.error && "is-uploading",
+                    a.error && "is-failed",
+                  )}
+                >
+                  <img src={a.preview} alt={a.name} draggable={false} />
+                  {!a.fileId && !a.error ? (
+                    <span className="easel-chat-attachment-progress" aria-hidden>
+                      <span style={{ width: `${Math.round(Math.max(0.05, a.progress) * 100)}%` }} />
+                    </span>
+                  ) : null}
+                  <button
+                    type="button"
+                    className="easel-chat-attachment-remove"
+                    aria-label={`Remove ${a.name}`}
+                    onClick={() => removeAttachment(a.key)}
+                  >
+                    <X size={11} />
+                  </button>
+                </div>
+              </Tooltip>
+            ))}
+          </div>
+        ) : null}
         <div className="flex items-end gap-1 px-2 py-1.5">
+          <input
+            ref={fileInput}
+            type="file"
+            accept={[...IMAGE_TYPES].join(",")}
+            multiple
+            hidden
+            onChange={(e) => {
+              attach(imagesIn(e.target.files ?? []));
+              e.target.value = "";
+            }}
+          />
+          <Tooltip label="Add images">
+            <button
+              type="button"
+              disabled={disabled || attachments.length >= IMAGES_PER_MESSAGE}
+              className="easel-chat-composer-btn"
+              aria-label="Add images"
+              onClick={() => fileInput.current?.click()}
+            >
+              <ImagePlus size={18} />
+            </button>
+          </Tooltip>
           <textarea
             ref={ref}
             rows={1}
@@ -689,6 +875,13 @@ export const Composer = forwardRef<
               setSelection([e.target.selectionStart, e.target.selectionEnd]);
               setDismissed(null);
               if (e.target.value) onTyping();
+            }}
+            onPaste={(e) => {
+              // A screenshot or copied picture becomes an attachment; text pastes as usual.
+              const files = imagesIn(e.clipboardData.files);
+              if (!files.length) return;
+              e.preventDefault();
+              attach(files);
             }}
             onSelect={(e) => {
               const el = e.target as HTMLTextAreaElement;
@@ -779,8 +972,8 @@ export const Composer = forwardRef<
             <button
               type="button"
               onClick={send}
-              disabled={disabled || !text.trim() || over}
-              className={cn("easel-chat-send", text.trim() && !over && "is-ready")}
+              disabled={disabled || !canSend}
+              className={cn("easel-chat-send", canSend && "is-ready")}
               aria-label="Send"
             >
               <SendHorizontal size={16} />

@@ -144,6 +144,21 @@ export const MessageRow = memo(function MessageRow({
             pending && "is-pending",
             failed && "is-failed",
           )}
+          onDoubleClick={(event) => {
+            // Double-click a message to answer it. Buttons, links, reactions and the editor
+            // keep their own double-click.
+            if (!quick || editing) return;
+            const target = event.target as Element | null;
+            if (
+              target?.closest(
+                "button, a[href], input, textarea, [contenteditable='true'], [role='button']",
+              )
+            )
+              return;
+            // A double-click also selects a word; that would read as "copy this", not "reply".
+            window.getSelection()?.removeAllRanges();
+            actions.reply(m);
+          }}
         >
           {m.replyTo ? <ReplyRef reply={m.replyTo} me={me} onJump={actions.jump} /> : null}
           <div className="flex gap-3">
