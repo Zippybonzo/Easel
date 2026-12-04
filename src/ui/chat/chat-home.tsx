@@ -55,7 +55,14 @@ export function ChatHome() {
                 Channels, groups and direct messages for {workspace.name}.
               </p>
             </div>
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
+              <Button
+                variant="outline"
+                size="md"
+                onClick={() => router.push(`${chat.href()}/search`)}
+              >
+                <Search size={15} /> Search
+              </Button>
               <Button variant="outline" size="md" onClick={() => openChatDialog("browse")}>
                 <Hash size={15} /> Browse channels
               </Button>
@@ -139,6 +146,13 @@ export function ChatHome() {
                 <div className="overflow-hidden rounded-[10px] border border-[var(--border)]">
                   <div className="flex items-center gap-1.5 border-b border-[var(--border)] px-3 py-2 text-[13px] font-medium">
                     <Search size={14} className="text-[var(--text-tertiary)]" /> Search messages
+                    <button
+                      type="button"
+                      onClick={() => router.push(`${chat.href()}/search`)}
+                      className="easel-hover ml-auto rounded-[5px] px-1.5 py-0.5 text-[12px] font-normal text-[var(--text-secondary)] hover:bg-[var(--bg-hover)]"
+                    >
+                      Full search
+                    </button>
                   </div>
                   <div className="max-h-[520px] overflow-y-auto easel-scroll">
                     <SearchBox

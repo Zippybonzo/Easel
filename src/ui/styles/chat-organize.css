@@ -265,3 +265,34 @@
   background: var(--bg-input);
   box-shadow: var(--shadow-focus);
 }
+
+/* ---------- Full search (/chat/search) ------------------------------------------------------ */
+
+.easel-chat-search.easel-chat-search-lg {
+  height: 44px;
+  gap: 10px;
+  padding: 0 12px 0 14px;
+  border-radius: 10px;
+}
+.easel-chat-filter {
+  height: 28px;
+  padding: 0 8px;
+  border-radius: 999px;
+  font-size: 13px;
+  color: var(--text-secondary);
+  box-shadow: inset 0 0 0 1px var(--border);
+}
+.easel-chat-filter > span:first-child {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.easel-chat-filter.is-set {
+  background: var(--accent-bg);
+  color: var(--accent-text);
+  box-shadow: inset 0 0 0 1px transparent;
+}
+.easel-chat-filter.is-set:hover {
+  background: var(--accent-bg-hover);
+}

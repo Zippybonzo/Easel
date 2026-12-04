@@ -10,6 +10,13 @@ import {
   settleGifs,
 } from "@/lib/chat/format";
 import {
+  CHAT_SEARCH_MAX_OFFSET,
+  CHAT_SEARCH_ROOMS_PER_QUERY,
+  type ChatSearchOptions,
+  dayBound,
+  ftsMatch,
+} from "@/lib/chat/search";
+import {
   CHAT_BODY_MAX,
   CHAT_PAGE_SIZE,
   type ChatAgent,
@@ -25,7 +32,14 @@ import { isId, newId } from "@/lib/ids";
 import { nowIso } from "@/lib/time";
 import { all, first, raw } from "../db/client";
 import { chunked, placeholders } from "../db/in-list";
-import { type ChatCtx, type GateCache, type RoomRow, requireRoom, roomAccess } from "./access";
+import {
+  type ChatCtx,
+  type GateCache,
+  ROOM_COLUMNS,
+  type RoomRow,
+  requireRoom,
+  roomAccess,
+} from "./access";
 import { activeWorkspaceMembers, agentsById, peopleById } from "./directory";
 import { later, liveMembers, publishToRoom, publishUnread } from "./realtime";
 
@@ -731,28 +745,43 @@ export async function markUnreadFrom(ctx: ChatCtx, roomId: string, seq: number):
 // Search
 
 /**
- * Full-text search over every room this person can read: their rooms and the public channels
- * whose gates they pass. `in` narrows to one room, `from` to one author.
+ * Full-text search over the rooms this person can read: by default their rooms and every public
+ * channel whose gates they pass (`scope: "joined"` keeps to their own). Visibility is settled
+ * first and goes into the FTS query itself, so rooms they can't read never take up places in
+ * the results. Filters: one room, one author, channels or people, a date range; newest or best
+ * match first; paged with `offset`.
  */
 export async function searchMessages(
   ctx: ChatCtx,
   query: string,
-  opts: { roomId?: string | null; authorId?: string | null; limit?: number } = {},
-): Promise<{ hits: ChatSearchHit[] } & ChatDirectory> {
+  opts: ChatSearchOptions = {},
+): Promise<{ hits: ChatSearchHit[]; more: boolean } & ChatDirectory> {
+  const empty = { hits: [], more: false, people: {}, agents: {} };
   const words = ftsQuery(query);
-  if (!words && !opts.authorId) return { hits: [], people: {}, agents: {} };
-  const limit = Math.min(50, opts.limit ?? 25);
+  if (!words && !opts.authorId) return empty;
+  const limit = Math.max(1, Math.min(50, Math.trunc(opts.limit ?? 25)));
+  const offset = Math.max(0, Math.min(CHAT_SEARCH_MAX_OFFSET, Math.trunc(opts.offset ?? 0)));
+  const want = offset + limit + 1;
+  const best = opts.sort === "best" && !!words;
 
-  const rooms = await all<RoomRow & { member: number }>(
-    `SELECT r.id, r.workspace_id, r.kind, r.name, r.topic, r.icon, r.visibility, r.min_role, r.teamspace_id, r.teamspace_level,
-            r.post_policy, r.dm_key, r.created_by, r.created_at, r.updated_at, r.archived_at, r.last_seq, r.last_message_at,
+  const where = ["r.workspace_id = ?"];
+  const args: unknown[] = [ctx.user.id, ctx.workspaceId];
+  if (opts.roomId) {
+    where.push("r.id = ?");
+    args.push(opts.roomId);
+  }
+  if (opts.kind === "channels") where.push("r.kind = 'channel'");
+  if (opts.kind === "people") where.push("r.kind <> 'channel'");
+  const rooms = await all<RoomRow & { member: number | null }>(
+    `SELECT ${ROOM_COLUMNS},
             (SELECT 1 FROM chat_members m WHERE m.room_id = r.id AND m.user_id = ?) AS member
-       FROM chat_rooms r WHERE r.workspace_id = ?${opts.roomId ? " AND r.id = ?" : ""}`,
-    opts.roomId ? [ctx.user.id, ctx.workspaceId, opts.roomId] : [ctx.user.id, ctx.workspaceId],
+       FROM chat_rooms r WHERE ${where.join(" AND ")}`,
+    args,
   );
   const cache: GateCache = new Map();
-  const visible = new Map<string, RoomRow>();
+  const visible = new Map<string, RoomRow & { member: number | null }>();
   for (const r of rooms) {
+    if (opts.scope === "joined" && !r.member) continue;
     const access = await roomAccess(
       ctx,
       r,
@@ -763,44 +792,73 @@ export async function searchMessages(
     );
     if (access.see) visible.set(r.id, r);
   }
-  if (!visible.size) return { hits: [], people: {}, agents: {} };
+  if (!visible.size) return empty;
 
-  let rows: (MessageRow & { snippet: string | null })[];
+  const filters: string[] = ["m.deleted_at IS NULL"];
+  const filterArgs: unknown[] = [];
+  if (opts.authorId) {
+    filters.push("m.author_id = ? AND m.agent_id IS NULL");
+    filterArgs.push(opts.authorId);
+  }
+  const after = dayBound(opts.after);
+  const before = dayBound(opts.before, true);
+  if (after) {
+    filters.push("m.created_at >= ?");
+    filterArgs.push(after);
+  }
+  if (before) {
+    filters.push("m.created_at < ?");
+    filterArgs.push(before);
+  }
+
+  type Row = MessageRow & { snippet: string | null; score: number };
+  const rows: Row[] = [];
+  const ids = [...visible.keys()];
   if (words) {
-    const match = `ws:"${ctx.workspaceId}" AND body:(${words})${opts.roomId ? ` AND room:"${opts.roomId}"` : ""}`;
-    rows = await all<MessageRow & { snippet: string | null }>(
-      `SELECT ${MESSAGE_COLUMNS}, snippet(chat_fts, 2, char(1), char(2), '…', 18) AS snippet
-         FROM chat_fts JOIN chat_messages m ON m.search_rowid = chat_fts.rowid
-        WHERE chat_fts MATCH ? AND m.deleted_at IS NULL${opts.authorId ? " AND m.author_id = ? AND m.agent_id IS NULL" : ""}
-        ORDER BY m.created_at DESC LIMIT 300`,
-      opts.authorId ? [match, opts.authorId] : [match],
-    );
-  } else {
-    const ids = [...visible.keys()];
-    rows = [];
-    for (const part of chunked(ids)) {
+    // Only the body counts towards the score (ws and room are filters, weighted 0).
+    for (const part of chunked(ids, CHAT_SEARCH_ROOMS_PER_QUERY)) {
       rows.push(
-        ...(await all<MessageRow & { snippet: string | null }>(
-          `SELECT ${MESSAGE_COLUMNS}, NULL AS snippet FROM chat_messages m
-            WHERE m.room_id IN (${placeholders(part)}) AND m.author_id = ? AND m.agent_id IS NULL AND m.kind = 'text' AND m.deleted_at IS NULL
-            ORDER BY m.created_at DESC LIMIT ?`,
-          [...part, opts.authorId, limit],
+        ...(await all<Row>(
+          `SELECT ${MESSAGE_COLUMNS}, snippet(chat_fts, 2, char(1), char(2), '…', 18) AS snippet,
+                  bm25(chat_fts, 0, 0, 1) AS score
+             FROM chat_fts JOIN chat_messages m ON m.search_rowid = chat_fts.rowid
+            WHERE chat_fts MATCH ? AND ${filters.join(" AND ")}
+            ORDER BY ${best ? "score, m.created_at DESC" : "m.created_at DESC"} LIMIT ?`,
+          [ftsMatch(ctx.workspaceId, words, part), ...filterArgs, want],
         )),
       );
     }
-    rows.sort((a, b) => b.created_at.localeCompare(a.created_at));
+  } else {
+    for (const part of chunked(ids, Math.min(CHAT_SEARCH_ROOMS_PER_QUERY, 80))) {
+      rows.push(
+        ...(await all<Row>(
+          `SELECT ${MESSAGE_COLUMNS}, NULL AS snippet, 0 AS score FROM chat_messages m
+            WHERE m.room_id IN (${placeholders(part)}) AND m.kind = 'text' AND ${filters.join(" AND ")}
+            ORDER BY m.created_at DESC LIMIT ?`,
+          [...part, ...filterArgs, want],
+        )),
+      );
+    }
   }
-  const kept = rows.filter((r) => visible.has(r.room_id)).slice(0, limit);
+  const newest = (a: Row, b: Row) =>
+    b.created_at.localeCompare(a.created_at) || b.id.localeCompare(a.id);
+  rows.sort(best ? (a, b) => a.score - b.score || newest(a, b) : newest);
+  const kept = rows.slice(offset, offset + limit);
   const hydrated = await hydrate(ctx.workspaceId, kept);
   const hits = hydrated.messages.map((message, i): ChatSearchHit => {
     const room = visible.get(message.roomId)!;
     return {
       message,
-      room: { id: room.id, kind: room.kind, name: room.name },
+      room: { id: room.id, kind: room.kind, name: room.name, joined: !!room.member },
       snippet: kept[i]?.snippet ?? excerpt(message.body, 200),
     };
   });
-  return { hits, people: hydrated.people, agents: hydrated.agents };
+  return {
+    hits,
+    more: rows.length > offset + limit,
+    people: hydrated.people,
+    agents: hydrated.agents,
+  };
 }
 
 // ---------------------------------------------------------------------------------------------

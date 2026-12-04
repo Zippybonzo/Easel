@@ -103,7 +103,8 @@ export type ChatMessagesPage = ChatDirectory & {
 
 export type ChatSearchHit = {
   message: ChatMessage;
-  room: { id: string; kind: ChatRoomKind; name: string | null };
+  /** `joined`: whether the searcher is in the room (a public channel may be found without). */
+  room: { id: string; kind: ChatRoomKind; name: string | null; joined?: boolean };
   /** The body with \u0001…\u0002 around the matched words. */
   snippet: string;
 };

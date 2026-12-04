@@ -279,7 +279,7 @@ function PinsList({ room, onJump }: { room: ChatRoomSummary; onJump: (id: string
   );
 }
 
-function MessageCard({
+export function MessageCard({
   authorId,
   agentId,
   at,
@@ -344,6 +344,7 @@ export function SearchBox({
   const [results, setResults] = useState<ChatSearchHit[] | null>(null);
   const [busy, setBusy] = useState(false);
   const seq = useRef(0);
+  const everywhere = `${chat.href()}/search?${new URLSearchParams({ q: q.trim() })}`;
 
   useEffect(() => {
     const query = q.trim();
@@ -396,6 +397,13 @@ export function SearchBox({
         ) : (
           <Empty icon={<Search size={20} />} title="No messages found">
             Try fewer or different words.
+            {roomId ? (
+              <span className="mt-2 block">
+                <a href={everywhere} className="text-[var(--accent-text)] hover:underline">
+                  Search all channels for “{q.trim()}”
+                </a>
+              </span>
+            ) : null}
           </Empty>
         )
       ) : (
@@ -423,6 +431,15 @@ export function SearchBox({
               <Snippet text={hit.snippet} />
             </MessageCard>
           ))}
+          <a
+            href={
+              roomId ? everywhere : `${chat.href()}/search?${new URLSearchParams({ q: q.trim() })}`
+            }
+            className="easel-hover mt-1 flex h-8 items-center justify-center gap-1.5 rounded-[6px] text-[13px] text-[var(--text-secondary)] hover:bg-[var(--bg-hover)]"
+          >
+            <Search size={13} />
+            {roomId ? "Search all channels" : "See all results"}
+          </a>
         </div>
       )}
     </div>
@@ -435,7 +452,7 @@ const MARKED = new RegExp(
   "g",
 );
 
-function Snippet({ text }: { text: string }) {
+export function Snippet({ text }: { text: string }) {
   const chat = useChat();
   const parts = text.split(MARKED);
   const names = {
@@ -464,7 +481,7 @@ function Snippet({ text }: { text: string }) {
   );
 }
 
-function ListSkeleton() {
+export function ListSkeleton() {
   return (
     <div className="flex flex-col gap-3 p-3" aria-hidden>
       {[0.8, 0.55, 0.7].map((w, i) => (

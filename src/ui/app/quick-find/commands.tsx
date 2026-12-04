@@ -168,6 +168,13 @@ export function buildCommands({
             },
           },
           {
+            id: "chat-search",
+            title: "Search Easel Chat",
+            keywords: ["search", "find", "messages", "chat", "channels", "history"],
+            icon: <Search size={15} />,
+            run: () => go(workspacePath(slug, "chat/search")),
+          },
+          {
             id: "chat-browse",
             title: "Browse channels",
             keywords: ["channels", "join", "chat", "discover", "#"],

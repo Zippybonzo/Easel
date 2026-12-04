@@ -105,8 +105,16 @@ D1 is the store of record (`drizzle/0036_chat.sql`):
   workspace's own without going to Settings (same checks: an image up to 1 MB, a name of 2–32
   `a-z0-9_-`). It is put in at the caret, or reacted with when the picker was opened to
   react. Clicking a workspace emoji in a message shows its name.
-- **Search** is FTS5 (`chat_fts`, `unicode61 remove_diacritics 2`), filtered to rooms you can read
-  at query time. Results come back with the matched words between `\u0001` and `\u0002`, which
+- **Search** is FTS5 (`chat_fts`, `unicode61 remove_diacritics 2`). The rooms you can read are
+  worked out first and go into the match itself (`room:("…" OR "…")`, 100 rooms a query,
+  `src/lib/chat/search.ts`), so rooms you can't read never take places in the results. By
+  default it covers every room you can read, public channels you haven't joined included
+  (`scope=joined` keeps to yours). Filters: `kind` (channels / people), `room`, `from`,
+  `after`/`before` (UTC days, inclusive); `sort=best` ranks by bm25 over the body only; `offset`
+  pages up to 500 back. **Full search** is its own screen, `/chat/search` (⌘K *Search Easel
+  Chat*, *Search* on the chat home, or *Search all channels* from a room's search), with the
+  filters in the address bar so a search can be shared or gone back to. Hits from channels you
+  haven't joined say so, and open as a preview. Results come back with the matched words between `\u0001` and `\u0002`, which
   the client turns into highlights.
 
 Agents' messages are written with `agent_id` set and `author_id` = the person who asked.
@@ -215,7 +223,7 @@ helpers in `src/lib/sidebar-prefs.ts` (`placeEntry`, `placedSection`, `addCustom
 
 **Quick find.** Matching rooms show under *Easel Chat* while you type, after the best page
 matches; typing `#name` shows only rooms. Commands: *Go to Easel Chat*, *New message*,
-*New channel*, *Browse channels*.
+*New channel*, *Browse channels*, *Search Easel Chat*.
 
 ## API
 
@@ -235,7 +243,8 @@ All under `/api/chat`, all workspace-scoped (`requireChat`, `src/server/chat/con
 | `rooms/:id/pins`, `rooms/:id/agents`, `rooms/:id/poll`, `rooms/:id/thinking` | GET / POST / DELETE |
 | `categories`                                    | GET, POST, PATCH `{order}` (admins) |
 | `categories/:id`                                | PATCH `{name}`, DELETE (admins) |
-| `search`, `browse`, `agents`, `people`          | GET                |
+| `search`                                        | GET `q, scope, kind, room, from, after, before, sort, limit, offset` |
+| `browse`, `agents`, `people`                    | GET                |
 | `gifs`, `gifs/media`                            | GET                |
 | `stream`                                        | GET (SSE)          |
 

@@ -3,10 +3,12 @@
 import { isId } from "@/lib/ids";
 import { ChatHome } from "./chat-home";
 import { RoomView } from "./room-view";
+import { ChatSearchScreen } from "./search-screen";
 import { useOptionalChat } from "./store";
 
 /**
- * /w/[slug]/chat, /w/[slug]/chat/[roomId] and /w/[slug]/chat/[roomId]/[messageId]. One client
+ * /w/[slug]/chat, /w/[slug]/chat/search, /w/[slug]/chat/[roomId] and
+ * /w/[slug]/chat/[roomId]/[messageId]. One client
  * screen, so moving between rooms keeps the store, the composer drafts and the open stream.
  */
 export function ChatScreen({ path }: { path: string[] }) {
@@ -22,7 +24,9 @@ export function ChatScreen({ path }: { path: string[] }) {
     );
   return (
     <div className="easel-chat h-[calc(100dvh-var(--topbar-height)-var(--easel-banner-height,0px))] min-h-0">
-      {roomId && isId(roomId) ? (
+      {roomId === "search" ? (
+        <ChatSearchScreen />
+      ) : roomId && isId(roomId) ? (
         <RoomView
           key={roomId}
           roomId={roomId}
