@@ -11,6 +11,13 @@ Admins can turn chat off for the whole workspace (**Settings → Workspace → E
 sockets are refused (`admitChatRoom`), queued agent replies are dropped, and the sidebar, ⌘K and
 `/chat` stop offering it. Nothing is deleted: turning it back on brings every room back.
 
+The same section holds chat's AI settings. **Agents in chat** (`settings_json.chatAgents`, on
+unless false) lets agents be brought into conversations and answer there; off, no agent is
+offered or wakes, rooms keep their agent list for when it's back, and replies already queued
+stay quiet. **Who can bring agents in** (`chatAgentAdders`) is `everyone` (a channel's managers,
+anyone in a DM or group) or `admins`. Agents still need the Easel Agent or Custom agents AI
+feature (Settings → AI). Checked in `src/server/chat/agents.ts` (`chatAgentPolicy`).
+
 ## Rooms
 
 | Kind      | Who's in it                                                   | Name                      |

@@ -35,6 +35,8 @@ export const PATCH = route(async (request) => {
           pageAnalyticsEnabled: z.boolean().optional(),
           spellcheckEnabled: z.boolean().optional(),
           chatEnabled: z.boolean().optional(),
+          chatAgents: z.boolean().optional(),
+          chatAgentAdders: z.enum(["everyone", "admins"]).optional(),
           discordInviteUrl: z.string().url().max(300).optional(),
           versionRetention: z
             .object({

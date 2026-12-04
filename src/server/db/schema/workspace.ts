@@ -21,6 +21,16 @@ export type WorkspaceSettings = {
    * brings every conversation back as it was.
    */
   chatEnabled?: boolean;
+  /**
+   * Agents in Easel Chat: brought into conversations and answering when asked. On unless
+   * explicitly false. They still need the Easel Agent or Custom agents AI feature.
+   */
+  chatAgents?: boolean;
+  /**
+   * Who can bring agents into a conversation: `everyone` (a channel's managers, anyone in a DM
+   * or group; the default) or `admins` (workspace admins only).
+   */
+  chatAgentAdders?: "everyone" | "admins";
   publishing?: "members" | "admins" | "off";
   allowSearchIndexing?: boolean;
   guestInvites?: "members" | "admins" | "off";

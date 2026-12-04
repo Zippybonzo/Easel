@@ -16,6 +16,7 @@ import { MODEL_UNAVAILABLE, openRouterConfigured } from "../ai/openrouter";
 import { all, first, raw, run } from "../db/client";
 import { enqueue } from "../queue/producer";
 import type { Job } from "../queue/types";
+import { roleAtLeast } from "../tenancy/membership";
 import { type ChatCtx, type RoomRow, loadRoom, requireRoom, roomAccess } from "./access";
 import { chatTools } from "./agent-tools";
 import { EASEL_AGENT, agentsById, peopleById } from "./directory";
@@ -51,9 +52,32 @@ async function customAgent(workspaceId: string, id: string): Promise<AgentRow | 
   );
 }
 
+/**
+ * The workspace's say over agents in chat (Settings > Workspace > Easel Chat): whether chat is
+ * on, whether agents may take part, and who may bring them in.
+ */
+async function chatAgentPolicy(
+  workspaceId: string,
+): Promise<{ chat: boolean; agents: boolean; adders: "everyone" | "admins" }> {
+  const row = await first<{ chat: number | null; agents: number | null; adders: string | null }>(
+    `SELECT json_extract(settings_json, '$.chatEnabled') AS chat,
+            json_extract(settings_json, '$.chatAgents') AS agents,
+            json_extract(settings_json, '$.chatAgentAdders') AS adders
+       FROM workspace WHERE id = ?`,
+    [workspaceId],
+  );
+  const chat = row?.chat !== 0;
+  return {
+    chat,
+    agents: chat && row?.agents !== 0,
+    adders: row?.adders === "admins" ? "admins" : "everyone",
+  };
+}
+
 /** Agents this person could bring into a room. */
 export async function availableAgents(ctx: ChatCtx): Promise<ChatAgent[]> {
   if (!openRouterConfigured()) return [];
+  if (!(await chatAgentPolicy(ctx.workspaceId)).agents) return [];
   const ai = await resolveAi(ctx.workspaceId, ctx.role);
   if (ai.reason !== null && ai.reason !== "over_budget") return [];
   const out: ChatAgent[] = [];
@@ -72,6 +96,8 @@ export async function availableAgents(ctx: ChatCtx): Promise<ChatAgent[]> {
 
 export async function roomAgents(ctx: ChatCtx, roomId: string): Promise<ChatAgent[]> {
   await requireRoom(ctx, roomId);
+  // Agents turned off for chat: rooms keep their list (for when they're back) but show none.
+  if (!(await chatAgentPolicy(ctx.workspaceId)).agents) return [];
   const rows = await all<{ agent_id: string }>(
     "SELECT agent_id FROM chat_room_agents WHERE room_id = ? ORDER BY added_at",
     [roomId],
@@ -85,6 +111,10 @@ export async function roomAgents(ctx: ChatCtx, roomId: string): Promise<ChatAgen
 
 export async function addRoomAgent(ctx: ChatCtx, roomId: string, agentId: string): Promise<void> {
   const { room, access } = await requireRoom(ctx, roomId);
+  const policy = await chatAgentPolicy(ctx.workspaceId);
+  if (!policy.agents) throw forbidden("Agents are turned off for Easel Chat in this workspace");
+  if (policy.adders === "admins" && !roleAtLeast(ctx.role, "admin"))
+    throw forbidden("Only workspace admins can bring agents into conversations here");
   // In a channel the people who manage it decide who answers there; in a DM or group, anyone in it.
   if (room.kind === "channel" ? !access.manage : !access.member)
     throw forbidden("Only the channel’s owners and workspace admins can bring agents in");
@@ -167,6 +197,7 @@ export async function wakeAgents(input: {
     const asked = new Set(input.mentions.agents);
     if (input.replyTo?.agent_id) asked.add(input.replyTo.agent_id);
     if (!asked.size) return [];
+    if (!(await chatAgentPolicy(ctx.workspaceId)).agents) return [];
     const present = await all<{ agent_id: string }>(
       "SELECT agent_id FROM chat_room_agents WHERE room_id = ?",
       [room.id],
@@ -315,15 +346,6 @@ type Source = { n: number; pageId?: string; url?: string; title: string };
 /** How often a working agent's "what it's doing" line may change, at most. */
 const ACTIVITY_EVERY_MS = 1200;
 
-/** Whether the workspace still has Easel Chat on (a reply queued just before it was turned off stays quiet). */
-async function chatOn(workspaceId: string): Promise<boolean> {
-  const row = await first<{ off: number }>(
-    "SELECT COALESCE(json_extract(settings_json, '$.chatEnabled'), 1) = 0 AS off FROM workspace WHERE id = ?",
-    [workspaceId],
-  );
-  return !row?.off;
-}
-
 /** The queue consumer for `chat_agent`: one agent answering one message. */
 export async function handleChatAgentJob(job: Extract<Job, { type: "chat_agent" }>): Promise<void> {
   const finished = () =>
@@ -333,7 +355,9 @@ export async function handleChatAgentJob(job: Extract<Job, { type: "chat_agent" 
       job.messageId,
     ]).catch(() => undefined);
   const room = await loadRoom(job.workspaceId, job.roomId);
-  if (!room || room.archived_at || !(await chatOn(job.workspaceId))) return void (await finished());
+  // A reply queued just before chat or its agents were turned off stays quiet.
+  if (!room || room.archived_at || !(await chatAgentPolicy(job.workspaceId)).agents)
+    return void (await finished());
   const done = async () => {
     await finished();
     await publishToRoom(room.id, {

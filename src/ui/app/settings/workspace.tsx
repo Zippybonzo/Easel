@@ -33,6 +33,7 @@ export function WorkspaceSettingsForm({
   const { toast } = useToast();
   const { setWorkspace } = useWorkspace();
   const [settings, setSettings] = useState(workspace.settings);
+  const chatOn = settings.chatEnabled !== false;
   const [iconFileId, setIconFileId] = useState<string | null>(workspace.iconFileId ?? null);
   const [quotas, setQuotas] = useState<Quotas | null>(null);
   const [exporting, setExporting] = useState(false);
@@ -218,19 +219,6 @@ export function WorkspaceSettingsForm({
           }
         />
         <SettingsRow
-          label="Easel Chat"
-          htmlFor="settings-chat"
-          description="Channels, group messages and direct messages for members. Turning it off hides chat for everyone; conversations are kept and come back if you turn it on again."
-          control={
-            <Switch
-              id="settings-chat"
-              checked={settings.chatEnabled !== false}
-              disabled={!canManage}
-              onCheckedChange={(v) => setFlag("chatEnabled", v)}
-            />
-          }
-        />
-        <SettingsRow
           label="Anonymous form responses"
           htmlFor="settings-anonymous-forms"
           description="Let forms accept responses from people who are not signed in."
@@ -253,6 +241,54 @@ export function WorkspaceSettingsForm({
               checked={settings.adminsSeePrivateTeamspaces !== false}
               disabled={!canManage}
               onCheckedChange={(v) => setFlag("adminsSeePrivateTeamspaces", v)}
+            />
+          }
+        />
+      </SettingsSection>
+
+      <SettingsSection
+        title="Easel Chat"
+        description="Channels, group messages and direct messages, and the agents that take part in them."
+      >
+        <SettingsRow
+          label="Easel Chat"
+          htmlFor="settings-chat"
+          description="Turning it off hides chat for everyone; conversations are kept and come back if you turn it on again."
+          control={
+            <Switch
+              id="settings-chat"
+              checked={chatOn}
+              disabled={!canManage}
+              onCheckedChange={(v) => setFlag("chatEnabled", v)}
+            />
+          }
+        />
+        <SettingsRow
+          label="Agents in chat"
+          htmlFor="settings-chat-agents"
+          description="Let people bring the Easel Agent and custom agents into conversations, where they answer when mentioned or replied to. Which agents exist, their models and spending are set under AI."
+          control={
+            <Switch
+              id="settings-chat-agents"
+              checked={chatOn && settings.chatAgents !== false}
+              disabled={!canManage || !chatOn}
+              onCheckedChange={(v) => setFlag("chatAgents", v)}
+            />
+          }
+        />
+        <SettingsRow
+          label="Who can bring agents in"
+          description="Workspace admins only, or the people who already can: a channel's owners and admins, and anyone in a direct message or group."
+          control={
+            <Select
+              aria-label="Who can bring agents in"
+              value={settings.chatAgentAdders === "admins" ? "admins" : "everyone"}
+              disabled={!canManage || !chatOn || settings.chatAgents === false}
+              onValueChange={(v) => setFlag("chatAgentAdders", v)}
+              options={[
+                { value: "everyone", label: "Channel owners and members" },
+                { value: "admins", label: "Admins only" },
+              ]}
             />
           }
         />
