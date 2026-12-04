@@ -864,23 +864,22 @@ function usePageSearch(active: boolean, q: string, databasesOnly = false): Hit[]
 }
 
 /** Shared by the sidebar: the built-ins worth offering, for whoever is signed in. */
-export function useAvailable(opts: { canChat: boolean; aiHub: boolean; guest: boolean }) {
+export function useAvailable(opts: {
+  canChat: boolean;
+  aiHub: boolean;
+  guest: boolean;
+  /** Easel Chat's rooms: members only, while the workspace has chat on. */
+  rooms: boolean;
+}) {
   return useMemo(
     () =>
       (id: SidebarBuiltInId): boolean => {
         if (id === "chat" || id === "new-chat") return opts.canChat;
         if (id === "agents") return opts.aiHub && !opts.guest;
-        if (
-          id === "templates" ||
-          id === "teamspaces" ||
-          id === "new-database" ||
-          id === "messages" ||
-          id === "channels" ||
-          id === "direct-messages"
-        )
-          return !opts.guest;
+        if (id === "messages" || id === "channels" || id === "direct-messages") return opts.rooms;
+        if (id === "templates" || id === "teamspaces" || id === "new-database") return !opts.guest;
         return true;
       },
-    [opts.canChat, opts.aiHub, opts.guest],
+    [opts.canChat, opts.aiHub, opts.guest, opts.rooms],
   );
 }

@@ -55,6 +55,7 @@ export function WorkspaceSettingsForm({
           iconFileId: res.workspace.iconFileId ?? null,
           startWeekOn: res.workspace.settingsJson?.startWeekOn ?? prev.startWeekOn,
           spellcheck: res.workspace.settingsJson?.spellcheckEnabled !== false,
+          chat: res.workspace.settingsJson?.chatEnabled !== false,
         }));
         if (body.iconFileId !== undefined) setIconFileId(res.workspace.iconFileId ?? null);
       }
@@ -213,6 +214,19 @@ export function WorkspaceSettingsForm({
               checked={settings.spellcheckEnabled !== false}
               disabled={!canManage}
               onCheckedChange={(v) => setFlag("spellcheckEnabled", v)}
+            />
+          }
+        />
+        <SettingsRow
+          label="Easel Chat"
+          htmlFor="settings-chat"
+          description="Channels, group messages and direct messages for members. Turning it off hides chat for everyone; conversations are kept and come back if you turn it on again."
+          control={
+            <Switch
+              id="settings-chat"
+              checked={settings.chatEnabled !== false}
+              disabled={!canManage}
+              onCheckedChange={(v) => setFlag("chatEnabled", v)}
             />
           }
         />

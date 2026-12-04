@@ -9,5 +9,7 @@ import type { ChatCtx } from "./access";
 export async function requireChat(options: { workspaceId?: string | null } = {}): Promise<ChatCtx> {
   const ws = await requireWorkspaceContext({ workspaceId: options.workspaceId });
   if (ws.role === "guest") throw forbidden("Easel Chat isn’t available to guests");
+  if (ws.workspace.settingsJson.chatEnabled === false)
+    throw forbidden("Easel Chat is turned off in this workspace");
   return { user: ws.user, workspaceId: ws.workspace.id, role: ws.role };
 }

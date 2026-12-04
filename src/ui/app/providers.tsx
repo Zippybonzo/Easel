@@ -42,6 +42,8 @@ export type WorkspaceInfo = {
   startWeekOn: 0 | 1;
   /** Whether this workspace has the editor spell check on. Absent means on. */
   spellcheck?: boolean;
+  /** Whether Easel Chat is on in this workspace. Absent means on. */
+  chat?: boolean;
 };
 
 type WorkspaceContextValue = {

@@ -315,6 +315,15 @@ type Source = { n: number; pageId?: string; url?: string; title: string };
 /** How often a working agent's "what it's doing" line may change, at most. */
 const ACTIVITY_EVERY_MS = 1200;
 
+/** Whether the workspace still has Easel Chat on (a reply queued just before it was turned off stays quiet). */
+async function chatOn(workspaceId: string): Promise<boolean> {
+  const row = await first<{ off: number }>(
+    "SELECT COALESCE(json_extract(settings_json, '$.chatEnabled'), 1) = 0 AS off FROM workspace WHERE id = ?",
+    [workspaceId],
+  );
+  return !row?.off;
+}
+
 /** The queue consumer for `chat_agent`: one agent answering one message. */
 export async function handleChatAgentJob(job: Extract<Job, { type: "chat_agent" }>): Promise<void> {
   const finished = () =>
@@ -324,7 +333,7 @@ export async function handleChatAgentJob(job: Extract<Job, { type: "chat_agent" 
       job.messageId,
     ]).catch(() => undefined);
   const room = await loadRoom(job.workspaceId, job.roomId);
-  if (!room || room.archived_at) return void (await finished());
+  if (!room || room.archived_at || !(await chatOn(job.workspaceId))) return void (await finished());
   const done = async () => {
     await finished();
     await publishToRoom(room.id, {

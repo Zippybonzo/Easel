@@ -56,6 +56,7 @@ export default async function WorkspaceLayout({ children }: { children: React.Re
         // The week as this person sees it: their setting, or (Automatic) their browser's.
         startWeekOn: viewer.format.weekStart,
         spellcheck: ctx.workspace.settingsJson.spellcheckEnabled !== false,
+        chat: ctx.workspace.settingsJson.chatEnabled !== false,
       }}
       format={viewer.format}
       formatPrefs={viewer.prefs}

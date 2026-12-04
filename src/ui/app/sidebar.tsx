@@ -580,7 +580,9 @@ export const Sidebar = memo(function Sidebar({
   const onChatRoute = pathname === chatBase || pathname.startsWith(`${chatBase}/`);
   // On Easel Chat's screens the sidebar shows the Chat layout (its rooms), without changing
   // the saved choice: leaving chat puts back whatever was picked. Picking a tab while there wins.
-  const hasChatPreset = !guest && prefs.presets.some((p) => p.id === CHAT_PRESET_ID);
+  // Easel Chat for this person: a member, in a workspace that has it on.
+  const chatOn = !!chat?.enabled;
+  const hasChatPreset = chatOn && prefs.presets.some((p) => p.id === CHAT_PRESET_ID);
   const [chatOverride, setChatOverride] = useState(() => onChatRoute && hasChatPreset);
   useEffect(() => {
     setChatOverride(onChatRoute && hasChatPreset);
@@ -1119,7 +1121,7 @@ export const Sidebar = memo(function Sidebar({
           />
         );
       case "messages":
-        return guest || !chat ? null : (
+        return guest || !chat?.enabled ? null : (
           <NavLink
             key={id}
             icon={<MessageSquare size={16} />}
@@ -1131,7 +1133,7 @@ export const Sidebar = memo(function Sidebar({
         );
       case "channels":
       case "direct-messages":
-        return guest || !chat ? null : (
+        return guest || !chat?.enabled ? null : (
           <ChatSection
             key={id}
             kind={id}
@@ -1379,7 +1381,7 @@ export const Sidebar = memo(function Sidebar({
 
   const aiPath = workspacePath(workspace.slug, "ai");
   const inChat = pathname === aiPath || pathname.startsWith(`${aiPath}/`);
-  const available = useAvailable({ canChat, aiHub, guest });
+  const available = useAvailable({ canChat, aiHub, guest, rooms: chatOn });
   // The active layout's items, as runs of shortcuts and single sections, in its own order. The
   // shortcuts after the last section are the quieter ones (Updates, Trash…) and sit at the foot.
   const shownItems = items.filter((id) => id !== "search" && (!isBuiltIn(id) || available(id)));
@@ -1702,7 +1704,9 @@ export const Sidebar = memo(function Sidebar({
               </button>
             </div>
             <LayoutTabs
-              presets={guest ? prefs.presets.filter((p) => p.id !== CHAT_PRESET_ID) : prefs.presets}
+              presets={
+                chatOn ? prefs.presets : prefs.presets.filter((p) => p.id !== CHAT_PRESET_ID)
+              }
               activeId={preset.id}
               onSelect={(activePresetId) => {
                 setChatOverride(false);

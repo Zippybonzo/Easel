@@ -34,6 +34,7 @@ export const PATCH = route(async (request) => {
           allowAnonymousForms: z.boolean().optional(),
           pageAnalyticsEnabled: z.boolean().optional(),
           spellcheckEnabled: z.boolean().optional(),
+          chatEnabled: z.boolean().optional(),
           discordInviteUrl: z.string().url().max(300).optional(),
           versionRetention: z
             .object({

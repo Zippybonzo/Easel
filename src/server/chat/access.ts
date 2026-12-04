@@ -152,11 +152,13 @@ export async function admitChatRoom(
   roomId: string,
 ): Promise<{ workspaceId: string; room: RoomRow } | null> {
   if (!user || !/^[0-9A-HJKMNP-TV-Z]{26}$/.test(roomId)) return null;
-  const row = await first<{ workspace_id: string }>(
-    "SELECT workspace_id FROM chat_rooms WHERE id = ?",
+  const row = await first<{ workspace_id: string; chat_off: number }>(
+    `SELECT r.workspace_id, COALESCE(json_extract(w.settings_json, '$.chatEnabled'), 1) = 0 AS chat_off
+       FROM chat_rooms r JOIN workspace w ON w.id = r.workspace_id WHERE r.id = ?`,
     [roomId],
   );
-  if (!row) return null;
+  // Chat turned off in the workspace closes its rooms too.
+  if (!row || row.chat_off) return null;
   const membership = await activeRoleIn(user, row.workspace_id);
   if (!membership || membership.role === "guest") return null;
   const room = await loadRoom(row.workspace_id, roomId);

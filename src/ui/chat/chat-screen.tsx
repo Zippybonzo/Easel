@@ -15,7 +15,9 @@ export function ChatScreen({ path }: { path: string[] }) {
   if (!chat?.enabled)
     return (
       <div className="flex h-full items-center justify-center px-6 text-center text-[14px] text-[var(--text-secondary)]">
-        Easel Chat is for this workspace’s members.
+        {chat?.chatOff
+          ? "Easel Chat is turned off in this workspace. An admin can turn it back on in Settings."
+          : "Easel Chat is for this workspace’s members."}
       </div>
     );
   return (

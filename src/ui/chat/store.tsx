@@ -32,6 +32,8 @@ import { ChatDialogHost } from "./dialog-host";
 
 type ChatStore = {
   enabled: boolean;
+  /** The workspace has chat turned off (as opposed to a guest, who never has it). */
+  chatOff: boolean;
   rooms: ChatRoomSummary[] | null;
   /** Rooms by id, including ones opened but not joined (a public channel being previewed). */
   room: (id: string) => ChatRoomSummary | undefined;
@@ -70,7 +72,8 @@ const BLOCKED_REFRESH_MS = 60_000;
 
 export function ChatProvider({ children }: { children: React.ReactNode }) {
   const { user, workspace } = useWorkspace();
-  const enabled = user.role !== "guest";
+  // Members only, and only while the workspace has chat on (Settings > Workspace).
+  const enabled = user.role !== "guest" && workspace.chat !== false;
   const presence = usePresence();
   const router = useRouter();
   const { toast } = useToast();
@@ -314,6 +317,7 @@ export function ChatProvider({ children }: { children: React.ReactNode }) {
   const value = useMemo<ChatStore>(
     () => ({
       enabled,
+      chatOff: workspace.chat === false,
       rooms,
       room,
       refresh,
@@ -332,6 +336,7 @@ export function ChatProvider({ children }: { children: React.ReactNode }) {
     }),
     [
       enabled,
+      workspace.chat,
       rooms,
       room,
       refresh,

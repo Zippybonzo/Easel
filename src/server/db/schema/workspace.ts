@@ -15,6 +15,12 @@ export type WorkspaceSettings = {
   pageAnalyticsEnabled?: boolean;
   /** Spelling, grammar and clarity underlines in the editor. On unless explicitly false. */
   spellcheckEnabled?: boolean;
+  /**
+   * Easel Chat (channels, groups, DMs). On unless explicitly false. Turning it off hides chat
+   * and refuses its API, sockets and agent replies; nothing is deleted, so turning it back on
+   * brings every conversation back as it was.
+   */
+  chatEnabled?: boolean;
   publishing?: "members" | "admins" | "off";
   allowSearchIndexing?: boolean;
   guestInvites?: "members" | "admins" | "off";
