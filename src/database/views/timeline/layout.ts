@@ -143,6 +143,17 @@ export function applyDrag(
   return patch;
 }
 
+/** A span's first and last day as a bar's label and drag tooltip read them: “Nov 18 → Nov 22”. */
+export function spanDays(span: Span): { first: number; last: number } {
+  const first = Math.floor(span.start);
+  return { first, last: Math.max(first, Math.ceil(span.end) - 1) };
+}
+
+export function spanLabel(span: Span, format: (day: number) => string, joiner = " → "): string {
+  const { first, last } = spanDays(span);
+  return last > first ? `${format(first)}${joiner}${format(last)}` : format(first);
+}
+
 export function dateForDay(day: number): Record<string, unknown> {
   return { start: isoForDay(day), hasTime: false };
 }
@@ -152,14 +163,21 @@ export type Item =
   | { kind: "row"; row: RowDTO }
   | { kind: "more"; key: string }
   | { kind: "undated-header"; count: number; collapsed: boolean }
-  | { kind: "new" };
+  /** “+ New” at the end of a group (its key) or of an ungrouped timeline (null). */
+  | { kind: "new"; groupKey: string | null };
 
-export const ROW_HEIGHT = 34;
-export const BAR_HEIGHT = 24;
-export const GROUP_HEIGHT = 40;
+/** A lane: a 36px card with 5px of air above and below, as in Notion. */
+export const ROW_HEIGHT = 46;
+export const BAR_HEIGHT = 36;
+export const GROUP_HEIGHT = 44;
+export const NEW_HEIGHT = 36;
 
 export const itemHeight = (item: Item) =>
-  item.kind === "group" || item.kind === "undated-header" ? GROUP_HEIGHT : ROW_HEIGHT;
+  item.kind === "group" || item.kind === "undated-header"
+    ? GROUP_HEIGHT
+    : item.kind === "new"
+      ? NEW_HEIGHT
+      : ROW_HEIGHT;
 
 export function offsetsOf(items: Item[]): number[] {
   const out = new Array<number>(items.length + 1);

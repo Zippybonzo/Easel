@@ -21,9 +21,16 @@ const props = [
 ];
 
 describe("properties a new view shows", () => {
-  it("starts board, gallery, list, calendar and timeline cards with the title alone", () => {
-    for (const layout of ["board", "gallery", "list", "calendar", "timeline"] as const)
+  it("starts board, gallery, list and calendar cards with the title alone", () => {
+    for (const layout of ["board", "gallery", "list", "calendar"] as const)
       expect(defaultVisibleProperties(layout, props)).toEqual(["title"]);
+  });
+
+  it("starts a timeline with its first person and status beside each bar", () => {
+    expect(defaultVisibleProperties("timeline", props)).toEqual(["title", "status"]);
+    const people = [...props, prop("owner", "person"), prop("reviewer", "person")];
+    expect(defaultVisibleProperties("timeline", people)).toEqual(["title", "owner", "status"]);
+    expect(defaultVisibleProperties("timeline", [prop("title", "title")])).toEqual(["title"]);
   });
 
   it("shows every property not hidden by default in a table", () => {

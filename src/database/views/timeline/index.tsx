@@ -5,10 +5,21 @@ import { chipTextVar, chipVar } from "@/lib/colors";
 import { scrollBehavior } from "@/lib/motion";
 import { useIsMobile } from "@/lib/use-media-query";
 import { useWorkspace } from "@/ui/app/providers";
+import { Avatar } from "@/ui/avatar";
 import { iconButtonClass } from "@/ui/button";
 import { Calendar, useCalendarMonth } from "@/ui/date-picker";
 import { EmptyState } from "@/ui/empty-state";
-import { CalendarDays, ChevronDown, ChevronLeft, ChevronRight, GanttChart, Plus } from "@/ui/icons";
+import {
+  CalendarDays,
+  ChevronDown,
+  ChevronLeft,
+  ChevronRight,
+  ChevronsLeft,
+  ChevronsRight,
+  GanttChart,
+  Maximize2,
+  Plus,
+} from "@/ui/icons";
 import { Menu, MenuContent, MenuRadioGroup, MenuRadioItem, MenuTrigger } from "@/ui/menu";
 import { PageIcon } from "@/ui/page-icon";
 import { Popover, PopoverContent, PopoverTrigger } from "@/ui/popover";
@@ -31,13 +42,15 @@ import { PropertyCell } from "../../ui/cells";
 import { useDatabase } from "../../ui/context";
 import { LoadMore } from "../../ui/load-more";
 import { RowContextMenu } from "../../ui/row-context-menu";
-import { GroupCount, GroupLabel, newRowClass, toolbarButtonClass } from "../shared";
+import { timelineDefaultProperties } from "../../view-defaults";
+import { GroupCount, GroupLabel, groupValues, newRowClass, toolbarButtonClass } from "../shared";
 import { dayOf, isoForDay, nowPosition, todayDay } from "./dates";
 import {
   BAR_HEIGHT,
   type DateProps,
   type DragMode,
   type Item,
+  NEW_HEIGHT,
   ROW_HEIGHT,
   type Span,
   applyDrag,
@@ -50,6 +63,7 @@ import {
   itemHeight,
   offsetsOf,
   previewSpan,
+  spanLabel,
   spanOf,
   visibleColumns,
   visibleItems,
@@ -58,21 +72,31 @@ import { TimelineSettings } from "./settings";
 import { useUndatedRows } from "./use-undated";
 import {
   type DayWindow,
+  type GridLine,
+  type Tick,
   ZOOMS,
   ZOOM_ORDER,
   type ZoomKey,
   cellLabel,
+  dayAtX,
+  gridLines,
   nextWindow,
   normalizeZoom,
+  pinnedLabel,
   shortDate,
   snapDays,
+  ticks as tickCells,
+  tickHiddenByToday,
   tierCells,
+  tierStart,
   timelineRange,
+  todayX,
+  topLabel,
   weekendDays,
 } from "./zoom";
 
-const HEADER_TOP = 22;
-const HEADER_BOTTOM = 28;
+const HEADER_TOP = 28;
+const HEADER_BOTTOM = 26;
 const HEADER_HEIGHT = HEADER_TOP + HEADER_BOTTOM;
 const TITLE_COLUMN = "__title";
 const DEFAULT_TITLE_WIDTH = 240;
@@ -91,14 +115,17 @@ type Drag = {
   y: number;
 };
 
-type Ghost = { rowId: string; day: number; top: number };
+/**
+ * The dashed placeholder under the pointer: on an undated row (click to schedule it that day) or
+ * on a group's “New” lane (click to add a page on that day, in that group).
+ */
+type Ghost = { rowId: string | null; groupKey: string | null; day: number; top: number };
 
 /** A bar's dates as its accessible name reads them: “Nov 18” or “Nov 18 to Nov 22”. */
-const datesOf = (span: Span) => {
-  const first = Math.floor(span.start);
-  const last = Math.max(first, Math.ceil(span.end) - 1);
-  return last > first ? `${shortDate(first)} to ${shortDate(last)}` : shortDate(first);
-};
+const datesOf = (span: Span) => spanLabel(span, shortDate, " to ");
+
+/** The width of the « / » toggle that opens and closes the table beside the timeline. */
+const TOGGLE_WIDTH = 32;
 
 const openTrigger =
   "data-[state=open]:bg-[var(--bg-hover)] data-[state=open]:text-[var(--text-secondary)]";
@@ -136,6 +163,17 @@ export function TimelineView({ store }: { store: DatabaseStore }) {
         p.type === "relation" &&
         p.config?.targetDatabaseId === database?.pageId,
     ) ?? null;
+
+  const groupProperty = properties.find((p) => p.id === view?.group?.propertyId);
+  // Shown after each bar, as Notion does: the view's visible properties (its Properties menu),
+  // less the title (on the bar) and the grouping (the section header already says it).
+  const visibleIds = view?.visibleProperties;
+  const barProps = useMemo(() => {
+    const ids = new Set(visibleIds ?? timelineDefaultProperties(properties));
+    return properties.filter(
+      (p) => ids.has(p.id) && p.type !== "title" && p.id !== groupProperty?.id,
+    );
+  }, [visibleIds, properties, groupProperty?.id]);
 
   const zoomKey = normalizeZoom(options.zoom);
   const zoom = ZOOMS[zoomKey];
@@ -197,10 +235,12 @@ export function TimelineView({ store }: { store: DatabaseStore }) {
         if (isCollapsed) continue;
         push(group.rows ?? []);
         if (group.nextCursor) out.push({ kind: "more", key: group.key });
+        if (!readOnly) out.push({ kind: "new", groupKey: group.key });
       }
     } else {
       push(rows);
       if (store.hasMore) out.push({ kind: "more", key: "" });
+      if (!readOnly) out.push({ kind: "new", groupKey: null });
     }
     const extra = undated.rows.filter((r) => !seen.has(r.id));
     if (extra.length) {
@@ -210,7 +250,6 @@ export function TimelineView({ store }: { store: DatabaseStore }) {
         if (undated.hasMore) out.push({ kind: "more", key: "__undated" });
       }
     }
-    if (!readOnly) out.push({ kind: "new" });
     return out;
   }, [
     groups,
@@ -310,16 +349,32 @@ export function TimelineView({ store }: { store: DatabaseStore }) {
     setDateWindow,
   ]);
 
-  const latest = useRef({ syncWindow, quantumX, quantumY });
-  latest.current = { syncWindow, quantumX, quantumY };
+  // The header's pinned label shows the period at the left edge with its year ("May 2024"),
+  // while the others say only the month ("July"); it changes once per period scrolled past.
+  const pinOffset = showTable || isMobile ? 0 : TOGGLE_WIDTH;
+  const [pinnedStart, setPinnedStart] = useState<number | null>(null);
+  const latest = useRef({
+    syncWindow,
+    quantumX,
+    quantumY,
+    range,
+    dayWidth,
+    zoom,
+    weekStart,
+    pinOffset,
+  });
+  latest.current = { syncWindow, quantumX, quantumY, range, dayWidth, zoom, weekStart, pinOffset };
 
   const readScroll = useCallback(() => {
     const el = scrollRef.current;
     if (!el) return;
-    const { quantumX: qx, quantumY: qy } = latest.current;
+    const { quantumX: qx, quantumY: qy, ...at } = latest.current;
     const left = Math.floor(el.scrollLeft / qx) * qx;
     const top = Math.floor(el.scrollTop / qy) * qy;
     setScroll((prev) => (prev.left === left && prev.top === top ? prev : { left, top }));
+    const edge = at.range.start + (el.scrollLeft + at.pinOffset) / at.dayWidth;
+    const pinned = tierStart(at.zoom.top, Math.floor(edge), at.weekStart);
+    setPinnedStart((prev) => (prev === pinned ? prev : pinned));
   }, []);
 
   const onScroll = useCallback(() => {
@@ -386,11 +441,15 @@ export function TimelineView({ store }: { store: DatabaseStore }) {
       const width = Math.max(120, el.clientWidth - panelWidth);
       el.scrollTo({
         left: Math.max(0, (day - range.start) * dayWidth - width * 0.3),
-        behavior: smooth ? "smooth" : "auto",
+        behavior: smooth ? scrollBehavior() : "auto",
       });
     },
     [range.start, dayWidth, panelWidth],
   );
+
+  useEffect(() => {
+    if (mounted) readScroll();
+  }, [mounted, pinOffset, readScroll]);
 
   const page = (direction: 1 | -1) => {
     const el = scrollRef.current;
@@ -422,9 +481,13 @@ export function TimelineView({ store }: { store: DatabaseStore }) {
     () => tierCells(zoom.top, renderFrom, renderTo, weekStart),
     [zoom.top, renderFrom, renderTo, weekStart],
   );
-  const bottomCells = useMemo(
-    () => tierCells(zoom.bottom, renderFrom, renderTo, weekStart),
-    [zoom.bottom, renderFrom, renderTo, weekStart],
+  const tickList = useMemo(
+    () => tickCells(zoomKey, renderFrom, renderTo, weekStart, range.start),
+    [zoomKey, renderFrom, renderTo, weekStart, range.start],
+  );
+  const lines = useMemo(
+    () => gridLines(zoomKey, renderFrom, renderTo, weekStart, range.start),
+    [zoomKey, renderFrom, renderTo, weekStart, range.start],
   );
   const weekends = useMemo(
     () => (zoom.weekends && showWeekends ? weekendDays(renderFrom, renderTo) : []),
@@ -439,8 +502,14 @@ export function TimelineView({ store }: { store: DatabaseStore }) {
   const dragRef = useRef<Drag | null>(null);
   const [ghost, setGhost] = useState<Ghost | null>(null);
   const [selected, setSelected] = useState<string | null>(null);
-  // A tap on an undated row's lane (touch has no hover to show the ghost bar first).
-  const tap = useRef<{ rowId: string; day: number; x: number; y: number } | null>(null);
+  // A tap on an undated row's lane or a “New” lane (touch has no hover to show the ghost first).
+  const tap = useRef<{
+    rowId: string | null;
+    groupKey: string | null;
+    day: number;
+    x: number;
+    y: number;
+  } | null>(null);
   const edgeScroll = useRef<{
     speed: number;
     frame: number | null;
@@ -529,13 +598,29 @@ export function TimelineView({ store }: { store: DatabaseStore }) {
     [undated, updateValues, store.reloadRows],
   );
 
-  /** The undated row under a point in the lane, and the day there. */
-  const undatedAt = (clientX: number, clientY: number) => {
+  /**
+   * The place a click would date something, under a point in the lane: an undated row (to
+   * schedule it) or a “New” lane (to add a page there), with the day under the point.
+   */
+  const placeAt = (clientX: number, clientY: number) => {
     const point = localPoint(clientX, clientY);
     const index = indexAt(offsets, point.y);
     const item = index >= 0 ? items[index] : undefined;
+    const day = dayAtX(point.x, range.start, zoomKey);
+    if (item?.kind === "new") return { rowId: null, groupKey: item.groupKey, index, day };
     if (item?.kind !== "row" || spans.has(item.row.id)) return null;
-    return { row: item.row, index, day: Math.floor(range.start + point.x / dayWidth) };
+    return { rowId: item.row.id, groupKey: null, index, day };
+  };
+
+  /** Dates an undated row on `day`, or adds a page on `day` to a “New” lane's group. */
+  const placeOn = (place: { rowId: string | null; groupKey: string | null; day: number }) => {
+    if (!dateProps) return;
+    if (place.rowId === null) {
+      void createDated(place.day, place.groupKey);
+      return;
+    }
+    const row = rowIndex.get(place.rowId)?.row;
+    if (row) commitDates(row, { [dateProps.dateId]: dateForDay(place.day) });
   };
 
   const onPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
@@ -543,14 +628,19 @@ export function TimelineView({ store }: { store: DatabaseStore }) {
     const target = e.target as HTMLElement;
     if (target.closest("[data-undated]")) return;
     const bar = target.closest<HTMLElement>("[data-bar]");
+    if (bar && target.closest("[data-open]")) {
+      // The hover “Open” on a bar opens it at once, without starting a drag.
+      e.preventDefault();
+      openRow(bar.dataset.bar!);
+      return;
+    }
     if (!bar) {
       if (ghost && !readOnly && dateProps) {
-        const row = rowIndex.get(ghost.rowId)?.row;
-        if (row) commitDates(row, { [dateProps.dateId]: dateForDay(ghost.day) });
+        placeOn(ghost);
         setGhost(null);
       } else if (e.pointerType !== "mouse" && !readOnly && dateProps) {
-        const hit = undatedAt(e.clientX, e.clientY);
-        tap.current = hit ? { rowId: hit.row.id, day: hit.day, x: e.clientX, y: e.clientY } : null;
+        const hit = placeAt(e.clientX, e.clientY);
+        tap.current = hit ? { ...hit, x: e.clientX, y: e.clientY } : null;
       }
       setSelected(null);
       return;
@@ -589,26 +679,30 @@ export function TimelineView({ store }: { store: DatabaseStore }) {
     if (readOnly || !dateProps || e.pointerType !== "mouse") return;
     const hit = (e.target as HTMLElement).closest("[data-bar], [data-undated]")
       ? null
-      : undatedAt(e.clientX, e.clientY);
+      : placeAt(e.clientX, e.clientY);
     if (hit) {
-      if (ghost?.rowId !== hit.row.id || ghost.day !== hit.day)
-        setGhost({ rowId: hit.row.id, day: hit.day, top: offsets[hit.index]! });
+      if (ghost?.rowId !== hit.rowId || ghost.groupKey !== hit.groupKey || ghost.day !== hit.day)
+        setGhost({
+          rowId: hit.rowId,
+          groupKey: hit.groupKey,
+          day: hit.day,
+          top: offsets[hit.index]!,
+        });
     } else if (ghost) setGhost(null);
   };
 
   const finishDrag = (e: React.PointerEvent<HTMLDivElement>, cancelled: boolean) => {
     const pending = tap.current;
     tap.current = null;
-    // A tap (not a scroll) on an undated row's lane schedules it on that day.
+    // A tap (not a scroll) on an undated row's lane schedules it on that day; on a “New” lane
+    // it adds a page there.
     if (
       pending &&
       !cancelled &&
       dateProps &&
       Math.hypot(e.clientX - pending.x, e.clientY - pending.y) < 8
-    ) {
-      const row = rowIndex.get(pending.rowId)?.row;
-      if (row) commitDates(row, { [dateProps.dateId]: dateForDay(pending.day) });
-    }
+    )
+      placeOn(pending);
     const current = dragRef.current;
     stopEdgeScroll();
     if (!current) return;
@@ -682,13 +776,20 @@ export function TimelineView({ store }: { store: DatabaseStore }) {
     });
   };
 
-  const createDated = async () => {
+  /** A new page on `day` (today from the “New” button), in the group it was added under. */
+  async function createDated(day: number, groupKey: string | null) {
     if (!dateProps) return;
-    const created = await store.createRow({ [dateProps.dateId]: dateForDay(today) });
+    const created = await store.createRow({
+      ...(groupKey === null ? {} : groupValues(groupProperty, groupKey)),
+      [dateProps.dateId]: dateForDay(day),
+    });
     if (!created) return;
-    scrollToDay(today);
+    const el = scrollRef.current;
+    const x = (day - range.start) * dayWidth;
+    if (el && (x < el.scrollLeft || x > el.scrollLeft + el.clientWidth - panelWidth - 80))
+      scrollToDay(day);
     openRow(created.id);
-  };
+  }
 
   const startResize = (e: React.PointerEvent<HTMLElement>, columnId: string) => {
     if (readOnly) return;
@@ -741,7 +842,9 @@ export function TimelineView({ store }: { store: DatabaseStore }) {
   const renderLeft = (renderFrom - range.start) * dayWidth;
   const renderWidth = (renderTo - renderFrom) * dayWidth;
   const visibleSlice = items.slice(visible.from, visible.to);
-  const nowX = (now - range.start) * dayWidth;
+  const lineX = todayX(zoomKey, now, today, range.start);
+  const badgeX = (today + 0.5 - range.start) * dayWidth;
+  const todayShown = lineX >= renderLeft && lineX <= renderLeft + renderWidth;
 
   const edges = allEdges.filter((edge) => {
     const a = rowIndex.get(edge.from)?.index ?? -1;
@@ -755,6 +858,9 @@ export function TimelineView({ store }: { store: DatabaseStore }) {
 
   const barTop = (index: number) => offsets[index]! + (ROW_HEIGHT - BAR_HEIGHT) / 2;
   const draggingRow = drag?.moved ? drag.rowId : null;
+  const canToggleTable = !isMobile && !readOnly;
+  const toggleTable = () => updateView({ options: { showTable: !showTable } });
+  const firstBand = items.findIndex((item) => item.kind !== "row");
 
   return (
     <div className="flex flex-col">
@@ -855,20 +961,23 @@ export function TimelineView({ store }: { store: DatabaseStore }) {
         onScroll={onScroll}
         onKeyDown={onKeyDown}
         tabIndex={-1}
-        className="easel-scroll easel-touch-scroll relative overflow-auto overscroll-x-contain rounded-[8px] border border-[var(--border)] bg-[var(--bg-primary)] outline-none"
+        className="easel-scroll easel-touch-scroll relative overflow-auto overscroll-x-contain border-t border-[var(--border)] bg-[var(--bg-primary)] outline-none"
         style={{ maxHeight: "max(360px, calc(100vh - 240px))" }}
       >
         <div className="relative" style={{ width: panelWidth + contentWidth }}>
-          <div className="sticky top-0 z-40 flex" style={{ height: HEADER_HEIGHT }}>
+          <div
+            className="sticky top-0 z-40 flex border-b border-[var(--border)] bg-[var(--bg-primary)]"
+            style={{ height: HEADER_HEIGHT }}
+          >
             {showTable ? (
               <div
-                className="sticky left-0 z-10 flex shrink-0 border-b border-r border-[var(--border)] bg-[var(--bg-primary)]"
+                className="sticky left-0 z-10 flex shrink-0 border-r border-[var(--border)] bg-[var(--bg-primary)]"
                 style={{ width: panelWidth }}
               >
                 {[{ id: TITLE_COLUMN, name: "Name" }, ...tableProps].map((column) => (
                   <div
                     key={column.id}
-                    className="relative flex items-end truncate px-2 pb-1 text-[12px] font-medium leading-[20px] text-[var(--text-secondary)]"
+                    className="relative flex items-end truncate px-2 pb-1 text-[12px] leading-[20px] text-[var(--text-secondary)]"
                     style={{ width: widths[column.id] }}
                   >
                     <span className="truncate">{column.name}</span>
@@ -883,6 +992,22 @@ export function TimelineView({ store }: { store: DatabaseStore }) {
                     ) : null}
                   </div>
                 ))}
+                {canToggleTable ? (
+                  <TableToggle
+                    open
+                    onToggle={toggleTable}
+                    className="absolute right-1.5 top-1 z-20"
+                  />
+                ) : null}
+              </div>
+            ) : canToggleTable ? (
+              // Zero-width and sticky, so the » stays at the left edge however far it scrolls.
+              <div className="sticky left-0 z-20 w-0 shrink-0">
+                <TableToggle
+                  open={false}
+                  onToggle={toggleTable}
+                  className="absolute left-1.5 top-1"
+                />
               </div>
             ) : null}
             <TimelineHeader
@@ -890,10 +1015,13 @@ export function TimelineView({ store }: { store: DatabaseStore }) {
               rangeStart={range.start}
               dayWidth={dayWidth}
               topCells={topCells}
-              bottomCells={bottomCells}
+              ticks={tickList}
               zoom={zoomKey}
               today={today}
-              stickyLeft={panelWidth}
+              badgeX={badgeX}
+              lineX={todayShown ? lineX : null}
+              pinnedStart={pinnedStart}
+              stickyLeft={panelWidth + pinOffset}
             />
           </div>
 
@@ -942,7 +1070,7 @@ export function TimelineView({ store }: { store: DatabaseStore }) {
                 height={bodyHeight}
                 rangeStart={range.start}
                 dayWidth={dayWidth}
-                cells={bottomCells}
+                lines={lines}
                 weekends={weekends}
               />
               {visibleSlice.map((item, i) =>
@@ -959,10 +1087,11 @@ export function TimelineView({ store }: { store: DatabaseStore }) {
                   />
                 ) : null,
               )}
-              {nowX >= renderLeft && nowX <= renderLeft + renderWidth ? (
+              {todayShown ? (
                 <div
+                  aria-hidden
                   className="pointer-events-none absolute top-0 z-[5] w-px bg-[var(--danger)]"
-                  style={{ left: nowX, height: bodyHeight }}
+                  style={{ left: lineX, height: bodyHeight }}
                 />
               ) : null}
 
@@ -1056,7 +1185,8 @@ export function TimelineView({ store }: { store: DatabaseStore }) {
                         type="button"
                         data-undated=""
                         onClick={() => openRow(item.row.id)}
-                        className="easel-hover pointer-events-auto sticky left-0 flex h-full max-w-[min(280px,70%)] items-center gap-1.5 rounded-[6px] px-2 text-[13px] text-[var(--text-secondary)] hover:text-[var(--text-primary)] focus-visible:outline-offset-[-2px]"
+                        className="easel-hover pointer-events-auto sticky left-0 flex h-full max-w-[min(280px,70%)] items-center gap-1.5 rounded-[6px] px-2 text-[14px] text-[var(--text-secondary)] hover:text-[var(--text-primary)] focus-visible:outline-offset-[-2px]"
+                        style={{ left: pinOffset }}
                       >
                         <PageIcon icon={item.row.icon} size={14} fallback={false} />
                         <span className="truncate">{title}</span>
@@ -1067,17 +1197,13 @@ export function TimelineView({ store }: { store: DatabaseStore }) {
                   return (
                     <Fragment key={`ghost:${item.row.id}`}>
                       {label}
-                      <div
-                        className="pointer-events-none absolute flex items-center rounded-[6px] border border-dashed border-[var(--border-strong)] bg-[var(--bg-hover)] px-2 text-[12px] tabular-nums text-[var(--text-secondary)]"
-                        style={{
-                          left: (ghost.day - range.start) * dayWidth,
-                          top: barTop(index),
-                          width: Math.max(dayWidth, 24),
-                          height: BAR_HEIGHT,
-                        }}
-                      >
-                        {dayWidth >= 60 ? shortDate(ghost.day) : null}
-                      </div>
+                      <GhostBar
+                        x={(ghost.day - range.start) * dayWidth}
+                        y={barTop(index)}
+                        height={BAR_HEIGHT}
+                        dayWidth={dayWidth}
+                        label={`Schedule on ${shortDate(ghost.day)}`}
+                      />
                     </Fragment>
                   );
                 }
@@ -1087,46 +1213,58 @@ export function TimelineView({ store }: { store: DatabaseStore }) {
                   draggingRow !== item.row.id
                 )
                   return null;
+                const dragging = draggingRow === item.row.id;
                 return (
                   <Bar
                     key={`${index}:${item.row.id}`}
-                    rowId={item.row.id}
+                    row={item.row}
                     title={item.row.title || "Untitled"}
-                    icon={item.row.icon}
                     x={x}
                     y={barTop(index)}
                     width={width}
                     color={colors.get(item.row.id) ?? null}
                     selected={selected === item.row.id}
-                    dragging={draggingRow === item.row.id}
+                    dragging={dragging}
                     readOnly={readOnly}
                     linkable={!!dependencyProperty && !readOnly}
-                    stickyLeft={panelWidth}
+                    stickyLeft={panelWidth + pinOffset}
                     dates={datesOf(span)}
                     hintId={barHintId}
+                    props={barProps}
                     onSelect={setSelected}
                     onRowsChanged={undated.reload}
-                    startLabel={
-                      draggingRow === item.row.id ? shortDate(Math.floor(span.start)) : null
+                    dragLabel={
+                      dragging && drag?.mode !== "link"
+                        ? `${spanLabel(span, shortDate)} · ${durationOf(span)}`
+                        : null
                     }
-                    endLabel={
-                      draggingRow === item.row.id ? shortDate(Math.ceil(span.end) - 1) : null
-                    }
+                    tooltipBelow={offsets[index]! < 40}
                   />
                 );
               })}
+              {ghost && ghost.rowId === null ? (
+                <GhostBar
+                  x={(ghost.day - range.start) * dayWidth}
+                  y={ghost.top + (NEW_HEIGHT - 28) / 2}
+                  height={28}
+                  dayWidth={dayWidth}
+                  label={`New on ${shortDate(ghost.day)}`}
+                />
+              ) : null}
             </div>
 
             {visibleSlice.map((item, i) => {
               if (item.kind === "row") return null;
               const index = visible.from + i;
+              const header = item.kind === "group" || item.kind === "undated-header";
               return (
                 <div
-                  key={`band:${item.kind}:${"key" in item ? item.key : index}`}
+                  key={`band:${item.kind}:${"key" in item ? item.key : "groupKey" in item ? item.groupKey : index}`}
                   className={cn(
-                    "absolute left-0 z-30 flex items-center bg-[var(--bg-primary)]",
-                    (item.kind === "group" || item.kind === "undated-header") &&
-                      "border-b border-[var(--border)]",
+                    // Clear of the lane (only its controls take the pointer), so the gridlines
+                    // and today's line run through it and a click on a “New” lane reaches it.
+                    "pointer-events-none absolute left-0 z-30 flex items-center",
+                    header && index > firstBand && "border-t border-[var(--border)]",
                   )}
                   style={{
                     top: offsets[index],
@@ -1134,11 +1272,15 @@ export function TimelineView({ store }: { store: DatabaseStore }) {
                     width: panelWidth + contentWidth,
                   }}
                 >
-                  <div className="sticky left-0 flex items-center gap-1.5 px-2">
+                  <div
+                    className="pointer-events-auto sticky left-0 flex items-center gap-1.5 px-2"
+                    style={{ paddingLeft: header ? 4 + pinOffset : 8 + pinOffset }}
+                  >
                     {item.kind === "group" ? (
                       <SectionHeader
                         label={item.label}
                         color={item.color}
+                        status={groupProperty?.type === "status"}
                         count={item.count}
                         collapsed={item.collapsed}
                         onToggle={() => toggleGroup(item.key, !item.collapsed)}
@@ -1165,8 +1307,8 @@ export function TimelineView({ store }: { store: DatabaseStore }) {
                     ) : (
                       <button
                         type="button"
-                        onClick={() => void createDated()}
-                        className={cn(newRowClass, "h-7")}
+                        onClick={() => void createDated(today, item.groupKey)}
+                        className={cn(newRowClass, "h-7 text-[var(--text-tertiary)]")}
                       >
                         <Plus size={14} aria-hidden /> New
                       </button>
@@ -1182,35 +1324,74 @@ export function TimelineView({ store }: { store: DatabaseStore }) {
   );
 }
 
+/** How long a span lasts, for the drag tooltip: “1 day”, “9 days”, or hours on an hour bar. */
+function durationOf(span: Span): string {
+  const days = span.end - span.start;
+  if (days < 1) {
+    const hours = Math.max(1, Math.round(days * 24));
+    return hours === 1 ? "1 hour" : `${hours} hours`;
+  }
+  const whole = Math.round(days);
+  return whole === 1 ? "1 day" : `${whole} days`;
+}
+
+function TableToggle({
+  open,
+  onToggle,
+  className,
+}: {
+  open: boolean;
+  onToggle: () => void;
+  className?: string;
+}) {
+  return (
+    <Tooltip label={open ? "Hide table" : "Show table"}>
+      <button
+        type="button"
+        aria-label={open ? "Hide table" : "Show table"}
+        aria-expanded={open}
+        onClick={onToggle}
+        className={cn(iconButtonClass, "h-6 w-6 bg-[var(--bg-primary)]", className)}
+      >
+        {open ? <ChevronsLeft size={14} /> : <ChevronsRight size={14} />}
+      </button>
+    </Tooltip>
+  );
+}
+
 const TimelineHeader = memo(function TimelineHeader({
   width,
   rangeStart,
   dayWidth,
   topCells,
-  bottomCells,
+  ticks,
   zoom,
   today,
+  badgeX,
+  lineX,
+  pinnedStart,
   stickyLeft,
 }: {
   width: number;
   rangeStart: number;
   dayWidth: number;
   topCells: { start: number; end: number; key: string }[];
-  bottomCells: { start: number; end: number; key: string }[];
+  ticks: Tick[];
   zoom: ZoomKey;
   today: number;
+  badgeX: number;
+  lineX: number | null;
+  pinnedStart: number | null;
   stickyLeft: number;
 }) {
   const spec = ZOOMS[zoom];
+  const badge = cellLabel(spec.bottom === "day" ? "day" : "week", today, zoom);
   return (
-    <div
-      className="relative shrink-0 border-b border-[var(--border)] bg-[var(--bg-primary)]"
-      style={{ width }}
-    >
+    <div className="relative shrink-0" style={{ width }}>
       {topCells.map((cell) => (
         <div
           key={cell.key}
-          className="absolute top-0 flex items-center"
+          className="absolute top-0 flex items-end"
           style={{
             left: (cell.start - rangeStart) * dayWidth,
             width: (cell.end - cell.start) * dayWidth,
@@ -1218,56 +1399,60 @@ const TimelineHeader = memo(function TimelineHeader({
             overflow: "clip",
           }}
         >
+          {/* Each label sticks to the left edge until its period scrolls away under the next. */}
           <span
-            className="sticky truncate px-2 text-[12px] font-medium text-[var(--text-secondary)]"
+            className="sticky truncate px-2 text-[14px] font-medium leading-[22px] text-[var(--text-primary)]"
             style={{ left: stickyLeft }}
           >
-            {cellLabel(spec.top, cell.start, zoom)}
+            {cell.start === pinnedStart
+              ? pinnedLabel(spec.top, cell.start)
+              : topLabel(spec.top, cell.start)}
           </span>
         </div>
       ))}
-      {bottomCells.map((cell) => {
-        const cellWidth = (cell.end - cell.start) * dayWidth;
-        const isToday = spec.bottom === "day" && cell.start === today;
-        return (
-          <div
-            key={cell.key}
+      {ticks.map((tick) =>
+        lineX !== null && tickHiddenByToday(tick.x, badgeX, badge.length > 3 ? 40 : 18) ? null : (
+          <span
+            key={tick.key}
+            aria-hidden
             className={cn(
-              "absolute flex items-center text-[12px] tabular-nums text-[var(--text-secondary)]",
-              spec.bottom === "day" ? "justify-center" : "pl-1.5",
+              "absolute whitespace-nowrap text-[12px] tabular-nums leading-[20px] text-[var(--text-secondary)]",
+              tick.center ? "-translate-x-1/2" : "pl-2",
             )}
-            style={{
-              left: (cell.start - rangeStart) * dayWidth,
-              width: cellWidth,
-              top: HEADER_TOP,
-              height: HEADER_BOTTOM,
-            }}
+            style={{ left: tick.x, top: HEADER_TOP + (HEADER_BOTTOM - 20) / 2 - 1 }}
           >
-            {cellWidth >= 18 ? (
-              <span
-                className={cn(
-                  "truncate px-1 leading-[20px]",
-                  isToday &&
-                    "min-w-5 rounded-full bg-[var(--danger-fill)] text-center font-medium text-white",
-                )}
-              >
-                {cellLabel(spec.bottom, cell.start, zoom)}
-              </span>
-            ) : null}
-          </div>
-        );
-      })}
+            {tick.label}
+          </span>
+        ),
+      )}
+      {lineX !== null ? (
+        <>
+          <span
+            title={`Today, ${shortDate(today)}`}
+            className="absolute z-[1] flex h-5 min-w-5 -translate-x-1/2 items-center justify-center rounded-full bg-[var(--danger-fill)] px-1 text-[12px] font-semibold tabular-nums text-white"
+            style={{ left: badgeX, top: HEADER_TOP + (HEADER_BOTTOM - 20) / 2 - 1 }}
+          >
+            {badge}
+          </span>
+          <span
+            aria-hidden
+            className="absolute z-[1] h-[7px] w-[7px] -translate-x-1/2 rounded-full bg-[var(--danger)]"
+            style={{ left: lineX + 0.5, top: HEADER_HEIGHT - 4 }}
+          />
+        </>
+      ) : null}
     </div>
   );
 });
 
+/** Weekend shading and gridlines, drawn faintly so the cards stay the loudest thing. */
 const Grid = memo(function Grid({
   left,
   width,
   height,
   rangeStart,
   dayWidth,
-  cells,
+  lines,
   weekends,
 }: {
   left: number;
@@ -1275,7 +1460,7 @@ const Grid = memo(function Grid({
   height: number;
   rangeStart: number;
   dayWidth: number;
-  cells: { start: number; key: string }[];
+  lines: GridLine[];
   weekends: number[];
 }) {
   return (
@@ -1283,25 +1468,111 @@ const Grid = memo(function Grid({
       {weekends.map((day) => (
         <div
           key={`w${day}`}
-          className="absolute top-0 bg-[var(--bg-secondary)]"
+          className="absolute top-0 bg-[color-mix(in_srgb,var(--bg-secondary)_70%,transparent)]"
           style={{ left: (day - rangeStart) * dayWidth - left, width: dayWidth, height }}
         />
       ))}
-      {cells.map((cell) => (
+      {lines.map((line) => (
         <div
-          key={cell.key}
-          className="absolute top-0 w-px bg-[var(--border)]"
-          style={{ left: (cell.start - rangeStart) * dayWidth - left, height }}
+          key={line.key}
+          className={cn(
+            "absolute top-0 w-px",
+            line.strong
+              ? "bg-[var(--border)]"
+              : "bg-[color-mix(in_srgb,var(--border)_55%,transparent)]",
+          )}
+          style={{ left: line.x - left, height }}
         />
       ))}
     </div>
   );
 });
 
+/** The dashed card under the pointer on an undated row or a “New” lane: click to place it. */
+function GhostBar({
+  x,
+  y,
+  height,
+  dayWidth,
+  label,
+}: {
+  x: number;
+  y: number;
+  height: number;
+  dayWidth: number;
+  label: string;
+}) {
+  const width = Math.max(dayWidth, 28);
+  return (
+    <div
+      className="pointer-events-none absolute z-[7] flex items-center"
+      style={{ left: x, top: y, height }}
+    >
+      <div
+        className="flex h-full items-center justify-center rounded-[6px] border border-dashed border-[var(--border-strong)] bg-[var(--bg-hover)] text-[var(--text-tertiary)]"
+        style={{ width }}
+      >
+        <Plus size={14} aria-hidden />
+      </div>
+      <span className="ml-2 whitespace-nowrap text-[12px] tabular-nums text-[var(--text-secondary)]">
+        {label}
+      </span>
+    </div>
+  );
+}
+
+/** A property beside a bar: avatars for people, and the card rendering for everything else. */
+function BarProperty({ property, row }: { property: PropertyDTO; row: RowDTO }) {
+  const { members } = useDatabase();
+  const value = row.values[property.id];
+  if (value === null || value === undefined || value === "") return null;
+  if (Array.isArray(value) && !value.length) return null;
+  if (property.type === "person" && Array.isArray(value)) {
+    const people = value.slice(0, 3).map((id) => {
+      const member = members.find((m) => m.id === id);
+      return { id: String(id), name: member?.name ?? "Unknown", avatarUrl: member?.avatarUrl };
+    });
+    return (
+      <span
+        className="flex shrink-0 items-center"
+        title={`${property.name}: ${people.map((p) => p.name).join(", ")}`}
+      >
+        {people.map((p, i) => (
+          <Avatar
+            key={p.id}
+            name={p.name}
+            src={p.avatarUrl}
+            userId={p.id}
+            size={20}
+            className={cn(i > 0 && "-ml-1.5 ring-2 ring-[var(--bg-primary)]")}
+          />
+        ))}
+        {value.length > 3 ? (
+          <span className="ml-1 text-[12px] text-[var(--text-secondary)]">+{value.length - 3}</span>
+        ) : null}
+      </span>
+    );
+  }
+  return (
+    <span
+      title={property.name}
+      className="flex min-w-0 max-w-[220px] shrink-0 items-center text-[13px] text-[var(--text-secondary)] [&>*]:min-h-0!"
+    >
+      <PropertyCell
+        property={property}
+        row={row}
+        value={value}
+        readOnly
+        variant="card"
+        onChange={() => {}}
+      />
+    </span>
+  );
+}
+
 const Bar = memo(function Bar({
-  rowId,
+  row,
   title,
-  icon,
   x,
   y,
   width,
@@ -1313,14 +1584,14 @@ const Bar = memo(function Bar({
   stickyLeft,
   dates,
   hintId,
+  props,
   onSelect,
   onRowsChanged,
-  startLabel,
-  endLabel,
+  dragLabel,
+  tooltipBelow,
 }: {
-  rowId: string;
+  row: RowDTO;
   title: string;
-  icon: unknown;
   x: number;
   y: number;
   width: number;
@@ -1332,13 +1603,26 @@ const Bar = memo(function Bar({
   stickyLeft: number;
   dates: string;
   hintId: string;
+  props: PropertyDTO[];
   onSelect: (rowId: string | null) => void;
   onRowsChanged: () => void;
-  startLabel: string | null;
-  endLabel: string | null;
+  dragLabel: string | null;
+  tooltipBelow: boolean;
 }) {
-  const inside = width >= Math.min(220, title.length * 7 + (icon ? 44 : 24));
+  const rowId = row.id;
+  const icon = row.icon;
+  // Notion keeps a card the length of its dates; a title too long for it reads on beside it.
+  const inside = width >= Math.min(240, title.length * 7.4 + (icon ? 46 : 26));
   const handle = "absolute top-0 z-[1] h-full w-[7px] cursor-ew-resize";
+  const shown = props.filter((p) => {
+    const value = row.values[p.id];
+    return !(
+      value === null ||
+      value === undefined ||
+      value === "" ||
+      (Array.isArray(value) && !value.length)
+    );
+  });
   return (
     // A press on a touch screen starts a drag here, so the menu is right-click only.
     <RowContextMenu rowId={rowId} onChanged={onRowsChanged} longPress={false}>
@@ -1354,7 +1638,7 @@ const Bar = memo(function Bar({
           if (!(e.relatedTarget as HTMLElement | null)?.closest?.("[data-bar]")) onSelect(null);
         }}
         className={cn(
-          "group/bar absolute z-10 rounded-[6px]",
+          "group/bar absolute z-10 rounded-[6px] focus-visible:outline-none",
           !readOnly && "touch-none",
           dragging && "z-20",
         )}
@@ -1363,12 +1647,12 @@ const Bar = memo(function Bar({
         <div
           // The shadow is a class, not an inline style, so the selection ring can sit on top of it.
           className={cn(
-            "flex h-full items-center rounded-[6px] text-[13px] font-medium transition-shadow",
+            "flex h-full items-center rounded-[6px] text-[14px] font-medium transition-shadow",
             readOnly ? "cursor-pointer" : dragging ? "cursor-grabbing" : "cursor-grab",
             dragging
               ? "shadow-[var(--shadow-card-hover)]"
               : "shadow-[var(--shadow-card)] hover:shadow-[var(--shadow-card-hover)]",
-            selected && "ring-2 ring-[var(--accent-ring)]",
+            (selected || dragging) && "ring-2 ring-[var(--accent-ring)]",
           )}
           style={{
             background: color ? chipVar(color) : "var(--timeline-bar, var(--bg-primary))",
@@ -1379,22 +1663,39 @@ const Bar = memo(function Bar({
           {!readOnly ? <span data-handle="start" className={cn(handle, "left-0")} /> : null}
           {inside ? (
             <span
-              className="sticky flex min-w-0 items-center gap-1.5 truncate px-2"
+              className="sticky flex min-w-0 items-center gap-1.5 truncate px-2.5"
               style={{ left: stickyLeft }}
             >
-              {icon ? <PageIcon icon={icon as any} size={14} fallback={false} /> : null}
+              {icon ? <PageIcon icon={icon} size={16} fallback={false} /> : null}
               <span className="truncate">{title}</span>
+            </span>
+          ) : null}
+          {inside && width >= 150 && !dragging ? (
+            // Pointer only (the bar itself opens with Enter); pressed, it opens without a drag.
+            <span
+              data-open=""
+              aria-hidden
+              className="ml-auto mr-2 flex h-[22px] shrink-0 cursor-pointer items-center gap-1 rounded-[6px] bg-[var(--bg-primary)] px-1.5 text-[12px] font-medium text-[var(--text-secondary)] opacity-0 shadow-[var(--shadow-card)] transition-opacity hover:text-[var(--text-primary)] group-hover/bar:opacity-100 [@media(pointer:coarse)]:hidden"
+            >
+              <Maximize2 size={14} aria-hidden /> Open
             </span>
           ) : null}
           {!readOnly ? <span data-handle="end" className={cn(handle, "right-0")} /> : null}
         </div>
-        {!inside ? (
+        {!inside || shown.length ? (
           <span
-            className="pointer-events-none absolute top-0 flex h-full items-center gap-1.5 whitespace-nowrap text-[13px] text-[var(--text-secondary)]"
-            style={{ left: width + (linkable ? 18 : 8) }}
+            className="pointer-events-none absolute top-0 flex h-full items-center gap-2 whitespace-nowrap"
+            style={{ left: width + (linkable ? 18 : 10) }}
           >
-            {icon ? <PageIcon icon={icon as any} size={14} fallback={false} /> : null}
-            {title}
+            {!inside ? (
+              <span className="flex items-center gap-1.5 text-[14px] font-medium text-[var(--text-primary)]">
+                {icon ? <PageIcon icon={icon} size={16} fallback={false} /> : null}
+                {title}
+              </span>
+            ) : null}
+            {shown.map((p) => (
+              <BarProperty key={p.id} property={p} row={row} />
+            ))}
           </span>
         ) : null}
         {linkable ? (
@@ -1404,20 +1705,15 @@ const Bar = memo(function Bar({
             style={{ left: width + 3 }}
           />
         ) : null}
-        {startLabel ? (
+        {dragLabel ? (
           <span
-            className="pointer-events-none absolute top-0 flex h-full items-center whitespace-nowrap text-[12px] tabular-nums text-[var(--text-secondary)]"
-            style={{ right: width + 8 }}
+            role="status"
+            className={cn(
+              "pointer-events-none absolute left-0 z-30 whitespace-nowrap rounded-[6px] bg-[var(--bg-tooltip)] px-2 py-1 text-[12px] font-medium tabular-nums text-white shadow-[var(--shadow-popover)]",
+              tooltipBelow ? "top-[calc(100%+6px)]" : "bottom-[calc(100%+6px)]",
+            )}
           >
-            {startLabel}
-          </span>
-        ) : null}
-        {endLabel && inside ? (
-          <span
-            className="pointer-events-none absolute top-0 flex h-full items-center whitespace-nowrap text-[12px] tabular-nums text-[var(--text-secondary)]"
-            style={{ left: width + (linkable ? 18 : 8) }}
-          >
-            {endLabel}
+            {dragLabel}
           </span>
         ) : null}
       </div>
@@ -1492,9 +1788,14 @@ const PanelRow = memo(function PanelRow({
   );
 });
 
+/**
+ * A group's header row, as in Notion's timeline: a disclosure triangle, the group's colour (a
+ * select or status chip) or its name underlined with dots, and how many pages it holds.
+ */
 function SectionHeader({
   label,
   color,
+  status,
   count,
   countSuffix = "",
   collapsed,
@@ -1502,6 +1803,7 @@ function SectionHeader({
 }: {
   label: string;
   color?: string;
+  status?: boolean;
   count: number;
   countSuffix?: string;
   collapsed: boolean;
@@ -1514,13 +1816,21 @@ function SectionHeader({
         onClick={onToggle}
         aria-expanded={!collapsed}
         aria-label={collapsed ? `Expand ${label}` : `Collapse ${label}`}
-        className="easel-hover easel-press flex h-6 w-6 shrink-0 items-center justify-center rounded-[6px] text-[var(--text-tertiary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-secondary)] active:bg-[var(--bg-active)]"
+        className="easel-hover easel-press flex h-6 w-6 shrink-0 items-center justify-center rounded-[6px] text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] active:bg-[var(--bg-active)]"
       >
         <span className="easel-chevron flex" data-open={!collapsed}>
-          <ChevronRight size={14} />
+          <svg width="10" height="10" viewBox="0 0 10 10" aria-hidden>
+            <path d="M3 1.5 L7.5 5 L3 8.5 Z" fill="currentColor" />
+          </svg>
         </span>
       </button>
-      <GroupLabel label={label} color={color} />
+      {color || status ? (
+        <GroupLabel label={label} color={color} status={status} />
+      ) : (
+        <span className="min-w-0 truncate text-[14px] font-medium text-[var(--text-primary)] underline decoration-[var(--text-quaternary)] decoration-dotted decoration-1 underline-offset-[5px]">
+          {label}
+        </span>
+      )}
       <GroupCount count={count} suffix={countSuffix} />
     </>
   );

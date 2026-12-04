@@ -291,17 +291,17 @@ describe("timeline row virtualisation", () => {
     { kind: "group", key: "a", label: "A", count: 2, collapsed: false },
     { kind: "row", row: row({}, "1") },
     { kind: "row", row: row({}, "2") },
-    { kind: "new" },
+    { kind: "new", groupKey: "a" },
   ] as const;
 
   it("stacks item offsets and finds the item under a point", () => {
     const offsets = offsetsOf([...items]);
-    expect(offsets).toEqual([0, 40, 74, 108, 142]);
+    expect(offsets).toEqual([0, 44, 90, 136, 172]);
     expect(indexAt(offsets, 0)).toBe(0);
-    expect(indexAt(offsets, 39)).toBe(0);
-    expect(indexAt(offsets, 40)).toBe(1);
-    expect(indexAt(offsets, 141)).toBe(3);
-    expect(indexAt(offsets, 142)).toBe(-1);
+    expect(indexAt(offsets, 43)).toBe(0);
+    expect(indexAt(offsets, 44)).toBe(1);
+    expect(indexAt(offsets, 171)).toBe(3);
+    expect(indexAt(offsets, 172)).toBe(-1);
     expect(indexAt(offsets, -1)).toBe(-1);
   });
 
@@ -311,9 +311,9 @@ describe("timeline row virtualisation", () => {
       row: row({}, `${i}`),
     }));
     const offsets = offsetsOf(many);
-    expect(visibleItems(offsets, 3400, 3740, 5)).toEqual({ from: 95, to: 116 });
-    expect(visibleItems(offsets, 0, 200, 5)).toEqual({ from: 0, to: 11 });
-    expect(visibleItems(offsets, 40_000, 40_400, 5).to).toBe(1000);
+    expect(visibleItems(offsets, 3400, 3740, 5)).toEqual({ from: 68, to: 87 });
+    expect(visibleItems(offsets, 0, 200, 5)).toEqual({ from: 0, to: 10 });
+    expect(visibleItems(offsets, 45_800, 46_200, 5).to).toBe(1000);
   });
 });
 

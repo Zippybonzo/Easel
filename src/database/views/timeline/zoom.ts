@@ -21,6 +21,8 @@ export type ZoomSpec = {
   snapDays: number;
   top: Tier;
   bottom: Tier;
+  /** Where the faint gridlines fall; the top tier's boundaries draw the stronger ones. */
+  minor: Tier;
   weekends: boolean;
   exactTime: boolean;
 };
@@ -32,6 +34,7 @@ export const ZOOMS: Record<ZoomKey, ZoomSpec> = {
     snapDays: 1,
     top: "month",
     bottom: "day",
+    minor: "day",
     weekends: true,
     exactTime: true,
   },
@@ -41,6 +44,7 @@ export const ZOOMS: Record<ZoomKey, ZoomSpec> = {
     snapDays: 1,
     top: "month",
     bottom: "day",
+    minor: "day",
     weekends: true,
     exactTime: false,
   },
@@ -50,6 +54,7 @@ export const ZOOMS: Record<ZoomKey, ZoomSpec> = {
     snapDays: 1,
     top: "month",
     bottom: "day",
+    minor: "week",
     weekends: true,
     exactTime: false,
   },
@@ -59,7 +64,8 @@ export const ZOOMS: Record<ZoomKey, ZoomSpec> = {
     snapDays: 1,
     top: "month",
     bottom: "week",
-    weekends: true,
+    minor: "week",
+    weekends: false,
     exactTime: false,
   },
   quarter: {
@@ -68,6 +74,7 @@ export const ZOOMS: Record<ZoomKey, ZoomSpec> = {
     snapDays: 1,
     top: "quarter",
     bottom: "month",
+    minor: "month",
     weekends: false,
     exactTime: false,
   },
@@ -77,6 +84,7 @@ export const ZOOMS: Record<ZoomKey, ZoomSpec> = {
     snapDays: 7,
     top: "year",
     bottom: "month",
+    minor: "month",
     weekends: false,
     exactTime: false,
   },
@@ -182,6 +190,113 @@ export function cellLabel(tier: Tier, start: number, zoom: ZoomKey): string {
 export function shortDate(day: number): string {
   const p = dateOfDay(day);
   return `${MONTHS[p.m]!.slice(0, 3)} ${p.d}`;
+}
+
+/**
+ * The header's top row at the start of a cell, as Notion writes it: a month by name with its
+ * year only in January ("November", "December", "January 2027"), a quarter with its year only
+ * in Q1, or a year.
+ */
+export function topLabel(tier: Tier, start: number): string {
+  const p = dateOfDay(start);
+  switch (tier) {
+    case "month":
+      return p.m === 0 ? `${MONTHS[0]} ${p.y}` : MONTHS[p.m]!;
+    case "quarter": {
+      const q = Math.floor(p.m / 3) + 1;
+      return q === 1 ? `Q1 ${p.y}` : `Q${q}`;
+    }
+    case "year":
+      return String(p.y);
+    default:
+      return shortDate(start);
+  }
+}
+
+/** The label pinned to the header's left edge: the top-tier period there, always with a year. */
+export function pinnedLabel(tier: Tier, day: number): string {
+  const p = dateOfDay(Math.floor(day));
+  switch (tier) {
+    case "month":
+      return `${MONTHS[p.m]} ${p.y}`;
+    case "quarter":
+      return `Q${Math.floor(p.m / 3) + 1} ${p.y}`;
+    default:
+      return String(p.y);
+  }
+}
+
+export type Tick = { key: string; day: number; x: number; label: string; center: boolean };
+
+/**
+ * The header's second row: one small label per bottom-tier cell. Days and weeks are centred on
+ * their first day's column (so a week tick sits over the line it starts); months, which are wide
+ * enough to read as spans, start at their left edge.
+ */
+export function ticks(
+  zoom: ZoomKey,
+  from: number,
+  to: number,
+  weekStart: 0 | 1,
+  rangeStart: number,
+): Tick[] {
+  const spec = ZOOMS[zoom];
+  const center = spec.bottom === "day" || spec.bottom === "week";
+  return tierCells(spec.bottom, from, to, weekStart).map((cell) => ({
+    key: cell.key,
+    day: cell.start,
+    x: (cell.start + (center ? 0.5 : 0) - rangeStart) * spec.dayWidth,
+    label: cellLabel(spec.bottom, cell.start, zoom),
+    center,
+  }));
+}
+
+/**
+ * Where the today marker sits. Zooms that show times of day put it at this moment; the others
+ * put it in the middle of today's column, under the day's number.
+ */
+export function todayX(zoom: ZoomKey, now: number, today: number, rangeStart: number): number {
+  const spec = ZOOMS[zoom];
+  return ((spec.exactTime ? now : today + 0.5) - rangeStart) * spec.dayWidth;
+}
+
+/** Whether a tick label would collide with the today badge (so the badge replaces it). */
+export function tickHiddenByToday(tickX: number, markerX: number, gap = 22): boolean {
+  return Math.abs(tickX - markerX) < gap;
+}
+
+export type GridLine = { key: string; x: number; strong: boolean };
+
+/**
+ * The body's vertical lines: a stronger one where each top-tier period starts (months, or
+ * quarters and years when zoomed out) and a fainter one at each minor step between them.
+ */
+export function gridLines(
+  zoom: ZoomKey,
+  from: number,
+  to: number,
+  weekStart: 0 | 1,
+  rangeStart: number,
+): GridLine[] {
+  const spec = ZOOMS[zoom];
+  const strong = new Set(tierCells(spec.top, from, to, weekStart).map((c) => c.start));
+  const out: GridLine[] = [];
+  for (const day of strong)
+    if (day >= from)
+      out.push({ key: `s${day}`, x: (day - rangeStart) * spec.dayWidth, strong: true });
+  for (const cell of tierCells(spec.minor, from, to, weekStart))
+    if (cell.start >= from && !strong.has(cell.start))
+      out.push({
+        key: `m${cell.start}`,
+        x: (cell.start - rangeStart) * spec.dayWidth,
+        strong: false,
+      });
+  return out.sort((a, b) => a.x - b.x);
+}
+
+/** The day under a point `x` pixels into the lane. */
+export function dayAtX(x: number, rangeStart: number, zoom: ZoomKey): number {
+  return Math.floor(rangeStart + x / ZOOMS[zoom].dayWidth);
 }
 
 export function snapDays(px: number, zoom: ZoomKey): number {
