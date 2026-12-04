@@ -1,23 +1,28 @@
 import {
   ArrowRight,
+  Bell,
   CalendarClock,
+  CalendarDays,
   Check,
   Code2,
   Database,
   FileText,
   FileUp,
   Globe,
+  Hash,
   History,
+  Layers,
   LayoutTemplate,
+  LineChart,
   Lock,
   type LucideIcon,
-  MessageSquare,
-  Moon,
+  Mail,
   PenLine,
   Search,
   ShieldCheck,
   SquareTerminal,
   Table2,
+  Tag,
   Users,
   Workflow,
 } from "@/ui/icons";
@@ -28,27 +33,98 @@ import { EaselLogo } from "../easel-logo";
 import { AgentIllustration } from "./illustrations/agent";
 import { BlankEaselIllustration } from "./illustrations/blank-easel";
 import { BoardIllustration } from "./illustrations/board";
+import { ChatIllustration } from "./illustrations/chat";
 import { CollabIllustration } from "./illustrations/collab";
 import { FormsIllustration } from "./illustrations/forms";
 import { HeroIllustration } from "./illustrations/hero";
+import { MailIllustration } from "./illustrations/mail";
 import { PagesIllustration } from "./illustrations/pages";
 import { SelfHostIllustration } from "./illustrations/self-host";
-import { SharingIllustration } from "./illustrations/sharing";
 import { LandingMotion } from "./reveal";
 import { SketchDefs } from "./sketch";
 
 const ROOT_ID = "mk";
 
+type Icon = LucideIcon | ComponentType<{ size?: number; "aria-hidden"?: boolean }>;
+
 type Feature = {
   id: string;
   eyebrow: string;
-  icon: LucideIcon | ComponentType<{ size?: number; "aria-hidden"?: boolean }>;
+  icon: Icon;
   tint: string;
+  isNew?: boolean;
   title: string;
   body: string;
   points: string[];
   art: (props: { className?: string }) => ReactNode;
 };
+
+/** The suite at a glance, under the hero. Those with a row of their own link down to it. */
+const SUITE: {
+  icon: Icon;
+  tint: string;
+  title: string;
+  body: string;
+  href?: string;
+  isNew?: boolean;
+}[] = [
+  {
+    icon: FileText,
+    tint: "orange",
+    title: "Pages",
+    body: "Docs and wikis written in blocks.",
+    href: "#pages",
+  },
+  {
+    icon: Database,
+    tint: "blue",
+    title: "Databases",
+    body: "Tables, boards, calendars and timelines.",
+    href: "#databases",
+  },
+  {
+    icon: Hash,
+    tint: "pink",
+    title: "Chat",
+    body: "Channels, groups and DMs for the team.",
+    href: "#chat",
+    isNew: true,
+  },
+  {
+    icon: Mail,
+    tint: "green",
+    title: "Mail",
+    body: "Your inbox, as a database you can shape.",
+    href: "#mail",
+    isNew: true,
+  },
+  {
+    icon: AgentMark,
+    tint: "ai",
+    title: "Easel Agent",
+    body: "Answers from your work, then does it.",
+    href: "#ai",
+  },
+  {
+    icon: Workflow,
+    tint: "yellow",
+    title: "Forms",
+    body: "Answers land as rows; automations follow.",
+    href: "#forms",
+  },
+  {
+    icon: Layers,
+    tint: "gray",
+    title: "Bases",
+    body: "Typed tables for data at scale, with syncs.",
+  },
+  {
+    icon: CalendarDays,
+    tint: "red",
+    title: "Calendar",
+    body: "Database dates in any calendar app.",
+  },
+];
 
 const FEATURES: Feature[] = [
   {
@@ -66,6 +142,50 @@ const FEATURES: Feature[] = [
     art: PagesIllustration,
   },
   {
+    id: "databases",
+    eyebrow: "Databases and Bases",
+    icon: Database,
+    tint: "blue",
+    title: "One database, every way of seeing it.",
+    body: "Tables, boards, galleries, calendars, timelines, charts and dashboards, all on the same rows. When the data outgrows a page, Bases give it real typed tables of its own.",
+    points: [
+      "23 property types, with formulas, relations and rollups",
+      "Filters, sorts, grouping and sub-grouping",
+      "Bases with CSV, Excel and Google Sheets syncs",
+    ],
+    art: BoardIllustration,
+  },
+  {
+    id: "chat",
+    eyebrow: "Easel Chat",
+    icon: Hash,
+    tint: "pink",
+    isNew: true,
+    title: "Talk it through without leaving the work.",
+    body: "Channels, group chats and DMs live right in your workspace, next to the pages they're about. Reply inline, react, pin what matters, and bring an agent into the conversation when you want a hand.",
+    points: [
+      "Channels gated by role or teamspace access",
+      "Images, GIFs, custom emoji and full-text search",
+      "Push notifications, with do not disturb",
+    ],
+    art: ChatIllustration,
+  },
+  {
+    id: "mail",
+    eyebrow: "Easel Mail",
+    icon: Mail,
+    tint: "green",
+    isNew: true,
+    title: "An inbox that works like a database.",
+    body: "Connect Gmail, Outlook or any IMAP mailbox, or receive mail at your own domain. Every email is a page, so views, filters and properties all just work, and replies are written in the block editor.",
+    points: [
+      "Auto labels that file new mail for you",
+      "AI summaries at the top of long threads",
+      "Personal by default; share one email when you need to",
+    ],
+    art: MailIllustration,
+  },
+  {
     id: "ai",
     eyebrow: "Easel Agent",
     icon: AgentMark,
@@ -80,46 +200,18 @@ const FEATURES: Feature[] = [
     art: AgentIllustration,
   },
   {
-    id: "databases",
-    eyebrow: "Databases",
-    icon: Database,
-    tint: "blue",
-    title: "One database, every way of seeing it.",
-    body: "Tables, boards, galleries, lists, calendars, timelines, charts and dashboards, all on the same rows. Formulas, relations and rollups when you need them.",
-    points: [
-      "23 property types",
-      "Filters, sorts, grouping and sub-grouping",
-      "Several data sources in one database",
-    ],
-    art: BoardIllustration,
-  },
-  {
     id: "collaboration",
     eyebrow: "Collaboration",
     icon: Users,
-    tint: "pink",
-    title: "Edit together, in real time.",
-    body: "See who is on the page, follow their cursors and talk it through in comments, right where the work is.",
+    tint: "brown",
+    title: "Edit together, share on purpose.",
+    body: "See who is on the page, follow their cursors and talk it through in comments. Give each team its own space, then fine-tune access page by page.",
     points: [
-      "Live cursors and presence",
-      "Comments, mentions and an inbox",
-      "Page history with restore",
+      "Live cursors, comments, mentions and an inbox",
+      "Teamspaces, guests and access requests",
+      "Page history with restore, and publishing to the web",
     ],
     art: CollabIllustration,
-  },
-  {
-    id: "sharing",
-    eyebrow: "Teamspaces",
-    icon: Lock,
-    tint: "green",
-    title: "Share exactly as much as you mean to.",
-    body: "Give each team its own space, then fine-tune access page by page. Mark wiki pages verified so people know what to trust.",
-    points: [
-      "Full access, edit, comment and view roles",
-      "Guests and access requests",
-      "Publish any page to the web",
-    ],
-    art: SharingIllustration,
   },
   {
     id: "forms",
@@ -134,71 +226,6 @@ const FEATURES: Feature[] = [
       "Response summaries per question",
     ],
     art: FormsIllustration,
-  },
-  {
-    id: "self-hosting",
-    eyebrow: "Self-hosting",
-    icon: Code2,
-    tint: "brown",
-    title: "Yours to run, on your own Cloudflare.",
-    body: "Easel is open source and deploys to your own Cloudflare account as one Worker with D1, R2 and Durable Objects. Your pages live in your database.",
-    points: [
-      "Open source under the AGPL",
-      "Discord sign-in with role sync, or invite links",
-      "AI through your own OpenRouter key, off until you turn it on",
-    ],
-    art: SelfHostIllustration,
-  },
-];
-
-const EXTRAS: { icon: LucideIcon; tint: string; title: string; body: string }[] = [
-  {
-    icon: History,
-    tint: "blue",
-    title: "Page history",
-    body: "A version after every editing session, with changes highlighted and one-click restore.",
-  },
-  {
-    icon: MessageSquare,
-    tint: "pink",
-    title: "Comments and mentions",
-    body: "Discuss on the page, mention people and pages, and catch up in your inbox.",
-  },
-  {
-    icon: Globe,
-    tint: "green",
-    title: "Publish to the web",
-    body: "Share any page publicly with a link, and stop sharing whenever you like.",
-  },
-  {
-    icon: CalendarClock,
-    tint: "red",
-    title: "Calendar feeds",
-    body: "Follow your database dates from any calendar app.",
-  },
-  {
-    icon: FileUp,
-    tint: "orange",
-    title: "Import",
-    body: "Bring your work over from Notion, Markdown, HTML and CSV.",
-  },
-  {
-    icon: SquareTerminal,
-    tint: "gray",
-    title: "API",
-    body: "A REST API with personal tokens and an OpenAPI document.",
-  },
-  {
-    icon: LayoutTemplate,
-    tint: "yellow",
-    title: "Templates",
-    body: "19 ready-made databases, from tasks and CRM to hiring and budgets.",
-  },
-  {
-    icon: Moon,
-    tint: "brown",
-    title: "Light, dark and AMOLED",
-    body: "Follows your system, all the way down to true black.",
   },
 ];
 
@@ -219,17 +246,85 @@ const AI_TOOLS: { icon: LucideIcon; title: string; body: string }[] = [
     body: "Type a question into ⌘K and get an answer from your pages, sources included.",
   },
   {
+    icon: Tag,
+    title: "Mail that files itself",
+    body: "Describe a label in a sentence and new mail is sorted under it, with a summary on top.",
+  },
+  {
+    icon: Hash,
+    title: "Agents in chat",
+    body: "Mention an agent in a channel or DM and it answers right there, in the thread of things.",
+  },
+  {
     icon: ShieldCheck,
     title: "Your models, your rules",
     body: "Pick models per workspace, set a monthly budget, and see every action AI took.",
   },
 ];
 
+const HOSTING: { title: string; body: string }[] = [
+  { title: "Open source", body: "AGPL licensed. Read it, fork it, run it." },
+  { title: "One Worker", body: "D1, R2, Durable Objects and Queues on your account." },
+  { title: "Your sign-in", body: "Discord with role sync, or invite links and passwords." },
+  { title: "AI off by default", body: "Your own OpenRouter key, only when you switch it on." },
+];
+
+const EXTRAS: { icon: LucideIcon; tint: string; title: string; body: string }[] = [
+  {
+    icon: History,
+    tint: "blue",
+    title: "Page history",
+    body: "A version after every editing session, with changes highlighted and one-click restore.",
+  },
+  {
+    icon: Globe,
+    tint: "green",
+    title: "Publish to the web",
+    body: "Share any page publicly with a link, and stop sharing whenever you like.",
+  },
+  {
+    icon: CalendarClock,
+    tint: "red",
+    title: "Calendar feeds",
+    body: "Follow your database dates from any calendar app.",
+  },
+  {
+    icon: Bell,
+    tint: "pink",
+    title: "Push notifications",
+    body: "Mentions and messages reach you even with Easel closed.",
+  },
+  {
+    icon: LineChart,
+    tint: "orange",
+    title: "Grafana charts",
+    body: "Chart Prometheus metrics in a page, with a visual query builder.",
+  },
+  {
+    icon: FileUp,
+    tint: "brown",
+    title: "Import",
+    body: "Bring your work over from Notion, Markdown, HTML and CSV.",
+  },
+  {
+    icon: SquareTerminal,
+    tint: "gray",
+    title: "API and MCP",
+    body: "A REST API with personal tokens, an OpenAPI document and an MCP server.",
+  },
+  {
+    icon: LayoutTemplate,
+    tint: "yellow",
+    title: "Templates",
+    body: "19 ready-made databases, from tasks and CRM to hiring and budgets.",
+  },
+];
+
 const NAV = [
-  { href: "#pages", label: "Features" },
+  { href: "#suite", label: "Product" },
+  { href: "#chat", label: "Chat" },
+  { href: "#mail", label: "Mail" },
   { href: "#ai", label: "AI" },
-  { href: "#databases", label: "Databases" },
-  { href: "#collaboration", label: "Collaboration" },
   { href: "#self-hosting", label: "Self-hosting" },
 ];
 
@@ -251,6 +346,53 @@ function Mark() {
   return <EaselLogo className="mk-mark" />;
 }
 
+function NewBadge() {
+  return <span className="mk-new">New</span>;
+}
+
+function SuiteGrid() {
+  return (
+    <section id="suite" className="mk-suite" aria-labelledby="mk-suite-title">
+      <h2 id="mk-suite-title" className="mk-h2 mk-center" data-reveal>
+        Everything your team works in. One place.
+      </h2>
+      <p className="mk-body mk-center mk-sub" data-reveal>
+        No more stitching a wiki, a tracker, a chat app and an inbox together. They share one
+        search, one set of permissions and one agent.
+      </p>
+      <ul className="mk-suite-grid">
+        {SUITE.map((s) => {
+          const Icon = s.icon;
+          const inner = (
+            <>
+              <span className="mk-tile-icon">
+                <Icon size={18} aria-hidden />
+              </span>
+              <span className="mk-suite-name">
+                {s.title}
+                {s.isNew ? <NewBadge /> : null}
+              </span>
+              <span className="mk-suite-body">{s.body}</span>
+            </>
+          );
+          return (
+            <li key={s.title} data-reveal style={tint(s.tint)}>
+              {s.href ? (
+                <a href={s.href} className="mk-suite-card">
+                  {inner}
+                  <ArrowRight size={14} aria-hidden className="mk-suite-go" />
+                </a>
+              ) : (
+                <div className="mk-suite-card">{inner}</div>
+              )}
+            </li>
+          );
+        })}
+      </ul>
+    </section>
+  );
+}
+
 function FeatureRow({ feature, index }: { feature: Feature; index: number }) {
   const Icon = feature.icon;
   const Art = feature.art;
@@ -261,13 +403,15 @@ function FeatureRow({ feature, index }: { feature: Feature; index: number }) {
       aria-labelledby={headingId}
       className="mk-feature"
       data-flip={index % 2 === 1 || undefined}
+      style={tint(feature.tint)}
     >
       <div className="mk-feature-copy" data-reveal>
-        <p className="mk-eyebrow" style={tint(feature.tint)}>
+        <p className="mk-eyebrow">
           <span className="mk-eyebrow-icon">
             <Icon size={16} aria-hidden />
           </span>
           {feature.eyebrow}
+          {feature.isNew ? <NewBadge /> : null}
         </p>
         <h2 id={headingId} className="mk-h2">
           {feature.title}
@@ -288,6 +432,36 @@ function FeatureRow({ feature, index }: { feature: Feature; index: number }) {
         </div>
       </div>
     </section>
+  );
+}
+
+function Tiles({
+  items,
+  columns = 4,
+}: {
+  items: { icon: LucideIcon; tint?: string; title: string; body: string }[];
+  columns?: 3 | 4;
+}) {
+  return (
+    <ul className="mk-grid" data-cols={columns}>
+      {items.map((x) => {
+        const Icon = x.icon;
+        return (
+          <li
+            key={x.title}
+            className="mk-tile"
+            data-reveal
+            style={x.tint ? tint(x.tint) : undefined}
+          >
+            <span className="mk-tile-icon">
+              <Icon size={18} aria-hidden />
+            </span>
+            <h3 className="mk-h3">{x.title}</h3>
+            <p>{x.body}</p>
+          </li>
+        );
+      })}
+    </ul>
   );
 }
 
@@ -323,28 +497,48 @@ export function Landing({ signInHref }: { signInHref: string }) {
       <main id="main">
         <section className="mk-hero" aria-labelledby="mk-hero-title">
           <div className="mk-hero-copy">
-            <p className="mk-pill mk-rise">Open source · Self-hosted · AI on your terms</p>
+            <a href="#chat" className="mk-pill mk-rise">
+              <span className="mk-pill-new">New</span>
+              Easel Chat and Mail are here
+              <ArrowRight size={13} aria-hidden />
+            </a>
             <h1 id="mk-hero-title" className="mk-h1 mk-rise" style={{ "--d": 1 } as CSSProperties}>
               Where your team’s work takes shape.
             </h1>
             <p className="mk-lede mk-rise" style={{ "--d": 2 } as CSSProperties}>
-              Pages, databases and forms in one calm workspace you run yourself, with an AI agent
-              that knows your work and does only what you let it.
+              Pages, databases, chat and mail in one calm workspace you run yourself, with an AI
+              agent that knows your work and does only what you let it.
             </p>
             <div className="mk-ctas mk-rise" style={{ "--d": 3 } as CSSProperties}>
               <a href={signInHref} className="mk-btn mk-btn-lg">
                 Get started
                 <ArrowRight size={16} aria-hidden />
               </a>
-              <a href="#pages" className="mk-btn mk-btn-lg mk-btn-quiet">
+              <a href="#suite" className="mk-btn mk-btn-lg mk-btn-quiet">
                 See what’s inside
               </a>
             </div>
+            <ul className="mk-trust mk-rise" style={{ "--d": 4 } as CSSProperties}>
+              <li>
+                <Code2 size={14} aria-hidden />
+                Open source
+              </li>
+              <li>
+                <Lock size={14} aria-hidden />
+                Self-hosted on Cloudflare
+              </li>
+              <li>
+                <AiMark size={14} />
+                AI off until you turn it on
+              </li>
+            </ul>
           </div>
           <div className="mk-hero-art" data-live>
             <HeroIllustration className="mk-art" />
           </div>
         </section>
+
+        <SuiteGrid />
 
         <div className="mk-features">
           {FEATURES.map((f, i) => (
@@ -352,7 +546,7 @@ export function Landing({ signInHref }: { signInHref: string }) {
           ))}
         </div>
 
-        <section className="mk-extras mk-ai-tools" aria-labelledby="mk-ai-title">
+        <section className="mk-band mk-ai-tools" aria-labelledby="mk-ai-title">
           <span className="mk-ai-badge" data-reveal aria-hidden>
             <AiMark size={22} />
           </span>
@@ -361,42 +555,47 @@ export function Landing({ signInHref }: { signInHref: string }) {
           </h2>
           <p className="mk-body mk-center mk-sub" data-reveal>
             No separate app and no copy and paste. The same purple squiggle turns up wherever AI can
-            help, and stays out of the way everywhere else.
+            help, in pages, databases, chat and mail, and stays out of the way everywhere else.
           </p>
-          <ul className="mk-grid">
-            {AI_TOOLS.map((x) => {
-              const Icon = x.icon;
-              return (
-                <li key={x.title} className="mk-tile" data-reveal>
-                  <span className="mk-tile-icon">
-                    <Icon size={18} aria-hidden />
-                  </span>
-                  <h3 className="mk-h3">{x.title}</h3>
-                  <p>{x.body}</p>
-                </li>
-              );
-            })}
-          </ul>
+          <Tiles items={AI_TOOLS} columns={3} />
         </section>
 
-        <section className="mk-extras" aria-labelledby="mk-extras-title">
+        <section id="self-hosting" className="mk-band" aria-labelledby="mk-host-title">
+          <div className="mk-host" data-reveal>
+            <div className="mk-host-copy">
+              <p className="mk-eyebrow" style={tint("gray")}>
+                <span className="mk-eyebrow-icon">
+                  <Code2 size={16} aria-hidden />
+                </span>
+                Self-hosting
+              </p>
+              <h2 id="mk-host-title" className="mk-h2">
+                Yours to run, on your own Cloudflare.
+              </h2>
+              <p className="mk-body">
+                Easel deploys to your own Cloudflare account. Your pages, messages and mail live in
+                your database, and nobody else’s servers sit in between.
+              </p>
+            </div>
+            <div className="mk-host-art" data-live>
+              <SelfHostIllustration className="mk-art" />
+            </div>
+            <ul className="mk-host-facts">
+              {HOSTING.map((h) => (
+                <li key={h.title}>
+                  <h3 className="mk-h3">{h.title}</h3>
+                  <p>{h.body}</p>
+                </li>
+              ))}
+            </ul>
+          </div>
+        </section>
+
+        <section className="mk-band" aria-labelledby="mk-extras-title">
           <h2 id="mk-extras-title" className="mk-h2 mk-center" data-reveal>
             And the details you’d expect.
           </h2>
-          <ul className="mk-grid">
-            {EXTRAS.map((x) => {
-              const Icon = x.icon;
-              return (
-                <li key={x.title} className="mk-tile" data-reveal style={tint(x.tint)}>
-                  <span className="mk-tile-icon">
-                    <Icon size={18} aria-hidden />
-                  </span>
-                  <h3 className="mk-h3">{x.title}</h3>
-                  <p>{x.body}</p>
-                </li>
-              );
-            })}
-          </ul>
+          <Tiles items={EXTRAS} />
         </section>
 
         <section className="mk-closing" aria-labelledby="mk-closing-title">
@@ -407,8 +606,8 @@ export function Landing({ signInHref }: { signInHref: string }) {
                 A blank page, ready when you are.
               </h2>
               <p className="mk-body">
-                Sign in with Discord, or with the username your workspace gave you. Easel Agent will
-                be there when you want it.
+                Sign in with Discord, or with the username your workspace gave you. Your pages,
+                channels and inbox will be waiting.
               </p>
               <div className="mk-ctas">
                 <a href={signInHref} className="mk-btn mk-btn-lg">
@@ -428,7 +627,14 @@ export function Landing({ signInHref }: { signInHref: string }) {
             <span>Easel</span>
           </span>
           <p>Open source under the AGPL. Runs on Cloudflare. AI only if you switch it on.</p>
-          <a href={signInHref}>Sign in</a>
+          <nav aria-label="Footer" className="mk-footer-links">
+            {NAV.slice(1).map((n) => (
+              <a key={n.href} href={n.href}>
+                {n.label}
+              </a>
+            ))}
+            <a href={signInHref}>Sign in</a>
+          </nav>
         </div>
       </footer>
     </div>

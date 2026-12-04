@@ -271,7 +271,7 @@ html:has(.mk) {
 
 /* A line under a centred heading. */
 .mk-sub {
-  max-width: 560px;
+  max-width: 620px;
   margin: 12px auto 0;
   color: var(--text-secondary);
 }
@@ -323,15 +323,85 @@ html:has(.mk) {
 .mk-pill {
   display: inline-flex;
   align-items: center;
-  height: 28px;
+  gap: 8px;
+  height: 30px;
   margin: 0 0 4px;
-  padding: 0 12px;
+  padding: 0 12px 0 4px;
   border-radius: 999px;
   background: var(--bg-secondary);
   box-shadow: inset 0 0 0 1px var(--border);
+  color: var(--text-primary);
+  font-size: 13px;
+  font-weight: 500;
+  transition: background-color var(--dur-hover) var(--ease-out), box-shadow var(--dur-hover)
+    var(--ease-out);
+}
+
+.mk-pill svg {
+  color: var(--text-secondary);
+  transition: translate var(--dur-panel) var(--ease-out);
+}
+
+@media (hover: hover) {
+  .mk-pill:hover {
+    background: var(--bg-hover);
+    box-shadow: inset 0 0 0 1px var(--border-strong);
+  }
+
+  .mk-pill:hover svg {
+    translate: 2px 0;
+  }
+}
+
+.mk-pill-new {
+  display: inline-flex;
+  align-items: center;
+  height: 22px;
+  padding: 0 8px;
+  border-radius: 999px;
+  background: var(--accent-fill);
+  color: #fff;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+/* "New" beside a name: a small accent chip. */
+.mk-new {
+  display: inline-flex;
+  align-items: center;
+  height: 18px;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: var(--color-bg-blue);
+  color: var(--accent-text);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+}
+
+/* Three plain facts under the buttons, so the promise is there before anyone scrolls. */
+.mk-trust {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px 22px;
+  margin: 6px 0 0;
+  padding: 0;
+  list-style: none;
   color: var(--text-secondary);
   font-size: 13px;
   font-weight: 500;
+}
+
+.mk-trust li {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.mk-trust svg {
+  flex: none;
+  color: var(--text-tertiary);
 }
 
 .mk-ctas {
@@ -355,11 +425,113 @@ html:has(.mk) {
   }
 }
 
+/* The suite: every app at a glance, under the hero */
+
+.mk-suite {
+  max-width: calc(var(--mk-width) + 2 * var(--mk-gutter));
+  margin: 0 auto;
+  padding: clamp(72px, 10vw, 128px) var(--mk-gutter) 0;
+}
+
+.mk-suite-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  margin: clamp(32px, 5vw, 48px) 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+@media (min-width: 900px) {
+  .mk-suite-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 16px;
+  }
+}
+
+.mk-suite-grid > li {
+  display: flex;
+}
+
+.mk-suite-card {
+  position: relative;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 4px;
+  padding: 18px 18px 20px;
+  border-radius: var(--radius-lg);
+  background: var(--bg-primary);
+  box-shadow: inset 0 0 0 1px var(--border);
+  transition: background-color var(--dur-hover) var(--ease-out), box-shadow var(--dur-hover)
+    var(--ease-out), translate var(--dur-panel) var(--ease-out);
+}
+
+.mk-suite-card .mk-tile-icon {
+  margin-bottom: 10px;
+}
+
+.mk-suite-name {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.3;
+}
+
+.mk-suite-body {
+  color: var(--text-secondary);
+  font-size: 14px;
+  line-height: 1.45;
+  text-wrap: pretty;
+}
+
+.mk-suite-go {
+  position: absolute;
+  top: 20px;
+  right: 18px;
+  color: var(--text-tertiary);
+  opacity: 0;
+  translate: -4px 0;
+  transition: opacity var(--dur-hover) var(--ease-out), translate var(--dur-panel) var(--ease-out);
+}
+
+@media (hover: hover) {
+  a.mk-suite-card:hover {
+    background: var(--bg-secondary);
+    box-shadow: inset 0 0 0 1px var(--border-strong);
+  }
+
+  a.mk-suite-card:hover .mk-suite-go {
+    opacity: 1;
+    translate: 0 0;
+  }
+}
+
+a.mk-suite-card:active {
+  background: var(--bg-active);
+}
+
+@media (max-width: 559px) {
+  .mk-suite-grid {
+    gap: 10px;
+  }
+
+  .mk-suite-card {
+    padding: 14px 14px 16px;
+  }
+
+  .mk-suite-body {
+    font-size: 13px;
+  }
+}
+
 /* Feature rows */
 
 .mk-features {
   max-width: calc(var(--mk-width) + 2 * var(--mk-gutter));
-  margin: clamp(48px, 8vw, 96px) auto 0;
+  margin: clamp(16px, 3vw, 32px) auto 0;
   padding: 0 var(--mk-gutter);
 }
 
@@ -461,15 +633,15 @@ html:has(.mk) {
   padding: clamp(16px, 3vw, 32px) clamp(12px, 3vw, 36px);
 }
 
-/* Feature grid */
+/* Bands: a centred heading over tiles, or the self-hosting card */
 
-.mk-extras {
+.mk-band {
   max-width: calc(var(--mk-width) + 2 * var(--mk-gutter));
   margin: 0 auto;
   padding: clamp(48px, 7vw, 96px) var(--mk-gutter) 0;
 }
 
-/* One, two or four across, so four tiles never leave one on a row by itself. */
+/* One, two, then three or four across, so a row of tiles is never left with one on its own. */
 .mk-grid {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -487,8 +659,14 @@ html:has(.mk) {
 }
 
 @media (min-width: 1120px) {
-  .mk-grid {
+  .mk-grid[data-cols="4"] {
     grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+@media (min-width: 900px) {
+  .mk-grid[data-cols="3"] {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 }
 
@@ -538,6 +716,80 @@ html:has(.mk) {
   color: var(--text-secondary);
   font-size: 14px;
   line-height: 1.5;
+}
+
+/* Self-hosting: one card, the words and the drawing side by side, four facts along the bottom */
+
+.mk-host {
+  display: grid;
+  align-items: center;
+  gap: clamp(24px, 4vw, 48px);
+  padding: clamp(28px, 5vw, 56px);
+  border-radius: 24px;
+  background-color: var(--bg-secondary);
+  background-image: radial-gradient(
+    color-mix(in srgb, var(--text-primary) 10%, transparent) 1px,
+    transparent 1.4px
+  );
+  background-size: 22px 22px;
+  background-position: 11px 11px;
+  box-shadow: inset 0 0 0 1px var(--border);
+}
+
+.mk-host-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  max-width: 500px;
+}
+
+.mk-host-art {
+  max-width: 480px;
+  width: 100%;
+  justify-self: center;
+}
+
+.mk-host-facts {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.mk-host-facts li {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 16px 18px;
+  border-radius: var(--radius-lg);
+  background: var(--bg-primary);
+  box-shadow: inset 0 0 0 1px var(--border);
+}
+
+.mk-host-facts p {
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: 14px;
+  line-height: 1.45;
+}
+
+@media (min-width: 900px) {
+  .mk-host {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+
+  .mk-host-facts {
+    grid-column: 1 / -1;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 479px) {
+  .mk-host-facts {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 
 /* Closing band */
@@ -620,6 +872,12 @@ html:has(.mk) {
   text-wrap: pretty;
 }
 
+.mk-footer-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 20px;
+}
+
 .mk-footer-inner a {
   display: inline-flex;
   align-items: center;
@@ -651,8 +909,9 @@ html:has(.mk) {
     flex-basis: 100%;
   }
 
-  .mk-footer-inner > a {
-    margin-left: auto;
+  .mk-footer-links {
+    order: 4;
+    flex-basis: 100%;
   }
 }
 
@@ -1511,28 +1770,6 @@ html:has(.mk) {
 }
 
 /*
- * Sharing: once the drawing has arrived, "Publish to web" is switched on, its knob sliding over
- * as the track fills with blue.
- */
-.mk[data-armed] [data-reveal]:not([data-shown]) .mk-switch-knob {
-  translate: -14px 0;
-}
-
-.mk[data-armed] [data-reveal]:not([data-shown]) .mk-switch-track {
-  fill: var(--border-strong);
-}
-
-.mk[data-armed] [data-reveal][data-shown] .mk-switch-knob {
-  transition: translate var(--dur-sidebar) var(--ease-spatial);
-  transition-delay: calc(1300ms + var(--i, 0) * 90ms);
-}
-
-.mk[data-armed] [data-reveal][data-shown] .mk-switch-track {
-  transition: fill var(--dur-panel) var(--ease-out);
-  transition-delay: calc(1300ms + var(--i, 0) * 90ms);
-}
-
-/*
  * Forms, one eight-second story: an answer is typed (6–20%), Submit is pressed (25%), the
  * response runs along the arrow (28–40%) and lands as a new row in the table (40%), and the
  * automation fires (44%). The form and the row clear for the next response (84%).
@@ -1662,6 +1899,295 @@ html:has(.mk) {
   transform-box: fill-box;
   transform-origin: 50% 50%;
   animation: mk-form-bolt 8s var(--ease-out) infinite;
+}
+
+/*
+ * Chat, one ten-second story (see ChatIllustration): Kit's message arrives (9%), a reaction lands
+ * (23%), Sam types (30–43%) and replies inline (46%), and Easel Agent answers (64%). The fresh
+ * messages clear for the next telling (92%).
+ */
+
+@keyframes mk-chat-kit {
+  0%,
+  6% {
+    opacity: 0;
+    translate: 0 10px;
+  }
+  10%,
+  92% {
+    opacity: 1;
+    translate: 0 0;
+  }
+  97%,
+  100% {
+    opacity: 0;
+    translate: 0 0;
+  }
+}
+
+@keyframes mk-chat-react {
+  0%,
+  20% {
+    opacity: 0;
+    scale: 0.6;
+  }
+  23%,
+  92% {
+    opacity: 1;
+    scale: 1;
+  }
+  97%,
+  100% {
+    opacity: 0;
+    scale: 1;
+  }
+}
+
+@keyframes mk-chat-typing {
+  0%,
+  28% {
+    opacity: 0;
+  }
+  31%,
+  42% {
+    opacity: 1;
+  }
+  44%,
+  100% {
+    opacity: 0;
+  }
+}
+
+@keyframes mk-chat-dot {
+  0%,
+  60%,
+  100% {
+    translate: 0 0;
+  }
+  30% {
+    translate: 0 -3px;
+  }
+}
+
+@keyframes mk-chat-sam {
+  0%,
+  43% {
+    opacity: 0;
+    translate: 0 10px;
+  }
+  47%,
+  92% {
+    opacity: 1;
+    translate: 0 0;
+  }
+  97%,
+  100% {
+    opacity: 0;
+    translate: 0 0;
+  }
+}
+
+@keyframes mk-chat-agent {
+  0%,
+  60% {
+    opacity: 0;
+    translate: 0 10px;
+  }
+  65%,
+  92% {
+    opacity: 1;
+    translate: 0 0;
+  }
+  97%,
+  100% {
+    opacity: 0;
+    translate: 0 0;
+  }
+}
+
+.mk-chat-kit {
+  animation: mk-chat-kit 10s var(--ease-out) infinite;
+}
+
+.mk-chat-react {
+  transform-box: fill-box;
+  transform-origin: 20% 50%;
+  animation: mk-chat-react 10s var(--ease-spatial) infinite;
+}
+
+/* At rest nobody is typing. */
+.mk-chat-typing {
+  opacity: 0;
+  animation: mk-chat-typing 10s var(--ease-out) infinite;
+}
+
+.mk-chat-dot {
+  animation: mk-chat-dot 1.2s var(--ease-in-out) infinite;
+}
+
+.mk-chat-sam {
+  animation: mk-chat-sam 10s var(--ease-out) infinite;
+}
+
+.mk-chat-agent {
+  animation: mk-chat-agent 10s var(--ease-out) infinite;
+}
+
+/*
+ * Mail, one nine-second story (see MailIllustration): the new email pushes the inbox down (6–12%),
+ * an Auto label files it (26%), the reader slides over (40–46%) and the summary writes itself
+ * (50–64%). The reader closes (86–90%), the email goes and the inbox closes up again (90–100%).
+ */
+
+@keyframes mk-mail-push {
+  0%,
+  6% {
+    translate: 0 -44px;
+  }
+  12%,
+  92% {
+    translate: 0 0;
+  }
+  100% {
+    translate: 0 -44px;
+  }
+}
+
+@keyframes mk-mail-new {
+  0%,
+  6% {
+    opacity: 0;
+    translate: 0 -10px;
+  }
+  12%,
+  89% {
+    opacity: 1;
+    translate: 0 0;
+  }
+  92%,
+  100% {
+    opacity: 0;
+    translate: 0 0;
+  }
+}
+
+@keyframes mk-mail-glow {
+  0%,
+  12% {
+    opacity: 1;
+  }
+  40%,
+  100% {
+    opacity: 0;
+  }
+}
+
+@keyframes mk-mail-label {
+  0%,
+  22% {
+    opacity: 0;
+    scale: 0.6;
+  }
+  26%,
+  100% {
+    opacity: 1;
+    scale: 1;
+  }
+}
+
+@keyframes mk-mail-reader {
+  0%,
+  40% {
+    opacity: 0;
+    translate: 32px 0;
+  }
+  46%,
+  84% {
+    opacity: 1;
+    translate: 0 0;
+  }
+  89%,
+  100% {
+    opacity: 0;
+    translate: 16px 0;
+  }
+}
+
+@keyframes mk-mail-sum1 {
+  0%,
+  50% {
+    stroke-dashoffset: 1;
+    animation-timing-function: steps(8, start);
+  }
+  55%,
+  100% {
+    stroke-dashoffset: 0;
+  }
+}
+
+@keyframes mk-mail-sum2 {
+  0%,
+  55% {
+    stroke-dashoffset: 1;
+    animation-timing-function: steps(7, start);
+  }
+  60%,
+  100% {
+    stroke-dashoffset: 0;
+  }
+}
+
+@keyframes mk-mail-sum3 {
+  0%,
+  60% {
+    stroke-dashoffset: 1;
+    animation-timing-function: steps(5, start);
+  }
+  64%,
+  100% {
+    stroke-dashoffset: 0;
+  }
+}
+
+.mk-mail-push {
+  animation: mk-mail-push 9s var(--ease-in-out) infinite;
+}
+
+.mk-mail-new {
+  animation: mk-mail-new 9s var(--ease-out) infinite;
+}
+
+.mk-mail-glow {
+  opacity: 0;
+  animation: mk-mail-glow 9s var(--ease-out) infinite;
+}
+
+.mk-mail-label {
+  transform-box: fill-box;
+  transform-origin: 50% 50%;
+  animation: mk-mail-label 9s var(--ease-spatial) infinite;
+}
+
+.mk-mail-reader {
+  animation: mk-mail-reader 9s var(--ease-out) infinite;
+}
+
+.mk-art .mk-mail-sum1,
+.mk-art .mk-mail-sum2,
+.mk-art .mk-mail-sum3 {
+  stroke-dasharray: 1;
+}
+
+.mk-mail-sum1 {
+  animation: mk-mail-sum1 9s infinite;
+}
+
+.mk-mail-sum2 {
+  animation: mk-mail-sum2 9s infinite;
+}
+
+.mk-mail-sum3 {
+  animation: mk-mail-sum3 9s infinite;
 }
 
 /* Scroll-linked depth, where the browser supports it. */

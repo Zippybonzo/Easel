@@ -7,9 +7,9 @@ import { redirect } from "next/navigation";
 
 export const dynamic = "force-dynamic";
 
-const TITLE = "Easel · Pages, databases and an AI agent you host yourself";
+const TITLE = "Easel · Pages, databases, chat and mail you host yourself";
 const DESCRIPTION =
-  "An open source workspace for pages, databases, forms and realtime collaboration, with an AI agent that answers from your pages and does the work you hand it. Self-hosted on your own Cloudflare account, and AI stays off until you turn it on.";
+  "An open source workspace for pages, databases, team chat and mail, with an AI agent that answers from your work and does what you hand it. Self-hosted on your own Cloudflare account, and AI stays off until you turn it on.";
 
 export async function generateMetadata(): Promise<Metadata> {
   const h = await headers();
