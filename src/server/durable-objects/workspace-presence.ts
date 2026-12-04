@@ -14,6 +14,18 @@ type Attachment = {
 export type PresenceUser = Omit<Attachment, "connId">;
 
 /**
+ * Someone who can't hold a WebSocket, in a chat room by polling (`/api/chat/rooms/:id/poll`).
+ * Without this they'd be invisible: people with sockets would never connect to the room for
+ * them, and their messages would arrive late both ways. Kept in storage (not memory) so it
+ * survives hibernation, and dropped by an alarm when the polls stop.
+ */
+type Visitor = Omit<Attachment, "connId"> & { until: number };
+
+/** Longest a visitor lasts without another announcement (the poll client renews each minute). */
+export const VISITOR_TTL_MS = 150_000;
+const VISITORS_KEY = "visitors";
+
+/**
  * Workspace-wide presence.
  *
  * State is derived from the live hibernatable sockets rather than kept in an
@@ -30,11 +42,47 @@ export class WorkspacePresence extends DurableObject<EaselEnv> {
     this.ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair("ping", "pong"));
   }
 
-  private users(): Attachment[] {
-    const byUser = new Map<string, Attachment>();
+  private async visitors(): Promise<Record<string, Visitor>> {
+    const all = (await this.ctx.storage.get<Record<string, Visitor>>(VISITORS_KEY)) ?? {};
+    const now = Date.now();
+    const live: Record<string, Visitor> = {};
+    for (const [key, v] of Object.entries(all)) if (v.until > now) live[key] = v;
+    return live;
+  }
+
+  private async saveVisitors(visitors: Record<string, Visitor>): Promise<void> {
+    const list = Object.values(visitors);
+    if (!list.length) {
+      await this.ctx.storage.delete(VISITORS_KEY);
+      await this.ctx.storage.deleteAlarm();
+      return;
+    }
+    await this.ctx.storage.put(VISITORS_KEY, visitors);
+    await this.ctx.storage.setAlarm(Math.min(...list.map((v) => v.until)) + 1000);
+  }
+
+  /** Sockets plus polling visitors. A visitor only shows if nothing with a socket covers them. */
+  private async everyone(exclude?: WebSocket): Promise<{
+    sockets: Map<WebSocket, Attachment>;
+    all: Attachment[];
+  }> {
+    const sockets = new Map<WebSocket, Attachment>();
     for (const socket of this.ctx.getWebSockets()) {
+      if (socket === exclude) continue;
       const attachment = socket.deserializeAttachment() as Attachment | null;
-      if (!attachment?.userId) continue;
+      if (attachment?.userId) sockets.set(socket, attachment);
+    }
+    const all: Attachment[] = [...sockets.values()];
+    for (const v of Object.values(await this.visitors())) {
+      const { until: _u, ...rest } = v;
+      all.push(rest);
+    }
+    return { sockets, all };
+  }
+
+  private async users(): Promise<Attachment[]> {
+    const byUser = new Map<string, Attachment>();
+    for (const attachment of (await this.everyone()).all) {
       // Multiple tabs collapse to one entry; the one with a page wins.
       const existing = byUser.get(attachment.userId);
       if (!existing || (!existing.pageId && attachment.pageId))
@@ -43,12 +91,19 @@ export class WorkspacePresence extends DurableObject<EaselEnv> {
     return [...byUser.values()];
   }
 
+  override async alarm(): Promise<void> {
+    const before = (await this.ctx.storage.get<Record<string, Visitor>>(VISITORS_KEY)) ?? {};
+    const live = await this.visitors();
+    await this.saveVisitors(live);
+    if (Object.keys(live).length !== Object.keys(before).length) await this.broadcastState();
+  }
+
   override async fetch(request: Request): Promise<Response> {
     const url = new URL(request.url);
 
     if (url.pathname.endsWith("/state")) {
       const pageId = url.searchParams.get("pageId");
-      const all = this.users();
+      const all = await this.users();
       return Response.json({
         online: all.map(({ connId: _c, ...u }) => u),
         onPage: pageId
@@ -75,7 +130,36 @@ export class WorkspacePresence extends DurableObject<EaselEnv> {
         socket.serializeAttachment({ ...attachment, pageId } satisfies Attachment);
         changed = true;
       }
-      if (changed) this.broadcastState();
+      if (changed) await this.broadcastState();
+      return Response.json({ ok: true });
+    }
+
+    if (url.pathname.endsWith("/visit")) {
+      // Only the Worker calls this, from a chat poll it has already admitted to the room.
+      const body = (await request.json()) as {
+        key?: string;
+        leave?: boolean;
+        user?: Omit<Attachment, "connId" | "pageId">;
+        pageId?: string;
+      };
+      const key = String(body.key ?? "").slice(0, 80);
+      if (!key) return Response.json({ ok: false });
+      const visitors = await this.visitors();
+      const had = visitors[key];
+      if (body.leave) delete visitors[key];
+      else if (body.user?.userId && body.pageId?.startsWith("chat:"))
+        visitors[key] = {
+          userId: body.user.userId,
+          name: String(body.user.name ?? "Someone").slice(0, 100),
+          avatarUrl: body.user.avatarUrl ?? null,
+          color: String(body.user.color ?? "#2383e2").slice(0, 20),
+          pageId: body.pageId.slice(0, 40),
+          until: Date.now() + VISITOR_TTL_MS,
+        };
+      await this.saveVisitors(visitors);
+      // Renewals change nothing anyone sees; arriving, moving or leaving does.
+      const now = visitors[key];
+      if (!had !== !now || had?.pageId !== now?.pageId) await this.broadcastState();
       return Response.json({ ok: true });
     }
 
@@ -121,7 +205,7 @@ export class WorkspacePresence extends DurableObject<EaselEnv> {
     try {
       server.send(JSON.stringify({ type: "hello", connId }));
     } catch {}
-    this.broadcastState();
+    await this.broadcastState();
     return new Response(null, { status: 101, webSocket: client });
   }
 
@@ -131,11 +215,11 @@ export class WorkspacePresence extends DurableObject<EaselEnv> {
   }
 
   override async webSocketClose(ws: WebSocket): Promise<void> {
-    this.broadcastState(ws);
+    await this.broadcastState(ws);
   }
 
   override async webSocketError(ws: WebSocket): Promise<void> {
-    this.broadcastState(ws);
+    await this.broadcastState(ws);
   }
 
   /**
@@ -143,24 +227,20 @@ export class WorkspacePresence extends DurableObject<EaselEnv> {
    * A page id is never sent to anyone who is not on that same page, so nobody learns which
    * (private) pages others are viewing.
    */
-  private broadcastState(exclude?: WebSocket): void {
-    const sockets = this.ctx.getWebSockets().filter((s) => s !== exclude);
-    if (!sockets.length) return;
-    const attachments = new Map<WebSocket, Attachment>();
+  private async broadcastState(exclude?: WebSocket): Promise<void> {
+    if (!this.ctx.getWebSockets().some((s) => s !== exclude)) return;
+    const { sockets: attachments, all } = await this.everyone(exclude);
     const byUser = new Map<string, Attachment>();
-    for (const socket of sockets) {
-      const attachment = socket.deserializeAttachment() as Attachment | null;
-      if (!attachment?.userId) continue;
-      attachments.set(socket, attachment);
+    for (const attachment of all)
       if (!byUser.has(attachment.userId)) byUser.set(attachment.userId, attachment);
-    }
     const payloads = new Map<string | null, string>();
     for (const [socket, mine] of attachments) {
       const page = mine.pageId;
       let payload = payloads.get(page);
       if (payload === undefined) {
         const onPage = new Set<string>();
-        if (page) for (const a of attachments.values()) if (a.pageId === page) onPage.add(a.userId);
+        // Visitors count too: they're only ever in chat rooms the Worker admitted them to.
+        if (page) for (const a of all) if (a.pageId === page) onPage.add(a.userId);
         const users: PresenceUser[] = [...byUser.values()].map((a) => ({
           userId: a.userId,
           name: a.name,

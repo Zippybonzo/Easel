@@ -1,8 +1,9 @@
 import type { ChatMessagesPage } from "@/lib/chat/types";
 import { raw } from "../db/client";
+import { presenceStub } from "../durable-objects/client";
 import { type ChatCtx, requireRoom } from "./access";
 import { listMessages } from "./messages";
-import { roomChannel } from "./realtime";
+import { later, roomChannel } from "./realtime";
 
 /** Matches the TTL `roomListeners` reads http_presence with (src/server/collab/publish.ts). */
 const HTTP_PRESENCE_TTL_MS = 150_000;
@@ -15,10 +16,13 @@ const HTTP_PRESENCE_TTL_MS = 150_000;
 export async function pollRoom(
   ctx: ChatCtx,
   roomId: string,
-  input: { client: number; after: number; leave?: boolean },
+  input: { client: number; after: number; leave?: boolean; announce?: boolean },
 ): Promise<{ others: number; lastSeq: number; page: ChatMessagesPage | null }> {
   const { room } = await requireRoom(ctx, roomId);
   const scope = roomChannel(room.id);
+  // Show up in workspace presence, so people with sockets see you here and connect to the room
+  // (which in turn speeds these polls up). Only on arriving, about once a minute, and leaving.
+  if (input.announce || input.leave) later(announceVisit(ctx, room.workspace_id, room.id, input));
   const now = Date.now();
   const db = raw();
   const statements: D1PreparedStatement[] = input.leave
@@ -58,4 +62,32 @@ export async function pollRoom(
       ? await listMessages(ctx, room.id, { after: input.after })
       : null;
   return { others: (row.ws ? 1 : 0) + (row.http ?? 0), lastSeq, page };
+}
+
+async function announceVisit(
+  ctx: ChatCtx,
+  workspaceId: string,
+  roomId: string,
+  input: { client: number; leave?: boolean },
+): Promise<void> {
+  try {
+    const user = ctx.user;
+    await presenceStub(workspaceId).fetch("https://do/visit", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        key: `${user.id}:${input.client}`,
+        leave: !!input.leave,
+        pageId: `chat:${roomId}`,
+        user: {
+          userId: user.id,
+          name: user.globalName || user.username,
+          avatarUrl: user.avatarUrl ?? null,
+          color: user.color,
+        },
+      }),
+    });
+  } catch (e) {
+    console.error("chat poll presence failed", (e as Error)?.message);
+  }
 }

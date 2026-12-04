@@ -78,8 +78,9 @@ export async function publishUnread(input: {
     const stub = chatHubStub(input.workspaceId);
     if (!stub) return;
     const live = await liveMembers(input.workspaceId);
-    // Alone in the workspace (or nobody listening): there is nobody to tell.
-    if (live.size < 2) return;
+    // Nobody listening: there is nobody to tell. (A writer without sockets polls and never has
+    // a stream, so one live reader is enough.)
+    if (!live.size) return;
     const targets = input.members.filter((id) => id !== input.writerId && live.has(id));
     if (!targets.length) return;
     const pinged = targets.filter((id) => input.pings.has(id));
@@ -105,7 +106,7 @@ export async function publishRoomsChanged(workspaceId: string, users: string[]):
     const stub = chatHubStub(workspaceId);
     if (!stub || !users.length) return;
     const live = await liveMembers(workspaceId);
-    if (live.size < 2) return;
+    if (!live.size) return;
     const targets = users.filter((id) => live.has(id));
     if (!targets.length) return;
     await stub.fetch(`https://chat-hub/publish?ws=${workspaceId}`, {

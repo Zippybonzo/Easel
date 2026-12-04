@@ -21,6 +21,7 @@ export const POST = route(async (request, { params }) => {
         .max(2 ** 31),
       after: z.number().int().min(0),
       leave: z.boolean().optional(),
+      announce: z.boolean().optional(),
     }),
   );
   return json(await pollRoom(ctx, roomId, body), { headers: { "cache-control": "no-store" } });

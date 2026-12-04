@@ -25,6 +25,8 @@ const POLL_ALONE_MS = 45_000;
 const POLL_TOGETHER_MS = 3_000;
 const POLL_HIDDEN_MS = 15_000;
 const TYPING_SEND_MS = 2_500;
+/** How often a polling browser renews its place in workspace presence (it lasts 150 s). */
+const ANNOUNCE_MS = 60_000;
 
 export function useRoomLive(input: {
   roomId: string;
@@ -146,13 +148,22 @@ export function useRoomLive(input: {
     let stopped = false;
     let timer: ReturnType<typeof setTimeout> | undefined;
     let others = 0;
+    let announced = 0;
     const tick = async () => {
       try {
+        // Now and then the poll also puts us in workspace presence, so people with sockets see
+        // us here and join the room live, which makes this poll fast too.
+        const announce = Date.now() - announced >= ANNOUNCE_MS;
         const res = await apiPost<{
           others: number;
           lastSeq: number;
           page: ChatMessagesPage | null;
-        }>(`/api/chat/rooms/${roomId}/poll`, { client, after: handlers.current.lastSeq() });
+        }>(`/api/chat/rooms/${roomId}/poll`, {
+          client,
+          after: handlers.current.lastSeq(),
+          ...(announce ? { announce: true } : {}),
+        });
+        if (announce) announced = Date.now();
         if (stopped) return;
         others = res.others;
         setPollOthers(res.others);
