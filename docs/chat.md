@@ -81,6 +81,30 @@ D1 is the store of record (`drizzle/0036_chat.sql`):
   adds Easel's icon set. The workspace's emoji are `<:name:fileId>` (checked against
   `workspace_emoji` when posted, else kept as `:name:`), icons `<icon:Name>` or `<icon:Name:color>`.
   Reactions take either kind of emoji. A message of up to six emoji is shown large.
+- **GIFs.** The GIF button beside the emoji button searches GIPHY or Tenor (trending when the
+  search is empty) and sends the pick at once as its own message, as a reply if one is open.
+  A GIF in a body is `<gif:WxH:https://…>`. The search runs on the server
+  (`src/server/chat/gifs.ts`, `GET /api/chat/gifs?q=&next=`) with `GIPHY_API_KEY` or
+  `TENOR_API_KEY` (GIPHY wins if both are set; neither means `{ provider: null }`, and the
+  picker says a server admin can set one). Content is rated pg-13 / Tenor `medium`. Nothing
+  about the person searching is sent, and the key never reaches the browser.
+  - Every picture, picker previews included, comes through `GET /api/chat/gifs/media?u=`. It
+    only fetches https URLs on GIPHY's and Tenor's media hosts (`gifHostAllowed` in
+    `src/lib/chat/format.ts`, shared by server and client), with no credentials and no
+    redirects off those hosts, and only returns images. So the providers never see who is
+    looking.
+  - When a message is posted or edited, a GIF from any other host becomes the word "GIF",
+    sizes are clamped to 1–2000, and a message shows at most four. Previews, search and
+    agents read a GIF as "GIF".
+  - In a room a GIF shows below the words at its own size, fitted within 400×300. Its space
+    is held before it loads, so the scroll doesn't jump. Under reduced motion it waits behind
+    a "GIF ▶" button.
+  - Favourites (the star on a GIF) are kept in the browser, per workspace, and shown above
+    trending.
+- **Adding emoji from chat.** "Add emoji" under the emoji picker uploads one of the
+  workspace's own without going to Settings (same checks: an image up to 1 MB, a name of 2–32
+  `a-z0-9_-`). It is put in at the caret, or reacted with when the picker was opened to
+  react. Clicking a workspace emoji in a message shows its name.
 - **Search** is FTS5 (`chat_fts`, `unicode61 remove_diacritics 2`), filtered to rooms you can read
   at query time. Results come back with the matched words between `\u0001` and `\u0002`, which
   the client turns into highlights.
@@ -212,6 +236,7 @@ All under `/api/chat`, all workspace-scoped (`requireChat`, `src/server/chat/con
 | `categories`                                    | GET, POST, PATCH `{order}` (admins) |
 | `categories/:id`                                | PATCH `{name}`, DELETE (admins) |
 | `search`, `browse`, `agents`, `people`          | GET                |
+| `gifs`, `gifs/media`                            | GET                |
 | `stream`                                        | GET (SSE)          |
 
 The room socket is `/ws/chat/<roomId>` in the Worker (`src/server/ws.ts`), checked with
