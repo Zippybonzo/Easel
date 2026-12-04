@@ -11,6 +11,7 @@ const gates = {
   teamspaceId: z.string().min(1).max(40).nullish(),
   teamspaceLevel: z.enum(["view", "comment", "edit", "full"]).nullish(),
   postPolicy: z.enum(["everyone", "admins"]).optional(),
+  categoryId: z.string().min(1).max(40).nullish(),
 };
 
 export const GET = route(async (_request, { params }) => {

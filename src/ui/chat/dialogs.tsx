@@ -18,13 +18,26 @@ import { useWorkspace } from "@/ui/app/providers";
 import { Button } from "@/ui/button";
 import { useConfirm } from "@/ui/confirm";
 import { Dialog, DialogBody, DialogContent, DialogFooter, DialogHeader } from "@/ui/dialog";
-import { Archive, Check, Hash, Lock, LogOut, Search, Sparkles, X } from "@/ui/icons";
+import {
+  Archive,
+  Check,
+  Hash,
+  Lock,
+  LogOut,
+  Plus,
+  Search,
+  Sparkles,
+  Tag,
+  Users,
+  X,
+} from "@/ui/icons";
 import { Field, Input, Select, Switch, Textarea } from "@/ui/inputs";
 import { useToast } from "@/ui/toast";
 import { useRouter } from "next/navigation";
-import { type ReactNode, useEffect, useMemo, useState } from "react";
-import { AgentBadge, AuthorAvatar } from "./bits";
-import { useChat } from "./store";
+import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
+import { AgentBadge, AuthorAvatar, RoomIcon } from "./bits";
+import { openChatDialog } from "./dialog-host";
+import { groupByCategory, useChat } from "./store";
 
 type Teamspace = { id: string; name: string };
 
@@ -57,7 +70,55 @@ type Gates = {
   teamspaceId: string | null;
   teamspaceLevel: ChatTeamspaceLevel;
   postPolicy: ChatPostPolicy;
+  /** The category the channel sits under, for everyone. */
+  categoryId: string | null;
 };
+
+const NO_CATEGORY = "none";
+
+/** Which category a channel sits under (shown once the workspace has categories). */
+function CategoryField({
+  value,
+  onChange,
+}: {
+  value: string | null;
+  onChange: (categoryId: string | null) => void;
+}) {
+  const chat = useChat();
+  if (!chat.categories.length && !chat.canManageCategories) return null;
+  return (
+    <div className="flex flex-col gap-1.5">
+      <div className="flex items-center justify-between">
+        <span className="text-[13px] font-medium">Category</span>
+        {chat.canManageCategories ? (
+          <button
+            type="button"
+            onClick={() => openChatDialog("categories")}
+            className="easel-hover rounded-[5px] px-1.5 py-0.5 text-[12px] text-[var(--text-secondary)] hover:bg-[var(--bg-hover)]"
+          >
+            Manage categories
+          </button>
+        ) : null}
+      </div>
+      {chat.categories.length ? (
+        <Select
+          className="shadow-[inset_0_0_0_1px_var(--border)]"
+          value={value && chat.categories.some((c) => c.id === value) ? value : NO_CATEGORY}
+          onValueChange={(v) => onChange(v === NO_CATEGORY ? null : v)}
+          options={[
+            { value: NO_CATEGORY, label: "No category" },
+            ...chat.categories.map((c) => ({ value: c.id, label: c.name })),
+          ]}
+          aria-label="Category"
+        />
+      ) : (
+        <p className="text-[12px] text-[var(--text-tertiary)]">
+          No categories yet. Make some to group channels for everyone.
+        </p>
+      )}
+    </div>
+  );
+}
 
 function GateFields({
   value,
@@ -179,9 +240,12 @@ function VisibilityCard({
 export function CreateChannelDialog({
   open,
   onOpenChange,
+  categoryId = null,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  /** The category it starts in ("New channel here" on a category). */
+  categoryId?: string | null;
 }) {
   const chat = useChat();
   const router = useRouter();
@@ -195,6 +259,7 @@ export function CreateChannelDialog({
     teamspaceId: null,
     teamspaceLevel: "view",
     postPolicy: "everyone",
+    categoryId,
   });
   const [busy, setBusy] = useState(false);
   const slug = channelSlug(name);
@@ -209,8 +274,9 @@ export function CreateChannelDialog({
       teamspaceId: null,
       teamspaceLevel: "view",
       postPolicy: "everyone",
+      categoryId,
     });
-  }, [open]);
+  }, [open, categoryId]);
 
   const create = async () => {
     if (!slug) return;
@@ -274,6 +340,10 @@ export function CreateChannelDialog({
               placeholder="What’s it for?"
             />
           </label>
+          <CategoryField
+            value={gates.categoryId}
+            onChange={(id) => setGates((g) => ({ ...g, categoryId: id }))}
+          />
           <GateFields
             value={gates}
             onChange={(p) => setGates((g) => ({ ...g, ...p }))}
@@ -599,6 +669,34 @@ export function AddPeopleDialog({
 
 // ---------------------------------------------------------------------------------------------
 
+type BrowseFilter = "all" | "joined" | "other";
+type BrowseSort = "active" | "name" | "members" | "new";
+
+const SORTS: { value: BrowseSort; label: string }[] = [
+  { value: "active", label: "Most active" },
+  { value: "name", label: "A to Z" },
+  { value: "members", label: "Most members" },
+  { value: "new", label: "Newest" },
+];
+
+/** "active 3h ago" from a last-message time, short enough for a row. */
+function activeLabel(iso: string | null): string {
+  if (!iso) return "No messages yet";
+  const mins = Math.max(0, Math.round((Date.now() - new Date(iso).getTime()) / 60_000));
+  if (mins < 1) return "Active now";
+  if (mins < 60) return `Active ${mins}m ago`;
+  const hours = Math.round(mins / 60);
+  if (hours < 24) return `Active ${hours}h ago`;
+  const days = Math.round(hours / 24);
+  if (days < 30) return `Active ${days}d ago`;
+  return `Active ${new Date(iso).toLocaleDateString(undefined, { month: "short", day: "numeric" })}`;
+}
+
+/**
+ * Every channel this person can see, Slack's channel browser with Discord's categories: search
+ * names and topics, filter joined or not, sort, and the arrow keys move through the list (Enter
+ * opens, ⌘/Ctrl+Enter joins). Opening a channel you haven't joined previews it.
+ */
 export function BrowseChannelsDialog({
   open,
   onOpenChange,
@@ -612,23 +710,79 @@ export function BrowseChannelsDialog({
   const router = useRouter();
   const { toast } = useToast();
   const [channels, setChannels] = useState<ChatRoomSummary[] | null>(null);
+  const [categories, setCategories] = useState(chat.categories);
   const [q, setQ] = useState("");
+  const [filter, setFilter] = useState<BrowseFilter>("all");
+  const [sort, setSort] = useState<BrowseSort>("active");
+  const [active, setActive] = useState(0);
+  const [joining, setJoining] = useState<string | null>(null);
+  const listRef = useRef<HTMLDivElement | null>(null);
+
   useEffect(() => {
     if (!open) return;
     setQ("");
+    setFilter("all");
+    setActive(0);
     setChannels(null);
-    apiGet<{ channels: ChatRoomSummary[] }>("/api/chat/browse")
-      .then((res) => setChannels(res.channels))
+    apiGet<{ channels: ChatRoomSummary[]; categories: typeof chat.categories }>("/api/chat/browse")
+      .then((res) => {
+        setChannels(res.channels);
+        setCategories(res.categories ?? []);
+      })
       .catch(() => setChannels([]));
   }, [open]);
-  const shown = (channels ?? []).filter((c) => {
-    const query = q.trim().toLowerCase();
-    return (
-      !query || (c.name ?? "").includes(query) || (c.topic ?? "").toLowerCase().includes(query)
-    );
-  });
+
+  const query = q.trim().toLowerCase().replace(/^#/, "");
+  const matching = useMemo(
+    () =>
+      (channels ?? []).filter(
+        (c) =>
+          (filter === "all" || (filter === "joined") === c.joined) &&
+          (!query ||
+            (c.name ?? "").includes(query) ||
+            (c.topic ?? "").toLowerCase().includes(query)),
+      ),
+    [channels, filter, query],
+  );
+  const order = useMemo(() => {
+    const by: Record<BrowseSort, (a: ChatRoomSummary, b: ChatRoomSummary) => number> = {
+      active: (a, b) => (b.lastMessageAt ?? "").localeCompare(a.lastMessageAt ?? ""),
+      name: (a, b) => (a.name ?? "").localeCompare(b.name ?? ""),
+      members: (a, b) => b.memberCount - a.memberCount,
+      new: (a, b) => b.createdAt.localeCompare(a.createdAt),
+    };
+    return by[sort];
+  }, [sort]);
+  // Searching flattens the categories: the best matches matter more than where they sit.
+  const groups = useMemo(() => {
+    if (query || !categories.length)
+      return [{ category: null, rooms: matching.slice().sort(order) }];
+    return groupByCategory(matching, categories)
+      .map((g) => ({ ...g, rooms: g.rooms.slice().sort(order) }))
+      .filter((g) => g.rooms.length);
+  }, [matching, categories, order, query]);
+  const flat = groups.flatMap((g) => g.rooms);
+  const counts = {
+    all: channels?.length ?? 0,
+    joined: channels?.filter((c) => c.joined).length ?? 0,
+    other: channels?.filter((c) => !c.joined).length ?? 0,
+  };
+
+  useEffect(() => setActive(0), [query, filter, sort]);
+  useEffect(() => {
+    listRef.current
+      ?.querySelector<HTMLElement>(`[data-index="${active}"]`)
+      ?.scrollIntoView({ block: "nearest" });
+  }, [active]);
+
+  const openChannel = (c: ChatRoomSummary) => {
+    chat.upsertRoom(c);
+    onOpenChange(false);
+    router.push(chat.href(c.id));
+  };
 
   const join = async (c: ChatRoomSummary) => {
+    setJoining(c.id);
     try {
       const res = await apiPost<{ room: ChatRoomSummary }>(`/api/chat/rooms/${c.id}/join`);
       chat.upsertRoom(res.room);
@@ -636,79 +790,226 @@ export function BrowseChannelsDialog({
       toast(`Joined #${c.name}`, { tone: "success" });
     } catch (e) {
       toast(errorText(e, "Couldn’t join"), { tone: "error" });
+    } finally {
+      setJoining(null);
     }
   };
 
+  const onKeyDown = (e: React.KeyboardEvent) => {
+    if (!flat.length) return;
+    if (e.key === "ArrowDown") {
+      e.preventDefault();
+      setActive((i) => Math.min(flat.length - 1, i + 1));
+    } else if (e.key === "ArrowUp") {
+      e.preventDefault();
+      setActive((i) => Math.max(0, i - 1));
+    } else if (e.key === "Enter" && !e.nativeEvent.isComposing) {
+      e.preventDefault();
+      const c = flat[active];
+      if (!c) return;
+      if ((e.metaKey || e.ctrlKey) && !c.joined) void join(c);
+      else openChannel(c);
+    }
+  };
+
+  let index = -1;
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent maxWidth={560}>
+      <DialogContent maxWidth={640}>
         <DialogHeader
           title="Browse channels"
           description="Every channel you can see in this workspace."
         />
-        <div className="border-b border-[var(--border)] px-4 py-2 sm:px-5">
+        <div className="flex flex-col gap-2 border-b border-[var(--border)] px-4 pb-3 pt-1 sm:px-5">
           <label className="easel-chat-search">
             <Search size={15} className="text-[var(--text-tertiary)]" />
             <input
               autoFocus
               value={q}
               onChange={(e) => setQ(e.target.value)}
-              placeholder="Search channels"
+              onKeyDown={onKeyDown}
+              placeholder="Search by name or topic"
+              aria-label="Search channels"
+              aria-controls="easel-chat-browse-list"
+              aria-activedescendant={flat[active] ? `browse-${flat[active]!.id}` : undefined}
               className="min-w-0 flex-1 bg-transparent text-[14px] outline-none placeholder:text-[var(--text-tertiary)]"
             />
-          </label>
-        </div>
-        <DialogBody className="px-2 py-2 sm:px-2">
-          {channels === null ? (
-            <div className="p-4 text-[13px] text-[var(--text-tertiary)]">Loading channels…</div>
-          ) : shown.length ? (
-            shown.map((c, i) => (
-              <div
-                key={c.id}
-                className="easel-chat-browse-row group/row"
-                style={{ animationDelay: `${Math.min(i, 12) * 20}ms` }}
+            {q ? (
+              <button
+                type="button"
+                aria-label="Clear search"
+                onClick={() => setQ("")}
+                className="easel-hover flex h-5 w-5 items-center justify-center rounded-full text-[var(--text-tertiary)] hover:bg-[var(--bg-hover)]"
               >
+                <X size={12} />
+              </button>
+            ) : null}
+          </label>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="easel-chat-chips" role="radiogroup" aria-label="Show">
+              {(
+                [
+                  ["all", "All"],
+                  ["joined", "Joined"],
+                  ["other", "Not joined"],
+                ] as const
+              ).map(([value, label]) => (
                 <button
+                  key={value}
                   type="button"
-                  className="flex min-w-0 flex-1 items-start gap-2.5 text-left"
-                  onClick={() => {
-                    chat.upsertRoom(c);
-                    onOpenChange(false);
-                    router.push(chat.href(c.id));
-                  }}
+                  role="radio"
+                  aria-checked={filter === value}
+                  onClick={() => setFilter(value)}
+                  className={cn("easel-chat-chip", filter === value && "is-on")}
                 >
-                  <span className="mt-0.5 text-[var(--text-tertiary)]">
-                    {c.visibility === "private" ? <Lock size={15} /> : <Hash size={15} />}
-                  </span>
-                  <span className="min-w-0">
-                    <span className="block truncate text-[14px] font-medium">{c.name}</span>
-                    <span className="block truncate text-[12px] text-[var(--text-secondary)]">
-                      {c.joined ? (
-                        <span className="text-[var(--accent-text)]">Joined · </span>
-                      ) : null}
-                      {c.memberCount} {c.memberCount === 1 ? "member" : "members"}
-                      {c.topic ? ` · ${c.topic}` : ""}
-                    </span>
-                  </span>
+                  {label}
+                  {channels ? <span className="easel-chat-chip-count">{counts[value]}</span> : null}
                 </button>
-                {c.joined ? null : (
-                  <Button size="xs" variant="outline" onClick={() => void join(c)}>
-                    Join
-                  </Button>
-                )}
-              </div>
-            ))
-          ) : (
-            <div className="flex flex-col items-center gap-2 p-6 text-center text-[13px] text-[var(--text-secondary)]">
-              {q ? "No channels match." : "No channels yet."}
-              <Button variant="outline" size="sm" onClick={onCreate}>
-                Create a channel
-              </Button>
+              ))}
             </div>
-          )}
+            <Select
+              className="text-[13px]"
+              value={sort}
+              onValueChange={(v) => setSort(v as BrowseSort)}
+              options={SORTS}
+              aria-label="Sort channels"
+            />
+          </div>
+        </div>
+        <DialogBody className="max-h-[min(520px,60vh)] px-2 py-1.5 sm:px-2">
+          <div id="easel-chat-browse-list" ref={listRef} role="listbox" aria-label="Channels">
+            {channels === null ? (
+              <BrowseSkeleton />
+            ) : flat.length ? (
+              groups.map(({ category, rooms }) => (
+                <div key={category?.id ?? "none"} role="group" aria-label={category?.name}>
+                  {category ? <div className="easel-chat-browse-head">{category.name}</div> : null}
+                  {rooms.map((c) => {
+                    index++;
+                    const i = index;
+                    return (
+                      <div
+                        key={c.id}
+                        id={`browse-${c.id}`}
+                        data-index={i}
+                        role="option"
+                        aria-selected={i === active}
+                        className={cn(
+                          "easel-chat-browse-row group/row",
+                          i === active && "is-active",
+                        )}
+                        style={{ animationDelay: `${Math.min(i, 12) * 18}ms` }}
+                        onMouseMove={() => i !== active && setActive(i)}
+                      >
+                        <button
+                          type="button"
+                          tabIndex={-1}
+                          className="flex min-w-0 flex-1 items-start gap-2.5 text-left"
+                          onClick={() => openChannel(c)}
+                        >
+                          <span className="easel-chat-browse-icon">
+                            <RoomIcon room={c} size={16} />
+                          </span>
+                          <span className="min-w-0 flex-1">
+                            <span className="flex items-center gap-1.5">
+                              <span className="truncate text-[14px] font-medium">{c.name}</span>
+                              {c.joined ? <span className="easel-chat-badge">Joined</span> : null}
+                              {c.postPolicy === "admins" ? (
+                                <span className="easel-chat-badge is-muted">Announcements</span>
+                              ) : null}
+                            </span>
+                            {c.topic ? (
+                              <span className="block truncate text-[13px] text-[var(--text-secondary)]">
+                                {c.topic}
+                              </span>
+                            ) : null}
+                            <span className="mt-0.5 flex items-center gap-1.5 text-[12px] text-[var(--text-tertiary)]">
+                              <Users size={12} />
+                              {c.memberCount} {c.memberCount === 1 ? "member" : "members"}
+                              <span aria-hidden>·</span>
+                              {activeLabel(c.lastMessageAt)}
+                            </span>
+                          </span>
+                        </button>
+                        <div className="flex shrink-0 items-center gap-1.5 self-center">
+                          <Button
+                            size="xs"
+                            variant="subtle"
+                            className="easel-chat-browse-open"
+                            onClick={() => openChannel(c)}
+                          >
+                            {c.joined ? "Open" : "Preview"}
+                          </Button>
+                          {c.joined ? null : (
+                            <Button
+                              size="xs"
+                              variant="primary"
+                              loading={joining === c.id}
+                              onClick={() => void join(c)}
+                            >
+                              Join
+                            </Button>
+                          )}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              ))
+            ) : (
+              <div className="flex flex-col items-center gap-2 p-8 text-center text-[13px] text-[var(--text-secondary)]">
+                <Hash size={22} className="text-[var(--text-tertiary)]" />
+                {q
+                  ? `No channels match “${q.trim()}”.`
+                  : filter === "joined"
+                    ? "You haven’t joined any channels yet."
+                    : filter === "other"
+                      ? "You’re in every channel you can see."
+                      : "No channels yet."}
+                <Button variant="outline" size="sm" onClick={onCreate}>
+                  <Plus size={14} /> Create a channel
+                </Button>
+              </div>
+            )}
+          </div>
         </DialogBody>
+        <div className="flex items-center justify-between gap-2 border-t border-[var(--border)] px-4 py-2 text-[12px] text-[var(--text-tertiary)] sm:px-5">
+          <span className="hidden sm:inline">
+            <kbd className="easel-chat-kbd">↑</kbd> <kbd className="easel-chat-kbd">↓</kbd> to move
+            · <kbd className="easel-chat-kbd">Enter</kbd> to open
+          </span>
+          <div className="flex items-center gap-1">
+            {chat.canManageCategories ? (
+              <Button variant="subtle" size="xs" onClick={() => openChatDialog("categories")}>
+                <Tag size={13} /> Categories
+              </Button>
+            ) : null}
+            <Button variant="subtle" size="xs" onClick={onCreate}>
+              <Plus size={13} /> New channel
+            </Button>
+          </div>
+        </div>
       </DialogContent>
     </Dialog>
+  );
+}
+
+function BrowseSkeleton() {
+  return (
+    <div className="flex flex-col gap-1 p-1" aria-hidden>
+      {[0.5, 0.7, 0.4, 0.6, 0.55].map((w, i) => (
+        <div key={i} className="flex items-start gap-2.5 rounded-[8px] px-2.5 py-2">
+          <div className="h-7 w-7 animate-pulse rounded-[6px] bg-[var(--bg-hover)]" />
+          <div className="flex flex-1 flex-col gap-1.5 pt-1">
+            <div
+              className="h-3.5 animate-pulse rounded bg-[var(--bg-hover)]"
+              style={{ width: `${w * 50}%` }}
+            />
+            <div className="h-3 w-1/3 animate-pulse rounded bg-[var(--bg-hover)]" />
+          </div>
+        </div>
+      ))}
+    </div>
   );
 }
 
@@ -885,6 +1186,12 @@ export function RoomSettingsDialog({
                 />
               </label>
               {room.kind === "channel" ? (
+                <CategoryField
+                  value={gates.categoryId}
+                  onChange={(id) => setGates((g) => ({ ...g, categoryId: id }))}
+                />
+              ) : null}
+              {room.kind === "channel" ? (
                 <GateFields
                   value={gates}
                   onChange={(p) => setGates((g) => ({ ...g, ...p }))}
@@ -943,6 +1250,7 @@ const gatesOf = (room: ChatRoomSummary): Gates => ({
   minRole: room.minRole,
   teamspaceId: room.teamspaceId,
   teamspaceLevel: room.teamspaceLevel ?? "view",
+  categoryId: room.categoryId,
   postPolicy: room.postPolicy,
 });
 

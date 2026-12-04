@@ -2,8 +2,9 @@
  * A sidebar layout is a list of items in the order they are drawn: shortcuts (a row that goes
  * somewhere or makes something) and sections (a collapsible group of pages). The built-in items
  * are below, in their default order; a layout can also hold a shortcut to any page
- * (`page:<id>`), a shortcut that adds a new row to a database (`row:<databaseId>`) and a section
- * for one teamspace (`teamspace:<id>`). Built-ins are always in the
+ * (`page:<id>`), a shortcut that adds a new row to a database (`row:<databaseId>`), a section
+ * for one teamspace (`teamspace:<id>`) and a section of the person's own (`section:<id>`, see
+ * `customSections`). Built-ins are always in the
  * list, shown or hidden; added pages and teamspaces are there only while added. Layouts are
  * picked from the tabs along the top of the sidebar, and edited in place ("Edit layout").
  */
@@ -37,7 +38,8 @@ export type SidebarItemId =
   | SidebarBuiltInId
   | `page:${string}`
   | `row:${string}`
-  | `teamspace:${string}`;
+  | `teamspace:${string}`
+  | `section:${string}`;
 export type SidebarSectionId =
   | "recents"
   | "favorites"
@@ -111,8 +113,28 @@ export type SidebarPrefs = {
    * in the sidebar. A row a layout hides stays hidden either way.
    */
   footMenu: SidebarBuiltInId[];
+  /**
+   * Sections of the person's own ("Launch", "Clients"), shared by every layout; a layout shows
+   * one when it holds `section:<id>`. They hold conversations and page shortcuts.
+   */
+  customSections: CustomSection[];
+  /**
+   * What the person put where, by section (`section:<id>`, `teamspace:<id>`, `favorites`,
+   * `channels`, `direct-messages`), in order: conversations (`chat:<roomId>`) and, in a
+   * custom section, pages (`page:<id>`). A conversation lives in one place: put somewhere,
+   * it leaves its usual section (see `placedSection`).
+   */
+  placements: Record<string, PlacedEntry[]>;
   updatedAt: number;
 };
+
+export type CustomSection = { id: string; name: string };
+export type PlacedEntry = `chat:${string}` | `page:${string}`;
+/** Sections a conversation can be put in, besides custom sections and teamspaces. */
+export const PLACE_BUILT_INS = ["favorites", "channels", "direct-messages"] as const;
+export const MAX_CUSTOM_SECTIONS = 20;
+const MAX_PLACED = 300;
+const MAX_PER_SECTION = 100;
 
 export const START_SCREENS = ["chat", "calendar", "inbox", "updates", "templates"] as const;
 const START_PAGE = /^page:[0-9A-HJKMNP-TV-Z]{26}$/;
@@ -150,7 +172,9 @@ export const RECENTS_LIMITS = [3, 5, 8, 10] as const;
 export const MAX_RECENTS = 10;
 const NAME_MAX = 40;
 const ID_LIST_MAX = 200;
-const ADDED_ID = /^(page|row|teamspace):[0-9A-HJKMNP-TV-Z]{26}$/;
+const ADDED_ID = /^(page|row|teamspace|section):[0-9A-HJKMNP-TV-Z]{26}$/;
+const ULID = /^[0-9A-HJKMNP-TV-Z]{26}$/;
+const PLACED_ENTRY = /^(chat|page):[0-9A-HJKMNP-TV-Z]{26}$/;
 
 export const defaultItems = (): SidebarItem[] =>
   SIDEBAR_ITEM_IDS.map((id) => ({ id, visible: !HIDDEN_BY_DEFAULT.has(id) }));
@@ -190,6 +214,8 @@ export const defaultSidebarPrefs = (): SidebarPrefs => ({
   teamspaceOrder: [],
   startPage: "home",
   footMenu: [...FOOT_IDS],
+  customSections: [],
+  placements: {},
   updatedAt: 0,
 });
 
@@ -207,7 +233,11 @@ const isSectionId = (value: unknown): value is SidebarSectionId =>
 
 /** A shortcut (a row) or a section (a group of pages). */
 export const itemKind = (id: SidebarItemId): "nav" | "section" =>
-  isBuiltIn(id) ? SIDEBAR_ITEMS[id].kind : id.startsWith("teamspace:") ? "section" : "nav";
+  isBuiltIn(id)
+    ? SIDEBAR_ITEMS[id].kind
+    : id.startsWith("teamspace:") || id.startsWith("section:")
+      ? "section"
+      : "nav";
 
 /** The page, database or teamspace an added item points at. */
 export const addedTarget = (id: SidebarItemId): string | null =>
@@ -226,7 +256,11 @@ const idList = (value: unknown): string[] =>
  * removed), and slots built-ins added in a later release in after the item that precedes them in
  * the default order.
  */
-export function normalizeItems(value: unknown): SidebarItem[] {
+export function normalizeItems(
+  value: unknown,
+  /** The custom sections that exist; a `section:<id>` for any other is dropped. */
+  sections?: ReadonlySet<string>,
+): SidebarItem[] {
   const seen = new Set<SidebarItemId>();
   const items: SidebarItem[] = [];
   let added = 0;
@@ -238,7 +272,12 @@ export function normalizeItems(value: unknown): SidebarItem[] {
       if (isBuiltIn(id)) {
         seen.add(id);
         items.push({ id, visible });
-      } else if (isAdded(id) && visible && added < MAX_ADDED) {
+      } else if (
+        isAdded(id) &&
+        visible &&
+        added < MAX_ADDED &&
+        (!id.startsWith("section:") || !!sections?.has(id.slice(8)))
+      ) {
         seen.add(id);
         added++;
         items.push({ id, visible: true });
@@ -322,7 +361,11 @@ const cleanName = (value: unknown, fallback: string) => {
   return name || fallback;
 };
 
-function normalizePresets(value: unknown, layout: number): SidebarPreset[] {
+function normalizePresets(
+  value: unknown,
+  layout: number,
+  sections: ReadonlySet<string>,
+): SidebarPreset[] {
   const presets: SidebarPreset[] = [];
   const ids = new Set<string>();
   if (Array.isArray(value)) {
@@ -335,7 +378,7 @@ function normalizePresets(value: unknown, layout: number): SidebarPreset[] {
         id,
         name: cleanName(raw.name, id === DEFAULT_PRESET_ID ? "Home" : "Untitled"),
         icon: typeof raw.icon === "string" && raw.icon.length <= 64 ? raw.icon : null,
-        items: bringForward(normalizeItems(raw.items), layout),
+        items: bringForward(normalizeItems(raw.items, sections), layout),
       });
     }
   }
@@ -358,7 +401,9 @@ export function normalizeSidebarPrefs(value: unknown): SidebarPrefs {
   const base = defaultSidebarPrefs();
   if (!isRecord(value)) return base;
   const savedLayout = typeof value.layout === "number" ? value.layout : 1;
-  const presets = normalizePresets(value.presets, savedLayout);
+  const customSections = normalizeCustomSections(value.customSections);
+  const sectionIds = new Set(customSections.map((s) => s.id));
+  const presets = normalizePresets(value.presets, savedLayout, sectionIds);
   // Saved before Easel Chat: its layout joins the tabs once (a later delete sticks).
   if (
     savedLayout < 4 &&
@@ -392,8 +437,122 @@ export function normalizeSidebarPrefs(value: unknown): SidebarPrefs {
     footMenu: Array.isArray(value.footMenu)
       ? FOOT_IDS.filter((id) => (value.footMenu as unknown[]).includes(id))
       : base.footMenu,
+    customSections,
+    placements: normalizePlacements(value.placements, sectionIds),
     updatedAt:
       typeof value.updatedAt === "number" && Number.isFinite(value.updatedAt) ? value.updatedAt : 0,
+  };
+}
+
+function normalizeCustomSections(value: unknown): CustomSection[] {
+  const out: CustomSection[] = [];
+  if (!Array.isArray(value)) return out;
+  for (const raw of value) {
+    if (!isRecord(raw) || out.length >= MAX_CUSTOM_SECTIONS) continue;
+    const id = typeof raw.id === "string" && ULID.test(raw.id) ? raw.id : null;
+    if (!id || out.some((s) => s.id === id)) continue;
+    out.push({ id, name: cleanName(raw.name, "Untitled section") });
+  }
+  return out;
+}
+
+/** A section a conversation or page can be put in. */
+export function isPlaceTarget(key: unknown, sections: ReadonlySet<string>): key is string {
+  if (typeof key !== "string") return false;
+  if ((PLACE_BUILT_INS as readonly string[]).includes(key)) return true;
+  if (key.startsWith("teamspace:")) return ULID.test(key.slice(10));
+  if (key.startsWith("section:")) return sections.has(key.slice(8));
+  return false;
+}
+
+/**
+ * Keeps sections that exist, entries that are well formed, a conversation in one place only
+ * (the first wins), pages only in custom sections, and everything within a size budget.
+ */
+function normalizePlacements(
+  value: unknown,
+  sections: ReadonlySet<string>,
+): Record<string, PlacedEntry[]> {
+  const out: Record<string, PlacedEntry[]> = {};
+  if (!isRecord(value)) return out;
+  const seen = new Set<string>();
+  let total = 0;
+  for (const [key, raw] of Object.entries(value)) {
+    if (!isPlaceTarget(key, sections) || !Array.isArray(raw)) continue;
+    const list: PlacedEntry[] = [];
+    for (const entry of raw) {
+      if (typeof entry !== "string" || !PLACED_ENTRY.test(entry)) continue;
+      if (entry.startsWith("page:") && !key.startsWith("section:")) continue;
+      const unique = entry.startsWith("chat:") ? entry : `${key}|${entry}`;
+      if (seen.has(unique) || total >= MAX_PLACED || list.length >= MAX_PER_SECTION) continue;
+      seen.add(unique);
+      list.push(entry as PlacedEntry);
+      total++;
+    }
+    if (list.length) out[key] = list;
+  }
+  return out;
+}
+
+/** Where a conversation or page was put, if anywhere. */
+export function placedSection(prefs: Pick<SidebarPrefs, "placements">, entry: PlacedEntry) {
+  for (const [key, list] of Object.entries(prefs.placements)) if (list.includes(entry)) return key;
+  return null;
+}
+
+/**
+ * Puts an entry in a section (`to`), before another entry there or at the end; `to = null`
+ * sends a conversation back to its usual section. A conversation leaves wherever it was; a page
+ * only leaves the section it is moved out of (`from`).
+ */
+export function placeEntry(
+  placements: Record<string, PlacedEntry[]>,
+  entry: PlacedEntry,
+  to: string | null,
+  options: { before?: PlacedEntry | null; from?: string | null } = {},
+): Record<string, PlacedEntry[]> {
+  const next: Record<string, PlacedEntry[]> = {};
+  const chat = entry.startsWith("chat:");
+  for (const [key, list] of Object.entries(placements)) {
+    const kept =
+      chat || key === options.from || key === to ? list.filter((e) => e !== entry) : list;
+    if (kept.length) next[key] = kept;
+  }
+  if (to) {
+    const list = next[to]?.slice() ?? [];
+    const at = options.before ? list.indexOf(options.before) : -1;
+    list.splice(at === -1 ? list.length : at, 0, entry);
+    next[to] = list;
+  }
+  return next;
+}
+
+/** A new custom section, added to the given layout after its last section. */
+export function addCustomSection(
+  prefs: SidebarPrefs,
+  id: string,
+  name: string,
+  presetId = prefs.activePresetId,
+): Pick<SidebarPrefs, "customSections" | "presets"> {
+  return {
+    customSections: [...prefs.customSections, { id, name: cleanName(name, "Untitled section") }],
+    presets: prefs.presets.map((p) =>
+      p.id === presetId ? { ...p, items: addItem(p.items, `section:${id}`) } : p,
+    ),
+  };
+}
+
+/** Deletes a custom section from every layout; its conversations go back to their usual places. */
+export function removeCustomSection(
+  prefs: SidebarPrefs,
+  id: string,
+): Pick<SidebarPrefs, "customSections" | "presets" | "placements"> {
+  const key = `section:${id}`;
+  const { [key]: _gone, ...placements } = prefs.placements;
+  return {
+    customSections: prefs.customSections.filter((s) => s.id !== id),
+    presets: prefs.presets.map((p) => ({ ...p, items: p.items.filter((i) => i.id !== key) })),
+    placements,
   };
 }
 

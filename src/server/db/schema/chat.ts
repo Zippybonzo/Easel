@@ -42,11 +42,28 @@ export const chatRooms = sqliteTable(
     archivedAt: text("archived_at"),
     lastSeq: integer("last_seq").notNull().default(0),
     lastMessageAt: text("last_message_at"),
+    /** Channels: the category it sits under (`chat_categories`), or none. */
+    categoryId: text("category_id"),
   },
   (t) => [
     index("chat_rooms_ws_idx").on(t.workspaceId, t.kind),
     uniqueIndex("chat_rooms_dm_uq").on(t.workspaceId, t.dmKey).where(sql`dm_key IS NOT NULL`),
   ],
+);
+
+/** A workspace's channel categories (drizzle/0039), in `position` order. */
+export const chatCategories = sqliteTable(
+  "chat_categories",
+  {
+    id: text("id").primaryKey(),
+    workspaceId: text("workspace_id").notNull(),
+    name: text("name").notNull(),
+    position: integer("position").notNull().default(0),
+    createdBy: text("created_by").notNull(),
+    createdAt: text("created_at").notNull(),
+    updatedAt: text("updated_at").notNull(),
+  },
+  (t) => [index("chat_categories_ws_idx").on(t.workspaceId, t.position)],
 );
 
 export const chatMembers = sqliteTable(

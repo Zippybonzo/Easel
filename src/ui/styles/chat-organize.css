@@ -1,0 +1,267 @@
+/*
+ * Easel Chat's organising pieces: channel categories in the sidebar, conversations dragged
+ * between sections, the sidebar's own sections, Browse channels' filters and the categories
+ * dialog. Motion respects reduced motion through the global rules in globals.css.
+ */
+
+/* ---------- Sidebar: categories ------------------------------------------------------------- */
+
+.easel-sidebar-chat-category {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  margin-top: 6px;
+}
+.easel-sidebar-chat-category-head {
+  display: flex;
+  height: 24px;
+  align-items: center;
+  gap: 2px;
+  padding: 0 4px 0 6px;
+  border-radius: 6px;
+  color: var(--text-tertiary);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  transition: color var(--dur-hover) var(--ease-out);
+}
+.easel-sidebar-chat-category-head:hover,
+.easel-sidebar-chat-category-head[data-state="open"] {
+  color: var(--text-secondary);
+}
+.easel-sidebar-chat-dot {
+  width: 6px;
+  height: 6px;
+  margin-left: 4px;
+  flex-shrink: 0;
+  border-radius: 999px;
+  background: var(--text-primary);
+}
+.easel-sidebar-chat-empty {
+  display: flex;
+  min-height: 28px;
+  align-items: center;
+  padding: 0 8px 0 30px;
+  font-size: 13px;
+  color: var(--text-tertiary);
+}
+.easel-sidebar-chat-empty.is-action {
+  width: 100%;
+  border-radius: 6px;
+  text-align: left;
+  transition: background-color var(--dur-hover) var(--ease-out), color var(--dur-hover)
+    var(--ease-out);
+}
+.easel-sidebar-chat-empty.is-action:hover {
+  background: var(--sidebar-hover);
+  color: var(--text-secondary);
+}
+
+/* Unread channels get Discord's pill at the sidebar's edge. */
+.easel-sidebar-chat-row {
+  position: relative;
+}
+.easel-sidebar-chat-row.is-unread::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 50%;
+  width: 4px;
+  height: 8px;
+  margin-top: -4px;
+  border-radius: 0 4px 4px 0;
+  background: var(--text-primary);
+  animation: easel-chat-pop 240ms var(--ease-spatial) both;
+}
+
+/* ---------- Sidebar: dragging conversations ------------------------------------------------- */
+
+.easel-sidebar-chat-row[draggable="true"] {
+  -webkit-user-drag: element;
+}
+.is-chat-drop {
+  background: var(--accent-bg) !important;
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+.easel-sidebar-chat-row.is-drop-before::after {
+  content: "";
+  position: absolute;
+  left: 4px;
+  right: 4px;
+  top: -1px;
+  height: 2px;
+  border-radius: 2px;
+  background: var(--accent);
+  pointer-events: none;
+}
+
+/* ---------- Pickers in dialogs -------------------------------------------------------------- */
+
+.easel-chat-pick-head {
+  padding: 8px 10px 4px;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--text-tertiary);
+}
+.easel-chat-pick-row {
+  display: flex;
+  width: 100%;
+  min-height: 34px;
+  align-items: center;
+  gap: 10px;
+  padding: 4px 10px;
+  border-radius: 6px;
+  font-size: 14px;
+  text-align: left;
+  transition: background-color var(--dur-hover) var(--ease-out);
+}
+.easel-chat-pick-row:hover {
+  background: var(--bg-hover);
+}
+.easel-chat-pick-state {
+  flex-shrink: 0;
+  font-size: 12px;
+  color: var(--text-tertiary);
+}
+.easel-chat-pick-row.is-picked .easel-chat-pick-state {
+  color: var(--accent-text);
+  font-weight: 500;
+}
+
+/* ---------- Browse channels ----------------------------------------------------------------- */
+
+.easel-chat-chips {
+  display: flex;
+  gap: 4px;
+}
+.easel-chat-chip {
+  display: inline-flex;
+  height: 26px;
+  align-items: center;
+  gap: 6px;
+  padding: 0 10px;
+  border-radius: 999px;
+  font-size: 13px;
+  color: var(--text-secondary);
+  box-shadow: inset 0 0 0 1px var(--border);
+  transition: background-color var(--dur-hover) var(--ease-out), color var(--dur-hover)
+    var(--ease-out), box-shadow var(--dur-hover) var(--ease-out);
+}
+.easel-chat-chip:hover {
+  background: var(--bg-hover);
+}
+.easel-chat-chip.is-on {
+  background: var(--accent-bg);
+  color: var(--accent-text);
+  box-shadow: inset 0 0 0 1px transparent;
+}
+.easel-chat-chip-count {
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  opacity: 0.7;
+}
+.easel-chat-browse-head {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  padding: 10px 10px 4px;
+  background: var(--bg-primary);
+  color: var(--text-tertiary);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+.easel-chat-browse-row.is-active {
+  background: var(--bg-hover);
+}
+.easel-chat-browse-icon {
+  display: flex;
+  width: 28px;
+  height: 28px;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  border-radius: 7px;
+  background: var(--bg-secondary);
+  color: var(--text-secondary);
+}
+.easel-chat-browse-open {
+  opacity: 0;
+  transition: opacity var(--dur-hover) var(--ease-out);
+}
+.easel-chat-browse-row:hover .easel-chat-browse-open,
+.easel-chat-browse-row.is-active .easel-chat-browse-open,
+.easel-chat-browse-open:focus-visible {
+  opacity: 1;
+}
+@media (pointer: coarse) {
+  .easel-chat-browse-open {
+    opacity: 1;
+  }
+}
+.easel-chat-badge {
+  flex-shrink: 0;
+  padding: 0 6px;
+  border-radius: 4px;
+  background: var(--accent-bg);
+  color: var(--accent-text);
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 18px;
+}
+.easel-chat-badge.is-muted {
+  background: var(--bg-hover);
+  color: var(--text-secondary);
+}
+.easel-chat-kbd {
+  display: inline-flex;
+  min-width: 18px;
+  height: 18px;
+  align-items: center;
+  justify-content: center;
+  padding: 0 4px;
+  border-radius: 4px;
+  background: var(--bg-hover);
+  font-family: inherit;
+  font-size: 11px;
+  color: var(--text-secondary);
+}
+
+/* ---------- Categories dialog --------------------------------------------------------------- */
+
+.easel-chat-category-item {
+  display: flex;
+  height: 38px;
+  align-items: center;
+  gap: 6px;
+  padding: 0 4px;
+  border-radius: 8px;
+  background: var(--bg-primary);
+  box-shadow: inset 0 0 0 1px var(--border);
+}
+.easel-chat-category-item[data-dragging] {
+  z-index: 1;
+  box-shadow: var(--shadow-popover, var(--shadow-card));
+}
+.easel-chat-category-name {
+  min-width: 0;
+  flex: 1;
+  height: 28px;
+  padding: 0 6px;
+  border-radius: 6px;
+  background: transparent;
+  font-size: 14px;
+  font-weight: 500;
+  outline: none;
+  transition: background-color var(--dur-hover) var(--ease-out), box-shadow var(--dur-hover)
+    var(--ease-out);
+}
+.easel-chat-category-name:hover {
+  background: var(--bg-hover);
+}
+.easel-chat-category-name:focus {
+  background: var(--bg-input);
+  box-shadow: var(--shadow-focus);
+}

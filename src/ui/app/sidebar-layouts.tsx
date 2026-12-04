@@ -2,13 +2,16 @@
 
 import { cn } from "@/lib/cn";
 import { apiGet } from "@/lib/fetcher";
+import { newId } from "@/lib/ids";
 import type { MenuInput } from "@/lib/menu-entries";
 import {
+  type CustomSection,
   MAX_PRESETS,
   SIDEBAR_ITEMS,
   type SidebarBuiltInId,
   type SidebarItemId,
   type SidebarPreset,
+  addCustomSection,
   addItem,
   addedTarget,
   isBuiltIn,
@@ -31,6 +34,7 @@ import {
   History,
   Home,
   Inbox,
+  Layers,
   LayoutGrid,
   LayoutTemplate,
   Lock,
@@ -72,6 +76,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "../popover";
 import { Tooltip } from "../tooltip";
 import { LayoutIconButton } from "./layout-icon-picker";
 import { singularLabel } from "./shortcuts";
+import { openNameDialog } from "./sidebar-chat";
 import { updateSidebarPrefs } from "./sidebar-prefs";
 import { PresetIcon } from "./sidebar-preset-icon";
 import { TeamspaceTile } from "./teamspace-tile";
@@ -171,6 +176,7 @@ export function useItemMeta(
   ids: SidebarItemId[],
   teamspaces: SidebarTeamspace[],
   known: (id: string) => SidebarNode | null,
+  customSections: CustomSection[] = [],
 ) {
   const pageIds = ids
     .filter((id) => id.startsWith("page:") || id.startsWith("row:"))
@@ -179,6 +185,11 @@ export function useItemMeta(
   return (id: SidebarItemId): { label: string; icon: ReactNode } => {
     if (isBuiltIn(id)) return { label: SIDEBAR_ITEMS[id].label, icon: ITEM_ICONS[id] };
     const target = addedTarget(id)!;
+    if (id.startsWith("section:"))
+      return {
+        label: customSections.find((s) => s.id === target)?.name ?? "Section",
+        icon: <Layers size={15} />,
+      };
     if (id.startsWith("teamspace:")) {
       const ts = teamspaces.find((t) => t.id === target);
       return {
@@ -380,11 +391,14 @@ export const removeFromLayout = (presetId: string, id: SidebarItemId) =>
 export function LayoutEditor({
   preset,
   teamspaces,
+  customSections,
   known,
   available,
 }: {
   preset: SidebarPreset;
   teamspaces: SidebarTeamspace[];
+  /** The person's own sections, which any layout can show. */
+  customSections: CustomSection[];
   known: (id: string) => SidebarNode | null;
   /** Built-ins that make sense for this person (Chat and Agents only when AI is on, …). */
   available: (id: SidebarBuiltInId) => boolean;
@@ -398,6 +412,7 @@ export function LayoutEditor({
     shown.map((item) => item.id),
     teamspaces,
     known,
+    customSections,
   );
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 4 } }),
@@ -470,8 +485,20 @@ export function LayoutEditor({
       )}
 
       <div className="flex flex-col gap-px border-t border-[var(--border)] pt-2">
-        <AddMenu kind="shortcut" preset={preset} teamspaces={teamspaces} available={available} />
-        <AddMenu kind="section" preset={preset} teamspaces={teamspaces} available={available} />
+        <AddMenu
+          kind="shortcut"
+          preset={preset}
+          teamspaces={teamspaces}
+          customSections={customSections}
+          available={available}
+        />
+        <AddMenu
+          kind="section"
+          preset={preset}
+          teamspaces={teamspaces}
+          customSections={customSections}
+          available={available}
+        />
       </div>
     </div>
   );
@@ -550,11 +577,13 @@ function AddMenu({
   kind,
   preset,
   teamspaces,
+  customSections,
   available,
 }: {
   kind: "shortcut" | "section";
   preset: SidebarPreset;
   teamspaces: SidebarTeamspace[];
+  customSections: CustomSection[];
   available: (id: SidebarBuiltInId) => boolean;
 }) {
   const [open, setOpen] = useState(false);
@@ -649,6 +678,40 @@ function AddMenu({
             ],
           },
           { title: "Chats", choices: [builtIn("agents")] },
+          {
+            title: "Your sections",
+            choices: [
+              ...customSections
+                .filter((cs) => !shown.has(`section:${cs.id}`))
+                .map(
+                  (cs): Choice => ({
+                    key: `section:${cs.id}`,
+                    label: cs.name,
+                    icon: <Layers size={15} />,
+                    pick: () => add(`section:${cs.id}`),
+                  }),
+                ),
+              {
+                key: "new-section",
+                label: "New section…",
+                icon: <Plus size={15} />,
+                pick: () => {
+                  setOpen(false);
+                  openNameDialog({
+                    title: "New section",
+                    label: "Name",
+                    description:
+                      "A section of your own, for conversations and page shortcuts. Only you see it.",
+                    submit: "Create section",
+                    onSubmit: (name) =>
+                      updateSidebarPrefs((prev) =>
+                        addCustomSection(prev, newId(), name, preset.id),
+                      ),
+                  });
+                },
+              },
+            ],
+          },
         ];
 
   const query = q.trim().toLowerCase();

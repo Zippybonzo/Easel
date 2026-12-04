@@ -12,7 +12,7 @@ import { useEffect } from "react";
 import { CountPill, RoomIcon } from "./bits";
 import { openChatDialog } from "./dialog-host";
 import { SearchBox } from "./panels";
-import { sortRooms, useChat } from "./store";
+import { groupByCategory, sortRooms, useChat } from "./store";
 
 /**
  * Easel Chat's front door: what's unread, your channels and conversations, and search across
@@ -35,6 +35,8 @@ export function ChatHome() {
   );
   const channels = sortRooms(visible.filter((r) => r.kind === "channel"));
   const people = sortRooms(visible.filter((r) => r.kind !== "channel"));
+  // Channels under the workspace's categories, as in the sidebar; empty headings are left out.
+  const channelGroups = groupByCategory(channels, chat.categories).filter((g) => g.rooms.length);
 
   return (
     <>
@@ -104,7 +106,21 @@ export function ChatHome() {
                     title="Channels"
                     action={{ label: "Browse", onClick: () => openChatDialog("browse") }}
                   >
-                    <RoomList rooms={channels} onOpen={(r) => router.push(chat.href(r.id))} />
+                    <div className="flex flex-col gap-3">
+                      {channelGroups.map((group) => (
+                        <div key={group.category?.id ?? "none"}>
+                          {group.category && channelGroups.length > 1 ? (
+                            <h3 className="mb-1 px-2 text-[12px] font-medium text-[var(--text-secondary)]">
+                              {group.category.name}
+                            </h3>
+                          ) : null}
+                          <RoomList
+                            rooms={group.rooms}
+                            onOpen={(r) => router.push(chat.href(r.id))}
+                          />
+                        </div>
+                      ))}
+                    </div>
                   </HomeSection>
                 ) : null}
                 {people.length ? (

@@ -1,7 +1,13 @@
 "use client";
 
 import { roomLabel } from "@/lib/chat/format";
-import type { ChatAgent, ChatHubEvent, ChatPerson, ChatRoomSummary } from "@/lib/chat/types";
+import type {
+  ChatAgent,
+  ChatCategory,
+  ChatHubEvent,
+  ChatPerson,
+  ChatRoomSummary,
+} from "@/lib/chat/types";
 import { apiGet } from "@/lib/fetcher";
 import { workspacePath } from "@/lib/paths";
 import { onWsHealth, wsBlocked } from "@/lib/ws-health";
@@ -35,6 +41,11 @@ type ChatStore = {
   /** The workspace has chat turned off (as opposed to a guest, who never has it). */
   chatOff: boolean;
   rooms: ChatRoomSummary[] | null;
+  /** The workspace's channel categories, in order. */
+  categories: ChatCategory[];
+  /** Admins arrange categories. */
+  canManageCategories: boolean;
+  setCategories: (next: ChatCategory[]) => void;
   /** Rooms by id, including ones opened but not joined (a public channel being previewed). */
   room: (id: string) => ChatRoomSummary | undefined;
   refresh: () => Promise<void>;
@@ -78,6 +89,8 @@ export function ChatProvider({ children }: { children: React.ReactNode }) {
   const router = useRouter();
   const { toast } = useToast();
   const [rooms, setRooms] = useState<ChatRoomSummary[] | null>(null);
+  const [categories, setCategories] = useState<ChatCategory[]>([]);
+  const [canManageCategories, setCanManageCategories] = useState(false);
   const [extra, setExtra] = useState<Record<string, ChatRoomSummary>>({});
   const [activeRoom, setActiveRoomState] = useState<string | null>(null);
   const activeRef = useRef<string | null>(null);
@@ -112,8 +125,14 @@ export function ChatProvider({ children }: { children: React.ReactNode }) {
     if (!enabled) return;
     const mine = ++seq.current;
     try {
-      const res = await apiGet<{ rooms: ChatRoomSummary[] }>("/api/chat/rooms");
+      const res = await apiGet<{
+        rooms: ChatRoomSummary[];
+        categories: ChatCategory[];
+        canManageCategories: boolean;
+      }>("/api/chat/rooms");
       if (mine !== seq.current) return;
+      setCategories(res.categories ?? []);
+      setCanManageCategories(!!res.canManageCategories);
       const active = activeRef.current;
       setRooms(
         res.rooms.map((r) =>
@@ -319,6 +338,9 @@ export function ChatProvider({ children }: { children: React.ReactNode }) {
       enabled,
       chatOff: workspace.chat === false,
       rooms,
+      categories,
+      canManageCategories,
+      setCategories,
       room,
       refresh,
       upsertRoom,
@@ -338,6 +360,8 @@ export function ChatProvider({ children }: { children: React.ReactNode }) {
       enabled,
       workspace.chat,
       rooms,
+      categories,
+      canManageCategories,
       room,
       refresh,
       upsertRoom,
@@ -360,6 +384,29 @@ export function ChatProvider({ children }: { children: React.ReactNode }) {
       {enabled ? <ChatDialogHost /> : null}
     </Ctx.Provider>
   );
+}
+
+/**
+ * Channels grouped under their categories, Discord style: uncategorised ones first (with no
+ * heading), then each category in the workspace's order, channels A to Z within. A category
+ * that has no channels for this list is kept, so a section can still show its heading.
+ */
+export function groupByCategory<T extends Pick<ChatRoomSummary, "categoryId" | "name">>(
+  channels: T[],
+  categories: ChatCategory[],
+): { category: ChatCategory | null; rooms: T[] }[] {
+  const known = new Set(categories.map((c) => c.id));
+  const byName = (a: T, b: T) => (a.name ?? "").localeCompare(b.name ?? "");
+  const loose = channels.filter((r) => !r.categoryId || !known.has(r.categoryId)).sort(byName);
+  return [
+    { category: null, rooms: loose },
+    ...[...categories]
+      .sort((a, b) => a.position - b.position)
+      .map((category) => ({
+        category,
+        rooms: channels.filter((r) => r.categoryId === category.id).sort(byName),
+      })),
+  ];
 }
 
 /** Rooms in sidebar order: unread first within each group would jump about, so by recency. */

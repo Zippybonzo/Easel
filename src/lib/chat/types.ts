@@ -19,6 +19,9 @@ export type ChatPerson = {
 
 export type ChatAgent = { id: string; name: string; icon: string | null };
 
+/** A heading that groups a workspace's channels (Discord's categories), in `position` order. */
+export type ChatCategory = { id: string; name: string; position: number };
+
 /** One room as the sidebar, the switcher and the room header see it, for one person. */
 export type ChatRoomSummary = {
   id: string;
@@ -32,6 +35,8 @@ export type ChatRoomSummary = {
   teamspaceId: string | null;
   teamspaceLevel: ChatTeamspaceLevel | null;
   postPolicy: ChatPostPolicy;
+  /** Channels: the category it sits under, or null for none. */
+  categoryId: string | null;
   /** For DMs and groups: the other people (not you), at most eight. */
   members: ChatPerson[];
   memberCount: number;
@@ -143,6 +148,8 @@ export const CHAT_GROUP_MAX = 10;
 export const CHANNEL_NAME_MAX = 60;
 export const CHAT_TOPIC_MAX = 250;
 export const CHAT_PAGE_SIZE = 50;
+export const CHAT_CATEGORY_NAME_MAX = 40;
+export const CHAT_CATEGORIES_MAX = 50;
 /** The quick reactions offered on hover, Discord style. */
 export const QUICK_REACTIONS = ["👍", "❤️", "😂", "🎉", "👀", "🙏"] as const;
 

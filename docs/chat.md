@@ -6,6 +6,11 @@ sidebar, ⌘K finds them, mentions show up like everything else, and agents join
 
 Chat belongs to a workspace's **members**. Guests have none, the same as Mail.
 
+Admins can turn chat off for the whole workspace (**Settings → Workspace → Easel Chat**,
+`settings_json.chatEnabled = false`). Every chat route then answers 403 (`requireChat`), room
+sockets are refused (`admitChatRoom`), queued agent replies are dropped, and the sidebar, ⌘K and
+`/chat` stop offering it. Nothing is deleted: turning it back on brings every room back.
+
 ## Rooms
 
 | Kind      | Who's in it                                                   | Name                      |
@@ -28,6 +33,18 @@ browsers reconnect through the check again.
 
 Channel managers are the creator (`owner`) and workspace admins. Archiving hides a channel from
 everyone and stops new posts; it can be restored.
+
+**Categories** (`chat_categories`, drizzle/0039, `src/server/chat/categories.ts`). Headings over
+a workspace's channels, as on Discord, shared by everyone. Admins add, rename, reorder and delete
+them (**Manage categories** in the Channels section's menu); a channel's managers choose its
+category when creating it, in its settings, or from its right-click menu (`chat_rooms.category_id`).
+Deleting a category leaves its channels uncategorised. Channels without one sit above the
+categories. Every change tells live members to refetch their room list. Up to 50 per workspace,
+names up to 40 characters.
+
+**Browse channels** lists every channel you can see, with a filter (all / joined / not joined),
+sorting (active, name, members, newest), keyboard navigation (↑ ↓, Enter to open, ⌘Enter to
+join), and channels grouped by category (search flattens them, best matches first).
 
 ## Messages
 
@@ -147,7 +164,9 @@ groups from the room header (**Agents**). Up to ten per room.
   spoke last first, then other members, @here/@channel, people outside the room (marked "won't be
   notified") and matching pages.
 - `dialogs.tsx`: create channel, new message, browse, add people, room settings, agents.
-- Styles and motion are in `src/ui/styles/chat.css` (`easel-chat-*`). Animations respect reduced
+- `categories.tsx`: the categories dialog (add, rename in place, drag to reorder, delete).
+- Styles and motion are in `src/ui/styles/chat.css` (`easel-chat-*`), with the sidebar's chat
+  rows, categories, browse filters and the categories dialog in `chat-organize.css`. Animations respect reduced
   motion through the global rules in `globals.css`.
 
 **Sidebar.** Three items in `src/lib/sidebar-prefs.ts`: *Easel Chat* (a link with the mention
@@ -155,6 +174,20 @@ count), and the *Channels* and *Direct messages* sections. They are hidden in th
 and shown in the **Chat** layout, which every workspace gets (existing ones gain it on load,
 `LAYOUT = 4`). Opening any chat screen switches the sidebar to the Chat layout without saving it,
 so leaving chat puts back what you had.
+
+**Arranging conversations.** Any conversation can be dragged (or moved from its right-click menu,
+*Move to*) into another sidebar section: *Favourites*, a teamspace's section, a section of your
+own, or back to *Channels* / *Direct messages*. This is personal (`placements` in the sidebar
+prefs, keyed by section, in order) and a conversation lives in one place at a time. A placed
+conversation shows where it was put only while that section is in the layout on screen;
+otherwise it falls back to its usual section, so nothing goes missing. Inside Channels, channels
+appear under their categories (collapsible, remembered per browser).
+
+**Your own sections.** *New section…* (in a section's menu, the layout editor's *Add section*, or
+*Move to*) makes a named section (`customSections`, up to 20) that holds conversations and page
+shortcuts. Like teamspaces, a section is an item a layout shows or hides; deleting it sends its
+conversations back to their usual places. `src/ui/app/sidebar-chat.tsx` renders them, with the
+helpers in `src/lib/sidebar-prefs.ts` (`placeEntry`, `placedSection`, `addCustomSection`).
 
 **Quick find.** Matching rooms show under *Easel Chat* while you type, after the best page
 matches; typing `#name` shows only rooms. Commands: *Go to Easel Chat*, *New message*,
@@ -176,6 +209,8 @@ All under `/api/chat`, all workspace-scoped (`requireChat`, `src/server/chat/con
 | `rooms/:id/messages/:messageId`                 | PATCH, DELETE      |
 | `rooms/:id/messages/:messageId/reactions`, `/pin` | POST            |
 | `rooms/:id/pins`, `rooms/:id/agents`, `rooms/:id/poll`, `rooms/:id/thinking` | GET / POST / DELETE |
+| `categories`                                    | GET, POST, PATCH `{order}` (admins) |
+| `categories/:id`                                | PATCH `{name}`, DELETE (admins) |
 | `search`, `browse`, `agents`, `people`          | GET                |
 | `stream`                                        | GET (SSE)          |
 

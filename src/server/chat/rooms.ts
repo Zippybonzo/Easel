@@ -3,6 +3,7 @@ import {
   CHANNEL_NAME_MAX,
   CHAT_GROUP_MAX,
   CHAT_TOPIC_MAX,
+  type ChatCategory,
   type ChatMinRole,
   type ChatNotify,
   type ChatPerson,
@@ -30,6 +31,7 @@ import {
   requireRoom,
   roomAccess,
 } from "./access";
+import { canManageCategories, checkCategory, listCategories } from "./categories";
 import { activeWorkspaceMembers, peopleById } from "./directory";
 import { fanOut, hydrate, insertMessage, joinRoomRow, roomMemberIds } from "./messages";
 import { kickFromRoom, later, publishRoomsChanged, publishToRoom } from "./realtime";
@@ -102,6 +104,7 @@ function summary(
     teamspaceId: room.teamspace_id,
     teamspaceLevel: room.teamspace_level,
     postPolicy: room.post_policy,
+    categoryId: room.kind === "channel" ? room.category_id : null,
     members: extra.members,
     memberCount: extra.memberCount,
     joined: !!m,
@@ -123,6 +126,9 @@ function summary(
 /** The rooms this person belongs to (and can still see), with unread and mention counts. */
 export async function listRooms(ctx: ChatCtx): Promise<{
   rooms: ChatRoomSummary[];
+  categories: ChatCategory[];
+  /** May this person arrange the workspace's channel categories? */
+  canManageCategories: boolean;
 }> {
   const rows = await all<JoinedRow>(
     `SELECT ${ROOM_COLUMNS}, m.role AS m_role, m.last_read_seq, m.notify, m.hidden, m.joined_at,
@@ -152,8 +158,13 @@ export async function listRooms(ctx: ChatCtx): Promise<{
   ]);
   const shown = new Set<string>();
   for (const list of members.values()) for (const id of list.slice(0, SHOWN_MEMBERS)) shown.add(id);
-  const people = await peopleById(shown);
+  const [people, categories] = await Promise.all([
+    peopleById(shown),
+    listCategories(ctx.workspaceId),
+  ]);
   return {
+    categories,
+    canManageCategories: canManageCategories(ctx),
     rooms: visible.map(({ row, access }) =>
       summary(row, access, {
         memberCount: row.member_count,
@@ -214,6 +225,7 @@ export async function roomThinking(ctx: ChatCtx, roomId: string): Promise<ChatTh
 /** Public channels this person can find (Browse channels), joined or not. */
 export async function browseChannels(ctx: ChatCtx): Promise<{
   channels: (ChatRoomSummary & { preview: string | null })[];
+  categories: ChatCategory[];
 }> {
   const rows = await all<RoomRow & { member_count: number; joined: number }>(
     `SELECT ${ROOM_COLUMNS},
@@ -246,7 +258,7 @@ export async function browseChannels(ctx: ChatCtx): Promise<{
       preview: null,
     });
   }
-  return { channels: out };
+  return { channels: out, categories: await listCategories(ctx.workspaceId) };
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -261,6 +273,7 @@ export type ChannelInput = {
   teamspaceId?: string | null;
   teamspaceLevel?: ChatTeamspaceLevel | null;
   postPolicy?: ChatPostPolicy;
+  categoryId?: string | null;
   members?: string[];
 };
 
@@ -292,6 +305,7 @@ const cleanTopic = (topic: string | null | undefined) => {
 export async function createChannel(ctx: ChatCtx, input: ChannelInput): Promise<ChatRoomSummary> {
   await checkGates(ctx, input);
   const name = cleanName(input.name);
+  const categoryId = await checkCategory(ctx, input.categoryId ?? null);
   const id = newId();
   const now = nowIso();
   const db = raw();
@@ -304,8 +318,8 @@ export async function createChannel(ctx: ChatCtx, input: ChannelInput): Promise<
     await db.batch([
       db
         .prepare(
-          `INSERT INTO chat_rooms (id, workspace_id, kind, name, topic, icon, visibility, min_role, teamspace_id, teamspace_level, post_policy, created_by, created_at, updated_at)
-           VALUES (?, ?, 'channel', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          `INSERT INTO chat_rooms (id, workspace_id, kind, name, topic, icon, visibility, min_role, teamspace_id, teamspace_level, post_policy, category_id, created_by, created_at, updated_at)
+           VALUES (?, ?, 'channel', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         )
         .bind(
           id,
@@ -318,6 +332,7 @@ export async function createChannel(ctx: ChatCtx, input: ChannelInput): Promise<
           input.teamspaceId ?? null,
           input.teamspaceId ? (input.teamspaceLevel ?? "view") : null,
           input.postPolicy ?? "everyone",
+          categoryId,
           ctx.user.id,
           now,
           now,
@@ -507,6 +522,11 @@ export async function updateRoom(
     if (patch.postPolicy) {
       sets.push("post_policy = ?");
       params.push(patch.postPolicy);
+    }
+    // Moving between categories is quiet: no line in the room, it only changes the sidebar.
+    if (patch.categoryId !== undefined) {
+      sets.push("category_id = ?");
+      params.push(await checkCategory(ctx, patch.categoryId));
     }
   }
   if (sets.length) {

@@ -14,6 +14,7 @@ import { useMailUnread } from "@/ui/mail/unread";
 import { SidebarViewItem } from "@/database/ui/sidebar-view-item";
 import { cn } from "@/lib/cn";
 import { apiGet, apiPatch, apiPost } from "@/lib/fetcher";
+import { newId } from "@/lib/ids";
 import { INBOX_PANEL_ID } from "@/lib/inbox";
 import { formatCombo } from "@/lib/keyboard";
 import type { MenuInput } from "@/lib/menu-entries";
@@ -21,12 +22,14 @@ import { pageTitleText } from "@/lib/page-title";
 import { isWorkspaceHome, isWorkspaceScreen, workspacePath } from "@/lib/paths";
 import {
   CHAT_PRESET_ID,
+  type CustomSection,
   DEFAULT_PRESET_ID,
   MAX_RECENTS,
   type SidebarItemId,
   type SidebarPreset,
   type SidebarSectionId,
   activePreset,
+  addCustomSection,
   addedTarget,
   defaultItems,
   isBuiltIn,
@@ -34,6 +37,7 @@ import {
   moveId,
   newPresetId,
   orderTeamspaces,
+  removeCustomSection,
   removeItem,
   visibleItems,
 } from "@/lib/sidebar-prefs";
@@ -71,6 +75,7 @@ import {
   Settings,
   Settings2,
   SquarePen,
+  Tag,
   Trash2,
   UserPlus,
   X,
@@ -133,6 +138,30 @@ const shortcutLabel = (s: Shortcut) =>
 import { Button } from "../button";
 import { EMPTY_SEARCH, searchQueryString } from "../search/search-params";
 import {
+  SECTIONS_KEY,
+  addButtonClass,
+  navRowClass,
+  readJson,
+  rowClass,
+  useDisclosure,
+} from "./sidebar-bits";
+import {
+  ChannelRows,
+  ChatSidebarProvider,
+  ConversationRows,
+  CustomSectionRows,
+  PlacedChatRows,
+  SidebarSectionDialogs,
+  customSectionEntries,
+  newSectionEntry,
+  openAddToSection,
+  useChannelCount,
+  useChatDragging,
+  useChatDrop,
+  useChatSidebarValue,
+  useConversationCount,
+} from "./sidebar-chat";
+import {
   DropIndicator,
   type MoveTarget,
   SidebarDndProvider,
@@ -168,7 +197,6 @@ const WIDTH_KEY = "easel-sidebar-width";
 const PEEK_CLOSE_DELAY = 220;
 const INDENT_BASE = 4;
 const INDENT_STEP = 12;
-const SECTIONS_KEY = "easel-sidebar-sections";
 const EXPANDED_KEY = "easel-sidebar-expanded";
 const PAGE_PATH = /^\/([0-9A-HJKMNP-TV-Z]{26})(?:\/|$)/;
 
@@ -200,12 +228,6 @@ const requestBase = (container: Container) =>
 type Notify = ReturnType<typeof useToast>["toast"];
 type Teamspace = SidebarTeamspace;
 type MetaPatch = { title?: string; icon?: unknown; firstLine?: string };
-
-// easel-press, not easel-hover: it eases opacity too, so the row's "…" and "+" fade in.
-const addButtonClass =
-  "easel-press flex h-6 w-6 shrink-0 items-center justify-center rounded-[4px] text-[var(--text-tertiary)] opacity-0 hover:bg-[var(--bg-active)] hover:text-[var(--text-secondary)] focus-visible:opacity-100 group-hover:opacity-100 group-focus-within:opacity-100 data-[state=open]:opacity-100 [@media(pointer:coarse)]:opacity-100";
-
-const rowClass = "easel-sidebar-row easel-hover relative flex min-w-0 items-center rounded-[6px]";
 
 const TOGGLE_ALL = "easel:sidebar-toggle-all";
 const EXPAND_ALL_DEPTH = 3;
@@ -329,54 +351,6 @@ function useNavigateTo() {
     },
     [store],
   );
-}
-
-function readJson<T>(key: string, fallback: T): T {
-  try {
-    const raw = readStorage(key);
-    return raw ? (JSON.parse(raw) as T) : fallback;
-  } catch {
-    return fallback;
-  }
-}
-
-function useDisclosure(key: string, fallback = true) {
-  const [open, setOpenState] = useState(fallback);
-  const [animate, setAnimate] = useState(false);
-  const openRef = useRef(open);
-  openRef.current = open;
-  const fallbackRef = useRef(fallback);
-
-  useLayoutEffect(() => {
-    const stored = readJson<Record<string, boolean>>(SECTIONS_KEY, {})[key];
-    if (typeof stored === "boolean") setOpenState(stored);
-  }, [key]);
-
-  // Changing a section's default in Sidebar settings applies to the live section at once.
-  useEffect(() => {
-    if (fallbackRef.current === fallback) return;
-    fallbackRef.current = fallback;
-    setAnimate(true);
-    setOpenState(fallback);
-    const all = readJson<Record<string, boolean>>(SECTIONS_KEY, {});
-    delete all[key];
-    writeStorage(SECTIONS_KEY, JSON.stringify(all));
-  }, [fallback, key]);
-
-  const setOpen = useCallback(
-    (next: boolean | ((prev: boolean) => boolean)) => {
-      const value = typeof next === "function" ? next(openRef.current) : next;
-      setAnimate(true);
-      setOpenState(value);
-      const all = readJson<Record<string, boolean>>(SECTIONS_KEY, {});
-      if (all[key] === value) return;
-      all[key] = value;
-      writeStorage(SECTIONS_KEY, JSON.stringify(all));
-    },
-    [key],
-  );
-
-  return [open, setOpen, animate] as const;
 }
 
 const expandedIds = () => new Set(readJson<string[]>(EXPANDED_KEY, []));
@@ -1040,6 +1014,11 @@ export const Sidebar = memo(function Sidebar({
   ];
 
   const startsCollapsed = (id: SidebarSectionId) => prefs.collapsedByDefault.includes(id);
+  // Conversations put in Favourites keep it on screen even with no favourite pages, and while
+  // one is being dragged it appears so it can be dropped on.
+  const chatSidebar = useChatSidebarValue({ prefs, items, teamspaces: data.teamspaces });
+  const favoriteRooms = chatSidebar.placed.get("favorites")?.length ?? 0;
+  const chatDragging = useChatDragging();
   // The Agents section (Easel Agent and custom agents) exists whenever either is on.
   const aiHub = ai.can("agent") || ai.can("customAgents");
   const canChat = ai.can("agent") && !guest;
@@ -1062,6 +1041,17 @@ export const Sidebar = memo(function Sidebar({
           toast={toast}
         />
       );
+    if (id.startsWith("section:")) {
+      const section = prefs.customSections.find((s) => s.id === addedTarget(id));
+      return section ? (
+        <CustomSectionView
+          key={id}
+          section={section}
+          known={known}
+          defaultOpen={!startsCollapsed(id as SidebarSectionId)}
+        />
+      ) : null;
+    }
     if (id.startsWith("teamspace:")) {
       const ts = data.teamspaces.find((t) => t.id === addedTarget(id));
       if (!ts) return null;
@@ -1072,9 +1062,12 @@ export const Sidebar = memo(function Sidebar({
           id={id as `teamspace:${string}`}
           title={ts.name}
           container={container}
+          chatDrop={id}
           onCreatePage={() => createPage(container)}
           onCreateDatabase={() => createDatabase(container)}
+          extraEntries={[newSectionEntry]}
         >
+          <PlacedChatRows section={id} />
           {ts.pages.length ? (
             <TreeList
               nodes={ts.pages}
@@ -1271,13 +1264,15 @@ export const Sidebar = memo(function Sidebar({
       case "favorites":
         return (
           <Fragment key={id}>
-            {data.favorites.length ? (
+            {data.favorites.length || favoriteRooms || chatDragging ? (
               <Section
                 id="favorites"
                 title="Favourites"
-                count={prefs.showCounts ? data.favorites.length : undefined}
+                count={prefs.showCounts ? data.favorites.length + favoriteRooms : undefined}
                 defaultOpen={!startsCollapsed("favorites")}
+                chatDrop="favorites"
               >
+                <PlacedChatRows section="favorites" />
                 <TreeList nodes={data.favorites} depth={0} onRefresh={refresh} toast={toast} />
               </Section>
             ) : null}
@@ -1608,231 +1603,243 @@ export const Sidebar = memo(function Sidebar({
 
   return (
     <SidebarDndProvider onMoved={refresh}>
-      <ActivePathContext.Provider value={pathStore}>
-        {peekable ? (
-          <div
-            className="fixed left-0 top-0 z-30 h-full w-3"
-            onMouseEnter={openPeek}
-            onMouseLeave={closePeek}
-            aria-hidden
-          />
-        ) : null}
-        <aside
-          ref={asideRef}
-          data-density={prefs.density}
-          data-guides={prefs.indentGuides || undefined}
-          // Collapsed and not peeking: sidebar.css times the way out (it slides away whole).
-          data-away={(!mobile && collapsed && !peeking) || undefined}
-          onMouseEnter={peekable ? openPeek : undefined}
-          onMouseLeave={collapsed && !mobile ? closePeek : undefined}
-          className={cn(
-            "easel-sidebar relative z-30 flex h-full shrink-0 flex-col bg-[var(--bg-sidebar)] text-[14px]",
-            // The drawer leaves quicker than it arrives, with the backdrop (.easel-drawer timing).
-            mobile &&
-              (mobileOpen
-                ? "transition-transform duration-(--dur-panel) ease-(--ease-spatial)"
-                : "transition-transform duration-(--dur-modal-out) ease-(--ease-exit)"),
-            !mobile && animate && !resizing && "easel-sidebar-motion",
-            mobile && "easel-touch-scroll fixed inset-y-0 left-0 z-50",
-            mobile && !mobileOpen && "-translate-x-full",
-          )}
-          style={
-            mobile
-              ? {
-                  width: "min(86vw, 320px)",
-                  height: "100%",
-                  paddingTop: "var(--safe-top)",
-                  paddingBottom: "var(--safe-bottom)",
-                  boxShadow: mobileOpen ? "var(--shadow-popover)" : undefined,
-                  visibility: mobileOpen ? "visible" : "hidden",
-                  // Tailwind's -translate-x-full sets `translate`, not `transform`.
-                  transitionProperty: "translate, visibility",
+      <ChatSidebarProvider value={chatSidebar}>
+        <ActivePathContext.Provider value={pathStore}>
+          {peekable ? (
+            <div
+              className="fixed left-0 top-0 z-30 h-full w-3"
+              onMouseEnter={openPeek}
+              onMouseLeave={closePeek}
+              aria-hidden
+            />
+          ) : null}
+          <aside
+            ref={asideRef}
+            data-density={prefs.density}
+            data-guides={prefs.indentGuides || undefined}
+            // Collapsed and not peeking: sidebar.css times the way out (it slides away whole).
+            data-away={(!mobile && collapsed && !peeking) || undefined}
+            onMouseEnter={peekable ? openPeek : undefined}
+            onMouseLeave={collapsed && !mobile ? closePeek : undefined}
+            className={cn(
+              "easel-sidebar relative z-30 flex h-full shrink-0 flex-col bg-[var(--bg-sidebar)] text-[14px]",
+              // The drawer leaves quicker than it arrives, with the backdrop (.easel-drawer timing).
+              mobile &&
+                (mobileOpen
+                  ? "transition-transform duration-(--dur-panel) ease-(--ease-spatial)"
+                  : "transition-transform duration-(--dur-modal-out) ease-(--ease-exit)"),
+              !mobile && animate && !resizing && "easel-sidebar-motion",
+              mobile && "easel-touch-scroll fixed inset-y-0 left-0 z-50",
+              mobile && !mobileOpen && "-translate-x-full",
+            )}
+            style={
+              mobile
+                ? {
+                    width: "min(86vw, 320px)",
+                    height: "100%",
+                    paddingTop: "var(--safe-top)",
+                    paddingBottom: "var(--safe-bottom)",
+                    boxShadow: mobileOpen ? "var(--shadow-popover)" : undefined,
+                    visibility: mobileOpen ? "visible" : "hidden",
+                    // Tailwind's -translate-x-full sets `translate`, not `transform`.
+                    transitionProperty: "translate, visibility",
+                  }
+                : {
+                    width,
+                    // Collapsed, the sidebar leaves the layout (negative margin) and floats back
+                    // over the page when peeking.
+                    marginLeft: collapsed ? "calc(var(--sidebar-width) * -1)" : floating ? 8 : 0,
+                    transform: collapsed && peeking ? "translateX(calc(100% + 8px))" : undefined,
+                    opacity: collapsed && !peeking ? 0 : 1,
+                    visibility: collapsed && !peeking ? "hidden" : "visible",
+                    boxShadow:
+                      (collapsed && peeking) || (floating && !collapsed)
+                        ? "var(--shadow-popover)"
+                        : undefined,
+                    height: collapsed || floating ? "calc(100% - 16px)" : "100%",
+                    marginTop: collapsed || floating ? 8 : 0,
+                    borderRadius: collapsed || floating ? 12 : 0,
+                  }
+            }
+            aria-hidden={!visible}
+            {...(mobile ? { role: "dialog", "aria-modal": true, "aria-label": "Navigation" } : {})}
+          >
+            <div className="easel-sidebar-header shrink-0">
+              <div className="flex h-[var(--topbar-height)] items-center gap-1 px-2">
+                {mobile ? (
+                  <>
+                    <span className="flex-1" />
+                    {newButton}
+                    <HeaderButton label="Close navigation" onClick={onMobileClose} size="touch">
+                      <X size={16} />
+                    </HeaderButton>
+                  </>
+                ) : (
+                  <>
+                    <HeaderButton
+                      label={collapsed ? "Keep sidebar open" : "Close sidebar"}
+                      shortcut="mod+\\"
+                      onClick={() => onCollapsedChange(!collapsed)}
+                    >
+                      {collapsed ? <ChevronsRight size={16} /> : <PanelLeft size={16} />}
+                    </HeaderButton>
+                    <span className="flex-1" />
+                    {newButton}
+                  </>
+                )}
+              </div>
+              <div className="px-2 pb-1.5" data-tour="search">
+                <button
+                  type="button"
+                  onClick={onOpenSearch}
+                  className="easel-sidebar-search easel-press"
+                >
+                  <Search size={15} className="shrink-0" />
+                  <span className="min-w-0 flex-1 truncate text-left">Search</span>
+                  {mobile ? null : <kbd>{formatCombo("mod+k")}</kbd>}
+                </button>
+              </div>
+              <LayoutTabs
+                presets={
+                  chatOn ? prefs.presets : prefs.presets.filter((p) => p.id !== CHAT_PRESET_ID)
                 }
-              : {
-                  width,
-                  // Collapsed, the sidebar leaves the layout (negative margin) and floats back
-                  // over the page when peeking.
-                  marginLeft: collapsed ? "calc(var(--sidebar-width) * -1)" : floating ? 8 : 0,
-                  transform: collapsed && peeking ? "translateX(calc(100% + 8px))" : undefined,
-                  opacity: collapsed && !peeking ? 0 : 1,
-                  visibility: collapsed && !peeking ? "hidden" : "visible",
-                  boxShadow:
-                    (collapsed && peeking) || (floating && !collapsed)
-                      ? "var(--shadow-popover)"
-                      : undefined,
-                  height: collapsed || floating ? "calc(100% - 16px)" : "100%",
-                  marginTop: collapsed || floating ? 8 : 0,
-                  borderRadius: collapsed || floating ? 12 : 0,
-                }
-          }
-          aria-hidden={!visible}
-          {...(mobile ? { role: "dialog", "aria-modal": true, "aria-label": "Navigation" } : {})}
-        >
-          <div className="easel-sidebar-header shrink-0">
-            <div className="flex h-[var(--topbar-height)] items-center gap-1 px-2">
-              {mobile ? (
-                <>
-                  <span className="flex-1" />
-                  {newButton}
-                  <HeaderButton label="Close navigation" onClick={onMobileClose} size="touch">
-                    <X size={16} />
-                  </HeaderButton>
-                </>
+                activeId={preset.id}
+                onSelect={(activePresetId) => {
+                  setChatOverride(false);
+                  updatePrefs({ activePresetId });
+                }}
+                onNew={newLayout}
+                onEdit={(activePresetId) => {
+                  setChatOverride(false);
+                  updatePrefs({ activePresetId });
+                  setEditing(true);
+                }}
+                onDuplicate={duplicateLayout}
+                onDelete={deleteLayout}
+              />
+            </div>
+
+            <div
+              ref={scrollRef}
+              className="easel-sidebar-list easel-scroll easel-scroll-hover flex flex-1 flex-col overflow-y-auto px-2 pt-1.5"
+            >
+              {editing ? (
+                <LayoutEditor
+                  preset={preset}
+                  teamspaces={data.teamspaces}
+                  customSections={prefs.customSections}
+                  known={known}
+                  available={available}
+                />
               ) : (
                 <>
-                  <HeaderButton
-                    label={collapsed ? "Keep sidebar open" : "Close sidebar"}
-                    shortcut="mod+\\"
-                    onClick={() => onCollapsedChange(!collapsed)}
-                  >
-                    {collapsed ? <ChevronsRight size={16} /> : <PanelLeft size={16} />}
-                  </HeaderButton>
-                  <span className="flex-1" />
-                  {newButton}
+                  {bodyGroups.map((group) =>
+                    group.kind === "nav" ? (
+                      <div
+                        key={group.ids.join()}
+                        className="easel-sidebar-navgroup flex flex-col gap-px"
+                      >
+                        {group.ids.map(renderItem)}
+                      </div>
+                    ) : (
+                      renderItem(group.ids[0]!)
+                    ),
+                  )}
+                  {groups.length ? null : (
+                    <div className="px-2 py-6 text-center text-[12px] text-[var(--text-tertiary)]">
+                      This layout is empty.{" "}
+                      <button
+                        type="button"
+                        className="underline decoration-[var(--border-strong)] underline-offset-2 hover:text-[var(--text-secondary)]"
+                        onClick={() => setEditing(true)}
+                      >
+                        Edit layout
+                      </button>
+                    </div>
+                  )}
                 </>
               )}
             </div>
-            <div className="px-2 pb-1.5" data-tour="search">
-              <button
-                type="button"
-                onClick={onOpenSearch}
-                className="easel-sidebar-search easel-press"
-              >
-                <Search size={15} className="shrink-0" />
-                <span className="min-w-0 flex-1 truncate text-left">Search</span>
-                {mobile ? null : <kbd>{formatCombo("mod+k")}</kbd>}
-              </button>
-            </div>
-            <LayoutTabs
-              presets={
-                chatOn ? prefs.presets : prefs.presets.filter((p) => p.id !== CHAT_PRESET_ID)
-              }
-              activeId={preset.id}
-              onSelect={(activePresetId) => {
-                setChatOverride(false);
-                updatePrefs({ activePresetId });
-              }}
-              onNew={newLayout}
-              onEdit={(activePresetId) => {
-                setChatOverride(false);
-                updatePrefs({ activePresetId });
-                setEditing(true);
-              }}
-              onDuplicate={duplicateLayout}
-              onDelete={deleteLayout}
-            />
-          </div>
 
-          <div
-            ref={scrollRef}
-            className="easel-sidebar-list easel-scroll easel-scroll-hover flex flex-1 flex-col overflow-y-auto px-2 pt-1.5"
-          >
-            {editing ? (
-              <LayoutEditor
-                preset={preset}
-                teamspaces={data.teamspaces}
-                known={known}
-                available={available}
-              />
-            ) : (
-              <>
-                {bodyGroups.map((group) =>
-                  group.kind === "nav" ? (
-                    <div
-                      key={group.ids.join()}
-                      className="easel-sidebar-navgroup flex flex-col gap-px"
-                    >
-                      {group.ids.map(renderItem)}
+            <div className="easel-sidebar-dock shrink-0 px-2 pb-2">
+              {editing ? (
+                <Button variant="primary" className="w-full" onClick={() => setEditing(false)}>
+                  Done
+                </Button>
+              ) : (
+                <>
+                  <GettingStarted
+                    initial={tree.onboarding}
+                    onCloseDrawer={mobile ? onMobileClose : undefined}
+                  />
+                  <div className="easel-sidebar-foot flex flex-col gap-px">
+                    {footRows.map(renderItem)}
+                    <div className="flex items-center gap-1 pt-1">
+                      <WorkspaceContextMenu>
+                        <div className="flex min-w-0 flex-1">
+                          <AccountMenu mobile={mobile} side="top" />
+                        </div>
+                      </WorkspaceContextMenu>
+                      {moreButton}
                     </div>
-                  ) : (
-                    renderItem(group.ids[0]!)
-                  ),
-                )}
-                {groups.length ? null : (
-                  <div className="px-2 py-6 text-center text-[12px] text-[var(--text-tertiary)]">
-                    This layout is empty.{" "}
-                    <button
-                      type="button"
-                      className="underline decoration-[var(--border-strong)] underline-offset-2 hover:text-[var(--text-secondary)]"
-                      onClick={() => setEditing(true)}
-                    >
-                      Edit layout
-                    </button>
                   </div>
-                )}
-              </>
-            )}
-          </div>
-
-          <div className="easel-sidebar-dock shrink-0 px-2 pb-2">
-            {editing ? (
-              <Button variant="primary" className="w-full" onClick={() => setEditing(false)}>
-                Done
-              </Button>
-            ) : (
-              <>
-                <GettingStarted
-                  initial={tree.onboarding}
-                  onCloseDrawer={mobile ? onMobileClose : undefined}
-                />
-                <div className="easel-sidebar-foot flex flex-col gap-px">
-                  {footRows.map(renderItem)}
-                  <div className="flex items-center gap-1 pt-1">
-                    <WorkspaceContextMenu>
-                      <div className="flex min-w-0 flex-1">
-                        <AccountMenu mobile={mobile} side="top" />
-                      </div>
-                    </WorkspaceContextMenu>
-                    {moreButton}
-                  </div>
-                </div>
-              </>
-            )}
-          </div>
-
-          {mobile ? null : (
-            <div
-              onPointerDown={startResize}
-              onDoubleClick={resetWidth}
-              onKeyDown={(e) => {
-                if (e.key === "ArrowLeft") commitWidth(widthRef.current - 16);
-                if (e.key === "ArrowRight") commitWidth(widthRef.current + 16);
-              }}
-              className="group absolute right-0 top-0 h-full w-2 translate-x-1 cursor-col-resize"
-              role="separator"
-              aria-orientation="vertical"
-              aria-label="Resize sidebar"
-              aria-valuenow={width}
-              aria-valuemin={MIN_WIDTH}
-              aria-valuemax={MAX_WIDTH}
-              tabIndex={0}
-            >
-              <span className="easel-sidebar-resize-line" />
+                </>
+              )}
             </div>
-          )}
-          <TemplatesHost />
-          <DatabaseTemplatesHost />
-          <MoveToHost />
-          <TeamspaceDialogsHost
-            pagesFor={(id) => data.teamspaces.find((ts) => ts.id === id)?.pages ?? []}
-            onChanged={refresh}
-          />
-        </aside>
-        {mobile || !inboxMounted ? null : (
-          <ErrorBoundary
-            label="Inbox"
-            resetKey={inboxOpen}
-            fallback={() => <InboxCrash onClose={closeInbox} />}
-          >
-            <InboxPanel
-              open={inboxOpen}
-              onClose={closeInbox}
-              triggerRef={inboxButtonRef}
-              floating={!mobile && ((floating && !collapsed) || (collapsed && peeking))}
+
+            {mobile ? null : (
+              <div
+                onPointerDown={startResize}
+                onDoubleClick={resetWidth}
+                onKeyDown={(e) => {
+                  if (e.key === "ArrowLeft") commitWidth(widthRef.current - 16);
+                  if (e.key === "ArrowRight") commitWidth(widthRef.current + 16);
+                }}
+                className="group absolute right-0 top-0 h-full w-2 translate-x-1 cursor-col-resize"
+                role="separator"
+                aria-orientation="vertical"
+                aria-label="Resize sidebar"
+                aria-valuenow={width}
+                aria-valuemin={MIN_WIDTH}
+                aria-valuemax={MAX_WIDTH}
+                tabIndex={0}
+              >
+                <span className="easel-sidebar-resize-line" />
+              </div>
+            )}
+            <TemplatesHost />
+            <DatabaseTemplatesHost />
+            <MoveToHost />
+            <SidebarSectionDialogs
+              onCreateSection={(name) => {
+                const id = newId();
+                // Made in the layout on screen (the Chat layout while on chat screens).
+                updatePrefs((prev) => addCustomSection(prev, id, name, viewPrefs.activePresetId));
+                return id;
+              }}
+              onDeleteSection={(id) => updatePrefs((prev) => removeCustomSection(prev, id))}
             />
-          </ErrorBoundary>
-        )}
-      </ActivePathContext.Provider>
+            <TeamspaceDialogsHost
+              pagesFor={(id) => data.teamspaces.find((ts) => ts.id === id)?.pages ?? []}
+              onChanged={refresh}
+            />
+          </aside>
+          {mobile || !inboxMounted ? null : (
+            <ErrorBoundary
+              label="Inbox"
+              resetKey={inboxOpen}
+              fallback={() => <InboxCrash onClose={closeInbox} />}
+            >
+              <InboxPanel
+                open={inboxOpen}
+                onClose={closeInbox}
+                triggerRef={inboxButtonRef}
+                floating={!mobile && ((floating && !collapsed) || (collapsed && peeking))}
+              />
+            </ErrorBoundary>
+          )}
+        </ActivePathContext.Provider>
+      </ChatSidebarProvider>
     </SidebarDndProvider>
   );
 });
@@ -1886,15 +1893,6 @@ function AddMenu({
     </Tooltip>
   );
 }
-
-const navRowClass = (active?: boolean) =>
-  cn(
-    rowClass,
-    "w-full cursor-pointer select-none gap-1.5 px-1 text-left text-[14px] focus-visible:outline-offset-[-2px]",
-    active
-      ? "bg-[var(--sidebar-active)] font-medium text-[var(--text-primary)]"
-      : "text-[var(--sidebar-text)] hover:bg-[var(--sidebar-hover)] data-[state=open]:bg-[var(--sidebar-hover)]",
-  );
 
 function NavBody({
   icon,
@@ -2221,7 +2219,7 @@ function hideSidebarItem(id: SidebarItemId) {
 
 /** Sections whose rows are not pages, so "expand all pages" means nothing there. */
 const flatSection = (id: string) =>
-  id === "recents" || id === "channels" || id === "direct-messages";
+  id === "recents" || id === "channels" || id === "direct-messages" || id.startsWith("section:");
 
 /**
  * Easel Chat's rooms in the sidebar: channels, or DMs and groups. Unread rooms read bold, a
@@ -2238,24 +2236,18 @@ function ChatSection({
   showCounts: boolean;
 }) {
   const chat = useOptionalChat();
-  const pathname = usePathname();
-  const rooms = chat?.rooms;
-  const list = useMemo(() => {
-    const mine = (rooms ?? []).filter((r) =>
-      kind === "channels"
-        ? r.kind === "channel" && r.joined && !r.hidden
-        : r.kind !== "channel" && (!r.hidden || r.unread > 0),
-    );
-    return sortRooms(mine);
-  }, [rooms, kind]);
-  if (!chat) return null;
+  const channelCount = useChannelCount();
+  const conversationCount = useConversationCount();
+  if (!chat?.enabled) return null;
   const channels = kind === "channels";
+  const count = channels ? channelCount : conversationCount;
   return (
     <Section
       id={kind}
       title={channels ? "Channels" : "Direct messages"}
       defaultOpen={defaultOpen}
-      count={showCounts ? list.length : undefined}
+      count={showCounts ? count : undefined}
+      chatDrop={kind}
       onAdd={() => openChatDialog(channels ? "channel" : "message")}
       addLabel={channels ? "New channel" : "New message"}
       extraEntries={[
@@ -2272,33 +2264,17 @@ function ChatSection({
               icon: <MessageSquarePlus size={15} />,
               onSelect: () => openChatDialog("message"),
             },
+        channels &&
+          chat.canManageCategories && {
+            type: "item",
+            label: "Manage categories",
+            icon: <Tag size={15} />,
+            onSelect: () => openChatDialog("categories"),
+          },
+        newSectionEntry,
       ]}
     >
-      {list.map((room) => {
-        const href = chat.href(room.id);
-        const active = pathname === href || pathname.startsWith(`${href}/`);
-        const unread = room.unread > 0 && room.notify !== "none";
-        return (
-          <Link
-            key={room.id}
-            href={href}
-            prefetch={false}
-            aria-current={active ? "page" : undefined}
-            className={cn(
-              "group easel-sidebar-chat-row",
-              navRowClass(active),
-              unread && !active && "is-unread",
-              room.notify === "none" && !unread && "is-muted",
-            )}
-          >
-            <span className="flex h-5 w-5 shrink-0 items-center justify-center">
-              <RoomIcon room={room} size={channels ? 15 : 14} />
-            </span>
-            <span className="min-w-0 flex-1 truncate">{roomLabel(room)}</span>
-            <CountPill count={room.mentions} className="mr-1" />
-          </Link>
-        );
-      })}
+      {channels ? <ChannelRows /> : <ConversationRows />}
       {channels ? (
         <SidebarRow
           icon={<Plus size={15} />}
@@ -2306,7 +2282,7 @@ function ChatSection({
           muted
           onClick={() => openChatDialog("browse")}
         />
-      ) : !list.length ? (
+      ) : !count ? (
         <SidebarRow
           icon={<MessageSquarePlus size={15} />}
           label="New message"
@@ -2314,6 +2290,38 @@ function ChatSection({
           onClick={() => openChatDialog("message")}
         />
       ) : null}
+    </Section>
+  );
+}
+
+/**
+ * A section of the person's own: conversations put there and page shortcuts, in their order.
+ * Dropping a conversation on its heading moves it in.
+ */
+function CustomSectionView({
+  section,
+  known,
+  defaultOpen,
+}: {
+  section: CustomSection;
+  known: (id: string) => SidebarNode | null;
+  defaultOpen: boolean;
+}) {
+  const key = `section:${section.id}` as const;
+  return (
+    <Section
+      id={key}
+      title={section.name}
+      defaultOpen={defaultOpen}
+      chatDrop={key}
+      onAdd={() => openAddToSection(section)}
+      addLabel={`Add to ${section.name}`}
+      extraEntries={customSectionEntries(section)}
+    >
+      <CustomSectionRows
+        section={section}
+        renderPage={(pageId) => <PageShortcut pageId={pageId} known={known} />}
+      />
     </Section>
   );
 }
@@ -2330,8 +2338,9 @@ function Section({
   extraEntries,
   onAdd,
   addLabel,
+  chatDrop,
 }: {
-  id: SidebarSectionId | "shortcuts" | `teamspace:${string}`;
+  id: SidebarSectionId | "shortcuts" | `teamspace:${string}` | `section:${string}`;
   title: string;
   children: React.ReactNode;
   container?: Container;
@@ -2342,9 +2351,12 @@ function Section({
   extraEntries?: MenuInput[];
   onAdd?: () => void;
   addLabel?: string;
+  /** Conversations dragged onto the heading are put in this section (its placement key). */
+  chatDrop?: string;
 }) {
   const [open, setOpen, animate] = useDisclosure(`section:${id}`, defaultOpen);
   const { draggingId, overId, zone, hover, leave, drop } = useSidebarDnd();
+  const chatTarget = useChatDrop(chatDrop ?? "", () => setOpen(true));
   const headerId = `section:${title}`;
   const active = overId === headerId;
   const fromTemplate =
@@ -2430,19 +2442,23 @@ function Section({
               className={cn(
                 "group easel-hover flex h-[26px] items-center gap-0.5 rounded-[6px] pl-2 pr-1 hover:bg-[var(--sidebar-hover)] data-[state=open]:bg-[var(--sidebar-hover)]",
                 insideClass(active, zone),
+                chatTarget.over && "is-chat-drop",
               )}
-              onDragOver={
-                container && draggingId
-                  ? (e) => {
-                      e.preventDefault();
-                      hover(headerId, "inside");
-                    }
-                  : undefined
-              }
-              onDragLeave={() => leave(headerId)}
+              onDragOver={(e) => {
+                if (chatDrop) chatTarget.handlers.onDragOver(e);
+                if (e.defaultPrevented || !container || !draggingId) return;
+                e.preventDefault();
+                hover(headerId, "inside");
+              }}
+              onDragLeave={() => {
+                chatTarget.handlers.onDragLeave();
+                leave(headerId);
+              }}
               onDrop={
-                container
+                container || chatDrop
                   ? (e) => {
+                      if (chatDrop) chatTarget.handlers.onDrop(e);
+                      if (e.defaultPrevented || !container) return;
                       e.preventDefault();
                       setOpen(true);
                       void drop({ ...container, index: 0 });
@@ -2689,6 +2705,7 @@ function TeamspaceRow({
   const isOver = overId === headerId;
   const container: Container = { parentType: "teamspace", parentId: ts.id };
   const section = `teamspaces:${ts.id}`;
+  const chatTarget = useChatDrop(`teamspace:${ts.id}`, () => setOpen(true));
   const href = teamspaceHref(workspace.slug, ts);
   const active = useIsActivePath(href);
   const prefetch = usePrefetchOnIntent(href);
@@ -2740,6 +2757,11 @@ function TeamspaceRow({
               }}
               onDragEnd={drag.end}
               onDragOver={(e) => {
+                chatTarget.handlers.onDragOver(e);
+                if (e.defaultPrevented) {
+                  spring.arm(!open);
+                  return;
+                }
                 if (drag.dragging) {
                   if (drag.dragging === ts.id || !rowRef.current) return;
                   e.preventDefault();
@@ -2753,12 +2775,15 @@ function TeamspaceRow({
                 spring.arm(!open);
               }}
               onDragLeave={(e) => {
+                chatTarget.handlers.onDragLeave();
                 leave(headerId);
                 if (leftElement(e, rowRef.current)) spring.cancel();
               }}
               onDrop={(e) => {
-                e.preventDefault();
+                chatTarget.handlers.onDrop(e);
                 spring.cancel();
+                if (e.defaultPrevented) return;
+                e.preventDefault();
                 if (drag.dragging) {
                   drag.drop(ts.id);
                   return;
@@ -2776,6 +2801,7 @@ function TeamspaceRow({
                   : "hover:bg-[var(--sidebar-hover)] data-[state=open]:bg-[var(--sidebar-hover)]",
                 drag.dragging === ts.id && "opacity-40",
                 insideClass(isOver, zone),
+                chatTarget.over && "is-chat-drop",
               )}
               style={{ paddingLeft: INDENT_BASE }}
             >
@@ -2861,6 +2887,7 @@ function TeamspaceRow({
               className="easel-sidebar-children mt-px flex flex-col gap-px"
               style={guideStyle(INDENT_BASE)}
             >
+              <PlacedChatRows section={`teamspace:${ts.id}`} indent={INDENT_BASE + INDENT_STEP} />
               {ts.pages.length ? (
                 <TreeList
                   nodes={ts.pages}
