@@ -1,8 +1,16 @@
 "use client";
 
-import { ApiError, apiDelete, apiGet, apiPost } from "@/lib/fetcher";
+import {
+  type CustomEmoji,
+  EMOJI_ACCEPT,
+  EMOJI_NAME,
+  addCustomEmoji,
+  emojiFileProblem,
+  suggestEmojiName,
+  typedEmojiName,
+} from "@/lib/custom-emoji";
+import { ApiError, apiDelete, apiGet } from "@/lib/fetcher";
 import { relativeTime } from "@/lib/time";
-import { uploadFile } from "@/lib/upload";
 import { Button } from "@/ui/button";
 import { useConfirm } from "@/ui/confirm";
 import { Search, Smile, Trash2, Upload } from "@/ui/icons";
@@ -19,23 +27,7 @@ import {
   rowDangerActionClass,
 } from "./primitives";
 
-export type CustomEmoji = {
-  id: string;
-  name: string;
-  fileId: string;
-  createdBy: { id: string; name: string } | null;
-  createdAt: string;
-};
-
-const MAX_BYTES = 1024 * 1024;
-
-const suggestName = (fileName: string) =>
-  fileName
-    .replace(/\.[^.]+$/, "")
-    .toLowerCase()
-    .replace(/[\s.]+/g, "_")
-    .replace(/[^a-z0-9_-]/g, "")
-    .slice(0, 32);
+export type { CustomEmoji };
 
 export function EmojiSettings() {
   const { toast } = useToast();
@@ -59,29 +51,24 @@ export function EmojiSettings() {
 
   const pick = (file: File | undefined) => {
     if (!file) return;
-    if (!file.type.startsWith("image/")) {
-      toast("Choose an image file", { tone: "error" });
-      return;
-    }
-    if (file.size > MAX_BYTES) {
-      toast("Emoji images can be up to 1 MB", { tone: "error" });
+    const problem = emojiFileProblem(file);
+    if (problem) {
+      toast(problem, { tone: "error" });
       return;
     }
     setPending({ file, preview: URL.createObjectURL(file) });
-    setName(suggestName(file.name));
+    setName(suggestEmojiName(file.name));
   };
 
   const save = async () => {
     if (!pending) return;
     setSaving(true);
     try {
-      const fileId = await uploadFile(pending.file);
-      const res = await apiPost<{ emoji: CustomEmoji }>("/api/workspace/emoji", { name, fileId });
-      setEmoji((prev) => [...(prev ?? []), res.emoji].sort((a, b) => a.name.localeCompare(b.name)));
+      const added = await addCustomEmoji(pending.file, name);
+      setEmoji((prev) => [...(prev ?? []), added].sort((a, b) => a.name.localeCompare(b.name)));
       setPending(null);
       setName("");
-      window.dispatchEvent(new Event("easel:custom-emoji-changed"));
-      toast(`:${res.emoji.name}: added`);
+      toast(`:${added.name}: added`);
     } catch (e) {
       toast(e instanceof ApiError ? e.message : "Could not add the emoji", { tone: "error" });
     } finally {
@@ -134,7 +121,7 @@ export function EmojiSettings() {
             <input
               ref={fileRef}
               type="file"
-              accept="image/png,image/gif,image/jpeg,image/webp"
+              accept={EMOJI_ACCEPT}
               className="hidden"
               onChange={(e) => {
                 pick(e.target.files?.[0]);
@@ -159,9 +146,7 @@ export function EmojiSettings() {
                     aria-label="Emoji name"
                     value={name}
                     maxLength={32}
-                    onChange={(e) =>
-                      setName(e.target.value.toLowerCase().replace(/[^a-z0-9_-]/g, "_"))
-                    }
+                    onChange={(e) => setName(typedEmojiName(e.target.value))}
                     className="min-w-0 flex-1 bg-transparent outline-none"
                   />
                   <span className="text-[var(--text-tertiary)]" aria-hidden>
@@ -181,7 +166,7 @@ export function EmojiSettings() {
                   variant="primary"
                   type="submit"
                   loading={saving}
-                  disabled={name.length < 2}
+                  disabled={!EMOJI_NAME.test(name)}
                 >
                   Add emoji
                 </Button>

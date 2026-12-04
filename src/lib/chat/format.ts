@@ -14,6 +14,81 @@ export const MENTION_TOKEN = /<(@agent:|@page:|@|#|!)([A-Za-z0-9_-]{1,40})>/g;
 export const CUSTOM_EMOJI_TOKEN = /<:([A-Za-z0-9_+-]{1,32}):([A-Za-z0-9_-]{8,40})>/g;
 /** An icon from Easel's icon set, optionally coloured: `<icon:Rocket>`, `<icon:Rocket:blue>`. */
 export const ICON_TOKEN = /<icon:([A-Za-z0-9-]{1,48})(?::([a-z]{1,12}))?>/g;
+/**
+ * A GIF from GIPHY or Tenor: `<gif:480x270:https://media.giphy.com/…>`. The size is the
+ * picture's own, so a room can hold its space before it loads and the scroll doesn't jump.
+ */
+export const GIF_TOKEN = /<gif:(\d{1,5})x(\d{1,5}):(https:\/\/[^\s<>]{1,500})>/g;
+
+/**
+ * Where a GIF may come from. Browsers never fetch these themselves (pictures go through
+ * `/api/chat/gifs/media`), but the server, the proxy and the renderer all refuse anything else,
+ * so a hand-typed token can't make Easel fetch or show an arbitrary URL.
+ */
+const GIF_HOSTS = new Set([
+  "media.giphy.com",
+  "media0.giphy.com",
+  "media1.giphy.com",
+  "media2.giphy.com",
+  "media3.giphy.com",
+  "media4.giphy.com",
+  "i.giphy.com",
+  "media.tenor.com",
+  "c.tenor.com",
+]);
+
+export function gifHostAllowed(url: string): boolean {
+  if (!url.startsWith("https://") || url.length > 500) return false;
+  let parsed: URL;
+  try {
+    parsed = new URL(url);
+  } catch {
+    return false;
+  }
+  return (
+    parsed.protocol === "https:" &&
+    !parsed.username &&
+    !parsed.password &&
+    !parsed.port &&
+    GIF_HOSTS.has(parsed.hostname)
+  );
+}
+
+/** A GIF's size, kept to what a renderer can sensibly hold space for. */
+export const clampGifSize = (n: number): number =>
+  Number.isFinite(n) ? Math.min(2000, Math.max(1, Math.round(n))) : 1;
+
+export type GifRef = { url: string; width: number; height: number };
+
+export const gifToken = (gif: GifRef): string =>
+  `<gif:${clampGifSize(gif.width)}x${clampGifSize(gif.height)}:${gif.url}>`;
+
+/** Most GIFs one message shows; past that they stay as the word. */
+export const GIFS_PER_MESSAGE = 4;
+
+/**
+ * What the server keeps of a body's GIFs: one from a host we don't proxy becomes the word "GIF"
+ * (not nothing, so a message that was only a GIF isn't left empty and readers can tell something
+ * was there), sizes are clamped, and only the first few count.
+ */
+export function settleGifs(body: string): string {
+  let kept = 0;
+  return body.replace(GIF_TOKEN, (_m, w: string, h: string, url: string) => {
+    if (!gifHostAllowed(url) || kept >= GIFS_PER_MESSAGE) return "GIF";
+    kept++;
+    return gifToken({ url, width: Number(w), height: Number(h) });
+  });
+}
+
+/** A body's GIFs in order, and the words around them. */
+export function splitGifs(body: string): { text: string; gifs: GifRef[] } {
+  const gifs: GifRef[] = [];
+  const text = body.replace(GIF_TOKEN, (_m, w: string, h: string, url: string) => {
+    gifs.push({ url, width: clampGifSize(Number(w)), height: clampGifSize(Number(h)) });
+    return "";
+  });
+  return { text, gifs };
+}
 
 export const ICON_COLORS = [
   "gray",
@@ -105,6 +180,7 @@ export function plainBody(
       if (kind === "!") return `@${broadcastOf(id) ?? id}`;
       return `#${names.room?.(id) ?? "channel"}`;
     })
+    .replace(GIF_TOKEN, " GIF ")
     .replace(CUSTOM_EMOJI_TOKEN, ":$1:")
     .replace(ICON_TOKEN, "")
     .replace(/\|\|([^|]+)\|\|/g, opts.spoilers ? "$1" : "(spoiler)")

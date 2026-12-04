@@ -7,6 +7,7 @@ import {
   ftsQuery,
   parseMentions,
   plainBody,
+  settleGifs,
 } from "@/lib/chat/format";
 import {
   CHAT_BODY_MAX,
@@ -66,7 +67,8 @@ async function workspaceEmojiFiles(workspaceId: string, fileIds: string[]): Prom
 
 /**
  * What the server keeps of a body: custom emoji that aren't this workspace's become plain
- * `:name:`, and a room-wide ping this person may not send becomes plain words.
+ * `:name:`, a room-wide ping this person may not send becomes plain words, and a GIF from a host
+ * we don't proxy becomes the word "GIF" (`settleGifs`).
  */
 async function settleBody(
   workspaceId: string,
@@ -75,7 +77,7 @@ async function settleBody(
 ): Promise<string> {
   const emojiIds = [...body.matchAll(CUSTOM_EMOJI_TOKEN)].map((m) => m[2]!);
   const known = emojiIds.length ? await workspaceEmojiFiles(workspaceId, emojiIds) : new Set();
-  return body
+  return settleGifs(body)
     .replace(CUSTOM_EMOJI_TOKEN, (token, name: string, fileId: string) =>
       known.has(fileId) ? token : `:${name}:`,
     )

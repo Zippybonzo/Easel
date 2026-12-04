@@ -46,6 +46,10 @@ NEXT_PUBLIC_TURNSTILE_SITE_KEY=
 # Optional: Unsplash API access key (https://unsplash.com/developers); enables the Unsplash tab in the cover picker.
 UNSPLASH_ACCESS_KEY=
 
+# Optional: GIF search in Easel Chat. A GIPHY API key (https://developers.giphy.com) or a Tenor v2 key (Google Cloud); GIPHY is used if both are set.
+GIPHY_API_KEY=
+TENOR_API_KEY=
+
 # Optional: OpenRouter API key (https://openrouter.ai/keys). Without it there is no AI anywhere. With it, AI still stays off until a platform admin turns it on for a workspace in the admin console.
 OPENROUTER_API_KEY=
 

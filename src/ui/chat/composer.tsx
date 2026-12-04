@@ -35,6 +35,7 @@ import {
 import { AgentBadge, AuthorAvatar } from "./bits";
 import { CustomEmoji } from "./body";
 import { loadCustomEmoji } from "./emoji";
+import { GifPicker } from "./gif-picker";
 import {
   type FormatWrap,
   type MentionPair,
@@ -751,6 +752,14 @@ export const Composer = forwardRef<
               {CHAT_BODY_MAX - text.length}
             </span>
           ) : null}
+          <GifPicker
+            disabled={disabled}
+            onPick={(token) => {
+              // A GIF goes as its own message (a reply, if one is open); the draft stays put.
+              onSend(token);
+              requestAnimationFrame(() => ref.current?.focus());
+            }}
+          />
           <ReactionPicker
             open={emojiOpen}
             onOpenChange={setEmojiOpen}

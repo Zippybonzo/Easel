@@ -1184,6 +1184,290 @@ a.easel-chat-mention.is-page:hover {
   opacity: 1;
 }
 
+/* A workspace emoji in a message opens a small card naming it. */
+.easel-chat-emoji-hit {
+  cursor: pointer;
+  border-radius: 4px;
+  outline: none;
+}
+.easel-chat-emoji-hit:focus-visible {
+  box-shadow: var(--shadow-focus);
+}
+.easel-chat-emoji-card {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  max-width: 280px;
+  padding: 10px 12px;
+}
+.easel-chat-emoji-card img {
+  width: 40px;
+  height: 40px;
+  flex-shrink: 0;
+  object-fit: contain;
+}
+
+/* ---------- GIFs --------------------------------------------------------------------------- */
+
+@keyframes easel-chat-shimmer {
+  0%,
+  100% {
+    opacity: 0.55;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+.easel-chat-gifs {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  margin-top: 4px;
+}
+/* Sized from the token before the picture loads (width + aspect-ratio), so nothing jumps. */
+.easel-chat-gif {
+  position: relative;
+  display: block;
+  max-width: 100%;
+  overflow: hidden;
+  border-radius: 8px;
+  background: var(--bg-hover);
+}
+.easel-chat-gif img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.easel-chat-gif-badge {
+  position: absolute;
+  left: 6px;
+  bottom: 6px;
+  border-radius: 4px;
+  background: rgba(0, 0, 0, 0.5);
+  padding: 0 4px;
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 16px;
+  letter-spacing: 0.04em;
+  color: #fff;
+  opacity: 0.8;
+  pointer-events: none;
+  transition: opacity var(--dur-hover) var(--ease-out);
+}
+.easel-chat-gif:hover .easel-chat-gif-badge {
+  opacity: 0;
+}
+/* Under reduced motion a GIF waits behind this until asked for. */
+.easel-chat-gif.is-held {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--border);
+  cursor: pointer;
+  outline: none;
+  transition: background-color var(--dur-hover) var(--ease-out);
+}
+.easel-chat-gif.is-held:hover {
+  background: var(--bg-active);
+}
+.easel-chat-gif.is-held:focus-visible {
+  box-shadow: var(--shadow-focus);
+}
+.easel-chat-gif-play {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  border-radius: 999px;
+  background: var(--bg-primary);
+  padding: 3px 10px;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  color: var(--text-secondary);
+  box-shadow: inset 0 0 0 1px var(--border);
+}
+
+/* The composer's GIF button: a small text pill, the way Discord and Slack draw it. */
+.easel-chat-gif-pill {
+  border: 1.5px solid currentColor;
+  border-radius: 4px;
+  padding: 0 3px;
+  font-size: 9.5px;
+  font-weight: 800;
+  line-height: 13px;
+  letter-spacing: 0.03em;
+}
+
+.easel-chat-gif-search {
+  display: flex;
+  height: 32px;
+  align-items: center;
+  gap: 6px;
+  border-radius: 6px;
+  background: var(--bg-input);
+  padding: 0 8px;
+  box-shadow: inset 0 0 0 1px var(--border);
+  transition: box-shadow var(--dur-hover) var(--ease-out);
+}
+.easel-chat-gif-search:focus-within {
+  box-shadow: var(--shadow-focus);
+}
+.easel-chat-gif-head {
+  padding: 2px 2px 6px;
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--text-tertiary);
+}
+.easel-chat-gif-tile {
+  position: relative;
+  overflow: hidden;
+  border-radius: 6px;
+  background: var(--bg-hover);
+  cursor: pointer;
+}
+.easel-chat-gif-tile img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.easel-chat-gif-tile.is-active {
+  box-shadow: 0 0 0 2px var(--accent);
+}
+.easel-chat-gif-tile.is-loading {
+  cursor: default;
+  animation: easel-chat-shimmer 1.4s ease-in-out infinite;
+}
+.easel-chat-gif-star {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  display: flex;
+  height: 24px;
+  width: 24px;
+  align-items: center;
+  justify-content: center;
+  border-radius: 6px;
+  background: rgba(0, 0, 0, 0.5);
+  color: #fff;
+  opacity: 0;
+  transition: opacity var(--dur-hover) var(--ease-out), background-color var(--dur-hover)
+    var(--ease-out);
+}
+.easel-chat-gif-tile:hover .easel-chat-gif-star,
+.easel-chat-gif-tile.is-active .easel-chat-gif-star,
+.easel-chat-gif-star.is-on {
+  opacity: 1;
+}
+.easel-chat-gif-star:hover {
+  background: rgba(0, 0, 0, 0.7);
+}
+.easel-chat-gif-star.is-on {
+  color: #f5c542;
+}
+.easel-chat-gif-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 40px 16px;
+  text-align: center;
+  font-size: 13px;
+  color: var(--text-secondary);
+  text-wrap: balance;
+}
+.easel-chat-gif-empty code {
+  border-radius: 4px;
+  background: var(--bg-hover);
+  padding: 0 4px;
+  font-family: var(--font-mono, ui-monospace, monospace);
+  font-size: 12px;
+}
+.easel-chat-gif-retry {
+  border-radius: 6px;
+  padding: 2px 8px;
+  font-weight: 500;
+  color: var(--accent-text);
+  transition: background-color var(--dur-hover) var(--ease-out);
+}
+.easel-chat-gif-retry:hover {
+  background: var(--bg-hover);
+}
+.easel-chat-gif-foot {
+  border-top: 1px solid var(--border);
+  padding: 6px 10px;
+  text-align: right;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--text-tertiary);
+}
+
+/* ---------- Adding a workspace emoji from chat ---------------------------------------------- */
+
+.easel-chat-picker-foot {
+  border-top: 1px solid var(--border);
+  padding: 4px;
+}
+.easel-chat-picker-add {
+  display: flex;
+  width: 100%;
+  height: 30px;
+  align-items: center;
+  gap: 6px;
+  border-radius: 6px;
+  padding: 0 8px;
+  font-size: 13px;
+  color: var(--text-secondary);
+  transition: background-color var(--dur-hover) var(--ease-out), color var(--dur-hover)
+    var(--ease-out);
+}
+.easel-chat-picker-add:hover {
+  background: var(--bg-hover);
+  color: var(--text-primary);
+}
+.easel-chat-emoji-drop {
+  display: flex;
+  height: 64px;
+  width: 64px;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  border: 1px dashed var(--border-strong);
+  border-radius: 10px;
+  background: var(--bg-hover);
+  color: var(--text-tertiary);
+  outline: none;
+  transition: background-color var(--dur-hover) var(--ease-out), border-color var(--dur-hover)
+    var(--ease-out);
+}
+.easel-chat-emoji-drop:hover,
+.easel-chat-emoji-drop.is-over {
+  background: var(--bg-active);
+  border-color: var(--accent);
+}
+.easel-chat-emoji-drop:focus-visible {
+  box-shadow: var(--shadow-focus);
+}
+.easel-chat-emoji-preview {
+  display: flex;
+  min-width: 0;
+  flex: 1;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  border-radius: 8px;
+  background: var(--bg-secondary);
+  padding: 8px 12px;
+}
+.easel-chat-emoji-preview img {
+  object-fit: contain;
+}
+
 /* ---------- Composer extras ---------------------------------------------------------------- */
 
 .easel-chat-suggest-head {

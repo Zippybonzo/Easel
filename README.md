@@ -124,6 +124,7 @@ npx wrangler secret put R2_SECRET_ACCESS_KEY
 npx wrangler secret put R2_BUCKET                # defaults to easel-files
 npx wrangler secret put TURNSTILE_SECRET_KEY     # optional, for anonymous forms
 npx wrangler secret put UNSPLASH_ACCESS_KEY      # optional, enables the Unsplash tab in the cover picker
+npx wrangler secret put GIPHY_API_KEY            # optional, enables GIF search in chat (or TENOR_API_KEY)
 npx wrangler secret put OPENROUTER_API_KEY       # optional, enables AI (still off per workspace until an admin turns it on)
 ```
 

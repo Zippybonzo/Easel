@@ -56,6 +56,7 @@ npx wrangler secret put TURNSTILE_SECRET_KEY    # optional: anonymous forms
 npx wrangler secret put GOOGLE_CLIENT_ID        # optional: connect Gmail in Mail (docs/mail.md)
 npx wrangler secret put GOOGLE_CLIENT_SECRET
 npx wrangler secret put UNSPLASH_ACCESS_KEY     # optional: Unsplash tab in the cover picker
+npx wrangler secret put GIPHY_API_KEY           # optional: GIF search in chat (or TENOR_API_KEY)
 ```
 
 Without the R2 keys, uploads are proxied through the Worker instead of going straight to R2.

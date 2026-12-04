@@ -44,6 +44,9 @@ export type EaselEnv = {
   OPENROUTER_API_KEY?: string;
   /** Override for tests and local mocks (scripts/mock-openrouter.ts). */
   OPENROUTER_BASE_URL?: string;
+  /** GIF search in Easel Chat (src/server/chat/gifs.ts). GIPHY wins when both are set. */
+  GIPHY_API_KEY?: string;
+  TENOR_API_KEY?: string;
   /** Google OAuth client for connecting Gmail inboxes (Mail). Without it only worker addresses work. */
   GOOGLE_CLIENT_ID?: string;
   GOOGLE_CLIENT_SECRET?: string;

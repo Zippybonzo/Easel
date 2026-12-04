@@ -20,6 +20,7 @@ import {
   Pencil,
   Pin,
   PinOff,
+  Plus,
   Quote,
   Reply,
   SmilePlus,
@@ -30,6 +31,7 @@ import { Menu, MenuContent, MenuItem, MenuSeparator, MenuTrigger } from "@/ui/me
 import { Popover, PopoverContent, PopoverTrigger } from "@/ui/popover";
 import { Tooltip } from "@/ui/tooltip";
 import { memo, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { AddEmojiDialog } from "./add-emoji";
 import { AgentBadge, AuthorAvatar } from "./bits";
 import { EmojiGlyph, MessageBody, emojiLabel } from "./body";
 import { loadCustomEmoji } from "./emoji";
@@ -562,7 +564,8 @@ export type PickedEmoji =
 
 /**
  * The emoji picker (with the workspace's own emoji). `withIcons` adds Easel's icon set, for
- * messages; reactions are emoji only.
+ * messages; reactions are emoji only. "Add emoji" uploads a new one of the workspace's own
+ * without leaving chat, and picks it once it's there.
  */
 export function ReactionPicker({
   open,
@@ -577,37 +580,60 @@ export function ReactionPicker({
   withIcons?: boolean;
   children: React.ReactNode;
 }) {
+  const [adding, setAdding] = useState(false);
   return (
-    <Popover open={open} onOpenChange={onOpenChange}>
-      <PopoverTrigger asChild>{children}</PopoverTrigger>
-      <PopoverContent align="end" side="top" className="w-[352px] p-0">
-        <IconPicker
-          allowedTabs={withIcons ? ["Emoji", "Icons"] : ["Emoji"]}
-          onChange={(icon) => {
-            if (icon?.type === "emoji") {
-              onPick({ kind: "native", emoji: icon.emoji });
-              onOpenChange(false);
-            } else if (icon?.type === "lucide" && withIcons) {
-              const color = icon.color && icon.color !== "default" ? `:${icon.color}` : "";
-              onPick({
-                kind: "icon",
-                label: `:${icon.name}:`,
-                token: `<icon:${icon.name}${color}>`,
-              });
-              onOpenChange(false);
-            } else if (icon?.type === "file") {
-              // A workspace emoji: the picker gives its file; the name comes from the list.
-              const fileId = icon.fileId;
-              onOpenChange(false);
-              void loadCustomEmoji().then((list) => {
-                const name = list.find((e) => e.fileId === fileId)?.name ?? "emoji";
-                onPick({ kind: "custom", label: `:${name}:`, token: `<:${name}:${fileId}>` });
-              });
-            }
-          }}
-        />
-      </PopoverContent>
-    </Popover>
+    <>
+      <Popover open={open} onOpenChange={onOpenChange}>
+        <PopoverTrigger asChild>{children}</PopoverTrigger>
+        <PopoverContent align="end" side="top" className="w-[352px] p-0">
+          <IconPicker
+            allowedTabs={withIcons ? ["Emoji", "Icons"] : ["Emoji"]}
+            onChange={(icon) => {
+              if (icon?.type === "emoji") {
+                onPick({ kind: "native", emoji: icon.emoji });
+                onOpenChange(false);
+              } else if (icon?.type === "lucide" && withIcons) {
+                const color = icon.color && icon.color !== "default" ? `:${icon.color}` : "";
+                onPick({
+                  kind: "icon",
+                  label: `:${icon.name}:`,
+                  token: `<icon:${icon.name}${color}>`,
+                });
+                onOpenChange(false);
+              } else if (icon?.type === "file") {
+                // A workspace emoji: the picker gives its file; the name comes from the list.
+                const fileId = icon.fileId;
+                onOpenChange(false);
+                void loadCustomEmoji().then((list) => {
+                  const name = list.find((e) => e.fileId === fileId)?.name ?? "emoji";
+                  onPick({ kind: "custom", label: `:${name}:`, token: `<:${name}:${fileId}>` });
+                });
+              }
+            }}
+          />
+          <div className="easel-chat-picker-foot">
+            <button
+              type="button"
+              className="easel-chat-picker-add"
+              onClick={() => {
+                onOpenChange(false);
+                setAdding(true);
+              }}
+            >
+              <Plus size={14} />
+              Add emoji
+            </button>
+          </div>
+        </PopoverContent>
+      </Popover>
+      <AddEmojiDialog
+        open={adding}
+        onOpenChange={setAdding}
+        onAdded={(e) =>
+          onPick({ kind: "custom", label: `:${e.name}:`, token: `<:${e.name}:${e.fileId}>` })
+        }
+      />
+    </>
   );
 }
 

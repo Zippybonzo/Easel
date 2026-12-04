@@ -1,13 +1,21 @@
 "use client";
 
-import { ICON_COLORS, broadcastOf, isJumbo } from "@/lib/chat/format";
+import {
+  type GifRef,
+  ICON_COLORS,
+  broadcastOf,
+  gifHostAllowed,
+  isJumbo,
+  splitGifs,
+} from "@/lib/chat/format";
 import { cn } from "@/lib/cn";
 import { renderInline } from "@/ui/ai/markdown";
 import { Icon } from "@/ui/icon";
-import { Lock } from "@/ui/icons";
+import { Lock, Play } from "@/ui/icons";
 import { PageIcon } from "@/ui/page-icon";
+import { Popover, PopoverContent, PopoverTrigger } from "@/ui/popover";
 import Link from "next/link";
-import { Fragment, type ReactNode, memo, useState } from "react";
+import { Fragment, type ReactNode, memo, useMemo, useState, useSyncExternalStore } from "react";
 import { usePageChip } from "./page-refs";
 import { useChat } from "./store";
 
@@ -15,8 +23,9 @@ import { useChat } from "./store";
  * A message body, written the way Discord and Slack people already type: **bold**, *italics*,
  * __underline__, ~~strikethrough~~, `code`, fenced code, > quotes (and >>> for the rest of the
  * message), # headings, -# small print, lists, ||spoilers||, links, plus chips for mentions,
- * pages and room-wide pings, the workspace's own emoji and Easel's icons. Bodies are text written
- * by people, so nothing here is ever HTML: every part is a React text node or an element we make.
+ * pages and room-wide pings, the workspace's own emoji and Easel's icons. GIFs show below the
+ * words, as on Discord. Bodies are text written by people, so nothing here is ever HTML: every
+ * part is a React text node or an element we make.
  */
 
 /** Pieces the inline pass handles itself, before the shared Markdown pass sees the rest. */
@@ -32,14 +41,97 @@ export const MessageBody = memo(function MessageBody({
   me: string;
   className?: string;
 }) {
-  if (isJumbo(body))
-    return (
-      <div className={cn("easel-chat-jumbo select-text", className)}>
-        <Inline text={body.trim()} me={me} />
+  const { text, gifs } = useMemo(() => splitGifs(body), [body]);
+  const words = !text.trim() ? null : isJumbo(text) ? (
+    <div className={cn("easel-chat-jumbo select-text", className)}>
+      <Inline text={text.trim()} me={me} />
+    </div>
+  ) : (
+    <div className={cn("easel-chat-body select-text", className)}>{blocks(text, me)}</div>
+  );
+  // The server already drops GIFs from other hosts; checking again costs nothing.
+  const shown = gifs.filter((g) => gifHostAllowed(g.url));
+  if (!shown.length) return words;
+  return (
+    <>
+      {words}
+      <div className="easel-chat-gifs">
+        {shown.map((gif, i) => (
+          <ChatGif key={`${i}:${gif.url}`} gif={gif} />
+        ))}
       </div>
-    );
-  return <div className={cn("easel-chat-body select-text", className)}>{blocks(body, me)}</div>;
+    </>
+  );
 });
+
+/** Every GIF picture comes through Easel, so GIPHY and Tenor never see who is reading. */
+export const gifSrc = (url: string) => `/api/chat/gifs/media?u=${encodeURIComponent(url)}`;
+
+const GIF_MAX_WIDTH = 400;
+const GIF_MAX_HEIGHT = 300;
+
+/** The space a GIF takes in a message: its own size, shrunk to fit, never stretched. */
+export function gifBox(width: number, height: number): { width: number; height: number } {
+  const scale = Math.min(1, GIF_MAX_WIDTH / width, GIF_MAX_HEIGHT / height);
+  return {
+    width: Math.max(1, Math.round(width * scale)),
+    height: Math.max(1, Math.round(height * scale)),
+  };
+}
+
+const REDUCED_MOTION = "(prefers-reduced-motion: reduce)";
+const subscribeMotion = (onChange: () => void) => {
+  const query = window.matchMedia(REDUCED_MOTION);
+  query.addEventListener("change", onChange);
+  return () => query.removeEventListener("change", onChange);
+};
+
+function useReducedMotion(): boolean {
+  return useSyncExternalStore(
+    subscribeMotion,
+    () => window.matchMedia(REDUCED_MOTION).matches,
+    () => false,
+  );
+}
+
+function ChatGif({ gif }: { gif: GifRef }) {
+  const reduced = useReducedMotion();
+  const [play, setPlay] = useState(false);
+  const box = gifBox(gif.width, gif.height);
+  // The box is sized before the picture arrives, so the room's scroll anchoring holds still.
+  const style = { width: box.width, aspectRatio: `${box.width} / ${box.height}` };
+  // A GIF can't be paused, so under reduced motion it waits behind a button until asked for.
+  if (reduced && !play)
+    return (
+      <button
+        type="button"
+        className="easel-chat-gif is-held"
+        style={style}
+        onClick={() => setPlay(true)}
+        aria-label="Play GIF"
+      >
+        <span className="easel-chat-gif-play">
+          GIF <Play size={12} />
+        </span>
+      </button>
+    );
+  return (
+    <div className="easel-chat-gif" style={style}>
+      <img
+        src={gifSrc(gif.url)}
+        alt="GIF"
+        loading="lazy"
+        decoding="async"
+        draggable={false}
+        width={box.width}
+        height={box.height}
+      />
+      <span className="easel-chat-gif-badge" aria-hidden>
+        GIF
+      </span>
+    </div>
+  );
+}
 
 function blocks(body: string, me: string): ReactNode[] {
   const out: ReactNode[] = [];
@@ -185,7 +277,7 @@ function Inline({ text, me }: { text: string; me: string }) {
     flushPlain();
     const key = `t${n++}`;
     if (kind) out.push(<Mention key={key} kind={kind} id={id!} me={me} />);
-    else if (emojiFile) out.push(<CustomEmoji key={key} name={emojiName!} fileId={emojiFile} />);
+    else if (emojiFile) out.push(<BodyEmoji key={key} name={emojiName!} fileId={emojiFile} />);
     else if (icon) out.push(<InlineIcon key={key} name={icon} color={iconColor} />);
     else if (spoiler !== undefined)
       out.push(
@@ -220,6 +312,38 @@ export function CustomEmoji({ name, fileId }: { name: string; fileId: string }) 
       draggable={false}
       className="easel-chat-emoji"
     />
+  );
+}
+
+/** One of the workspace's own emoji in a message: click it to see what it's called, as on Discord. */
+function BodyEmoji({ name, fileId }: { name: string; fileId: string }) {
+  return (
+    <Popover>
+      <PopoverTrigger asChild>
+        <span
+          role="button"
+          tabIndex={0}
+          className="easel-chat-emoji-hit"
+          onKeyDown={(e) => {
+            if (e.key === "Enter" || e.key === " ") {
+              e.preventDefault();
+              e.currentTarget.click();
+            }
+          }}
+        >
+          <CustomEmoji name={name} fileId={fileId} />
+        </span>
+      </PopoverTrigger>
+      <PopoverContent side="top" align="center" className="easel-chat-emoji-card">
+        <img src={`/api/files/${fileId}?v=thumb`} alt="" draggable={false} />
+        <div className="min-w-0">
+          <div className="truncate font-mono text-[13px] font-medium">:{name}:</div>
+          <div className="text-[12px] text-[var(--text-secondary)]">
+            A custom emoji in this workspace
+          </div>
+        </div>
+      </PopoverContent>
+    </Popover>
   );
 }
 
