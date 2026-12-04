@@ -1,4 +1,6 @@
+import { mailChannel } from "@/lib/mail/live";
 import { env, waitUntil } from "../cf";
+import { noteRoomEmpty, roomListeners } from "../collab/publish";
 import { first } from "../db/client";
 
 /** What a tab is told. It then refetches: events carry just enough to say "new mail from…". */
@@ -11,23 +13,53 @@ const stub = (workspaceId: string, userId: string) => {
   return ns ? ns.get(ns.idFromName(`${workspaceId}:${userId}`)) : null;
 };
 
-/** Opens the member's event stream (the SSE response). Null when streaming isn't deployed. */
-export function openMailStream(workspaceId: string, userId: string, signal: AbortSignal) {
+/**
+ * Hands a WebSocket upgrade (already admitted by src/server/ws.ts) to the member's object. Null
+ * when live updates aren't deployed.
+ */
+export function openMailSocket(
+  workspaceId: string,
+  userId: string,
+  headers: Headers,
+): Promise<Response> | null {
+  const channel = encodeURIComponent(mailChannel(workspaceId, userId));
   return (
-    stub(workspaceId, userId)?.fetch(new Request("https://mail-stream/stream", { signal })) ?? null
+    stub(workspaceId, userId)?.fetch(`https://mail-stream/ws?channel=${channel}`, {
+      headers,
+    }) ?? null
   );
+}
+
+/**
+ * Tells the member's open tabs, if they have any. With none connected (no `room_occupancy` row,
+ * one cached D1 read) the object is not called at all, so background syncs, the cron and mail
+ * to a worker address never wake it for nobody. Never throws.
+ */
+export async function deliverMail(
+  workspaceId: string,
+  userId: string,
+  event: MailEvent,
+): Promise<void> {
+  try {
+    const target = stub(workspaceId, userId);
+    if (!target) return;
+    const channel = mailChannel(workspaceId, userId);
+    const listeners = await roomListeners(channel);
+    if (!listeners.ws) return;
+    const res = await target.fetch(
+      `https://mail-stream/publish?channel=${encodeURIComponent(channel)}`,
+      { method: "POST", body: JSON.stringify(event) },
+    );
+    const { delivered } = (await res.json().catch(() => ({}))) as { delivered?: number };
+    if (!delivered) noteRoomEmpty(channel, listeners);
+  } catch (e) {
+    console.error("mail publish failed", (e as Error)?.message);
+  }
 }
 
 /** Fire and forget: mail must never fail because a browser tab couldn't be told. */
 export function publishMail(workspaceId: string, userId: string, event: MailEvent): void {
-  const target = stub(workspaceId, userId);
-  if (!target) return;
-  waitUntil(
-    target
-      .fetch("https://mail-stream/publish", { method: "POST", body: JSON.stringify(event) })
-      .then(() => undefined)
-      .catch((e) => console.error("mail publish failed", (e as Error)?.message)),
-  );
+  waitUntil(deliverMail(workspaceId, userId, event));
 }
 
 /** Announces a thread that just arrived in the inbox, with who it is from. */

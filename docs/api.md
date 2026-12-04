@@ -90,6 +90,7 @@ GET    /api/bookmark?url=                   GET    /api/places?q=
 
 GET    /ws/:pageId                          (WebSocket upgrade, Yjs)
 GET    /ws/presence                         (WebSocket upgrade, presence)
+GET    /ws/mail?ws=                         (WebSocket upgrade, live Mail updates)
 ```
 
 ## Search

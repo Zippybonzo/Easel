@@ -314,12 +314,26 @@ export function MailApp() {
     [refreshSoon],
   );
 
+  // Every (re)connect is a catch-up: whatever was announced while there was no socket.
+  const live = useMailStream(boot?.database?.workspaceId ?? "", (event) => {
+    refreshSoon();
+    if (event.kind === "new")
+      toast(`${event.from || "New mail"} · ${event.subject || "(no subject)"}`);
+  });
+  const liveRef = useRef(live);
+  liveRef.current = live;
+
   const accountKey = (boot?.accounts ?? []).map((a) => a.id).join(",");
   useEffect(() => {
     if (!accountKey) return;
     void syncAll();
     const tick = window.setInterval(() => {
-      if (document.visibilityState === "visible") void syncAll();
+      if (document.visibilityState !== "visible") return;
+      void syncAll();
+      // Without a socket (a network that blocks them) nothing is pushed, so this tick is also
+      // how mail to a worker address and changes from other tabs show up. A sync that just
+      // started refreshes when it ends.
+      if (!liveRef.current && !syncingRef.current) refreshSoon();
     }, SYNC_EVERY_MS);
     const onVisible = () => {
       if (document.visibilityState === "visible" && Date.now() - lastSync.current > SYNC_EVERY_MS)
@@ -330,13 +344,7 @@ export function MailApp() {
       window.clearInterval(tick);
       document.removeEventListener("visibilitychange", onVisible);
     };
-  }, [accountKey, syncAll]);
-
-  useMailStream(boot?.database?.workspaceId ?? "", (event) => {
-    refreshSoon();
-    if (event.kind === "new")
-      toast(`${event.from || "New mail"} · ${event.subject || "(no subject)"}`);
-  });
+  }, [accountKey, syncAll, refreshSoon]);
 
   useEffect(() => {
     window.addEventListener("easel:mail-changed", refreshSoon);

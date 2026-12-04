@@ -9,6 +9,8 @@ import { db, first } from "./db/client";
 import { workspaceOfPage } from "./db/queries/lookup";
 import { users } from "./db/schema";
 import { pageDocStub, presenceStub, roomStub } from "./durable-objects/client";
+import { mailHome } from "./mail/home";
+import { openMailSocket } from "./mail/stream";
 import { resolvePagePermission } from "./permissions";
 import { activeRoleIn } from "./permissions/targets";
 import { type PermissionLevel, atLeast, lowest } from "./permissions/types";
@@ -100,6 +102,17 @@ async function upgrade(request: Request): Promise<Response> {
     headers.set("x-easel-color", user.color);
     if (user.avatarUrl) headers.set("x-easel-avatar", user.avatarUrl);
     return presenceStub(workspaceId).fetch("https://do/ws", { headers });
+  }
+
+  if (url.pathname === "/ws/mail") {
+    // Live Mail updates for the member's own mailbox (docs/mail.md). Mail follows the person, so
+    // the object is keyed by their mail's home workspace, whichever workspace they are in.
+    if (!user) return new Response("Unauthorized", { status: 401 });
+    const access = await activeRoleIn(user, url.searchParams.get("ws") ?? "");
+    if (!access || access.role === "guest") return new Response("Not found", { status: 404 });
+    const home = await mailHome(user.id);
+    const socket = home ? openMailSocket(home.workspaceId, user.id, headers) : null;
+    return socket ?? new Response("Not found", { status: 404 });
   }
 
   if (url.pathname.startsWith("/ws/chat/")) {

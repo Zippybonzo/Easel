@@ -39,6 +39,14 @@ export async function roomListeners(roomId: string): Promise<{ ws: boolean; http
   return listeners;
 }
 
+/**
+ * A room's object answered that nobody is connected (and cleared its row): remember that in
+ * this isolate for a few seconds, so the next publishers don't call it again.
+ */
+export function noteRoomEmpty(roomId: string, listeners: { ws: boolean; http: boolean }): void {
+  localSet(`room-occ:${roomId}`, { ...listeners, ws: false }, EMPTY_TTL_MS);
+}
+
 /** Matches HTTP_PRESENCE_TTL_MS in http-sync.ts (not imported: that module pulls in Yjs). */
 const HTTP_ROOM_PRESENCE_TTL_MS = 150_000;
 
@@ -81,7 +89,7 @@ export async function publishRoomDelta(
       },
     );
     const { delivered } = (await res.json()) as { delivered?: number };
-    if (!delivered) localSet(`room-occ:${roomId}`, { ...listeners, ws: false }, EMPTY_TTL_MS);
+    if (!delivered) noteRoomEmpty(roomId, listeners);
   } catch (e) {
     console.error("room delta could not be published", roomId, e);
   }

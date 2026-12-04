@@ -225,15 +225,40 @@ and only TLS is used (implicit TLS or STARTTLS, never plain text) through Worker
 
 ### Live updates
 
-`GET /api/mail/stream` is a server-sent-event stream per member, backed by the `MailStream`
-Durable Object (one per `workspace:user`, memory only). Mail to a worker address is announced the
-moment `email()` files it; a Gmail sync announces what it found; actions in one tab or device
-update the member's others; Auto labels arrive as they are applied. The screen refetches counts
-and the list on each event and toasts "Ada · Subject" with an **Open** action for new inbox mail.
-`EventSource` reconnects on its own and catches up on reconnect.
+Each open Mail tab holds a WebSocket on `GET /ws/mail?ws=<home workspace>`, admitted by the
+Worker (`src/server/ws.ts`: signed in, an active non-guest member, Mail set up) and handed to the
+member's `MailStream` Durable Object (one per `workspace:user`, keyed by their mail's home, memory
+only). Mail to a worker address is announced the moment `email()` files it; a sync announces what
+it found; actions in one tab or device update the member's others; Auto labels arrive as they are
+applied. The screen refetches counts and the list on each event and toasts "Ada · Subject" with
+an **Open** action for new inbox mail.
 
-Gmail is polled (open tab every minute, cron every 10) unless Gmail push is set up (above), when
-a change arrives within seconds. Outlook and IMAP are polled. Worker addresses are instant.
+The object is built to be asleep (billed for no duration) almost all of the time:
+
+- **Hibernatable sockets, no timers.** Sockets are accepted with the hibernation API, and the
+  tab's `"ping"` every 30s is answered by the runtime's auto-response, so an open tab never wakes
+  the object. The object has no `setInterval`, alarm or held stream, so it hibernates as soon as a
+  handler returns.
+- **Nobody connected, nothing woken.** While it holds sockets the object records itself in
+  `room_occupancy` (`mail:<workspace>:<user>`, written on the first join and cleared on the last
+  leave). `publishMail` reads that row through the same 30s/3s isolate cache as room deltas and
+  skips the object entirely when it isn't there, so syncs from the cron, Gmail push and mail to a
+  worker address cost no Durable Object request while Mail is closed. A publish that finds the
+  object empty (sockets lost in a deploy) clears the row.
+- **Hidden tabs let go.** A tab hidden for 5 minutes closes its socket; showing it again
+  reconnects. Every (re)connect is a catch-up: the tab refetches, since anything announced while
+  it had no socket was missed. Reconnects back off from 1s to 30s.
+- **No WebSockets on this network** (`src/lib/ws-health.ts`): no socket is opened, and the
+  minute sync tick also refreshes the list, so mail still shows up within a minute.
+
+Pieces: `src/lib/mail/live.ts` (channel name, ping and hidden timings, backoff),
+`src/ui/mail/use-mail-stream.ts` (the tab), `src/server/mail/stream.ts` (`publishMail`,
+`deliverMail`, `openMailSocket`), `src/server/durable-objects/mail-stream.ts` (the object).
+
+Syncing itself never runs in the object: the open tab calls `POST /api/mail/accounts/:id/sync`
+every minute while visible, and the `*/10` cron queues `mail_sync` jobs. Gmail is polled that way
+unless Gmail push is set up (above), when a change arrives within seconds. Outlook and IMAP are
+polled. Worker addresses are instant.
 
 ### Worker addresses (`@zippee.me`)
 

@@ -17,6 +17,7 @@ Browser ──HTTP──▶ Worker (Next.js app + REST API)
                  ▶ WorkspacePresence Durable Object (one, who is online, "pages changed" signals)
                  ▶ RateLimiter Durable Object (shared counters, unauthenticated routes)
                  ▶ ChatRoom Durable Object (one per chat room, only while 2+ people are in it)
+                 ▶ MailStream Durable Object (one per member, live Mail updates, hibernating)
    └──SSE───────▶ ChatHub Durable Object (one per workspace, chat unreads while 2+ are live)
 ```
 
@@ -255,6 +256,7 @@ object, so the rules below keep idle-but-open tabs quiet as well.
 | Page occupancy | Two D1 writes per page session (first socket, last close), written alongside the document load so an HTTP saver stops when a socket arrives. Never re-asserted. | `PageDocument` |
 | Chat room socket | Opened only while presence shows someone else in the same room; on your own, chat is plain HTTP and no object wakes. Typing relayed at most every 2.5s; `"ping"` auto-answered. Two D1 writes per room session (`room_occupancy`, first socket and last close). | `ChatRoom`, `src/ui/chat/realtime.ts` |
 | Chat unreads | One SSE stream per browser, only while someone else is online in the workspace; a write tells only members with a stream (`chat_live`) and nobody when fewer than two are live. Without WebSockets, a room polls only fast (3s) while another person is there. | `ChatHub`, `src/server/chat/realtime.ts`, [chat.md](chat.md) |
+| Mail live updates | A hibernatable socket per open Mail tab, `"ping"` auto-answered, let go after 5 min hidden. Two D1 writes per session (`room_occupancy` `mail:<ws>:<user>`, first socket and last close). A publish reads that row (30s/3s cache) and wakes the object only while a tab is connected, for a few ms. No timers, alarms or streams. | `MailStream`, `src/server/mail/stream.ts`, [mail.md](mail.md) |
 | Rate limiter | Memory-only, pruned lazily on the request path; no prune alarm (it used to wake each limiter shard every minute while any bucket lived). | `rate-limiter.ts` |
 
 Rough effect for one page open in two idle visible tabs: before, each tab renewed every 15s,
