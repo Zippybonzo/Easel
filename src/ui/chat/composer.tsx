@@ -11,6 +11,7 @@ import { cn } from "@/lib/cn";
 import { apiGet } from "@/lib/fetcher";
 import { newId } from "@/lib/ids";
 import { uploadFile } from "@/lib/upload";
+import { useLauncherClearance } from "@/ui/ai/agent/launcher-clearance";
 import { Icon } from "@/ui/icon";
 import {
   AtSign,
@@ -341,6 +342,9 @@ export const Composer = forwardRef<
   const [text, setText] = useState(saved?.text ?? "");
   const pairs = useRef<MentionPair[]>(saved?.pairs ?? []);
   const ref = useRef<HTMLTextAreaElement | null>(null);
+  // Easel Agent's launcher rises above the composer rather than over its send button.
+  const wrapRef = useRef<HTMLDivElement | null>(null);
+  useLauncherClearance(wrapRef);
   const [caret, setCaret] = useState(0);
   const [selection, setSelection] = useState<[number, number]>([0, 0]);
   const [index, setIndex] = useState(0);
@@ -634,7 +638,7 @@ export const Composer = forwardRef<
   const selecting = focused && selection[1] > selection[0] && !open;
 
   return (
-    <div className="easel-chat-composer-wrap">
+    <div ref={wrapRef} className="easel-chat-composer-wrap">
       {open && suggestions.length ? (
         <div className="easel-chat-suggest easel-popper" role="listbox" aria-label="Suggestions">
           {suggestions.map((s, i) => {

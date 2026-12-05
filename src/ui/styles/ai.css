@@ -1333,14 +1333,15 @@ button.ai-block-prompt:hover {
 }
 .agent-launcher.easel-press {
   transition: transform var(--dur-hover) var(--ease-out), translate var(--dur-panel)
-    var(--ease-spatial), box-shadow var(--dur-fade) var(--ease-out);
+    var(--ease-spatial), box-shadow var(--dur-fade) var(--ease-out), bottom var(--dur-panel)
+    var(--ease-spatial);
 }
 .agent-launcher:hover {
   transform: translateY(-1px);
 }
 .agent-launcher.easel-press:not(:disabled):active {
   transform: scale(0.96);
-  transition-duration: var(--dur-press), var(--dur-panel), var(--dur-fade);
+  transition-duration: var(--dur-press), var(--dur-panel), var(--dur-fade), var(--dur-panel);
 }
 .agent-launcher[data-beside] {
   translate: calc(-1 * var(--panel-width)) 0;

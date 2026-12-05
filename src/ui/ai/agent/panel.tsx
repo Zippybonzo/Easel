@@ -60,6 +60,7 @@ import {
 import { ConversationView } from "./conversation-view";
 import { AGENT_SHORTCUT, UnreadBadge } from "./entry";
 import { firstNameOf, greeting, useLocalHour } from "./greeting";
+import { useLauncherLift } from "./launcher-clearance";
 import {
   AGENT_SKILL_EVENT,
   type SkillPick,
@@ -727,6 +728,8 @@ export const AgentHost = memo(function AgentHost({
   // The hub is already the agent: no launcher floating over it.
   const onHub = /^\/w\/[^/]+\/ai(\/|$)/.test(pathname);
   const launcher = usePresence(!open && !onHub, 100);
+  const launcherRef = useRef<HTMLButtonElement>(null);
+  const lift = useLauncherLift(launcherRef, besidePanel);
   // Full screen mode: opening the agent goes to a new chat on its own page (a phone's sheet is
   // already full screen, so it keeps it).
   const aiPath = workspacePath(workspace.slug, "ai");
@@ -879,11 +882,17 @@ export const AgentHost = memo(function AgentHost({
             onClick={() => setAgentPanelOpen(true)}
             aria-label={unread ? `Ask Easel Agent (${unread} unread)` : "Ask Easel Agent"}
             className="agent-launcher easel-press fixed z-30 flex h-11 w-11 items-center justify-center rounded-full outline-none focus-visible:shadow-[var(--shadow-focus)]"
+            ref={launcherRef}
             style={{
               right: "16px",
-              bottom: "calc(var(--safe-bottom, 0px) + 16px)",
+              // Above a composer anchored under it, so its send button stays reachable.
+              bottom:
+                lift === null
+                  ? "calc(var(--safe-bottom, 0px) + 16px)"
+                  : `max(calc(var(--safe-bottom, 0px) + 16px), ${lift}px)`,
             }}
             data-agent-launcher
+            data-lifted={lift === null ? undefined : true}
             data-beside={besidePanel || undefined}
             data-state={launcher.state}
             data-working={launcherWorking || undefined}
