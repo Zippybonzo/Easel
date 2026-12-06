@@ -58,7 +58,13 @@ export type DesktopCommand =
    * A window event (`easel:*`) one view dispatched that another needs: a page renamed in a tab
    * reaches the sidebar, a page trashed from the sidebar reaches the tabs.
    */
-  | { type: "event"; name: string; detail?: unknown };
+  | {
+      type: "event";
+      name: string;
+      detail?: unknown;
+      /** Only between the sidebar and the tab on screen (a tab behind doesn't send or get it). */
+      activeOnly?: boolean;
+    };
 
 /**
  * What a sidebar link knows about the page it opens (its title, icon, kind), so the tab can draw

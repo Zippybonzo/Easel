@@ -110,6 +110,7 @@ import { TemplatesHost, openTemplates } from "../templates/host";
 import { useToast } from "../toast";
 import { Tooltip } from "../tooltip";
 import { useLatch } from "../use-latch";
+import { useInDesktop } from "./desktop-mode";
 import { useLeftPagesSweep } from "./discard-on-leave";
 import { FAVORITE_EVENT, type FavoriteToggle, setFavoriteIds } from "./favorites";
 import { onFirstLine } from "./first-line";
@@ -547,6 +548,7 @@ export const Sidebar = memo(function Sidebar({
   const [width, setWidth] = useState(DEFAULT_WIDTH);
   const [peeking, setPeeking] = useState(false);
   const [resizing, setResizing] = useState(false);
+  const inDesktop = useInDesktop();
   const [animate, setAnimate] = useState(false);
   const [data, setData] = useState(tree);
   const [prefs, updatePrefs] = useSidebarPrefs(data.prefs, workspace.id);
@@ -1678,50 +1680,55 @@ export const Sidebar = memo(function Sidebar({
             {...(mobile ? { role: "dialog", "aria-modal": true, "aria-label": "Navigation" } : {})}
           >
             <div className="easel-sidebar-header shrink-0">
-              {/* In Easel Desktop the title bar has these (toggle, New, Search); the phone
-                  drawer keeps its own. */}
-              <div
-                className={cn(
-                  "flex h-[var(--topbar-height)] items-center gap-1 px-2",
-                  !mobile && "easel-desktop-hide",
-                )}
-              >
-                {mobile ? (
-                  <>
-                    <span className="flex-1" />
-                    {newButton}
-                    <HeaderButton label="Close navigation" onClick={onMobileClose} size="touch">
-                      <X size={16} />
-                    </HeaderButton>
-                  </>
-                ) : (
-                  <>
-                    <HeaderButton
-                      label={collapsed ? "Keep sidebar open" : "Close sidebar"}
-                      shortcut="mod+\\"
-                      onClick={() => onCollapsedChange(!collapsed)}
-                    >
-                      {collapsed ? <ChevronsRight size={16} /> : <PanelLeft size={16} />}
-                    </HeaderButton>
-                    <span className="flex-1" />
-                    {newButton}
-                  </>
-                )}
-              </div>
-              <div
-                className={cn("px-2 pb-1.5", !mobile && "easel-desktop-hide")}
-                data-tour="search"
-              >
-                <button
-                  type="button"
-                  onClick={onOpenSearch}
-                  className="easel-sidebar-search easel-press"
+              {/* In Easel Desktop the title bar has these (toggle, New, Search), so they aren't
+                  drawn at all; the phone drawer keeps its own. (The class hides them for apps
+                  from before the server could tell.) */}
+              {inDesktop && !mobile ? null : (
+                <div
+                  className={cn(
+                    "flex h-[var(--topbar-height)] items-center gap-1 px-2",
+                    !mobile && "easel-desktop-hide",
+                  )}
                 >
-                  <Search size={15} className="shrink-0" />
-                  <span className="min-w-0 flex-1 truncate text-left">Search</span>
-                  {mobile ? null : <kbd>{formatCombo("mod+k")}</kbd>}
-                </button>
-              </div>
+                  {mobile ? (
+                    <>
+                      <span className="flex-1" />
+                      {newButton}
+                      <HeaderButton label="Close navigation" onClick={onMobileClose} size="touch">
+                        <X size={16} />
+                      </HeaderButton>
+                    </>
+                  ) : (
+                    <>
+                      <HeaderButton
+                        label={collapsed ? "Keep sidebar open" : "Close sidebar"}
+                        shortcut="mod+\\"
+                        onClick={() => onCollapsedChange(!collapsed)}
+                      >
+                        {collapsed ? <ChevronsRight size={16} /> : <PanelLeft size={16} />}
+                      </HeaderButton>
+                      <span className="flex-1" />
+                      {newButton}
+                    </>
+                  )}
+                </div>
+              )}
+              {inDesktop && !mobile ? null : (
+                <div
+                  className={cn("px-2 pb-1.5", !mobile && "easel-desktop-hide")}
+                  data-tour="search"
+                >
+                  <button
+                    type="button"
+                    onClick={onOpenSearch}
+                    className="easel-sidebar-search easel-press"
+                  >
+                    <Search size={15} className="shrink-0" />
+                    <span className="min-w-0 flex-1 truncate text-left">Search</span>
+                    {mobile ? null : <kbd>{formatCombo("mod+k")}</kbd>}
+                  </button>
+                </div>
+              )}
               <LayoutTabs
                 presets={
                   chatOn ? prefs.presets : prefs.presets.filter((p) => p.id !== CHAT_PRESET_ID)

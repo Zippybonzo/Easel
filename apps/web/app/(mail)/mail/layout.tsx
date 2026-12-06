@@ -4,7 +4,9 @@ import { getAuth } from "@/server/auth/current-user";
 import { unreadCount } from "@/server/db/queries/notifications";
 import { resolveShellWorkspace } from "@/server/tenancy/shell";
 import { viewerFormat } from "@/server/user-format";
+import { DesktopModeProvider } from "@/ui/app/desktop-mode";
 import { WorkspaceProvider } from "@/ui/app/providers";
+import { desktopBridgeVersion } from "@easel/desktop-bridge";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 
@@ -18,9 +20,13 @@ export const dynamic = "force-dynamic";
  * the server finds from the person, wherever they open it.
  */
 export default async function MailLayout({ children }: { children: React.ReactNode }) {
-  const [auth, ctx] = await Promise.all([getAuth(), resolveShellWorkspace()]);
+  const [auth, ctx, requestHeaders] = await Promise.all([
+    getAuth(),
+    resolveShellWorkspace(),
+    headers(),
+  ]);
   if (!auth) {
-    const path = (await headers()).get("x-easel-path") ?? "/mail";
+    const path = requestHeaders.get("x-easel-path") ?? "/mail";
     redirect(`/login?redirect=${encodeURIComponent(path)}`);
   }
   if (!ctx) redirect("/welcome");
@@ -56,7 +62,12 @@ export default async function MailLayout({ children }: { children: React.ReactNo
       formatPrefs={viewer.prefs}
       initialUnread={unread}
     >
-      <AiProvider initial={toClientState(ai)}>{children}</AiProvider>
+      {/* In Easel Desktop 2+, Mail's sidebar has a view of its own (src/ui/mail/app/desktop.tsx). */}
+      <DesktopModeProvider
+        value={desktopBridgeVersion(requestHeaders.get("user-agent")) >= 2 ? "tab" : "web"}
+      >
+        <AiProvider initial={toClientState(ai)}>{children}</AiProvider>
+      </DesktopModeProvider>
     </WorkspaceProvider>
   );
 }

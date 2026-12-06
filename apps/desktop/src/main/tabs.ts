@@ -62,6 +62,8 @@ export class Tab {
   /** The page has said what it's called; document titles stop overriding it. */
   /** The page reported its own title (it is one of Easel's pages, not a screen). */
   namedByPage = false;
+  /** A sidebar: the path it was last told the tab on screen shows. */
+  toldPath: string | null = null;
   /** What the page drew (see DesktopShell), once it has said. */
   shell: DesktopShell | null = null;
   private readyTimer: NodeJS.Timeout | null = null;
@@ -199,8 +201,10 @@ export class Tab {
   private wire(contents: WebContents): void {
     const origin = this.host.origin();
     const sync = () => {
-      this.canGoBack = contents.navigationHistory.canGoBack();
-      this.canGoForward = contents.navigationHistory.canGoForward();
+      // By index, as MainWindow.step goes (see there).
+      const history = contents.navigationHistory;
+      this.canGoBack = history.getActiveIndex() > 0;
+      this.canGoForward = history.getActiveIndex() < history.length() - 1;
     };
     const arrived = (url: string) => {
       const path = pathOnServer(url, origin);

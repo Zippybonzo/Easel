@@ -224,7 +224,12 @@ function cleanCommand(command: DesktopCommand): DesktopCommand | null {
     }
     case "event":
       if (typeof command.name !== "string" || !EVENT_NAME.test(command.name)) return null;
-      return { type: "event", name: command.name, detail: command.detail };
+      return {
+        type: "event",
+        name: command.name,
+        detail: command.detail,
+        ...(command.activeOnly === true ? { activeOnly: true } : {}),
+      };
     default:
       return null;
   }

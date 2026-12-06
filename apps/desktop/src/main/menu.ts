@@ -1,4 +1,6 @@
 import { Menu, type MenuItemConstructorOptions, app, shell } from "electron";
+import { spotlightSupported } from "./spotlight";
+import { settings } from "./store";
 import type { MainWindow } from "./window";
 
 /**
@@ -26,6 +28,25 @@ export function buildMenu(main: () => MainWindow | null, signOut: () => void): M
                 accelerator: "Cmd+,",
                 click: on((w) => w.command({ type: "settings" })),
               },
+              {
+                label: "Keep Running in the Background",
+                type: "checkbox",
+                checked: settings().get("runInBackground"),
+                click: (item) => settings().set("runInBackground", item.checked),
+              },
+              ...(spotlightSupported()
+                ? [
+                    {
+                      label: "Show Pages in Spotlight",
+                      type: "checkbox" as const,
+                      checked: settings().get("spotlight"),
+                      click: (item: Electron.MenuItem) =>
+                        main()?.spotlight.setEnabled(item.checked),
+                    },
+                  ]
+                : []),
+              { type: "separator" },
+              { label: "Sign Out", click: signOut },
               { type: "separator" },
               { role: "services" },
               { type: "separator" },

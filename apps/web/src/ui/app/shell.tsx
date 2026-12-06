@@ -28,12 +28,8 @@ import { HistoryHost } from "../history/history-host";
 import { useToast } from "../toast";
 import { useLatch } from "../use-latch";
 import { useDesktopBridge } from "./desktop-bridge";
-import {
-  type DesktopShellMode,
-  DesktopSidebarFrame,
-  isDesktopSidebarPath,
-  useDesktopEventRelay,
-} from "./desktop-sidebar";
+import { DesktopModeProvider, type DesktopShellMode } from "./desktop-mode";
+import { DesktopSidebarFrame, isDesktopSidebarPath, useDesktopEventRelay } from "./desktop-sidebar";
 import { useInternalLinkRouting } from "./internal-links";
 import { setOnScreenTrail } from "./move-undo";
 import { clearNavigation, peekNavigation, useNavIntent } from "./nav-intent";
@@ -578,167 +574,172 @@ export function Shell({
   // Easel Desktop's sidebar view: the sidebar alone, steered by the tab on screen.
   if (sidebarView)
     return (
-      <ShellContext.Provider value={value}>
-        <div className="easel-desktop-sidebar flex h-dvh overflow-hidden">
-          <DesktopSidebarFrame>
-            <Sidebar
-              tree={tree}
-              collapsed={false}
-              onCollapsedChange={(close) => {
-                if (close) toggleDesktopSidebar();
-              }}
-              onOpenSearch={openQuickFind}
-              mobile={false}
-              mobileOpen={false}
-              onMobileClose={toggleDesktopSidebar}
-            />
-          </DesktopSidebarFrame>
-        </div>
-      </ShellContext.Provider>
+      <DesktopModeProvider value={mode}>
+        <ShellContext.Provider value={value}>
+          <div className="easel-desktop-sidebar flex h-dvh overflow-hidden">
+            <DesktopSidebarFrame>
+              <Sidebar
+                tree={tree}
+                collapsed={false}
+                onCollapsedChange={(close) => {
+                  if (close) toggleDesktopSidebar();
+                }}
+                onOpenSearch={openQuickFind}
+                mobile={false}
+                mobileOpen={false}
+                onMobileClose={toggleDesktopSidebar}
+              />
+            </DesktopSidebarFrame>
+          </div>
+        </ShellContext.Provider>
+      </DesktopModeProvider>
     );
 
   return (
-    <ShellContext.Provider value={value}>
-      <div
-        className="easel-viewport flex w-full overflow-hidden bg-[var(--bg-primary)]"
-        style={{ height: "calc(100dvh - var(--easel-banner-height, 0px))" }}
-      >
-        <a href="#easel-main" className="easel-skip">
-          Skip to content
-        </a>
-        {mode === "web" && isMobile && navPresence.mounted ? (
-          <button
-            type="button"
-            aria-label="Close navigation"
-            tabIndex={-1}
-            data-state={navPresence.state}
-            className="easel-overlay fixed inset-0 z-40 bg-[var(--bg-overlay)]"
-            onClick={closeMobileNav}
-          />
-        ) : null}
-
-        {/* A desktop tab's sidebar is the window's, drawn beside it. */}
-        {mode === "tab" ? null : (
-          <Sidebar
-            tree={tree}
-            collapsed={collapsed}
-            onCollapsedChange={onCollapsedChange}
-            onOpenSearch={openQuickFind}
-            mobile={isMobile}
-            mobileOpen={mobileNavOpen}
-            onMobileClose={closeMobileNav}
-          />
-        )}
-
+    <DesktopModeProvider value={mode}>
+      <ShellContext.Provider value={value}>
         <div
-          className="flex min-w-0 flex-1 flex-col"
-          inert={mode === "web" && isMobile && mobileNavOpen}
+          className="easel-viewport flex w-full overflow-hidden bg-[var(--bg-primary)]"
+          style={{ height: "calc(100dvh - var(--easel-banner-height, 0px))" }}
         >
-          <div className="flex min-h-0 flex-1">
-            <main
-              ref={mainRef}
-              id="easel-main"
+          <a href="#easel-main" className="easel-skip">
+            Skip to content
+          </a>
+          {mode === "web" && isMobile && navPresence.mounted ? (
+            <button
+              type="button"
+              aria-label="Close navigation"
               tabIndex={-1}
-              onScroll={onMainScroll}
-              className="easel-touch-scroll relative min-w-0 flex-1 overflow-y-auto outline-none easel-scroll"
-            >
-              <ErrorBoundary
-                label="Top bar"
-                compact
-                resetKey={pageMeta?.id}
-                fallback={topbarFallback}
+              data-state={navPresence.state}
+              className="easel-overlay fixed inset-0 z-40 bg-[var(--bg-overlay)]"
+              onClick={closeMobileNav}
+            />
+          ) : null}
+
+          {/* A desktop tab's sidebar is the window's, drawn beside it. */}
+          {mode === "tab" ? null : (
+            <Sidebar
+              tree={tree}
+              collapsed={collapsed}
+              onCollapsedChange={onCollapsedChange}
+              onOpenSearch={openQuickFind}
+              mobile={isMobile}
+              mobileOpen={mobileNavOpen}
+              onMobileClose={closeMobileNav}
+            />
+          )}
+
+          <div
+            className="flex min-w-0 flex-1 flex-col"
+            inert={mode === "web" && isMobile && mobileNavOpen}
+          >
+            <div className="flex min-h-0 flex-1">
+              <main
+                ref={mainRef}
+                id="easel-main"
+                tabIndex={-1}
+                onScroll={onMainScroll}
+                className="easel-touch-scroll relative min-w-0 flex-1 overflow-y-auto outline-none easel-scroll"
               >
-                <Topbar
-                  breadcrumbs={breadcrumbs}
-                  page={pageMeta}
-                  sidebarCollapsed={mode === "tab" ? false : collapsed}
-                  onExpandSidebar={mode === "tab" ? toggleDesktopSidebar : expandSidebar}
-                  onTogglePanel={setActivePanel}
-                  activePanel={activePanel}
-                  overCover={overCover}
-                  mobile={isMobile}
-                  onOpenMobileNav={mode === "tab" ? toggleDesktopSidebar : openMobileNav}
-                />
-              </ErrorBoundary>
-              {/* flow-root: a page with a cover tucks it under the bar with a negative margin,
+                <ErrorBoundary
+                  label="Top bar"
+                  compact
+                  resetKey={pageMeta?.id}
+                  fallback={topbarFallback}
+                >
+                  <Topbar
+                    breadcrumbs={breadcrumbs}
+                    page={pageMeta}
+                    sidebarCollapsed={mode === "tab" ? false : collapsed}
+                    onExpandSidebar={mode === "tab" ? toggleDesktopSidebar : expandSidebar}
+                    onTogglePanel={setActivePanel}
+                    activePanel={activePanel}
+                    overCover={overCover}
+                    mobile={isMobile}
+                    // A desktop tab's sidebar is the window's: no drawer, so no button for one.
+                    onOpenMobileNav={mode === "tab" ? undefined : openMobileNav}
+                  />
+                </ErrorBoundary>
+                {/* flow-root: a page with a cover tucks it under the bar with a negative margin,
                   which would otherwise pull this box (and the pending overlay in it) up with it,
                   so the overlay hopped by the bar's height just as it handed over. */}
-              <div className="relative flow-root">
-                {children}
-                <PendingOverlay pathname={pathname} />
-              </div>
-            </main>
-            {panelPresence.mounted && shownPanel && pageMeta ? (
-              <ErrorBoundary
-                label="Panel"
-                resetKey={`${shownPanel}:${pageMeta.id}`}
-                fallback={({ reset }) => (
-                  <PanelCrash mobile={isMobile} onClose={closePanel} onRetry={reset} />
-                )}
-              >
-                <RightPanel
-                  kind={shownPanel}
-                  pageId={pageMeta.id}
-                  closing={!activePanel}
-                  onClose={closePanel}
+                <div className="relative flow-root">
+                  {children}
+                  <PendingOverlay pathname={pathname} />
+                </div>
+              </main>
+              {panelPresence.mounted && shownPanel && pageMeta ? (
+                <ErrorBoundary
+                  label="Panel"
+                  resetKey={`${shownPanel}:${pageMeta.id}`}
+                  fallback={({ reset }) => (
+                    <PanelCrash mobile={isMobile} onClose={closePanel} onRetry={reset} />
+                  )}
+                >
+                  <RightPanel
+                    kind={shownPanel}
+                    pageId={pageMeta.id}
+                    closing={!activePanel}
+                    onClose={closePanel}
+                    mobile={isMobile}
+                  />
+                </ErrorBoundary>
+              ) : null}
+              <ErrorBoundary label="Easel Agent" fallback={() => null}>
+                <AgentHost
+                  page={agentPage}
                   mobile={isMobile}
+                  besidePanel={!!activePanel && !isMobile}
                 />
               </ErrorBoundary>
-            ) : null}
-            <ErrorBoundary label="Easel Agent" fallback={() => null}>
-              <AgentHost
-                page={agentPage}
-                mobile={isMobile}
-                besidePanel={!!activePanel && !isMobile}
-              />
-            </ErrorBoundary>
+            </div>
           </div>
         </div>
-      </div>
-      {quickFindMounted ? (
-        <ErrorBoundary
-          label="Quick find"
-          resetKey={quickFind}
-          fallback={() => <OverlayCrash label="Quick find" onClose={closeQuickFind} />}
-        >
-          <QuickFind open={quickFind} onOpenChange={setQuickFind} />
+        {quickFindMounted ? (
+          <ErrorBoundary
+            label="Quick find"
+            resetKey={quickFind}
+            fallback={() => <OverlayCrash label="Quick find" onClose={closeQuickFind} />}
+          >
+            <QuickFind open={quickFind} onOpenChange={setQuickFind} />
+          </ErrorBoundary>
+        ) : null}
+        {/* Compose windows belong to the app: a reply begun on any email's page survives navigation. */}
+        <ErrorBoundary label="Compose" compact>
+          <MailComposeRoot />
         </ErrorBoundary>
-      ) : null}
-      {/* Compose windows belong to the app: a reply begun on any email's page survives navigation. */}
-      <ErrorBoundary label="Compose" compact>
-        <MailComposeRoot />
-      </ErrorBoundary>
-      {settingsMounted ? (
-        <ErrorBoundary
-          label="Settings"
-          resetKey={settingsOpen}
-          fallback={() => (
-            <OverlayCrash label="Settings" onClose={() => onSettingsOpenChange(false)} />
-          )}
-        >
-          <SettingsDialog
-            open={settingsOpen}
-            initialTab={settingsTab}
-            onOpenChange={onSettingsOpenChange}
-          />
-        </ErrorBoundary>
-      ) : null}
-      {shortcutsMounted ? (
-        <ErrorBoundary
-          label="Keyboard shortcuts"
-          resetKey={shortcutsOpen}
-          fallback={() => (
-            <OverlayCrash label="Keyboard shortcuts" onClose={() => setShortcutsOpen(false)} />
-          )}
-        >
-          <ShortcutsHelp open={shortcutsOpen} onOpenChange={setShortcutsOpen} />
-        </ErrorBoundary>
-      ) : null}
-      <Suspense fallback={null}>
-        <HistoryHost page={pageMeta} />
-      </Suspense>
-      <NavProgress />
-    </ShellContext.Provider>
+        {settingsMounted ? (
+          <ErrorBoundary
+            label="Settings"
+            resetKey={settingsOpen}
+            fallback={() => (
+              <OverlayCrash label="Settings" onClose={() => onSettingsOpenChange(false)} />
+            )}
+          >
+            <SettingsDialog
+              open={settingsOpen}
+              initialTab={settingsTab}
+              onOpenChange={onSettingsOpenChange}
+            />
+          </ErrorBoundary>
+        ) : null}
+        {shortcutsMounted ? (
+          <ErrorBoundary
+            label="Keyboard shortcuts"
+            resetKey={shortcutsOpen}
+            fallback={() => (
+              <OverlayCrash label="Keyboard shortcuts" onClose={() => setShortcutsOpen(false)} />
+            )}
+          >
+            <ShortcutsHelp open={shortcutsOpen} onOpenChange={setShortcutsOpen} />
+          </ErrorBoundary>
+        ) : null}
+        <Suspense fallback={null}>
+          <HistoryHost page={pageMeta} />
+        </Suspense>
+        <NavProgress />
+      </ShellContext.Provider>
+    </DesktopModeProvider>
   );
 }
 

@@ -22,9 +22,10 @@ BrowserWindow (frameless; traffic lights / window controls drawn over the bar)
   `apps/web/src/ui/app/desktop-bridge.tsx`. Pages report their title, icon, sidebar width and
   state, theme and unread counts; the bar sends commands back (toggle sidebar, quick find, new
   page, inbox, settings, navigate).
-- In the app, the web UI hides the controls the bar now carries (`html[data-desktop]` and
-  `.easel-desktop-hide` in `apps/web/app/globals.css`), and chat notifications go through the
-  OS instead of the browser's Notification API.
+- In the app, the server leaves out of its HTML the controls the bar carries (the sidebar
+  toggle, New page, search), so they never flash in; `html[data-desktop]` and
+  `.easel-desktop-hide` in `apps/web/app/globals.css` hide them for servers from before that.
+  Chat notifications go through the OS instead of the browser's Notification API.
 
 ## The sidebar
 
@@ -44,6 +45,14 @@ It's Easel's real sidebar in a view of its own:
   until that closes. Settings, search and the shortcuts sheet open in the tab instead.
 - ⌘\ or the bar's toggle closes it and gives the tab the whole width. It follows the workspace
   the tab on screen is in.
+- Mail has a sidebar of its own, `/mail/desktop-sidebar` (`apps/web/src/ui/mail/app/desktop.tsx`),
+  shown in place of the workspace's while the tab on screen is in Mail. Mail's sidebar is drawn
+  from the app's live state, so the mail tab on screen sends it what's open (the view, the inbox
+  or label narrowing it, counts) and the sidebar sends back what was clicked; both pass only
+  between the sidebar and the tab on screen (`activeOnly` events).
+- Back and forward step through a tab's history by index. Chromium's own back skips entries a
+  page added without a click in it, and a sidebar click lands in the sidebar's view, not the
+  tab's.
 - A server from before this (one that ignores the user agent) draws its own sidebar in each tab;
   the app notices and keeps out of the way.
 
@@ -76,7 +85,8 @@ It's Easel's real sidebar in a view of its own:
 Chat mentions and DMs arrive as native notifications (only while the window isn't in front;
 duplicates are dropped), and clicking one opens it in a tab. The dock (macOS,
 Linux) or taskbar overlay (Windows) shows unread inbox items plus chat mentions. With **Keep
-running in the background** on (the account menu), closing the window leaves Easel in the
+running in the background** on (the Easel menu on a Mac, the ☰ menu at the left of the bar on
+Windows and Linux), closing the window leaves Easel in the
 tray/dock so notifications keep coming.
 
 ## Deep links
@@ -100,8 +110,8 @@ The app puts your workspace's pages, databases and bases in Spotlight with Core 
 its own items: search for a page in Spotlight and it opens in a tab. It lists them with Easel's
 search (newest first, up to 3,000) on sign-in and every three hours, adds pages as you open
 them, removes ones that are deleted or no longer shared with you, and clears everything when
-you sign out or switch servers. The index never leaves the Mac. Turn it off with **Show pages
-in Spotlight** in the account menu.
+you sign out or switch servers. The index never leaves the Mac. Turn it off with **Show Pages
+in Spotlight** in the Easel menu.
 
 This needs a small native addon (`native/spotlight`, Objective-C++ over Node-API). CI builds it
 on macOS (`pnpm --filter @easel/desktop native:spotlight`) for both architectures and ships it

@@ -5,6 +5,7 @@ import {
   ChevronsRight,
   FileText,
   Inbox,
+  Menu,
   PanelLeft,
   Plus,
   Search,
@@ -34,6 +35,18 @@ export function TitleBar({ state }: { state: ChromeState }) {
         data-docked={docked}
         style={{ minWidth: docked ? state.sidebarWidth : 0 }}
       >
+        {/* A Mac has the app menu for settings and signing out; elsewhere there's no menu bar. */}
+        {state.platform === "darwin" ? null : (
+          <BarButton
+            label="Menu"
+            onClick={(e) => {
+              const rect = e.currentTarget.getBoundingClientRect();
+              send.appMenu(rect.left, rect.bottom + 4);
+            }}
+          >
+            <Menu size={17} />
+          </BarButton>
+        )}
         <BarButton
           label={collapsed ? "Open sidebar" : "Close sidebar"}
           shortcut={mod(state, "\\")}
@@ -84,21 +97,6 @@ export function TitleBar({ state }: { state: ChromeState }) {
       </div>
 
       <Tabs state={state} />
-
-      <div className="titlebar-end">
-        <button
-          type="button"
-          className="bar-button"
-          title={state.user ? `${state.user.name} · ${state.server?.host ?? ""}` : "Account"}
-          aria-label="Account"
-          onClick={(e) => {
-            const rect = e.currentTarget.getBoundingClientRect();
-            send.appMenu(rect.left, rect.bottom + 4);
-          }}
-        >
-          <Avatar user={state.user} />
-        </button>
-      </div>
     </header>
   );
 }
@@ -113,7 +111,7 @@ function BarButton({
   label: string;
   shortcut?: string;
   disabled?: boolean;
-  onClick: () => void;
+  onClick: (e: React.MouseEvent<HTMLButtonElement>) => void;
   children: React.ReactNode;
 }) {
   return (
@@ -127,20 +125,6 @@ function BarButton({
     >
       {children}
     </button>
-  );
-}
-
-function Avatar({ user }: { user: ChromeState["user"] }) {
-  const [broken, setBroken] = useState(false);
-  const initial = user?.name.trim().charAt(0) || "E";
-  return (
-    <span className="avatar">
-      {user?.avatarUrl && !broken ? (
-        <img src={user.avatarUrl} alt="" onError={() => setBroken(true)} draggable={false} />
-      ) : (
-        initial
-      )}
-    </span>
   );
 }
 

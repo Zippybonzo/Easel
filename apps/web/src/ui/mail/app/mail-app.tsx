@@ -11,6 +11,7 @@ import { ViewIcon } from "@/database/ui/view-icon";
 import { cn } from "@/lib/cn";
 import { ApiError, apiGet, apiPatch, apiPost, apiPut } from "@/lib/fetcher";
 import type { LabelDTO, MailBootstrap } from "@/lib/mail/types";
+import { useDesktopMode } from "@/ui/app/desktop-mode";
 import { Button } from "@/ui/button";
 import { ErrorBoundary } from "@/ui/error-boundary";
 import { AlertTriangle, ArrowLeft, Hourglass, Mail, Menu as MenuIcon, SquarePen } from "@/ui/icons";
@@ -30,6 +31,7 @@ import {
   isTypingTarget,
   keysTakenElsewhere,
 } from "./context";
+import { type MailSidebarAction, useDesktopMailTab } from "./desktop";
 import { MailHeader } from "./mail-header";
 import { MailList } from "./mail-list";
 import { MailSidebar } from "./mail-sidebar";
@@ -464,6 +466,75 @@ export function MailApp() {
     [],
   );
 
+  // In Easel Desktop the sidebar is the window's (./desktop): this tab tells it what's open and
+  // does what's clicked in it.
+  const desktopTab = useDesktopMode() === "tab";
+  const sidebarState = useMemo(
+    () =>
+      boot?.database
+        ? {
+            boot,
+            views,
+            activeViewId: view?.id ?? null,
+            quickSource: quick.source,
+            quickLabel: quick.label,
+            syncing,
+          }
+        : null,
+    // The store's own list, not the fallback `[]` made each render.
+    [boot, store?.container?.views, view?.id, quick.source, quick.label, syncing],
+  );
+  const onSidebarAction = useCallback(
+    (a: MailSidebarAction) => {
+      switch (a.action) {
+        case "view":
+          return showView(a.id);
+        case "source":
+          return setQuick((q) => ({ ...q, source: a.id }));
+        case "label":
+          return setQuick((q) => ({ ...q, label: a.id }));
+        case "add-view":
+          return void addView();
+        case "edit-view":
+          return setEditing(a.id);
+        case "reorder-views":
+          return void reorderViews(a.ids);
+        case "reorder-labels":
+          return void apiPut("/api/mail/labels/order", { ids: a.ids }).then(() => refreshBoot());
+        case "edit-label":
+          return setLabelDialog({
+            open: true,
+            label: bootRef.current?.labels.find((l) => l.id === a.labelId) ?? null,
+            auto: !!a.auto,
+          });
+        case "settings":
+          return setSettings({ open: true, tab: a.tab ?? "accounts" });
+        case "compose":
+          return compose();
+        case "shortcuts":
+          return setShortcutsOpen(true);
+        case "switcher":
+          return setSwitcherOpen(true);
+        case "sync":
+          return void syncAll(true);
+        case "refresh":
+          return void refreshBoot();
+      }
+    },
+    [showView, addView, reorderViews, refreshBoot, compose, syncAll],
+  );
+  useDesktopMailTab({
+    title: view?.name || "Mail",
+    state: sidebarState,
+    onAction: onSidebarAction,
+    onCommand: (command) => {
+      if (command === "switcher") setSwitcherOpen(true);
+      else if (command === "compose") compose();
+      else if (command === "shortcuts") setShortcutsOpen(true);
+      else setSettings({ open: true, tab: "general" });
+    },
+  });
+
   // ── States before the database ───────────────────────────────────────────────────────────
   if (bootFailed && !boot)
     return (
@@ -493,23 +564,25 @@ export function MailApp() {
     <Frame>
       {value ? (
         <MailAppContext.Provider value={value}>
-          <MailSidebar
-            store={store}
-            views={views}
-            activeViewId={view?.id ?? null}
-            quickSource={quick.source}
-            quickLabel={quick.label}
-            onView={showView}
-            onSource={(source) => setQuick((q) => ({ ...q, source }))}
-            onLabel={(label) => setQuick((q) => ({ ...q, label }))}
-            onAddView={() => void addView()}
-            onEditView={(v) => setEditing(v.id)}
-            onReorderViews={(ids) => void reorderViews(ids)}
-            onReorderLabels={(ids) =>
-              void apiPut("/api/mail/labels/order", { ids }).then(() => refreshBoot())
-            }
-            onShortcuts={() => setShortcutsOpen(true)}
-          />
+          {desktopTab ? null : (
+            <MailSidebar
+              store={store}
+              views={views}
+              activeViewId={view?.id ?? null}
+              quickSource={quick.source}
+              quickLabel={quick.label}
+              onView={showView}
+              onSource={(source) => setQuick((q) => ({ ...q, source }))}
+              onLabel={(label) => setQuick((q) => ({ ...q, label }))}
+              onAddView={() => void addView()}
+              onEditView={(v) => setEditing(v.id)}
+              onReorderViews={(ids) => void reorderViews(ids)}
+              onReorderLabels={(ids) =>
+                void apiPut("/api/mail/labels/order", { ids }).then(() => refreshBoot())
+              }
+              onShortcuts={() => setShortcutsOpen(true)}
+            />
+          )}
           <main
             data-mail-main
             className="easel-touch-scroll relative min-w-0 flex-1 overflow-y-auto easel-scroll"
@@ -518,13 +591,15 @@ export function MailApp() {
               <Onboarding boot={boot} onAdded={() => void refreshBoot()} />
             ) : (
               <div className="mx-auto w-full max-w-[1200px] px-4 md:px-12">
-                <MobileBar
-                  onCompose={compose}
-                  views={views}
-                  activeId={view?.id ?? null}
-                  onView={showView}
-                  workspaceSlug={boot.database!.workspaceSlug}
-                />
+                {desktopTab ? null : (
+                  <MobileBar
+                    onCompose={compose}
+                    views={views}
+                    activeId={view?.id ?? null}
+                    onView={showView}
+                    workspaceSlug={boot.database!.workspaceSlug}
+                  />
+                )}
                 {pending.map((a) => (
                   <Banner key={a.id} icon={<Hourglass size={15} />}>
                     <strong className="font-medium">{a.address}</strong> is waiting for a platform

@@ -353,33 +353,6 @@ button {
   }
 }
 
-.titlebar-end {
-  display: flex;
-  align-items: center;
-  padding-left: 8px;
-  flex-shrink: 0;
-}
-
-.avatar {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 22px;
-  height: 22px;
-  border-radius: 50%;
-  overflow: hidden;
-  background: var(--chip-blue);
-  color: var(--text);
-  font-size: 11px;
-  font-weight: 600;
-}
-
-.avatar img {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-}
-
 /* ----- Under the bar: the picture, the skeleton, the offline screen ----------------------- */
 
 .stage {

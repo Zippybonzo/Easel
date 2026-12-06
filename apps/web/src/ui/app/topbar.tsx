@@ -360,7 +360,7 @@ function TopbarImpl({
         aria-hidden
       />
       <div className="relative flex w-full items-center gap-1">
-        {mobile ? (
+        {mobile && onOpenMobileNav ? (
           <button
             type="button"
             className={cn(topbarIconClass, "easel-tap-target h-9 w-9")}
@@ -369,7 +369,7 @@ function TopbarImpl({
           >
             <MenuIcon size={20} />
           </button>
-        ) : sidebarCollapsed ? (
+        ) : sidebarCollapsed && !mobile ? (
           <Tooltip label="Open sidebar" shortcut="mod+\">
             <button
               type="button"

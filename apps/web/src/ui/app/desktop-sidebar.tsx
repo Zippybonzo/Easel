@@ -9,6 +9,7 @@ import {
   PathnameContext,
 } from "next/dist/shared/lib/hooks-client-context.shared-runtime";
 import { useContext, useEffect, useMemo, useSyncExternalStore } from "react";
+import type { DesktopShellMode } from "./desktop-mode";
 import { FAVORITE_EVENT } from "./favorites";
 import { isInternalHref } from "./internal-links";
 import { type NavIntent, announceNavigation, clearNavigation, peekNavigation } from "./nav-intent";
@@ -22,10 +23,12 @@ import { DESKTOP_INBOX_EVENT } from "./shell-events";
  * and the window events the sidebar and the pages tell each other about travel between views.
  */
 
-/** Where the shell is: an ordinary browser, a desktop tab, or the desktop sidebar. */
-export type DesktopShellMode = "web" | "tab" | "sidebar";
+export type { DesktopShellMode } from "./desktop-mode";
 
 const SIDEBAR_PATH = /^\/w\/[^/]+\/desktop-sidebar\/?$/;
+
+export const MAIL_SIDEBAR_STATE = "easel:mail-sidebar-state";
+export const MAIL_SIDEBAR_ACTION = "easel:mail-sidebar-action";
 export const isDesktopSidebarPath = (pathname: string) => SIDEBAR_PATH.test(pathname);
 
 /** Events a page dispatches that the sidebar acts on. */
@@ -42,6 +45,7 @@ const TAB_TO_SIDEBAR = new Set([
   "easel:reveal-path",
   DESKTOP_INBOX_EVENT,
   FAVORITE_EVENT,
+  MAIL_SIDEBAR_STATE,
 ]);
 
 /** Events the sidebar dispatches that pages act on. */
@@ -50,7 +54,15 @@ const SIDEBAR_TO_TABS = new Set([
   "easel:page-title",
   "easel:page-trashed",
   FAVORITE_EVENT,
+  MAIL_SIDEBAR_ACTION,
 ]);
+
+/**
+ * Mail's sidebar and the mail tab on screen talk to each other only: the tab says what's open
+ * (MAIL_SIDEBAR_STATE), the sidebar says what was clicked (MAIL_SIDEBAR_ACTION). See
+ * src/ui/mail/app/desktop.tsx.
+ */
+const ACTIVE_ONLY = new Set([MAIL_SIDEBAR_STATE, MAIL_SIDEBAR_ACTION]);
 
 // Set while an event from the other side is being replayed, so it isn't sent straight back.
 let replaying = false;
@@ -77,7 +89,12 @@ export function useDesktopEventRelay(mode: DesktopShellMode) {
       if (replaying) return;
       const detail = event instanceof CustomEvent ? event.detail : undefined;
       try {
-        bridge.dispatch({ type: "event", name: event.type, detail });
+        bridge.dispatch({
+          type: "event",
+          name: event.type,
+          detail,
+          ...(ACTIVE_ONLY.has(event.type) ? { activeOnly: true } : {}),
+        });
       } catch {
         // A detail that can't be copied across (none of Easel's do) stays on this side.
       }
@@ -216,9 +233,27 @@ export function DesktopSidebarFrame({ children }: { children: React.ReactNode })
 
   useOverlayReporting();
 
-  if (!router) return <>{children}</>;
+  // The page behind shows through wherever the sidebar isn't (see useOverlayReporting). Drawn by
+  // React rather than left to the root's data attributes, which a re-render can drop.
+  const seeThrough = <style>{"html,body{background:transparent!important}"}</style>;
+  useEffect(() => {
+    const bridge = desktop();
+    const root = document.documentElement;
+    if (!bridge) return;
+    root.dataset.desktop = bridge.platform;
+    root.dataset.desktopRole = "sidebar";
+  }, []);
+
+  if (!router)
+    return (
+      <>
+        {seeThrough}
+        {children}
+      </>
+    );
   return (
     <AppRouterContext.Provider value={router}>
+      {seeThrough}
       <PathnameContext.Provider value={pathname}>
         <NavigationPromisesContext.Provider value={null}>
           {children}
@@ -253,7 +288,10 @@ function useOverlayReporting() {
     let timer: ReturnType<typeof setTimeout> | null = null;
     const check = () => {
       timer = null;
-      const now = !!document.querySelector(OVERLAY_SELECTOR);
+      // Only what's on screen: dialogs kept mounted while closed don't count.
+      const now = [...document.querySelectorAll(OVERLAY_SELECTOR)].some(
+        (el) => el.getClientRects().length > 0,
+      );
       if (now === open) return;
       open = now;
       bridge.reportOverlay(now);
