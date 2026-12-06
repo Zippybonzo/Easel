@@ -1,0 +1,71 @@
+name: Deploy web
+
+# Builds Easel for Cloudflare Workers (OpenNext), applies new D1 migrations and deploys, on
+# every push to main once CI's checks pass here too. Needs two repository secrets:
+#   CLOUDFLARE_API_TOKEN   a token that can edit Workers, D1, R2 and KV on the account
+#   CLOUDFLARE_ACCOUNT_ID  the account to deploy to
+# Production's own secrets (SESSION_SECRET, Discord keys, …) stay in Cloudflare, set once with
+# `wrangler secret put`; nothing here overwrites them.
+
+on:
+  push:
+    branches: [main]
+    paths-ignore:
+      - "apps/desktop/**"
+      - "apps/raycast/**"
+      - "docs/**"
+      - "**/*.md"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# One deploy at a time, and never cancel one halfway through a migration.
+concurrency:
+  group: deploy-web
+  cancel-in-progress: false
+
+env:
+  HUSKY: "0"
+  ELECTRON_SKIP_BINARY_DOWNLOAD: "1"
+
+jobs:
+  deploy:
+    name: Build and deploy
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment:
+      name: production
+    defaults:
+      run:
+        working-directory: apps/web
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Install
+        run: pnpm install --frozen-lockfile
+
+      - name: Typecheck and test
+        run: |
+          pnpm typecheck
+          pnpm test
+
+      - name: Build
+        run: pnpm exec opennextjs-cloudflare build
+
+      - name: Apply D1 migrations
+        run: pnpm exec wrangler d1 migrations apply easel --remote
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+
+      - name: Deploy
+        run: pnpm exec wrangler deploy
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}

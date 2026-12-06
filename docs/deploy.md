@@ -1,6 +1,8 @@
 # Deploying Easel
 
-Run these from the repo root. Steps 1–5 are one-time; step 6 is every deploy.
+Run these from `apps/web` (the web app's folder in the monorepo); `pnpm db:*` and `pnpm run
+deploy` also work from the repo root. Steps 1–5 are one-time; step 6 is every deploy, or let
+GitHub Actions do it (below).
 
 ## 1. Log in and install
 
@@ -148,6 +150,22 @@ the server yet.
 pnpm db:migrate:remote   # only when drizzle/ has a new migration
 pnpm run deploy
 ```
+
+### From GitHub Actions
+
+`.github/workflows/deploy-web.yml` does the same on every push to `main` (and on demand from
+the Actions tab): it typechecks and tests, builds with OpenNext, applies any new D1 migrations
+with `--remote`, then runs `wrangler deploy`. It needs two repository secrets:
+
+| Secret | What |
+|---|---|
+| `CLOUDFLARE_API_TOKEN` | An API token with Workers Scripts, D1, Workers KV Storage, Workers R2 Storage and Queues edit permissions on the account |
+| `CLOUDFLARE_ACCOUNT_ID` | The account's id (Workers & Pages overview, right-hand side) |
+
+The job runs in a `production` environment, so you can add required reviewers under Settings →
+Environments to gate deploys. Production's own secrets stay in Cloudflare (step 4); the
+workflow never touches them. Deploys queue rather than overlap, and one is never cancelled
+partway through a migration.
 
 ## Useful checks
 

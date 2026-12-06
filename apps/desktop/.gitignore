@@ -1,0 +1,6 @@
+# electron-vite and electron-builder output.
+out/
+release/
+# The Spotlight addon, built on macOS by scripts/build-spotlight.mjs.
+build/native/
+native/spotlight/build/

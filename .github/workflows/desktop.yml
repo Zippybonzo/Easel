@@ -1,0 +1,120 @@
+name: Desktop app
+
+# Builds Easel Desktop for macOS, Windows and Linux. Every run uploads the installers as
+# workflow artifacts; pushing a `desktop-v*` tag (say desktop-v0.2.0, matching
+# apps/desktop/package.json's version) also publishes them as a GitHub release.
+#
+# Signing is optional and switches on when the secrets exist:
+#   macOS:   CSC_LINK + CSC_KEY_PASSWORD (Developer ID .p12, base64), and for notarising
+#            APPLE_ID + APPLE_APP_SPECIFIC_PASSWORD + APPLE_TEAM_ID
+#   Windows: WIN_CSC_LINK + WIN_CSC_KEY_PASSWORD
+
+on:
+  push:
+    tags: ["desktop-v*"]
+    branches: [main]
+    paths:
+      - "apps/desktop/**"
+      - "packages/desktop-bridge/**"
+      - ".github/workflows/desktop.yml"
+  pull_request:
+    paths:
+      - "apps/desktop/**"
+      - "packages/desktop-bridge/**"
+      - ".github/workflows/desktop.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: desktop-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  HUSKY: "0"
+
+jobs:
+  package:
+    name: Package (${{ matrix.name }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # macOS 26's runner has Xcode 26, whose actool compiles the Liquid Glass icon
+          # (build/Easel.icon) and which builds the Core Spotlight addon.
+          - name: macOS
+            os: macos-26
+            target: mac
+          - name: Windows
+            os: windows-latest
+            target: win
+          - name: Linux
+            os: ubuntu-latest
+            target: linux
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Install
+        run: pnpm install --frozen-lockfile
+
+      - name: Test
+        run: pnpm --filter @easel/desktop test
+
+      - name: Build the Spotlight addon
+        if: matrix.target == 'mac'
+        run: pnpm --filter @easel/desktop native:spotlight
+
+      - name: Package
+        working-directory: apps/desktop
+        shell: bash
+        run: |
+          # Sign only with a certificate; otherwise build unsigned rather than fail.
+          if [ -z "$CSC_LINK" ]; then export CSC_IDENTITY_AUTO_DISCOVERY=false; fi
+          NOTARIZE=false
+          if [ "${{ matrix.target }}" = mac ] && [ -n "$APPLE_ID" ]; then NOTARIZE=true; fi
+          pnpm exec electron-vite build
+          pnpm exec electron-builder --${{ matrix.target }} --publish never -c.mac.notarize=$NOTARIZE
+        env:
+          CSC_LINK: ${{ matrix.target == 'win' && secrets.WIN_CSC_LINK || secrets.CSC_LINK }}
+          CSC_KEY_PASSWORD: ${{ matrix.target == 'win' && secrets.WIN_CSC_KEY_PASSWORD || secrets.CSC_KEY_PASSWORD }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: easel-desktop-${{ matrix.target }}
+          if-no-files-found: error
+          path: |
+            apps/desktop/release/*/*.dmg
+            apps/desktop/release/*/*.zip
+            apps/desktop/release/*/*.exe
+            apps/desktop/release/*/*.AppImage
+            apps/desktop/release/*/*.deb
+            apps/desktop/release/*/latest*.yml
+
+  release:
+    name: Publish release
+    if: startsWith(github.ref, 'refs/tags/desktop-v')
+    needs: package
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      - uses: softprops/action-gh-release@v2
+        with:
+          name: Easel Desktop ${{ github.ref_name }}
+          generate_release_notes: true
+          files: dist/**/*
