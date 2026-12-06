@@ -221,12 +221,13 @@ pnpm exec wrangler dev -c wrangler.local-verify.jsonc
 
 Three workflows, all on Node 22 with the pnpm version from `packageManager`:
 
-- **`ci.yml`**, on every push and pull request: Biome over the whole repo; for the web app,
-  typecheck, unit tests (with and without tenancy enforcement), Durable Object tests and the AI
-  audit; for the desktop app, typecheck, unit tests and a build; and a typecheck of the Raycast
-  extension. Playwright is not part of CI; run `pnpm test:e2e` locally against a preview build.
+- **`ci.yml`**: on every push, the quick checks: Biome over the whole repo, typechecks of the
+  web app, desktop app and Raycast extension, the AI audit and a desktop build. Pull requests
+  (and manual runs) also get the test suites: web unit tests (with and without tenancy
+  enforcement), Durable Object tests and desktop unit tests. Playwright is not part of CI; run
+  `pnpm test:e2e` locally against a preview build.
 - **`deploy-web.yml`**, on pushes to `main` (and by hand): OpenNext build, remote D1
-  migrations, `wrangler deploy`. Tests run in `ci.yml` alongside it, not before it.
+  migrations, `wrangler deploy`. No tests; those run on pull requests.
 - **`desktop.yml`**, when the desktop app changes (and by hand): installers for macOS, Windows
   and Linux as workflow artifacts. A `desktop-v*` tag publishes them as a GitHub release.
 

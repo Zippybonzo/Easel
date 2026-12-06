@@ -66,6 +66,7 @@ jobs:
         run: pnpm install --frozen-lockfile
 
       - name: Test
+        if: github.event_name == 'pull_request'
         run: pnpm --filter @easel/desktop test
 
       - name: Build the Spotlight addon

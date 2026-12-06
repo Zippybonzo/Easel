@@ -155,8 +155,8 @@ pnpm run deploy
 
 `.github/workflows/deploy-web.yml` does the same on every push to `main` (and on demand from
 the Actions tab): it builds with OpenNext (which typechecks), applies any new D1 migrations
-with `--remote`, then runs `wrangler deploy`. It doesn't wait for the tests: `ci.yml` runs
-those on the same push, so watch that run too. It needs two repository secrets:
+with `--remote`, then runs `wrangler deploy`. It runs no tests: those run on pull requests
+(`ci.yml`), so merge through one. It needs two repository secrets:
 
 | Secret | What |
 |---|---|

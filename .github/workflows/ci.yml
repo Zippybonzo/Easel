@@ -1,8 +1,11 @@
 name: CI
 
+# Pushes get the quick checks (lint, typecheck, the AI audit, the desktop build); the test
+# suites, which are slow, run on pull requests and when started by hand.
 on:
   push:
   pull_request:
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -39,13 +42,16 @@ jobs:
         run: pnpm --filter @easel/desktop-bridge --filter @easel/web typecheck
 
       - name: Unit tests
+        if: github.event_name != 'push'
         run: pnpm --filter @easel/web test
       - name: Unit tests with tenancy enforcement
+        if: github.event_name != 'push'
         run: pnpm --filter @easel/web test
         env:
           EASEL_ENFORCE: "1"
 
       - name: Durable Object tests
+        if: github.event_name != 'push'
         run: pnpm --filter @easel/web test:do
 
       - name: AI boundary audit
@@ -70,6 +76,7 @@ jobs:
         run: pnpm --filter @easel/desktop typecheck
 
       - name: Unit tests
+        if: github.event_name != 'push'
         run: pnpm --filter @easel/desktop test
 
       - name: Build

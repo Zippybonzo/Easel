@@ -1,8 +1,8 @@
 name: Deploy web
 
 # Builds Easel for Cloudflare Workers (OpenNext), applies new D1 migrations and deploys, on
-# every push to main. Tests aren't repeated here (ci.yml runs them on the same push); the
-# build still typechecks. Needs two repository secrets:
+# every push to main. It runs no tests (those run on pull requests, in ci.yml); the build
+# still typechecks. Needs two repository secrets:
 #   CLOUDFLARE_API_TOKEN   a token that can edit Workers, D1, R2 and KV on the account
 #   CLOUDFLARE_ACCOUNT_ID  the account to deploy to
 # Production's own secrets (SESSION_SECRET, Discord keys, …) stay in Cloudflare, set once with
