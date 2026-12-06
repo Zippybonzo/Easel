@@ -14,7 +14,10 @@
       "test-results",
       "playwright-report",
       "seed-debug.sql",
-      ".claude"
+      ".claude",
+      "apps/desktop/out",
+      "apps/desktop/release",
+      "apps/web/.dev.vars*"
     ]
   },
   "formatter": {

@@ -1,0 +1,190 @@
+import {
+  type DesktopCommand,
+  type DesktopNotification,
+  type DesktopPageState,
+  type DesktopUnread,
+  WEB_CHANNELS,
+} from "@easel/desktop-bridge";
+import { Menu, type WebContents, ipcMain } from "electron";
+import { CHROME_CHANNELS } from "../shared/ipc";
+import { spotlightSupported } from "./spotlight";
+import { settings } from "./store";
+import type { Tab } from "./tabs";
+import type { MainWindow } from "./window";
+
+const COMMANDS = new Set<DesktopCommand["type"]>([
+  "toggle-sidebar",
+  "quick-find",
+  "new-page",
+  "inbox",
+  "settings",
+  "shortcuts",
+  "navigate",
+]);
+
+const THEMES = new Set(["light", "dark", "amoled"]);
+const count = (n: unknown) =>
+  typeof n === "number" && Number.isFinite(n) ? Math.max(0, n | 0) : 0;
+const text = (s: unknown, max: number) => (typeof s === "string" ? s.slice(0, max) : "");
+
+/**
+ * Every message is checked for where it came from: the chrome's channels only answer the
+ * window's own page, and the bridge's only answer tabs showing the signed-in server.
+ */
+export function registerIpc(main: () => MainWindow | null, actions: { signOut: () => void }) {
+  const chrome =
+    (handler: (w: MainWindow, ...args: any[]) => unknown) =>
+    (event: Electron.IpcMainEvent | Electron.IpcMainInvokeEvent, ...args: any[]) => {
+      const w = main();
+      if (!w || event.sender !== w.win.webContents) return undefined;
+      return handler(w, ...args);
+    };
+  const handle = (channel: string, fn: (w: MainWindow, ...args: any[]) => unknown) =>
+    ipcMain.handle(channel, chrome(fn));
+  const on = (channel: string, fn: (w: MainWindow, ...args: any[]) => unknown) =>
+    ipcMain.on(channel, chrome(fn));
+
+  handle(CHROME_CHANNELS.getState, (w) => w.state());
+  handle(CHROME_CHANNELS.checkServer, (w, url) => w.checkServer(text(url, 2048)));
+  handle(CHROME_CHANNELS.password, (w, login, password) =>
+    w.passwordSignIn(text(login, 64), text(password, 512)),
+  );
+  handle(CHROME_CHANNELS.discord, (w) => w.windowSignIn("/auth/discord?redirect=/"));
+  handle(CHROME_CHANNELS.join, (w, path) => {
+    const invite = text(path, 256);
+    if (!/^\/join\/[A-Za-z0-9_-]+$/.test(invite))
+      return { ok: false, error: { title: "That invite link isn’t valid", message: "" } };
+    return w.windowSignIn(invite);
+  });
+  handle(CHROME_CHANNELS.forgetServer, (w, url) => w.forgetServer(text(url, 2048)));
+  handle(CHROME_CHANNELS.clearServer, (w) => w.clearServer());
+
+  on(CHROME_CHANNELS.newTab, (w) => w.newTab());
+  on(CHROME_CHANNELS.closeTab, (w, id) => w.closeTab(text(id, 64)));
+  on(CHROME_CHANNELS.activateTab, (w, id) => w.activate(text(id, 64)));
+  on(CHROME_CHANNELS.moveTab, (w, id, index) => w.moveTab(text(id, 64), count(index)));
+  on(CHROME_CHANNELS.retryTab, (w, id) => w.retryTab(text(id, 64)));
+  on(CHROME_CHANNELS.back, (w) => w.back());
+  on(CHROME_CHANNELS.forward, (w) => w.forward());
+  on(CHROME_CHANNELS.command, (w, command: DesktopCommand) => {
+    if (command && COMMANDS.has(command.type)) w.command(command);
+  });
+  on(CHROME_CHANNELS.tabMenu, (w, id) => {
+    const tabId = text(id, 64);
+    Menu.buildFromTemplate([
+      { label: "New Tab", click: () => w.newTab() },
+      { label: "Duplicate", click: () => w.duplicateTab(tabId) },
+      { label: "Reload", click: () => w.retryTab(tabId) },
+      { type: "separator" },
+      { label: "Close Tab", click: () => w.closeTab(tabId) },
+      {
+        label: "Close Tabs to the Left",
+        enabled: w.tabsBeside(tabId, "left") > 0,
+        click: () => w.closeTabsBeside(tabId, "left"),
+      },
+      {
+        label: "Close Tabs to the Right",
+        enabled: w.tabsBeside(tabId, "right") > 0,
+        click: () => w.closeTabsBeside(tabId, "right"),
+      },
+      {
+        label: "Close Other Tabs",
+        enabled: w.tabsBeside(tabId, "left") + w.tabsBeside(tabId, "right") > 0,
+        click: () => w.closeOtherTabs(tabId),
+      },
+      { type: "separator" },
+      { label: "Reopen Closed Tab", click: () => w.reopenClosedTab() },
+    ]).popup({ window: w.win });
+  });
+  on(CHROME_CHANNELS.appMenu, (w, x, y) => {
+    const server = settings().get("server");
+    Menu.buildFromTemplate([
+      ...(server ? [{ label: `Signed in to ${server.host}`, enabled: false }] : []),
+      { type: "separator" },
+      { label: "Settings", click: () => w.command({ type: "settings" }) },
+      { label: "Keyboard shortcuts", click: () => w.command({ type: "shortcuts" }) },
+      {
+        label: "Keep running in the background",
+        type: "checkbox",
+        checked: settings().get("runInBackground"),
+        click: (item) => settings().set("runInBackground", item.checked),
+      },
+      ...(spotlightSupported()
+        ? [
+            {
+              label: "Show pages in Spotlight",
+              type: "checkbox" as const,
+              checked: settings().get("spotlight"),
+              click: (item: Electron.MenuItem) => w.spotlight.setEnabled(item.checked),
+            },
+          ]
+        : []),
+      { type: "separator" },
+      { label: "Sign out", click: actions.signOut },
+    ]).popup({ window: w.win, x: Math.round(count(x)), y: Math.round(count(y)) });
+  });
+
+  // ----- Pages, through the bridge ------------------------------------------------------------
+
+  const fromTab = (sender: WebContents): { w: MainWindow; tab: Tab } | null => {
+    const w = main();
+    const tab = w?.tabFor(sender);
+    if (!w || !tab) return null;
+    try {
+      if (new URL(sender.getURL()).origin !== w.origin()) return null;
+    } catch {
+      return null;
+    }
+    return { w, tab };
+  };
+
+  ipcMain.on(WEB_CHANNELS.page, (event, state: Partial<DesktopPageState>) => {
+    const from = fromTab(event.sender);
+    if (!from || !state || typeof state !== "object") return;
+    const clean: Partial<DesktopPageState> = {};
+    if (typeof state.title === "string") clean.title = text(state.title, 200);
+    if (state.icon === null) clean.icon = null;
+    else if (state.icon?.kind === "emoji")
+      clean.icon = { kind: "emoji", value: text(state.icon.value, 16) };
+    else if (state.icon?.kind === "image" && typeof state.icon.url === "string")
+      clean.icon = { kind: "image", url: new URL(state.icon.url, from.w.origin()).toString() };
+    if (typeof state.sidebarCollapsed === "boolean")
+      clean.sidebarCollapsed = state.sidebarCollapsed;
+    if (typeof state.sidebarWidth === "number" && Number.isFinite(state.sidebarWidth))
+      clean.sidebarWidth = Math.max(0, Math.min(2000, state.sidebarWidth));
+    if (state.workspaceSlug === null || typeof state.workspaceSlug === "string")
+      clean.workspaceSlug = state.workspaceSlug && text(state.workspaceSlug, 128);
+    if (typeof state.workspaceName === "string")
+      clean.workspaceName = text(state.workspaceName, 128);
+    from.w.pageState(from.tab, clean);
+    if (typeof state.theme === "string" && THEMES.has(state.theme)) from.w.setTheme(state.theme);
+  });
+
+  ipcMain.on(WEB_CHANNELS.unread, (event, unread: DesktopUnread) => {
+    const from = fromTab(event.sender);
+    if (!from || !unread) return;
+    from.w.reportUnread(from.tab, {
+      inbox: count(unread.inbox),
+      chatMentions: count(unread.chatMentions),
+      chatUnread: count(unread.chatUnread),
+    });
+  });
+
+  ipcMain.on(WEB_CHANNELS.notify, (event, n: DesktopNotification) => {
+    const from = fromTab(event.sender);
+    if (!from || !n) return;
+    from.w.notify({
+      tag: text(n.tag, 200) || "easel",
+      title: text(n.title, 200),
+      body: text(n.body, 500),
+      path: text(n.path, 2048),
+      sound: n.sound !== false,
+    });
+  });
+
+  ipcMain.on(WEB_CHANNELS.openTab, (event, path: string, options?: { background?: boolean }) => {
+    const from = fromTab(event.sender);
+    if (!from) return;
+    from.w.openTab(text(path, 2048), { background: !!options?.background, after: from.tab });
+  });
+}

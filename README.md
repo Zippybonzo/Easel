@@ -16,6 +16,21 @@ used. Every model call goes through [OpenRouter](https://openrouter.ai) from one
 `pnpm audit:ai` fails the build if an AI SDK, an `ai` binding in a `wrangler*.json*` config, or a
 provider call outside that file appears. See [docs/ai.md](docs/ai.md).
 
+## The repository
+
+A pnpm workspace:
+
+| Path | What it is |
+|---|---|
+| `apps/web` | Easel itself: the Next.js app and the Cloudflare Worker |
+| `apps/desktop` | **Easel Desktop**, the Electron app for macOS, Windows and Linux ([docs/desktop.md](docs/desktop.md)) |
+| `apps/raycast` | The Raycast extension: search, new pages and Easel Agent from the keyboard ([its README](apps/raycast/README.md)) |
+| `packages/desktop-bridge` | The typed contract between the web app and the desktop app |
+
+Commands run from the root. The web app's own scripts are forwarded (`pnpm db:seed`, `pnpm
+test:do`, …), and `pnpm web <script>` runs any other one. Paths below such as `wrangler.jsonc`
+and `src/` are inside `apps/web`.
+
 ## What is in the box
 
 - **Pages** — BlockNote editor restyled to Notion, with Notion's block catalogue: callouts
@@ -79,10 +94,12 @@ provider call outside that file appears. See [docs/ai.md](docs/ai.md).
 
 ```bash
 pnpm install
-cp .dev.vars.example .dev.vars
+cp apps/web/.dev.vars.example apps/web/.dev.vars
 ```
 
 ### 2. Create the Cloudflare resources
+
+Run these, and the `wrangler secret` commands in step 4, from `apps/web`.
 
 ```bash
 npx wrangler d1 create easel
@@ -154,6 +171,20 @@ pnpm db:migrate:remote
 pnpm run deploy
 ```
 
+Or let GitHub do it: `.github/workflows/deploy-web.yml` builds, migrates and deploys on every
+push to `main`, once the repository has `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`
+secrets. See [docs/deploy.md](docs/deploy.md).
+
+### 7. Easel Desktop (optional)
+
+```bash
+pnpm dev:desktop
+```
+
+opens the desktop app in development, pointed at whatever server you sign in to (`localhost:3000`
+works). `pnpm --filter @easel/desktop package` builds an installer for the platform you're on.
+See [docs/desktop.md](docs/desktop.md).
+
 ## Everyday commands
 
 | Command | What it does |
@@ -173,9 +204,11 @@ pnpm run deploy
 | `pnpm audit:ai` | fail if an AI SDK, an `ai` binding, or a provider call outside `src/server/ai/openrouter.ts` appears |
 | `pnpm ai:mock` | a local stand-in for OpenRouter, for developing AI features without a key |
 | `pnpm docs:api` | regenerate `docs/openapi.json` |
+| `pnpm dev:desktop` | Easel Desktop in development |
+| `pnpm build:desktop` | bundle Easel Desktop (`pnpm --filter @easel/desktop package` for an installer) |
 
 To preview without Cloudflare credentials, build and serve against the local bindings in
-`wrangler.local-verify.jsonc`:
+`wrangler.local-verify.jsonc` (from `apps/web`):
 
 ```bash
 WRANGLER_CONFIG=wrangler.local-verify.jsonc EASEL_SKIP_BUILD_TYPECHECK=1 \
@@ -186,10 +219,16 @@ pnpm exec wrangler dev -c wrangler.local-verify.jsonc
 
 ## Continuous integration
 
-`.github/workflows/ci.yml` runs on every push and pull request: `pnpm install --frozen-lockfile`,
-then `pnpm lint`, `pnpm typecheck`, `pnpm test`, `pnpm test:do` and `pnpm audit:ai`. The pnpm
-version comes from `packageManager` in `package.json` and Node is 22. Playwright is not part of
-CI; run `pnpm test:e2e` locally against a preview build.
+Three workflows, all on Node 22 with the pnpm version from `packageManager`:
+
+- **`ci.yml`**, on every push and pull request: Biome over the whole repo; for the web app,
+  typecheck, unit tests (with and without tenancy enforcement), Durable Object tests and the AI
+  audit; for the desktop app, typecheck, unit tests and a build; and a typecheck of the Raycast
+  extension. Playwright is not part of CI; run `pnpm test:e2e` locally against a preview build.
+- **`deploy-web.yml`**, on pushes to `main` (and by hand): tests, OpenNext build, remote D1
+  migrations, `wrangler deploy`.
+- **`desktop.yml`**, when the desktop app changes (and by hand): installers for macOS, Windows
+  and Linux as workflow artifacts. A `desktop-v*` tag publishes them as a GitHub release.
 
 ## Backup and restore
 
@@ -225,6 +264,7 @@ opens the page.
 - [docs/chat.md](docs/chat.md) — Easel Chat: rooms, gates, live delivery and what it costs
 - [docs/ai.md](docs/ai.md) — AI: how it is controlled, what it costs, and how each feature works
 - [docs/api.md](docs/api.md) — REST API, with OpenAPI generated from the same zod schemas
+- [docs/desktop.md](docs/desktop.md) — Easel Desktop: tabs, caching, notifications, Spotlight, packaging
 - [docs/ui-tokens.md](docs/ui-tokens.md) — design tokens and the rules they encode
 
 ## Licence
@@ -234,6 +274,6 @@ open-source use) for the column layout block. If you ever need to close the sour
 package for the in-house `columnList` / `column` blocks and relicense.
 
 Easel matches Notion's design language. It does not use Notion's name, logo, wordmark, icons
-or marketing assets — the mark in `public/logo.svg` is original, the interface icons are
+or marketing assets — the mark in `apps/web/public/logo.svg` is original, the interface icons are
 Phosphor (MIT) plus a few original glyphs, the icons people can pick for pages are Lucide, and
 the typeface is Inter.

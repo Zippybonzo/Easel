@@ -1,0 +1,128 @@
+# Easel Desktop
+
+An Electron app (`apps/desktop`) for macOS, Windows and Linux. It's Easel's own web UI with a
+Notion-style title bar on top: the sidebar toggle, search, inbox and New page move up into the
+bar, and every page can have a tab of its own. Sign in to any Easel server; the app keeps a local
+copy of what you open so it starts fast and survives a dropped connection.
+
+## How it fits together
+
+```
+BrowserWindow (frameless; traffic lights / window controls drawn over the bar)
+├── the chrome: a small React app (src/renderer) — title bar, tabs, sign-in screen
+└── one WebContentsView per tab, 44px down — your Easel server's real pages
+```
+
+- **Main process** (`src/main`): windows, tabs, sign-in, notifications, the dock badge, deep
+  links, Spotlight. Settings live in `desktop-state.json` under the app's user-data folder.
+- **The chrome** talks to the main process over `easel:chrome:*` IPC (`src/shared/ipc.ts`).
+- **Pages** talk to it through `window.easelDesktop`, which the page preload exposes only on
+  the server you signed in to. The contract is `packages/desktop-bridge`; the web app's side is
+  `apps/web/src/ui/app/desktop-bridge.tsx`. Pages report their title, icon, sidebar width and
+  state, theme and unread counts; the bar sends commands back (toggle sidebar, quick find, new
+  page, inbox, settings, navigate).
+- In the app, the web UI hides the controls the bar now carries (`html[data-desktop]` and
+  `.easel-desktop-hide` in `apps/web/app/globals.css`), and chat notifications go through the
+  OS instead of the browser's Notification API.
+
+## Tabs
+
+- The tab strip starts where the page's sidebar ends (pages report the docked sidebar's width),
+  so the bar's left cluster sits over the sidebar like Notion's. Tabs are square, full height,
+  and the open one runs into the page.
+- Shift-, ⌘- or middle-click a link to open it in a new tab (⌘-click opens it in the
+  background); right-click a link for **Open link in new tab**. Easel's own page menus have
+  **Open in new tab** too.
+- Right-click a tab for New Tab, Duplicate, Reload, Close, Close Tabs to the Left/Right, Close
+  Other Tabs and Reopen Closed Tab. Drag tabs to reorder, middle-click to close.
+- Shortcuts: ⌘T new tab, ⌘W close, ⌘⇧T reopen, ⌃Tab / ⌃⇧Tab cycle, ⌘1–9 jump, ⌘[ / ⌘] back
+  and forward, ⌘\ sidebar, ⌘K search, ⌘R reload (Ctrl on Windows and Linux).
+
+## Speed
+
+- Tabs restore lazily: each shows a snapshot of how it last looked (a JPEG served from
+  `easel-snapshot://`) until its page is ready, and only the open tab loads at start-up.
+- A spare tab is warmed up in the background, so a new tab is a client-side hop rather than a
+  page load.
+- A 512 MB HTTP cache, V8 code caching for Easel's scripts, and connections to the server
+  opened before they're needed.
+
+## Notifications and the badge
+
+Chat mentions and DMs arrive as native notifications (only while the window isn't in front;
+duplicates are dropped), and clicking one opens it in a tab. The dock (macOS,
+Linux) or taskbar overlay (Windows) shows unread inbox items plus chat mentions. With **Keep
+running in the background** on (the account menu), closing the window leaves Easel in the
+tray/dock so notifications keep coming.
+
+## Deep links
+
+The app registers `easel://`, so Raycast, Shortcuts, Alfred or a script can drive it:
+
+| Link | Opens |
+|---|---|
+| `easel://open?path=/<pageId>` | A page, or any in-app path, in a new tab |
+| `easel://new-page` | A new page in the workspace on screen |
+| `easel://search` | Quick find |
+| `easel://agent` | A new Easel Agent chat |
+| `easel://agent?thread=<id>` | An Easel Agent conversation |
+
+Links to your server (`https://easel.example.com/...`) passed to the app open in tabs too. A
+link that arrives before you've signed in waits until you have.
+
+## Spotlight (macOS)
+
+The app puts your workspace's pages, databases and bases in Spotlight with Core Spotlight, as
+its own items: search for a page in Spotlight and it opens in a tab. It lists them with Easel's
+search (newest first, up to 3,000) on sign-in and every three hours, adds pages as you open
+them, removes ones that are deleted or no longer shared with you, and clears everything when
+you sign out or switch servers. The index never leaves the Mac. Turn it off with **Show pages
+in Spotlight** in the account menu.
+
+This needs a small native addon (`native/spotlight`, Objective-C++ over Node-API). CI builds it
+on macOS (`pnpm --filter @easel/desktop native:spotlight`) for both architectures and ships it
+in the app's Resources; without it, the rest of the app works as before. To build it locally
+you need Xcode's command line tools.
+
+## Icons
+
+`pnpm --filter @easel/desktop icons` draws every icon from the logo (`scripts/build-icons.mjs`):
+PNGs for Windows, Linux, the tray and the badge, and `build/Easel.icon`, an Icon Composer bundle
+that macOS 26 renders as **Liquid Glass** (the easel's legs, canvas and face are separate
+layers, with light and dark variants). electron-builder compiles it with Xcode 26's `actool`
+into the app's asset catalog, plus an `.icns` for older macOS. Open `build/Easel.icon` in Icon
+Composer to fine-tune it. On an older Xcode, package with `-c.mac.icon=build/icon.png`.
+
+## Developing
+
+```bash
+pnpm install
+pnpm dev:desktop          # hot-reloading chrome; sign in to localhost:3000 or any server
+pnpm --filter @easel/desktop test
+pnpm --filter @easel/desktop typecheck
+```
+
+`EASEL_USER_DATA=/some/dir` runs it with a separate profile.
+
+## Packaging and releases
+
+```bash
+pnpm --filter @easel/desktop package        # for the platform you're on
+pnpm --filter @easel/desktop package:mac    # or :win, :linux
+```
+
+Installers land in `apps/desktop/release/<version>/`: DMG and ZIP (arm64, x64) on macOS, NSIS
+(x64, arm64) on Windows, AppImage and .deb on Linux.
+
+`.github/workflows/desktop.yml` builds all three on GitHub's runners whenever the desktop app
+changes and uploads them as artifacts. Push a tag named `desktop-v<version>` (matching
+`apps/desktop/package.json`) to publish them as a GitHub release. Builds are unsigned unless
+these secrets exist:
+
+| Secret | For |
+|---|---|
+| `CSC_LINK`, `CSC_KEY_PASSWORD` | macOS signing: a Developer ID Application certificate as a base64 .p12 |
+| `APPLE_ID`, `APPLE_APP_SPECIFIC_PASSWORD`, `APPLE_TEAM_ID` | macOS notarisation |
+| `WIN_CSC_LINK`, `WIN_CSC_KEY_PASSWORD` | Windows signing |
+
+Unsigned macOS builds need right-click → Open the first time. There's no auto-update yet.

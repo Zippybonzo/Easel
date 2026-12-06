@@ -1,0 +1,114 @@
+/**
+ * What the window's own renderer (the title bar and the sign-in screen, "the chrome") and the
+ * main process say to each other. The pages inside tabs talk through `@easel/desktop-bridge`.
+ */
+import type { DesktopCommand, DesktopTabIcon, DesktopTheme } from "@easel/desktop-bridge";
+
+export type Theme = DesktopTheme;
+
+export type ChromeTab = {
+  id: string;
+  title: string;
+  icon: DesktopTabIcon | null;
+  /** Path on the server, for the tooltip. */
+  path: string;
+  loading: boolean;
+  /** A picture of the tab from last time, shown until the live page has painted. */
+  snapshot: string | null;
+  /** The live page is ready; the chrome stops drawing the snapshot. */
+  ready: boolean;
+  /** The page didn't load: the chrome draws the offline screen instead. */
+  failed: { title: string; message: string } | null;
+};
+
+export type ServerInfo = {
+  /** Origin, no trailing slash: https://easel.example.com */
+  url: string;
+  /** Host shown to people: easel.example.com */
+  host: string;
+};
+
+export type ChromeUser = { name: string; avatarUrl: string | null };
+
+export type ChromeState = {
+  phase: "boot" | "login" | "app";
+  platform: "darwin" | "win32" | "linux" | (string & {});
+  appVersion: string;
+  fullscreen: boolean;
+  /** The window has focus (the title bar dims its tabs when it doesn't, as macOS does). */
+  focused: boolean;
+  theme: Theme;
+  server: ServerInfo | null;
+  recentServers: ServerInfo[];
+  user: ChromeUser | null;
+  tabs: ChromeTab[];
+  activeTabId: string | null;
+  canGoBack: boolean;
+  canGoForward: boolean;
+  sidebarCollapsed: boolean;
+  /** Where the active page's docked sidebar ends, in window pixels (0 when it's hidden). */
+  sidebarWidth: number;
+  unread: { inbox: number; chat: number };
+};
+
+export type SignInError = { title: string; message: string };
+export type Result<T extends object = object> =
+  | ({ ok: true } & T)
+  | { ok: false; error: SignInError };
+
+/** The API the chrome preload puts on `window.easelChrome`. */
+export interface ChromeApi {
+  getState(): Promise<ChromeState>;
+  onState(listener: (state: ChromeState) => void): () => void;
+
+  checkServer(url: string): Promise<Result<{ server: ServerInfo; invite: string | null }>>;
+  signInWithPassword(login: string, password: string): Promise<Result>;
+  signInWithDiscord(): Promise<Result>;
+  /** An invite link: opens the join page in the sign-in window. */
+  joinWithInvite(path: string): Promise<Result>;
+  forgetServer(url: string): Promise<void>;
+  clearServer(): Promise<void>;
+
+  newTab(): void;
+  closeTab(id: string): void;
+  activateTab(id: string): void;
+  moveTab(id: string, toIndex: number): void;
+  tabMenu(id: string): void;
+  retryTab(id: string): void;
+
+  back(): void;
+  forward(): void;
+  /** Sends a command to the page in the active tab. */
+  command(command: DesktopCommand): void;
+  appMenu(x: number, y: number): void;
+}
+
+export const CHROME_CHANNELS = {
+  getState: "easel:chrome:get-state",
+  state: "easel:chrome:state",
+  checkServer: "easel:chrome:check-server",
+  password: "easel:chrome:password",
+  discord: "easel:chrome:discord",
+  join: "easel:chrome:join",
+  forgetServer: "easel:chrome:forget-server",
+  clearServer: "easel:chrome:clear-server",
+  newTab: "easel:chrome:new-tab",
+  closeTab: "easel:chrome:close-tab",
+  activateTab: "easel:chrome:activate-tab",
+  moveTab: "easel:chrome:move-tab",
+  tabMenu: "easel:chrome:tab-menu",
+  retryTab: "easel:chrome:retry-tab",
+  back: "easel:chrome:back",
+  forward: "easel:chrome:forward",
+  command: "easel:chrome:command",
+  appMenu: "easel:chrome:app-menu",
+} as const;
+
+/** The title bar's height; tabs' pages start below it. */
+export const TITLEBAR_HEIGHT = 44;
+
+declare global {
+  interface Window {
+    easelChrome: ChromeApi;
+  }
+}

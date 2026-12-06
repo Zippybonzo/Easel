@@ -1,0 +1,90 @@
+{
+  "$schema": "https://www.raycast.com/schemas/extension.json",
+  "name": "easel",
+  "title": "Easel",
+  "description": "Search your Easel workspace, make pages and talk to Easel Agent without leaving the keyboard.",
+  "icon": "easel.png",
+  "author": "easel",
+  "categories": ["Productivity", "Documentation"],
+  "license": "AGPL-3.0-or-later",
+  "private": true,
+  "commands": [
+    {
+      "name": "search-pages",
+      "title": "Search Easel",
+      "subtitle": "Easel",
+      "description": "Find a page, row, database or base in your workspace and open it. Works as a fallback command, so typing anything in Raycast can search Easel.",
+      "mode": "view"
+    },
+    {
+      "name": "create-page",
+      "title": "New Easel Page",
+      "subtitle": "Easel",
+      "description": "Make a private page and open it, with an optional title.",
+      "mode": "no-view",
+      "arguments": [{ "name": "title", "placeholder": "Title", "type": "text", "required": false }]
+    },
+    {
+      "name": "ask-agent",
+      "title": "Ask Easel Agent",
+      "subtitle": "Easel",
+      "description": "Start a chat with Easel Agent and read the answer here; carry on in Easel when you want.",
+      "mode": "view",
+      "arguments": [
+        { "name": "prompt", "placeholder": "Ask anything", "type": "text", "required": true }
+      ]
+    },
+    {
+      "name": "new-agent-chat",
+      "title": "New Easel Agent Chat",
+      "subtitle": "Easel",
+      "description": "Open a fresh Easel Agent chat in Easel.",
+      "mode": "no-view"
+    }
+  ],
+  "preferences": [
+    {
+      "name": "server",
+      "title": "Server",
+      "description": "Your Easel server's address, like https://easel.example.com.",
+      "type": "textfield",
+      "required": true,
+      "placeholder": "https://easel.example.com"
+    },
+    {
+      "name": "token",
+      "title": "Personal token",
+      "description": "Make one in Easel under Settings → Developer. Give it the write scope to make pages and use Easel Agent.",
+      "type": "password",
+      "required": true,
+      "placeholder": "easel_…"
+    },
+    {
+      "name": "openIn",
+      "title": "Open in",
+      "description": "Where pages and chats open.",
+      "type": "dropdown",
+      "required": false,
+      "default": "desktop",
+      "data": [
+        { "title": "Easel Desktop", "value": "desktop" },
+        { "title": "Browser", "value": "browser" }
+      ]
+    }
+  ],
+  "scripts": {
+    "build": "ray build",
+    "dev": "ray develop",
+    "lint": "ray lint",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@raycast/api": "^2.15.1",
+    "@raycast/utils": "^2.3.3"
+  },
+  "devDependencies": {
+    "@types/node": "^22",
+    "@types/react": "^19",
+    "typescript": "^5.8.2"
+  }
+}

@@ -1,0 +1,41 @@
+{
+  "name": "@easel/desktop",
+  "productName": "Easel",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Easel for your desktop: tabs, native notifications and a local cache around your Easel workspace.",
+  "license": "AGPL-3.0-or-later",
+  "author": "Easel",
+  "homepage": "https://github.com/zippybonzo/easel",
+  "main": "./out/main/index.js",
+  "scripts": {
+    "dev": "electron-vite dev",
+    "build": "electron-vite build",
+    "preview": "electron-vite preview",
+    "typecheck": "tsc --noEmit -p tsconfig.node.json && tsc --noEmit -p tsconfig.web.json",
+    "test": "vitest run",
+    "icons": "node scripts/build-icons.mjs",
+    "native:spotlight": "node scripts/build-spotlight.mjs",
+    "package": "electron-vite build && electron-builder --publish never",
+    "package:mac": "electron-vite build && electron-builder --mac --publish never",
+    "package:win": "electron-vite build && electron-builder --win --publish never",
+    "package:linux": "electron-vite build && electron-builder --linux --publish never"
+  },
+  "devDependencies": {
+    "@easel/desktop-bridge": "workspace:*",
+    "@types/node": "^22",
+    "@types/react": "^19",
+    "@types/react-dom": "^19",
+    "@vitejs/plugin-react": "^6",
+    "electron": "^45",
+    "electron-builder": "^26",
+    "electron-vite": "^6",
+    "lucide-react": "^0.487.0",
+    "node-gyp": "^13",
+    "react": "^19.1.0",
+    "react-dom": "^19.1.0",
+    "typescript": "^5.8.2",
+    "vite": "^8",
+    "vitest": "^3.0.9"
+  }
+}

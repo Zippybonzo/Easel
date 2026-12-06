@@ -1,0 +1,73 @@
+# Packaging for Easel Desktop. `pnpm package` builds for the platform you're on; CI builds all
+# three (.github/workflows/desktop.yml). Everything is bundled into out/ by electron-vite, so the
+# app ships no node_modules.
+appId: org.easel.desktop
+productName: Easel
+copyright: Copyright © Easel contributors
+directories:
+  output: release/${version}
+  buildResources: build
+files:
+  - out/**
+  - package.json
+extraResources:
+  - from: resources
+    to: resources
+asar: true
+protocols:
+  - name: Easel
+    schemes: [easel]
+
+mac:
+  category: public.app-category.productivity
+  # Icon Composer's bundle: Liquid Glass on macOS 26, and an .icns made from it for older macOS.
+  # Compiling it needs Xcode 26 (actool 26+); on an older Xcode, package with
+  # `-c.mac.icon=build/icon.png` to use the flat icon instead.
+  icon: build/Easel.icon
+  target:
+    - target: dmg
+      arch: [arm64, x64]
+    - target: zip
+      arch: [arm64, x64]
+  hardenedRuntime: true
+  entitlements: build/entitlements.mac.plist
+  entitlementsInherit: build/entitlements.mac.plist
+  # The Core Spotlight addon (scripts/build-spotlight.mjs), when it was built.
+  extraResources:
+    - from: build/native
+      to: native
+      filter: ["spotlight.node"]
+  extendInfo:
+    # Spotlight hands a chosen page back to the app as this activity (index.ts).
+    NSUserActivityTypes: [com.apple.corespotlightitem]
+  # Signing and notarising happen only when CI has the certificate (CSC_LINK) and Apple ID secrets.
+  notarize: false
+dmg:
+  artifactName: Easel-${version}-${arch}.${ext}
+
+win:
+  icon: build/icon.png
+  target:
+    - target: nsis
+      arch: [x64, arm64]
+nsis:
+  artifactName: Easel-Setup-${version}-${arch}.${ext}
+  oneClick: false
+  perMachine: false
+  allowToChangeInstallationDirectory: true
+  createDesktopShortcut: true
+
+linux:
+  icon: build/icon.png
+  category: Office
+  maintainer: Easel contributors
+  synopsis: Easel for your desktop
+  target:
+    - target: AppImage
+      arch: [x64, arm64]
+    - target: deb
+      arch: [x64, arm64]
+appImage:
+  artifactName: Easel-${version}-${arch}.${ext}
+deb:
+  artifactName: easel_${version}_${arch}.${ext}

@@ -1,0 +1,39 @@
+import {
+  DESKTOP_BRIDGE_VERSION,
+  type DesktopCommand,
+  type DesktopPlatform,
+  type EaselDesktop,
+  WEB_CHANNELS,
+} from "@easel/desktop-bridge";
+import { contextBridge, ipcRenderer } from "electron";
+
+/**
+ * `window.easelDesktop` for pages in tabs. Only the server you signed in to gets it: a tab that
+ * wanders off to another site (an OAuth round trip, say) sees a plain browser.
+ */
+const arg = (name: string) =>
+  process.argv.find((a) => a.startsWith(`--${name}=`))?.slice(name.length + 3) ?? "";
+
+const origin = arg("easel-origin");
+
+if (origin && location.origin === origin) {
+  const listeners = new Set<(command: DesktopCommand) => void>();
+  ipcRenderer.on(WEB_CHANNELS.command, (_event, command: DesktopCommand) => {
+    for (const listener of listeners) listener(command);
+  });
+
+  const bridge: EaselDesktop = {
+    bridgeVersion: DESKTOP_BRIDGE_VERSION,
+    platform: arg("easel-platform") as DesktopPlatform,
+    appVersion: arg("easel-version"),
+    onCommand(listener) {
+      listeners.add(listener);
+      return () => listeners.delete(listener);
+    },
+    reportPage: (state) => ipcRenderer.send(WEB_CHANNELS.page, state),
+    reportUnread: (unread) => ipcRenderer.send(WEB_CHANNELS.unread, unread),
+    notify: (notification) => ipcRenderer.send(WEB_CHANNELS.notify, notification),
+    openTab: (path, options) => ipcRenderer.send(WEB_CHANNELS.openTab, path, options),
+  };
+  contextBridge.exposeInMainWorld("easelDesktop", bridge);
+}

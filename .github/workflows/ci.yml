@@ -13,16 +13,17 @@ concurrency:
 
 env:
   HUSKY: "0"
+  # The web jobs don't need Electron's 100 MB binary; the desktop job fetches it.
+  ELECTRON_SKIP_BINARY_DOWNLOAD: "1"
 
 jobs:
-  check:
+  web:
+    name: Web
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
-
       - uses: pnpm/action-setup@v4
-
       - uses: actions/setup-node@v4
         with:
           node-version: 22
@@ -31,21 +32,63 @@ jobs:
       - name: Install
         run: pnpm install --frozen-lockfile
 
-      - name: Lint
+      - name: Lint (whole repo)
         run: pnpm lint
 
       - name: Typecheck
-        run: pnpm typecheck
+        run: pnpm --filter @easel/desktop-bridge --filter @easel/web typecheck
 
       - name: Unit tests
-        run: pnpm test
+        run: pnpm --filter @easel/web test
       - name: Unit tests with tenancy enforcement
-        run: pnpm test
+        run: pnpm --filter @easel/web test
         env:
           EASEL_ENFORCE: "1"
 
       - name: Durable Object tests
-        run: pnpm test:do
+        run: pnpm --filter @easel/web test:do
 
       - name: AI boundary audit
-        run: pnpm audit:ai
+        run: pnpm --filter @easel/web audit:ai
+
+  desktop:
+    name: Desktop
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Install
+        run: pnpm install --frozen-lockfile
+
+      - name: Typecheck
+        run: pnpm --filter @easel/desktop typecheck
+
+      - name: Unit tests
+        run: pnpm --filter @easel/desktop test
+
+      - name: Build
+        run: pnpm --filter @easel/desktop build
+
+  raycast:
+    name: Raycast extension
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Install
+        run: pnpm install --frozen-lockfile
+
+      - name: Typecheck
+        run: pnpm --filter easel typecheck
