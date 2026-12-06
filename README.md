@@ -225,8 +225,8 @@ Three workflows, all on Node 22 with the pnpm version from `packageManager`:
   typecheck, unit tests (with and without tenancy enforcement), Durable Object tests and the AI
   audit; for the desktop app, typecheck, unit tests and a build; and a typecheck of the Raycast
   extension. Playwright is not part of CI; run `pnpm test:e2e` locally against a preview build.
-- **`deploy-web.yml`**, on pushes to `main` (and by hand): tests, OpenNext build, remote D1
-  migrations, `wrangler deploy`.
+- **`deploy-web.yml`**, on pushes to `main` (and by hand): OpenNext build, remote D1
+  migrations, `wrangler deploy`. Tests run in `ci.yml` alongside it, not before it.
 - **`desktop.yml`**, when the desktop app changes (and by hand): installers for macOS, Windows
   and Linux as workflow artifacts. A `desktop-v*` tag publishes them as a GitHub release.
 

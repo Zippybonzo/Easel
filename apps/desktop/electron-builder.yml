@@ -14,6 +14,9 @@ extraResources:
   - from: resources
     to: resources
 asar: true
+# No auto-updater yet, so no update metadata (latest.yml) and no guessing a GitHub release to
+# publish to: CI uploads the installers itself (.github/workflows/desktop.yml).
+publish: null
 protocols:
   - name: Easel
     schemes: [easel]
