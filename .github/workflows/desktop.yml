@@ -83,11 +83,22 @@ jobs:
           for name in CSC_LINK CSC_KEY_PASSWORD APPLE_ID APPLE_APP_SPECIFIC_PASSWORD APPLE_TEAM_ID; do
             if [ -z "${!name}" ]; then unset "$name"; fi
           done
-          if [ -z "${CSC_LINK:-}" ]; then export CSC_IDENTITY_AUTO_DISCOVERY=false; fi
+          EXTRA=()
+          if [ -z "${CSC_LINK:-}" ]; then
+            if [ "${{ matrix.target }}" = mac ]; then
+              # Apple silicon won't run an unsigned app (packaging breaks Electron's own
+              # signature, and macOS calls the result "damaged"), so sign it ad hoc. Hardened
+              # runtime stays off for that: with no team id, its library validation would
+              # refuse Electron's own frameworks.
+              EXTRA+=(-c.mac.identity=- -c.mac.hardenedRuntime=false)
+            else
+              export CSC_IDENTITY_AUTO_DISCOVERY=false
+            fi
+          fi
           NOTARIZE=false
           if [ "${{ matrix.target }}" = mac ] && [ -n "${APPLE_ID:-}" ]; then NOTARIZE=true; fi
           pnpm exec electron-vite build
-          pnpm exec electron-builder --${{ matrix.target }} --publish never -c.mac.notarize=$NOTARIZE
+          pnpm exec electron-builder --${{ matrix.target }} --publish never -c.mac.notarize=$NOTARIZE "${EXTRA[@]}"
         env:
           CSC_LINK: ${{ matrix.target == 'win' && secrets.WIN_CSC_LINK || secrets.CSC_LINK }}
           CSC_KEY_PASSWORD: ${{ matrix.target == 'win' && secrets.WIN_CSC_KEY_PASSWORD || secrets.CSC_KEY_PASSWORD }}

@@ -17,6 +17,7 @@
       ".claude",
       "apps/desktop/out",
       "apps/desktop/release",
+      "apps/desktop/build/Easel.icon",
       "apps/web/.dev.vars*"
     ]
   },

@@ -53,6 +53,10 @@ jobs:
 
       - name: Build
         run: pnpm exec opennextjs-cloudflare build
+        env:
+          # Node's default heap (about 2 GB) runs out during webpack's compile; the runner has
+          # room for more (pnpm typecheck needs the same).
+          NODE_OPTIONS: --max-old-space-size=6144
 
       - name: Apply D1 migrations
         run: pnpm exec wrangler d1 migrations apply easel --remote

@@ -29,8 +29,8 @@
         }
       ],
       "shadow": {
-        "kind": "neutral",
-        "opacity": 0.35
+        "kind": "none",
+        "opacity": 0
       },
       "translucency": {
         "enabled": false,
@@ -46,15 +46,15 @@
           "glass": true
         }
       ],
-      "lighting": "individual",
+      "lighting": "combined",
       "specular": true,
       "shadow": {
-        "kind": "layer-color",
-        "opacity": 0.4
+        "kind": "neutral",
+        "opacity": 0.25
       },
       "translucency": {
-        "enabled": true,
-        "value": 0.35
+        "enabled": false,
+        "value": 0
       }
     },
     {
@@ -63,7 +63,7 @@
         {
           "name": "legs",
           "image-name": "legs.svg",
-          "glass": true,
+          "glass": false,
           "fill-specializations": [
             {
               "appearance": "dark",
@@ -76,15 +76,17 @@
       ],
       "shadow": {
         "kind": "neutral",
-        "opacity": 0.5
+        "opacity": 0.2
       },
       "translucency": {
-        "enabled": true,
-        "value": 0.5
+        "enabled": false,
+        "value": 0
       }
     }
   ],
   "supported-platforms": {
-    "squares": ["macOS"]
+    "squares": [
+      "macOS"
+    ]
   }
 }

@@ -125,4 +125,8 @@ these secrets exist:
 | `APPLE_ID`, `APPLE_APP_SPECIFIC_PASSWORD`, `APPLE_TEAM_ID` | macOS notarisation |
 | `WIN_CSC_LINK`, `WIN_CSC_KEY_PASSWORD` | Windows signing |
 
-Unsigned macOS builds need right-click → Open the first time. There's no auto-update yet.
+Without a certificate, macOS builds are signed ad hoc (Apple silicon won't run an app with no
+signature at all, and calls it "damaged"). macOS still doesn't know who made them, so the first
+time you open one, choose **Open Anyway** under System Settings → Privacy & Security, or clear the
+download flag with `xattr -dr com.apple.quarantine /Applications/Easel.app`. There's no
+auto-update yet.

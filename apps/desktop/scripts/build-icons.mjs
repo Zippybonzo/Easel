@@ -44,9 +44,10 @@ const badge = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" width
 
 // ----- Liquid Glass (Icon Composer) ---------------------------------------------------------
 
-// The mark on Icon Composer's full 1024pt canvas: the tile is the canvas (the system masks and
-// lights it), so the mark sits 1.2x larger than on the flat icon's inset tile.
-const ON_CANVAS = "translate(4.08 2.64) scale(0.828)";
+// The mark on Icon Composer's full 1024pt canvas (the system masks and lights the tile): about
+// two-thirds of the tile's height, centred on the whole easel (canvas and legs, y 10.3–42.5),
+// not just the canvas.
+const ON_CANVAS = "translate(1.2 -0.58) scale(0.95)";
 const layer = (body) =>
   `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" width="1024" height="1024"><g transform="${ON_CANVAS}" stroke-linecap="round" stroke-linejoin="round">${body}</g></svg>\n`;
 const INK = "#37352f";
@@ -68,20 +69,22 @@ const iconJson = {
     { value: { "linear-gradient": [srgb("#ffffff"), srgb("#ece9e2")] } },
     { appearance: "dark", value: { "linear-gradient": [srgb("#3a3936"), srgb("#1c1c1b")] } },
   ],
+  // Ink stays solid ink: glass and translucency on the strokes washed them out to grey. The
+  // canvas is the glass: opaque paper with the system's rim light and specular highlight.
   groups: [
     {
       name: "Face",
       layers: [{ name: "face", "image-name": "face.svg", glass: false }],
-      shadow: { kind: "neutral", opacity: 0.35 },
+      shadow: { kind: "none", opacity: 0 },
       translucency: { enabled: false, value: 0 },
     },
     {
       name: "Canvas",
       layers: [{ name: "canvas", "image-name": "canvas.svg", glass: true }],
-      lighting: "individual",
+      lighting: "combined",
       specular: true,
-      shadow: { kind: "layer-color", opacity: 0.4 },
-      translucency: { enabled: true, value: 0.35 },
+      shadow: { kind: "neutral", opacity: 0.25 },
+      translucency: { enabled: false, value: 0 },
     },
     {
       name: "Legs",
@@ -89,12 +92,12 @@ const iconJson = {
         {
           name: "legs",
           "image-name": "legs.svg",
-          glass: true,
+          glass: false,
           "fill-specializations": [{ appearance: "dark", value: { solid: srgb("#f2f1ee") } }],
         },
       ],
-      shadow: { kind: "neutral", opacity: 0.5 },
-      translucency: { enabled: true, value: 0.5 },
+      shadow: { kind: "neutral", opacity: 0.2 },
+      translucency: { enabled: false, value: 0 },
     },
   ],
   "supported-platforms": { squares: ["macOS"] },
