@@ -1,8 +1,8 @@
 # Easel Desktop
 
-An Electron app (`apps/desktop`) for macOS, Windows and Linux. It's Easel's own web UI with a
-Notion-style title bar on top: the sidebar toggle, search, inbox and New page move up into the
-bar, and every page can have a tab of its own. Sign in to any Easel server; the app keeps a local
+An Electron app (`apps/desktop`) for macOS, Windows and Linux, laid out like Notion's: a title
+bar with the sidebar toggle, search, inbox and New page over one sidebar for the whole window,
+and tabs beside it, each with a page of its own. Sign in to any Easel server; the app keeps a local
 copy of what you open so it starts fast and survives a dropped connection.
 
 ## How it fits together
@@ -10,7 +10,8 @@ copy of what you open so it starts fast and survives a dropped connection.
 ```
 BrowserWindow (frameless; traffic lights / window controls drawn over the bar)
 ├── the chrome: a small React app (src/renderer) — title bar, tabs, sign-in screen
-└── one WebContentsView per tab, 44px down — your Easel server's real pages
+├── the sidebar: one WebContentsView, 44px down on the left — /w/<slug>/desktop-sidebar
+└── one WebContentsView per tab, beside it — your Easel server's real pages
 ```
 
 - **Main process** (`src/main`): windows, tabs, sign-in, notifications, the dock badge, deep
@@ -25,10 +26,31 @@ BrowserWindow (frameless; traffic lights / window controls drawn over the bar)
   `.easel-desktop-hide` in `apps/web/app/globals.css`), and chat notifications go through the
   OS instead of the browser's Notification API.
 
+## The sidebar
+
+There's one sidebar per window, beside every tab, and it doesn't reload when you switch tabs.
+It's Easel's real sidebar in a view of its own:
+
+- The app adds `EaselBridge/2` to its user agent. Seeing it, the server draws tabs without a
+  sidebar, and draws the sidebar alone at `/w/<slug>/desktop-sidebar`
+  (`apps/web/src/ui/app/desktop-sidebar.tsx`). Both are right from the first byte.
+- Clicking in the sidebar opens the page in the tab on screen (⌘-click or middle-click for a new
+  tab). Under the hood, the sidebar's router and path come from the tab: pushing a path sends it
+  to the tab, and the tab's path is what the sidebar highlights.
+- Things the sidebar and pages tell each other (a page renamed, trashed or favourited, New page,
+  revealing the open page in the tree) are relayed between the views as `easel:*` events.
+- The view is the sidebar's width. When something in it needs more room (a menu, a dialog, the
+  inbox panel, dragging its edge), it stretches over the window, see-through past the sidebar,
+  until that closes. Settings, search and the shortcuts sheet open in the tab instead.
+- ⌘\ or the bar's toggle closes it and gives the tab the whole width. It follows the workspace
+  the tab on screen is in.
+- A server from before this (one that ignores the user agent) draws its own sidebar in each tab;
+  the app notices and keeps out of the way.
+
 ## Tabs
 
-- The tab strip starts where the page's sidebar ends (pages report the docked sidebar's width),
-  so the bar's left cluster sits over the sidebar like Notion's. Tabs are square, full height,
+- The tab strip starts where the sidebar ends, so the bar's left cluster sits over the sidebar
+  like Notion's. Tabs are square, full height,
   and the open one runs into the page.
 - Shift-, ⌘- or middle-click a link to open it in a new tab (⌘-click opens it in the
   background); right-click a link for **Open link in new tab**. Easel's own page menus have
@@ -42,6 +64,8 @@ BrowserWindow (frameless; traffic lights / window controls drawn over the bar)
 
 - Tabs restore lazily: each shows a snapshot of how it last looked (a JPEG served from
   `easel-snapshot://`) until its page is ready, and only the open tab loads at start-up.
+- The window, the bar and the placeholders open in the theme your pages had last time (the
+  system's on first launch), so there's no white flash before a dark page.
 - A spare tab is warmed up in the background, so a new tab is a client-side hop rather than a
   page load.
 - A 512 MB HTTP cache, V8 code caching for Easel's scripts, and connections to the server

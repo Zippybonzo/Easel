@@ -1157,6 +1157,14 @@ body:has(.easel-tooltip[data-state="instant-open"]) .easel-tooltip[data-state="c
   display: none !important;
 }
 
+/* The window's shared sidebar has a view of its own, the sidebar's width. When something in it
+   needs more room (a menu, a dialog, the inbox), the app stretches the view over the window and
+   the page behind shows through everywhere but the sidebar. */
+:root[data-desktop-role="sidebar"],
+:root[data-desktop-role="sidebar"] body {
+  background: transparent;
+}
+
 /* ---------------------------------------------------------------- *
  * Mobile layout primitives
  * ---------------------------------------------------------------- */

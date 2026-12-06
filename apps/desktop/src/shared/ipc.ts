@@ -46,8 +46,12 @@ export type ChromeState = {
   canGoBack: boolean;
   canGoForward: boolean;
   sidebarCollapsed: boolean;
-  /** Where the active page's docked sidebar ends, in window pixels (0 when it's hidden). */
+  /** Where the sidebar ends, in window pixels (0 when it's hidden). */
   sidebarWidth: number;
+  /** One sidebar for the whole window, in a view of its own beside the tab's page. */
+  sidebarShared: boolean;
+  /** The window's sidebar has drawn itself; until then the chrome draws its place. */
+  sidebarReady: boolean;
   unread: { inbox: number; chat: number };
 };
 

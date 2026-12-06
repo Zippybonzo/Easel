@@ -23,6 +23,8 @@ const COMMANDS = new Set<DesktopCommand["type"]>([
 ]);
 
 const THEMES = new Set(["light", "dark", "amoled"]);
+const SHELLS = new Set(["sidebar", "tab", "full"]);
+const EVENT_NAME = /^easel:[a-z0-9:-]{1,64}$/;
 const count = (n: unknown) =>
   typeof n === "number" && Number.isFinite(n) ? Math.max(0, n | 0) : 0;
 const text = (s: unknown, max: number) => (typeof s === "string" ? s.slice(0, max) : "");
@@ -156,6 +158,7 @@ export function registerIpc(main: () => MainWindow | null, actions: { signOut: (
       clean.workspaceSlug = state.workspaceSlug && text(state.workspaceSlug, 128);
     if (typeof state.workspaceName === "string")
       clean.workspaceName = text(state.workspaceName, 128);
+    if (typeof state.shell === "string" && SHELLS.has(state.shell)) clean.shell = state.shell;
     from.w.pageState(from.tab, clean);
     if (typeof state.theme === "string" && THEMES.has(state.theme)) from.w.setTheme(state.theme);
   });
@@ -187,4 +190,42 @@ export function registerIpc(main: () => MainWindow | null, actions: { signOut: (
     if (!from) return;
     from.w.openTab(text(path, 2048), { background: !!options?.background, after: from.tab });
   });
+
+  ipcMain.on(WEB_CHANNELS.dispatch, (event, command: DesktopCommand) => {
+    const from = fromTab(event.sender);
+    const clean = from && cleanCommand(command);
+    if (clean) from.w.dispatchFrom(from.tab, clean);
+  });
+
+  ipcMain.on(WEB_CHANNELS.overlay, (event, open: unknown) => {
+    const from = fromTab(event.sender);
+    if (from) from.w.sidebarOverlayChanged(from.tab, open === true);
+  });
+}
+
+/** A command from a page, rebuilt from the fields its type has; anything else is dropped. */
+function cleanCommand(command: DesktopCommand): DesktopCommand | null {
+  if (!command || typeof command !== "object") return null;
+  switch (command.type) {
+    case "toggle-sidebar":
+    case "quick-find":
+    case "new-page":
+    case "inbox":
+    case "shortcuts":
+      return { type: command.type };
+    case "settings":
+      return { type: "settings", ...(command.tab ? { tab: text(command.tab, 64) } : {}) };
+    case "navigate": {
+      const path = text(command.path, 2048);
+      if (!path.startsWith("/")) return null;
+      const intent =
+        command.intent && typeof command.intent === "object" ? command.intent : undefined;
+      return { type: "navigate", path, ...(intent ? { intent } : {}) };
+    }
+    case "event":
+      if (typeof command.name !== "string" || !EVENT_NAME.test(command.name)) return null;
+      return { type: "event", name: command.name, detail: command.detail };
+    default:
+      return null;
+  }
 }

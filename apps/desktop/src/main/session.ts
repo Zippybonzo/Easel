@@ -1,6 +1,7 @@
 import { existsSync, mkdirSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
+import { DESKTOP_BRIDGE_VERSION, DESKTOP_USER_AGENT_TOKEN } from "@easel/desktop-bridge";
 import { net, type NativeImage, app, protocol, session } from "electron";
 
 /** Every tab, the spare tab and the sign-in window share one persistent session. */
@@ -78,7 +79,11 @@ export function setupSessions(): void {
     .replace(/\sElectron\/\S+/, "")
     .replace(/\s@easel\/desktop\/\S+/, "")
     .replace(/\sEasel\/\S+/, "");
-  ses.setUserAgent(`${agent} EaselDesktop/${app.getVersion()}`);
+  // EaselBridge tells the server which contract this app speaks (packages/desktop-bridge): from 2,
+  // it draws tabs without a sidebar, as the window has a shared one.
+  ses.setUserAgent(
+    `${agent} EaselDesktop/${app.getVersion()} ${DESKTOP_USER_AGENT_TOKEN}/${DESKTOP_BRIDGE_VERSION}`,
+  );
 
   const allowed = new Set([
     "notifications",

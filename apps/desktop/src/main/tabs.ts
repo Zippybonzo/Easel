@@ -2,6 +2,8 @@ import { join } from "node:path";
 import {
   type DesktopCommand,
   type DesktopPageState,
+  type DesktopRole,
+  type DesktopShell,
   type DesktopTabIcon,
   WEB_CHANNELS,
 } from "@easel/desktop-bridge";
@@ -29,6 +31,8 @@ export type TabHost = {
   changed(tab: Tab): void;
   pageState(tab: Tab, state: Partial<DesktopPageState>): void;
   openTab(path: string, options: { background?: boolean; after?: Tab }): void;
+  /** Shows a path in the tab on screen (the sidebar's links). */
+  navigateActive(path: string): void;
   sessionMaybeEnded(tab: Tab): void;
 };
 
@@ -36,6 +40,10 @@ export type TabHost = {
  * One tab: a page from the Easel server in a WebContentsView of its own. A restored tab starts
  * without a view (no process, no memory) and gets one the first time it's shown, drawing the
  * picture saved last time until the live page is ready.
+ *
+ * The window's shared sidebar is one of these too (role "sidebar"), never in the tab strip: its
+ * view is see-through, so it can stretch over the window for a menu, and it never navigates
+ * itself; whatever it opens goes to the tab on screen.
  */
 export class Tab {
   view: WebContentsView | null = null;
@@ -54,6 +62,8 @@ export class Tab {
   /** The page has said what it's called; document titles stop overriding it. */
   /** The page reported its own title (it is one of Easel's pages, not a screen). */
   namedByPage = false;
+  /** What the page drew (see DesktopShell), once it has said. */
+  shell: DesktopShell | null = null;
   private readyTimer: NodeJS.Timeout | null = null;
 
   constructor(
@@ -61,6 +71,7 @@ export class Tab {
     public path: string,
     private host: TabHost,
     saved?: { title: string; icon: DesktopTabIcon | null },
+    readonly role: DesktopRole = "tab",
   ) {
     this.title = saved?.title ?? "Easel";
     this.icon = saved?.icon ?? null;
@@ -103,10 +114,13 @@ export class Tab {
           `--easel-origin=${origin}`,
           `--easel-version=${app.getVersion()}`,
           `--easel-platform=${process.platform}`,
+          `--easel-role=${this.role}`,
         ],
       },
     });
-    view.setBackgroundColor(THEME_BACKGROUND[this.host.theme()]);
+    view.setBackgroundColor(
+      this.role === "sidebar" ? "#00000000" : THEME_BACKGROUND[this.host.theme()],
+    );
     view.setVisible(false);
     this.view = view;
     this.wire(view.webContents);
@@ -177,6 +191,7 @@ export class Tab {
     if (typeof state.sidebarCollapsed === "boolean") this.sidebarCollapsed = state.sidebarCollapsed;
     if (typeof state.sidebarWidth === "number") this.sidebarWidth = state.sidebarWidth;
     if (state.workspaceSlug !== undefined) this.workspaceSlug = state.workspaceSlug;
+    if (state.shell) this.shell = state.shell;
     this.markReady();
     this.host.changed(this);
   }
@@ -273,7 +288,14 @@ export class Tab {
       if (!/^https?:/i.test(url)) {
         event.preventDefault();
         if (/^mailto:|^tel:/i.test(url)) void shell.openExternal(url);
+        return;
       }
+      if (this.role !== "sidebar") return;
+      // The sidebar stays put: a link it follows the ordinary way opens in the tab on screen.
+      event.preventDefault();
+      const path = pathOnServer(url, origin);
+      if (path !== null) this.host.navigateActive(path);
+      else void shell.openExternal(url);
     });
     contents.on("context-menu", (_e, params) => {
       pageContextMenu(contents, params, origin, (path) =>

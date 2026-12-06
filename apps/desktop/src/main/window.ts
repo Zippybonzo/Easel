@@ -1,9 +1,10 @@
 import { join } from "node:path";
-import type {
-  DesktopCommand,
-  DesktopNotification,
-  DesktopPageState,
-  DesktopUnread,
+import {
+  DESKTOP_SIDEBAR_SEGMENT,
+  type DesktopCommand,
+  type DesktopNotification,
+  type DesktopPageState,
+  type DesktopUnread,
 } from "@easel/desktop-bridge";
 import { BrowserWindow, type WebContents, app, screen } from "electron";
 import {
@@ -42,9 +43,13 @@ const CLOSED_MEMORY = 20;
 /** A fresh tab is made ahead of time once things settle, so ⌘T opens one instantly. */
 const SPARE_DELAY_MS = 3000;
 
+/** Room the page keeps beside the shared sidebar, however wide it's dragged. */
+const MIN_PAGE_WIDTH = 360;
+
 /**
  * The window: the chrome (title bar and sign-in screen) as its own page, and below the bar, the
- * active tab's view. Owns the tabs, signs in and out, and keeps the chrome's state.
+ * shared sidebar's view and beside it the active tab's. Owns the tabs and the sidebar, signs in
+ * and out, and keeps the chrome's state.
  */
 export class MainWindow implements TabHost {
   readonly win: BrowserWindow;
@@ -52,6 +57,15 @@ export class MainWindow implements TabHost {
   private tabs: Tab[] = [];
   private activeId: string | null = null;
   private spare: Tab | null = null;
+  /**
+   * The window's sidebar, one for every tab (packages/desktop-bridge): a view of its own at
+   * /w/<slug>/desktop-sidebar. Only for servers that draw tabs without one (`shared`).
+   */
+  private sidebar: Tab | null = null;
+  private sidebarSlug: string | null = settings().get("sidebarWorkspace");
+  private sidebarOverlay = false;
+  private sidebarPath: string | null = null;
+  private shared = settings().get("sharedSidebar");
   private spareTimer: NodeJS.Timeout | null = null;
   private closed: string[] = [];
   private user: ChromeUser | null = null;
@@ -97,6 +111,9 @@ export class MainWindow implements TabHost {
         contextIsolation: true,
         nodeIntegration: false,
         spellcheck: false,
+        // The chrome paints its first frame in the theme the pages had last time, not light
+        // and then dark a moment later.
+        additionalArguments: [`--easel-theme=${this.currentTheme}`],
       },
     });
     if (saved?.maximized) this.win.maximize();
@@ -307,7 +324,10 @@ export class MainWindow implements TabHost {
     this.phase = phase;
     this.layout();
     this.queueBroadcast();
-    if (phase === "app") this.scheduleSpare();
+    if (phase === "app") {
+      this.scheduleSpare();
+      this.syncSidebar();
+    }
   }
 
   // ----- Tabs -------------------------------------------------------------------------------
@@ -338,7 +358,9 @@ export class MainWindow implements TabHost {
   openTab(path: string, options: { background?: boolean; after?: Tab } = {}): void {
     const safe = safePath(path) ?? "/";
     const tab = this.takeSpare(safe) ?? new Tab(newTabId(), safe, this);
-    const anchor = options.after ? this.tabs.indexOf(options.after) : this.tabs.length - 1;
+    // Opened from the sidebar: beside the tab on screen.
+    const after = options.after === this.sidebar ? this.active() : options.after;
+    const anchor = after ? this.tabs.indexOf(after) : this.tabs.length - 1;
     this.tabs.splice(anchor === -1 ? this.tabs.length : anchor + 1, 0, tab);
     if (options.background) {
       tab.wake();
@@ -364,6 +386,7 @@ export class MainWindow implements TabHost {
     this.activeId = id;
     next.wake();
     this.attach(next);
+    this.syncSidebar();
     this.layout();
     next.contents?.focus();
     this.persistTabs();
@@ -459,6 +482,11 @@ export class MainWindow implements TabHost {
   retryTab(id: string): void {
     const tab = this.tabs.find((t) => t.id === id);
     if (!tab) return;
+    // The sidebar comes back with its tab.
+    if (this.sidebar?.failed) {
+      this.sidebar.failed = null;
+      this.sidebar.contents?.reload();
+    }
     tab.failed = null;
     if (tab.contents) tab.contents.reload();
     else tab.wake();
@@ -483,8 +511,26 @@ export class MainWindow implements TabHost {
   }
 
   command(command: DesktopCommand): void {
+    if (command.type === "toggle-sidebar") {
+      this.toggleSidebar();
+      return;
+    }
     const tab = this.active();
     if (!tab) return;
+    // New page and Inbox are the sidebar's, when there's one to do them.
+    if ((command.type === "new-page" || command.type === "inbox") && this.sidebarLive()) {
+      const closed = settings().get("sidebarCollapsed");
+      if (command.type === "inbox" && closed) {
+        // Nowhere for the panel to sit: the inbox screen, in the tab.
+        const slug = tab.workspaceSlug ?? this.sidebarSlug;
+        if (slug) this.navigateActive(`/w/${encodeURIComponent(slug)}/inbox`);
+        return;
+      }
+      this.sidebar!.send(command);
+      if (command.type === "inbox") this.sidebar!.contents?.focus();
+      else tab.contents?.focus();
+      return;
+    }
     tab.send(command);
     // Keyboard focus belongs to the page after a title bar button, not to the bar.
     tab.contents?.focus();
@@ -498,11 +544,15 @@ export class MainWindow implements TabHost {
     const level = step === 0 ? 0 : Math.max(-3, Math.min(4, settings().get("zoom") + step));
     settings().set("zoom", level);
     for (const tab of this.tabs) tab.contents?.setZoomLevel(level);
+    this.sidebar?.contents?.setZoomLevel(level);
+    this.layout();
+    this.queueBroadcast();
   }
 
   /** Finds the tab for a webContents (a page reporting in through the bridge). */
   tabFor(contents: WebContents): Tab | null {
     if (this.spare?.contents === contents) return this.spare;
+    if (this.sidebar?.contents === contents) return this.sidebar;
     return this.tabs.find((t) => t.contents === contents) ?? null;
   }
 
@@ -529,6 +579,7 @@ export class MainWindow implements TabHost {
       this.spare.destroy();
       this.spare = null;
     }
+    this.dropSidebar();
     this.tabs = [];
     this.activeId = null;
   }
@@ -539,12 +590,22 @@ export class MainWindow implements TabHost {
    */
   private layout() {
     const [width, height] = this.win.getContentSize();
-    const bounds = {
-      x: 0,
-      y: TITLEBAR_HEIGHT,
-      width,
-      height: Math.max(0, height - TITLEBAR_HEIGHT),
-    };
+    const below = Math.max(0, height - TITLEBAR_HEIGHT);
+    const side = this.sidebarSpace(width);
+    const bounds = { x: side, y: TITLEBAR_HEIGHT, width: Math.max(0, width - side), height: below };
+    const sidebar = this.sidebar;
+    if (sidebar?.view) {
+      const show = this.phase === "app" && side > 0 && this.sidebarLive();
+      // Over the whole window while something in it needs the room; see-through past its edge.
+      sidebar.view.setBounds({
+        x: 0,
+        y: TITLEBAR_HEIGHT,
+        width: show && this.sidebarOverlay ? width : side,
+        height: below,
+      });
+      sidebar.view.setVisible(show);
+      if (show && this.sidebarOverlay) this.win.contentView.addChildView(sidebar.view);
+    }
     for (const tab of this.tabs) {
       if (!tab.view) continue;
       tab.view.setBounds(bounds);
@@ -552,6 +613,143 @@ export class MainWindow implements TabHost {
       tab.view.setVisible(show);
     }
     this.spare?.view?.setBounds(bounds);
+  }
+
+  // ----- The shared sidebar -----------------------------------------------------------------
+
+  /** The sidebar has drawn itself and can be shown. */
+  private sidebarLive(): boolean {
+    const sidebar = this.sidebar;
+    return !!sidebar?.ready && sidebar.shell === "sidebar" && !sidebar.failed;
+  }
+
+  /** How much of the window's width the sidebar takes, in window pixels (0 when closed). */
+  private sidebarSpace(windowWidth: number): number {
+    if (!this.shared || this.phase !== "app" || settings().get("sidebarCollapsed")) return 0;
+    const zoom = this.sidebar?.contents?.getZoomFactor() ?? 1;
+    const wanted = Math.round(settings().get("sidebarWidth") * zoom);
+    return Math.max(0, Math.min(wanted, windowWidth - MIN_PAGE_WIDTH));
+  }
+
+  /**
+   * Makes the sidebar for the workspace on screen, or moves it there. Until a page has said
+   * which workspace it's in, it waits (the first launch's first tab says so within a moment).
+   */
+  private syncSidebar() {
+    if (this.phase !== "app" || !this.origin() || !this.shared) return;
+    const slug = this.active()?.workspaceSlug ?? this.sidebarSlug;
+    if (!slug) return;
+    const path = `/w/${encodeURIComponent(slug)}/${DESKTOP_SIDEBAR_SEGMENT}`;
+    if (!this.sidebar) {
+      const sidebar = new Tab("sidebar", path, this, undefined, "sidebar");
+      this.sidebar = sidebar;
+      sidebar.wake();
+      this.attach(sidebar);
+      sidebar.view?.setVisible(false);
+      this.sidebarPath = null;
+    } else if (slug !== this.sidebarSlug) {
+      this.sidebar.load(path);
+      this.sidebarPath = null;
+    }
+    if (slug !== this.sidebarSlug) {
+      this.sidebarSlug = slug;
+      settings().set("sidebarWorkspace", slug);
+    }
+    this.tellSidebarWhere();
+  }
+
+  /** The sidebar highlights what the tab on screen shows. */
+  private tellSidebarWhere() {
+    const sidebar = this.sidebar;
+    const path = this.active()?.path;
+    if (!sidebar?.bridged || !path || path === this.sidebarPath) return;
+    this.sidebarPath = path;
+    sidebar.send({ type: "active-path", path });
+  }
+
+  private dropSidebar() {
+    if (!this.sidebar) return;
+    this.detach(this.sidebar);
+    this.sidebar.destroy();
+    this.sidebar = null;
+    this.sidebarOverlay = false;
+    this.sidebarPath = null;
+  }
+
+  /** What a page drew tells whether this server shares one sidebar between tabs. */
+  private learnShell(tab: Tab) {
+    if (tab === this.sidebar || !tab.shell) return;
+    const shared = tab.shell === "tab";
+    if (shared === this.shared) return;
+    this.shared = shared;
+    settings().set("sharedSidebar", shared);
+    if (shared) this.syncSidebar();
+    else this.dropSidebar();
+    this.layout();
+  }
+
+  toggleSidebar(): void {
+    if (!this.shared) {
+      this.active()?.send({ type: "toggle-sidebar" });
+      return;
+    }
+    settings().set("sidebarCollapsed", !settings().get("sidebarCollapsed"));
+    this.sidebarOverlay = false;
+    this.layout();
+    this.queueBroadcast();
+  }
+
+  /** The sidebar has a menu, dialog or panel open, or is being dragged wider. */
+  sidebarOverlayChanged(tab: Tab, open: boolean): void {
+    if (tab !== this.sidebar || open === this.sidebarOverlay) return;
+    this.sidebarOverlay = open;
+    this.layout();
+    // Closed: the keyboard goes back to the page, unless the sidebar's keeping it.
+    if (!open && !this.sidebar?.contents?.isFocused()) this.active()?.contents?.focus();
+  }
+
+  navigateActive(path: string): void {
+    const tab = this.active();
+    const safe = safePath(path);
+    if (!tab || !safe) return;
+    tab.send({ type: "navigate", path: safe });
+    tab.contents?.focus();
+  }
+
+  /**
+   * A command a page handed over (bridge `dispatch`), routed to the view it belongs to: the
+   * sidebar's clicks go to the tab on screen, a tab's New page and Inbox to the sidebar, events
+   * across to the other side.
+   */
+  dispatchFrom(from: Tab, command: DesktopCommand): void {
+    const fromSidebar = from === this.sidebar;
+    switch (command.type) {
+      case "toggle-sidebar":
+        this.toggleSidebar();
+        return;
+      case "event":
+        if (fromSidebar) for (const tab of this.tabs) tab.send(command);
+        else this.sidebar?.send(command);
+        return;
+      case "navigate": {
+        if (!fromSidebar) return;
+        const tab = this.active();
+        const path = safePath(command.path);
+        if (!tab || !path) return;
+        tab.send({ type: "navigate", path, ...(command.intent ? { intent: command.intent } : {}) });
+        tab.contents?.focus();
+        return;
+      }
+      case "quick-find":
+      case "settings":
+      case "shortcuts":
+        if (fromSidebar) this.command(command);
+        return;
+      case "new-page":
+      case "inbox":
+        if (!fromSidebar) this.command(command);
+        return;
+    }
   }
 
   // ----- The spare tab ----------------------------------------------------------------------
@@ -592,13 +790,33 @@ export class MainWindow implements TabHost {
 
   changed(tab: Tab): void {
     if (tab === this.spare) return;
-    if (tab.id === this.activeId) this.layout();
+    if (tab === this.sidebar) {
+      this.layout();
+      this.queueBroadcast();
+      return;
+    }
+    if (tab.id === this.activeId) {
+      this.layout();
+      this.tellSidebarWhere();
+    }
     this.persistTabsSoon();
     this.queueBroadcast();
   }
 
   pageState(tab: Tab, state: Partial<DesktopPageState>): void {
+    if (tab === this.sidebar) {
+      const firstWord = !tab.bridged;
+      tab.applyPage(state);
+      if (state.sidebarWidth) settings().set("sidebarWidth", state.sidebarWidth);
+      if (firstWord) this.sidebarPath = null;
+      this.tellSidebarWhere();
+      this.layout();
+      this.queueBroadcast();
+      return;
+    }
     tab.applyPage(state);
+    this.learnShell(tab);
+    if (tab.id === this.activeId && state.workspaceSlug) this.syncSidebar();
     if (state.workspaceSlug !== undefined || state.title !== undefined) this.persistTabsSoon();
     if (state.workspaceName) this.spotlight.workspace(state.workspaceName);
     // A page named itself: it's one Spotlight should know, under its current name.
@@ -741,10 +959,20 @@ export class MainWindow implements TabHost {
       activeTabId: this.activeId,
       canGoBack: active?.canGoBack ?? false,
       canGoForward: active?.canGoForward ?? false,
-      sidebarCollapsed: active?.sidebarCollapsed ?? false,
-      sidebarWidth: Math.round(
-        (active?.sidebarWidth ?? 0) * (active?.contents?.getZoomFactor() ?? 1),
-      ),
+      sidebarShared: this.shared,
+      ...(this.shared
+        ? {
+            sidebarCollapsed: settings().get("sidebarCollapsed"),
+            sidebarWidth: this.sidebarSpace(this.win.getContentSize()[0]!),
+            sidebarReady: this.sidebarLive(),
+          }
+        : {
+            sidebarCollapsed: active?.sidebarCollapsed ?? false,
+            sidebarWidth: Math.round(
+              (active?.sidebarWidth ?? 0) * (active?.contents?.getZoomFactor() ?? 1),
+            ),
+            sidebarReady: true,
+          }),
       unread: { inbox: unread.inbox, chat: unread.chatMentions },
     };
   }

@@ -1,6 +1,7 @@
 "use client";
 
 import { cn } from "@/lib/cn";
+import { desktop } from "@/lib/desktop";
 import { isMac, matches } from "@/lib/keyboard";
 import { usePresence, useToggleMotion } from "@/lib/motion";
 import { isSettingsPath, settingsTabFromPath, workspacePath } from "@/lib/paths";
@@ -27,6 +28,12 @@ import { HistoryHost } from "../history/history-host";
 import { useToast } from "../toast";
 import { useLatch } from "../use-latch";
 import { useDesktopBridge } from "./desktop-bridge";
+import {
+  type DesktopShellMode,
+  DesktopSidebarFrame,
+  isDesktopSidebarPath,
+  useDesktopEventRelay,
+} from "./desktop-sidebar";
 import { useInternalLinkRouting } from "./internal-links";
 import { setOnScreenTrail } from "./move-undo";
 import { clearNavigation, peekNavigation, useNavIntent } from "./nav-intent";
@@ -148,13 +155,26 @@ export const useShell = () => useContext(ShellContext);
 
 export function Shell({
   tree,
+  desktopApp = false,
   children,
 }: {
   tree: SidebarTree;
+  /**
+   * Rendering for Easel Desktop (its user agent says so): tabs leave the sidebar to the app,
+   * which shows it from its own view at `/w/<slug>/desktop-sidebar`. See ./desktop-sidebar.
+   */
+  desktopApp?: boolean;
   children: React.ReactNode;
 }) {
   const router = useRouter();
   const pathname = usePathname();
+  const mode: DesktopShellMode = !desktopApp
+    ? "web"
+    : isDesktopSidebarPath(pathname)
+      ? "sidebar"
+      : "tab";
+  const sidebarView = mode === "sidebar";
+  useDesktopEventRelay(mode);
   const { preference, setTheme } = useTheme();
   const { workspace } = useWorkspace();
   const { toast } = useToast();
@@ -222,21 +242,27 @@ export function Shell({
     else router.push(outside ?? workspacePath(workspace.slug));
   }, [router, workspace.slug]);
 
+  // The sidebar view is too narrow for dialogs: they open in the tab on screen.
   useEffect(() => {
     const handler = (e: Event) => {
       const detail = (e as CustomEvent<string>).detail ?? "account";
+      if (sidebarView) {
+        desktop()?.dispatch({ type: "settings", tab: detail || "account" });
+        return;
+      }
       if (detail) setSettingsTab(detail);
       setSettingsOpen(true);
     };
     window.addEventListener("easel:open-settings", handler as EventListener);
     return () => window.removeEventListener("easel:open-settings", handler as EventListener);
-  }, []);
+  }, [sidebarView]);
 
   useEffect(() => {
-    const open = () => setShortcutsOpen(true);
+    const open = () =>
+      sidebarView ? desktop()?.dispatch({ type: "shortcuts" }) : setShortcutsOpen(true);
     window.addEventListener(OPEN_SHORTCUTS_EVENT, open);
     return () => window.removeEventListener(OPEN_SHORTCUTS_EVENT, open);
-  }, []);
+  }, [sidebarView]);
 
   useLayoutEffect(() => {
     setCollapsed(readStorage("easel-sidebar-collapsed") === "1");
@@ -376,7 +402,15 @@ export function Shell({
     writeStorage("easel-sidebar-collapsed", v ? "1" : "0");
   }, []);
 
-  const openQuickFind = useCallback(() => setQuickFind(true), []);
+  const openQuickFind = useCallback(
+    () => (sidebarView ? desktop()?.dispatch({ type: "quick-find" }) : setQuickFind(true)),
+    [sidebarView],
+  );
+  // In Desktop the sidebar is the window's, beside every tab; the window opens and closes it.
+  const toggleDesktopSidebar = useCallback(
+    () => desktop()?.dispatch({ type: "toggle-sidebar" }),
+    [],
+  );
   const closeQuickFind = useCallback(() => setQuickFind(false), []);
   const expandSidebar = useCallback(() => onCollapsedChange(false), [onCollapsedChange]);
   const closePanel = useCallback(() => setActivePanel(null), []);
@@ -429,12 +463,13 @@ export function Shell({
 
       if (matches(e, "mod+k") || (matches(e, "mod+p") && !typing)) {
         e.preventDefault();
-        setQuickFind(true);
+        openQuickFind();
         return;
       }
       if (matches(e, "mod+\\")) {
         e.preventDefault();
-        if (isMobile) setMobileNavOpen((v) => !v);
+        if (mode !== "web") toggleDesktopSidebar();
+        else if (isMobile) setMobileNavOpen((v) => !v);
         else onCollapsedChange(!collapsed);
         return;
       }
@@ -445,7 +480,8 @@ export function Shell({
       }
       if (matches(e, "mod+,") && !typing) {
         e.preventDefault();
-        setSettingsOpen(true);
+        if (sidebarView) desktop()?.dispatch({ type: "settings" });
+        else setSettingsOpen(true);
         return;
       }
       if (isNewPageKey(e, isMac) && !typing) {
@@ -472,23 +508,37 @@ export function Shell({
         setShortcutsOpen((v) => !v);
         return;
       }
-      if (matches(e, "mod+[") && !typing) {
+      // The sidebar view has no history of its own; Desktop's menu takes these to the tab.
+      if (matches(e, "mod+[") && !typing && !sidebarView) {
         e.preventDefault();
         history.back();
       }
-      if (matches(e, "mod+]") && !typing) {
+      if (matches(e, "mod+]") && !typing && !sidebarView) {
         e.preventDefault();
         history.forward();
       }
     };
     window.addEventListener("keydown", handler);
     return () => window.removeEventListener("keydown", handler);
-  }, [collapsed, isMobile, onCollapsedChange, router, setTheme, preference, toast]);
+  }, [
+    collapsed,
+    isMobile,
+    onCollapsedChange,
+    router,
+    setTheme,
+    preference,
+    toast,
+    mode,
+    sidebarView,
+    openQuickFind,
+    toggleDesktopSidebar,
+  ]);
 
   // Inside Easel Desktop these come from (and are reported to) the title bar.
   useDesktopBridge({
+    mode,
     page: pageMeta,
-    sidebarCollapsed: isMobile ? !mobileNavOpen : collapsed,
+    sidebarCollapsed: sidebarView ? false : isMobile ? !mobileNavOpen : collapsed,
     toggleSidebar: () => {
       if (isMobile) setMobileNavOpen((open) => !open);
       else onCollapsedChange(!collapsed);
@@ -525,6 +575,28 @@ export function Shell({
     [activePanel, openQuickFind],
   );
 
+  // Easel Desktop's sidebar view: the sidebar alone, steered by the tab on screen.
+  if (sidebarView)
+    return (
+      <ShellContext.Provider value={value}>
+        <div className="easel-desktop-sidebar flex h-dvh overflow-hidden">
+          <DesktopSidebarFrame>
+            <Sidebar
+              tree={tree}
+              collapsed={false}
+              onCollapsedChange={(close) => {
+                if (close) toggleDesktopSidebar();
+              }}
+              onOpenSearch={openQuickFind}
+              mobile={false}
+              mobileOpen={false}
+              onMobileClose={toggleDesktopSidebar}
+            />
+          </DesktopSidebarFrame>
+        </div>
+      </ShellContext.Provider>
+    );
+
   return (
     <ShellContext.Provider value={value}>
       <div
@@ -534,7 +606,7 @@ export function Shell({
         <a href="#easel-main" className="easel-skip">
           Skip to content
         </a>
-        {isMobile && navPresence.mounted ? (
+        {mode === "web" && isMobile && navPresence.mounted ? (
           <button
             type="button"
             aria-label="Close navigation"
@@ -545,17 +617,23 @@ export function Shell({
           />
         ) : null}
 
-        <Sidebar
-          tree={tree}
-          collapsed={collapsed}
-          onCollapsedChange={onCollapsedChange}
-          onOpenSearch={openQuickFind}
-          mobile={isMobile}
-          mobileOpen={mobileNavOpen}
-          onMobileClose={closeMobileNav}
-        />
+        {/* A desktop tab's sidebar is the window's, drawn beside it. */}
+        {mode === "tab" ? null : (
+          <Sidebar
+            tree={tree}
+            collapsed={collapsed}
+            onCollapsedChange={onCollapsedChange}
+            onOpenSearch={openQuickFind}
+            mobile={isMobile}
+            mobileOpen={mobileNavOpen}
+            onMobileClose={closeMobileNav}
+          />
+        )}
 
-        <div className="flex min-w-0 flex-1 flex-col" inert={isMobile && mobileNavOpen}>
+        <div
+          className="flex min-w-0 flex-1 flex-col"
+          inert={mode === "web" && isMobile && mobileNavOpen}
+        >
           <div className="flex min-h-0 flex-1">
             <main
               ref={mainRef}
@@ -573,13 +651,13 @@ export function Shell({
                 <Topbar
                   breadcrumbs={breadcrumbs}
                   page={pageMeta}
-                  sidebarCollapsed={collapsed}
-                  onExpandSidebar={expandSidebar}
+                  sidebarCollapsed={mode === "tab" ? false : collapsed}
+                  onExpandSidebar={mode === "tab" ? toggleDesktopSidebar : expandSidebar}
                   onTogglePanel={setActivePanel}
                   activePanel={activePanel}
                   overCover={overCover}
                   mobile={isMobile}
-                  onOpenMobileNav={openMobileNav}
+                  onOpenMobileNav={mode === "tab" ? toggleDesktopSidebar : openMobileNav}
                 />
               </ErrorBoundary>
               {/* flow-root: a page with a cover tucks it under the bar with a negative margin,

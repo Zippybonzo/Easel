@@ -11,16 +11,21 @@ import { WorkspaceProvider } from "@/ui/app/providers";
 import { Shell } from "@/ui/app/shell";
 import { RememberWorkspace } from "@/ui/auth/last-workspace";
 import { ChatProvider } from "@/ui/chat/store";
+import { desktopBridgeVersion } from "@easel/desktop-bridge";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 
 export default async function WorkspaceLayout({ children }: { children: React.ReactNode }) {
   // The workspace lookup resolves its own session (shared per request), so start it beside the
   // auth check; the path-to-workspace read inside it no longer waits for the session first.
-  const [auth, ctx] = await Promise.all([getAuth(), resolveShellWorkspace()]);
+  const [auth, ctx, requestHeaders] = await Promise.all([
+    getAuth(),
+    resolveShellWorkspace(),
+    headers(),
+  ]);
   if (!auth) {
     // Keep the page they came for, so signing in lands there instead of on Home.
-    const path = (await headers()).get("x-easel-path") ?? "/";
+    const path = requestHeaders.get("x-easel-path") ?? "/";
     redirect(path === "/" ? "/login" : `/login?redirect=${encodeURIComponent(path)}`);
   }
   if (!ctx) redirect("/welcome");
@@ -65,7 +70,13 @@ export default async function WorkspaceLayout({ children }: { children: React.Re
       <RememberWorkspace name={ctx.workspace.name} />
       <AiProvider initial={toClientState(ai)}>
         <ChatProvider>
-          <Shell tree={tree}>{children}</Shell>
+          {/* Easel Desktop 2+ shows one sidebar beside its tabs (packages/desktop-bridge). */}
+          <Shell
+            tree={tree}
+            desktopApp={desktopBridgeVersion(requestHeaders.get("user-agent")) >= 2}
+          >
+            {children}
+          </Shell>
         </ChatProvider>
       </AiProvider>
     </WorkspaceProvider>

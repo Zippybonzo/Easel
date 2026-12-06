@@ -1819,6 +1819,8 @@ export const Sidebar = memo(function Sidebar({
                   if (e.key === "ArrowRight") commitWidth(widthRef.current + 16);
                 }}
                 className="group absolute right-0 top-0 h-full w-2 translate-x-1 cursor-col-resize"
+                // Easel Desktop widens the sidebar's view while it's dragged (./desktop-sidebar).
+                data-desktop-overlay={resizing || undefined}
                 role="separator"
                 aria-orientation="vertical"
                 aria-label="Resize sidebar"

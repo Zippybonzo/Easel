@@ -2,13 +2,14 @@ import {
   DESKTOP_BRIDGE_VERSION,
   type DesktopCommand,
   type DesktopPlatform,
+  type DesktopRole,
   type EaselDesktop,
   WEB_CHANNELS,
 } from "@easel/desktop-bridge";
 import { contextBridge, ipcRenderer } from "electron";
 
 /**
- * `window.easelDesktop` for pages in tabs. Only the server you signed in to gets it: a tab that
+ * `window.easelDesktop` for pages in tabs and the sidebar. Only the server you signed in to gets it: a tab that
  * wanders off to another site (an OAuth round trip, say) sees a plain browser.
  */
 const arg = (name: string) =>
@@ -26,6 +27,7 @@ if (origin && location.origin === origin) {
     bridgeVersion: DESKTOP_BRIDGE_VERSION,
     platform: arg("easel-platform") as DesktopPlatform,
     appVersion: arg("easel-version"),
+    role: (arg("easel-role") === "sidebar" ? "sidebar" : "tab") as DesktopRole,
     onCommand(listener) {
       listeners.add(listener);
       return () => listeners.delete(listener);
@@ -34,6 +36,8 @@ if (origin && location.origin === origin) {
     reportUnread: (unread) => ipcRenderer.send(WEB_CHANNELS.unread, unread),
     notify: (notification) => ipcRenderer.send(WEB_CHANNELS.notify, notification),
     openTab: (path, options) => ipcRenderer.send(WEB_CHANNELS.openTab, path, options),
+    dispatch: (command) => ipcRenderer.send(WEB_CHANNELS.dispatch, command),
+    reportOverlay: (open) => ipcRenderer.send(WEB_CHANNELS.overlay, !!open),
   };
   contextBridge.exposeInMainWorld("easelDesktop", bridge);
 }

@@ -428,6 +428,20 @@ button {
   height: 100%;
 }
 
+/* The shared sidebar's place, under its view. */
+.stage-side {
+  position: fixed;
+  inset: var(--titlebar) auto 0 0;
+  background: var(--bar-bg);
+  overflow: hidden;
+}
+
+.stage-side .skeleton-sidebar {
+  width: 100%;
+  height: 100%;
+  animation: fade-in 200ms var(--ease) 150ms both;
+}
+
 .skeleton-sidebar {
   width: 240px;
   flex-shrink: 0;

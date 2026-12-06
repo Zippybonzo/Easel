@@ -6,6 +6,7 @@ import type { DesktopCommand, DesktopTabIcon, DesktopTheme } from "@easel/deskto
 import { useRouter } from "next/navigation";
 import { useEffect, useRef } from "react";
 import { useOptionalChat } from "../chat/store";
+import { type DesktopShellMode, announceFromSidebar } from "./desktop-sidebar";
 import { useWorkspace } from "./providers";
 import { DESKTOP_INBOX_EVENT } from "./shell-events";
 import { CREATE_PAGE_EVENT } from "./sidebar";
@@ -15,10 +16,12 @@ import type { PageMeta } from "./topbar";
  * Easel Desktop's side of the shell (see packages/desktop-bridge). Inside the desktop app the
  * title bar carries the sidebar toggle, search, inbox and New page, so the shell takes its
  * commands from there and tells it what's on screen: the page's title and icon for the tab, the
- * sidebar's state for the toggle, the theme for the bar, and unread counts for the badge.
+ * sidebar's width for the bar, the theme, and unread counts for the badge. In the sidebar view
+ * (mode "sidebar") only the sidebar's part applies; DesktopSidebarFrame takes its commands.
  * Outside the app this does nothing.
  */
 export function useDesktopBridge(input: {
+  mode: DesktopShellMode;
   page: PageMeta | null;
   sidebarCollapsed: boolean;
   toggleSidebar: () => void;
@@ -32,9 +35,12 @@ export function useDesktopBridge(input: {
   const latest = useRef(input);
   latest.current = input;
 
+  const mode = input.mode;
+  const sidebarView = mode === "sidebar";
+
   useEffect(() => {
     const bridge = desktop();
-    if (!bridge) return;
+    if (!bridge || sidebarView) return;
     return bridge.onCommand((command: DesktopCommand) => {
       const now = latest.current;
       switch (command.type) {
@@ -53,12 +59,14 @@ export function useDesktopBridge(input: {
         case "shortcuts":
           return now.openShortcuts();
         case "navigate":
-          if (command.path.startsWith("/") && !command.path.startsWith("//"))
-            router.push(command.path);
+          if (!command.path.startsWith("/") || command.path.startsWith("//")) return;
+          // From the sidebar: its row knew the page, so draw it pending while it loads.
+          if (command.intent) announceFromSidebar(command.intent);
+          router.push(command.path);
           return;
       }
     });
-  }, [router]);
+  }, [router, sidebarView]);
 
   // The tab: a page names itself (live, as it's renamed); other screens leave the title to the
   // document's, which the app reads itself.
@@ -68,20 +76,21 @@ export function useDesktopBridge(input: {
   const iconKey = JSON.stringify(icon);
   useEffect(() => {
     desktop()?.reportPage({
-      ...(title ? { title } : {}),
-      icon,
-      sidebarCollapsed: input.sidebarCollapsed,
+      ...(sidebarView ? {} : { ...(title ? { title } : {}), icon }),
+      // Tabs have no sidebar of their own unless the app predates the shared one (mode "web").
+      ...(mode === "tab" ? {} : { sidebarCollapsed: input.sidebarCollapsed }),
       workspaceSlug: workspace.slug,
       workspaceName: workspace.name,
+      shell: sidebarView ? "sidebar" : mode === "tab" ? "tab" : "full",
     });
-  }, [title, iconKey, input.sidebarCollapsed, workspace.slug, workspace.name]);
+  }, [title, iconKey, input.sidebarCollapsed, workspace.slug, workspace.name, mode, sidebarView]);
 
   // The tabs start where the sidebar ends. It's resized by dragging and animates open and
   // closed, so it's measured rather than computed.
   useEffect(() => {
     const bridge = desktop();
     const aside = document.querySelector<HTMLElement>("aside.easel-sidebar");
-    if (!bridge || !aside) return;
+    if (!bridge || !aside || mode === "tab") return;
     let last = -1;
     const measure = () => {
       const docked = !input.sidebarCollapsed && aside.getAttribute("role") !== "dialog";
@@ -98,7 +107,7 @@ export function useDesktopBridge(input: {
       observer.disconnect();
       aside.removeEventListener("transitionend", measure);
     };
-  }, [input.sidebarCollapsed]);
+  }, [input.sidebarCollapsed, mode]);
 
   // The bar matches the page's theme, whichever way it was chosen (setting, system, shortcut).
   useEffect(() => {
@@ -118,9 +127,10 @@ export function useDesktopBridge(input: {
 
   const chatMentions = chat?.totals.mentions ?? 0;
   const chatUnread = chat?.totals.unread ?? 0;
+  // Tabs count for the badge; the sidebar would only count the same things twice.
   useEffect(() => {
-    desktop()?.reportUnread({ inbox: unreadCount, chatMentions, chatUnread });
-  }, [unreadCount, chatMentions, chatUnread]);
+    if (!sidebarView) desktop()?.reportUnread({ inbox: unreadCount, chatMentions, chatUnread });
+  }, [unreadCount, chatMentions, chatUnread, sidebarView]);
 }
 
 export function tabIcon(icon: unknown): DesktopTabIcon | null {

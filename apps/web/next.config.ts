@@ -7,6 +7,8 @@ const nextConfig: NextConfig = {
   // Lets `next dev` and a preview build run side by side without sharing a build directory.
   distDir: process.env.EASEL_DIST_DIR ?? ".next",
   poweredByHeader: false,
+  // Shared with Easel Desktop as TypeScript source (packages/desktop-bridge).
+  transpilePackages: ["@easel/desktop-bridge"],
   experimental: {
     serverActions: { bodySizeLimit: "8mb" },
     optimizePackageImports: ["lucide-react", "date-fns", "recharts"],

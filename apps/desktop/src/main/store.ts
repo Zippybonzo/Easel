@@ -1,7 +1,7 @@
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import type { DesktopTabIcon } from "@easel/desktop-bridge";
-import { app } from "electron";
+import { app, nativeTheme } from "electron";
 import type { ServerInfo, Theme } from "../shared/ipc";
 
 export type SavedTab = {
@@ -24,6 +24,12 @@ export type SavedState = {
   /** Put the workspace's pages in macOS Spotlight (spotlight.ts). */
   spotlight: boolean;
   zoom: number;
+  /** The window's shared sidebar: closed, how wide (CSS pixels), and whose workspace. */
+  sidebarCollapsed: boolean;
+  sidebarWidth: number;
+  sidebarWorkspace: string | null;
+  /** The server drew tabs without a sidebar last time, so there's room kept for the shared one. */
+  sharedSidebar: boolean;
 };
 
 const DEFAULTS: SavedState = {
@@ -32,11 +38,25 @@ const DEFAULTS: SavedState = {
   tabs: [],
   activeTabId: null,
   bounds: null,
+  // Until a page says otherwise, the OS's (see defaultTheme): no white flash on a dark Mac.
   theme: "light",
   runInBackground: true,
   spotlight: true,
   zoom: 0,
+  sidebarCollapsed: false,
+  sidebarWidth: 240,
+  sidebarWorkspace: null,
+  sharedSidebar: false,
 };
+
+/** Before any page has reported its theme: Easel's "System" default, as the OS has it. */
+function defaultTheme(): Theme {
+  try {
+    return nativeTheme.shouldUseDarkColors ? "dark" : "light";
+  } catch {
+    return "light";
+  }
+}
 
 /**
  * Desktop's own settings, in one JSON file under userData. Writes are coalesced and land
@@ -50,9 +70,9 @@ class Store {
   constructor() {
     try {
       const raw = JSON.parse(readFileSync(this.file, "utf8")) as Partial<SavedState>;
-      this.state = { ...DEFAULTS, ...raw };
+      this.state = { ...DEFAULTS, theme: defaultTheme(), ...raw };
     } catch {
-      this.state = { ...DEFAULTS };
+      this.state = { ...DEFAULTS, theme: defaultTheme() };
     }
   }
 

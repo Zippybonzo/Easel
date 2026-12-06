@@ -36,3 +36,14 @@ const api: ChromeApi = {
 };
 
 contextBridge.exposeInMainWorld("easelChrome", api);
+
+// The theme before the first paint (the state that carries it arrives a moment later).
+const theme = process.argv.find((a) => a.startsWith("--easel-theme="))?.slice(14);
+if (theme === "light" || theme === "dark" || theme === "amoled") {
+  const apply = () => {
+    document.documentElement.dataset.theme = theme;
+    document.documentElement.style.colorScheme = theme === "light" ? "light" : "dark";
+  };
+  if (document.documentElement) apply();
+  else document.addEventListener("readystatechange", apply, { once: true });
+}

@@ -1,11 +1,17 @@
 /**
  * The contract between Easel's web app and Easel Desktop.
  *
- * Desktop loads the real web app (from whichever Easel server you sign in to) in one view per
- * tab, and its preload script puts a `window.easelDesktop` object in each. The web app checks for
- * it and, when it is there, hands the window chrome what it used to draw itself: the sidebar
- * toggle, search, inbox and New page move up into the title bar beside the tabs, and chat
- * notifications become native ones.
+ * Desktop loads the real web app (from whichever Easel server you sign in to) in views of its
+ * own: one per tab, plus one sidebar per window that every tab shares. Its preload script puts a
+ * `window.easelDesktop` object in each. The web app checks for it and, when it is there, hands
+ * the window chrome what it used to draw itself: the sidebar toggle, search, inbox and New page
+ * move up into the title bar beside the tabs, and chat notifications become native ones.
+ *
+ * The sidebar view loads `/w/<slug>/desktop-sidebar`, which draws Easel's sidebar alone; tabs
+ * draw pages without one. The server tells them apart from the rest of the web by
+ * DESKTOP_USER_AGENT_TOKEN in the user agent, so both render the right shell from the first
+ * byte. Clicks in the sidebar become commands for the tab on screen, and the window-level events
+ * the sidebar listens for (a page renamed, trashed or favourited) are relayed between the views.
  *
  * Everything that crosses the boundary is described here, so either side can change only in
  * step with the other. The web app imports types only (`import type`), so nothing here ships in
@@ -13,7 +19,26 @@
  */
 
 /** Bumped when a change here needs both sides updated together. */
-export const DESKTOP_BRIDGE_VERSION = 1;
+export const DESKTOP_BRIDGE_VERSION = 2;
+
+/**
+ * Desktop adds `EaselBridge/<bridge version>` to its user agent (beside `EaselDesktop/<app
+ * version>`). A server that sees version 2 or later renders tabs without a sidebar, since the
+ * app draws one of its own.
+ */
+export const DESKTOP_USER_AGENT_TOKEN = "EaselBridge";
+
+/** The path, under a workspace, of the sidebar on its own (`/w/<slug>/desktop-sidebar`). */
+export const DESKTOP_SIDEBAR_SEGMENT = "desktop-sidebar";
+
+/** The bridge version in a user agent, or 0 when it isn't Easel Desktop's. */
+export function desktopBridgeVersion(userAgent: string | null | undefined): number {
+  const match = /\bEaselBridge\/(\d+)/.exec(userAgent ?? "");
+  return match ? Number(match[1]) : 0;
+}
+
+/** Which view a page is in: a tab, or the window's sidebar. */
+export type DesktopRole = "tab" | "sidebar";
 
 export type DesktopPlatform = "darwin" | "win32" | "linux";
 
@@ -26,7 +51,20 @@ export type DesktopCommand =
   | { type: "settings"; tab?: string }
   | { type: "shortcuts" }
   /** A path on the Easel server, routed in-app (no reload). */
-  | { type: "navigate"; path: string };
+  | { type: "navigate"; path: string; intent?: DesktopNavIntent }
+  /** To the sidebar: the path the tab on screen is showing, so it can highlight it. */
+  | { type: "active-path"; path: string }
+  /**
+   * A window event (`easel:*`) one view dispatched that another needs: a page renamed in a tab
+   * reaches the sidebar, a page trashed from the sidebar reaches the tabs.
+   */
+  | { type: "event"; name: string; detail?: unknown };
+
+/**
+ * What a sidebar link knows about the page it opens (its title, icon, kind), so the tab can draw
+ * it pending while the real page loads. The web app's own shape; Desktop passes it through.
+ */
+export type DesktopNavIntent = Record<string, unknown>;
 
 /** A tab's icon: the page's emoji, an uploaded image, or nothing (the chrome draws a page). */
 export type DesktopTabIcon = { kind: "emoji"; value: string } | { kind: "image"; url: string };
@@ -39,14 +77,22 @@ export type DesktopPageState = {
   sidebarCollapsed: boolean;
   /**
    * Where the docked sidebar ends, in CSS pixels from the page's left edge (0 when it's closed
-   * or a drawer), so the title bar can start the tabs right above the page.
+   * or a drawer), so the title bar can start the tabs right above the page. The sidebar view
+   * reports its own width; tabs from a server too old to have one report theirs.
    */
   sidebarWidth: number;
   workspaceSlug: string | null;
   workspaceName: string | null;
   /** The theme the page resolved to, so the title bar and window match it. */
   theme: DesktopTheme;
+  /**
+   * What the page drew: the sidebar alone (the sidebar view), a page without one (a tab), or the
+   * whole web shell with its own sidebar (a server from before the shared sidebar).
+   */
+  shell: DesktopShell;
 };
+
+export type DesktopShell = "sidebar" | "tab" | "full";
 
 export type DesktopTheme = "light" | "dark" | "amoled";
 
@@ -81,6 +127,8 @@ export interface EaselDesktop {
   readonly bridgeVersion: number;
   readonly platform: DesktopPlatform;
   readonly appVersion: string;
+  /** Which view this page is in. */
+  readonly role: DesktopRole;
   /** Listen for the title bar's commands. Returns the unsubscribe. */
   onCommand(listener: (command: DesktopCommand) => void): () => void;
   reportPage(state: Partial<DesktopPageState>): void;
@@ -88,6 +136,18 @@ export interface EaselDesktop {
   /** A native notification. Desktop drops duplicates from other tabs and holds them while you're looking. */
   notify(notification: DesktopNotification): void;
   openTab(path: string, options?: DesktopOpenOptions): void;
+  /**
+   * Hands a command to the view it belongs to. From the sidebar, `navigate`, `quick-find`,
+   * `settings` and `shortcuts` go to the tab on screen; from a tab, `new-page` and `inbox` go to
+   * the sidebar; `toggle-sidebar` is the window's own; `event` crosses to the other side.
+   */
+  dispatch(command: DesktopCommand): void;
+  /**
+   * The sidebar has something open that needs more room than the sidebar (a menu, a dialog, the
+   * inbox, a resize in progress): Desktop stretches its view over the window, transparent, until
+   * it's closed again.
+   */
+  reportOverlay(open: boolean): void;
 }
 
 declare global {
@@ -103,4 +163,6 @@ export const WEB_CHANNELS = {
   unread: "easel:web:unread",
   notify: "easel:web:notify",
   openTab: "easel:web:open-tab",
+  dispatch: "easel:web:dispatch",
+  overlay: "easel:web:overlay",
 } as const;

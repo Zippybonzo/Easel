@@ -41,7 +41,11 @@ const themeScript = `
     var arrived = sessionStorage.getItem('easel-arrived');
     if (arrived) root.dataset.arrived = arrived;
     // Inside Easel Desktop (packages/desktop-bridge): the title bar takes over some controls.
-    if (window.easelDesktop) root.dataset.desktop = window.easelDesktop.platform;
+    if (window.easelDesktop) {
+      root.dataset.desktop = window.easelDesktop.platform;
+      // The tab or the window's shared sidebar (packages/desktop-bridge).
+      if (window.easelDesktop.role) root.dataset.desktopRole = window.easelDesktop.role;
+    }
   } catch (e) {}
 })();
 `;
