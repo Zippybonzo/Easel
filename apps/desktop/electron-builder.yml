@@ -59,6 +59,8 @@ nsis:
 
 linux:
   icon: build/icon.png
+  # Otherwise it's derived from the package's name, @easel/desktop, which isn't a file name.
+  executableName: easel
   category: Office
   maintainer: Easel contributors
   synopsis: Easel for your desktop

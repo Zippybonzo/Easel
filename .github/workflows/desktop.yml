@@ -76,10 +76,15 @@ jobs:
         working-directory: apps/desktop
         shell: bash
         run: |
-          # Sign only with a certificate; otherwise build unsigned rather than fail.
-          if [ -z "$CSC_LINK" ]; then export CSC_IDENTITY_AUTO_DISCOVERY=false; fi
+          # Missing secrets arrive as empty strings, and electron-builder reads an empty
+          # CSC_LINK as a certificate path (the working directory). Unset whatever's empty, and
+          # with no certificate build unsigned rather than fail.
+          for name in CSC_LINK CSC_KEY_PASSWORD APPLE_ID APPLE_APP_SPECIFIC_PASSWORD APPLE_TEAM_ID; do
+            if [ -z "${!name}" ]; then unset "$name"; fi
+          done
+          if [ -z "${CSC_LINK:-}" ]; then export CSC_IDENTITY_AUTO_DISCOVERY=false; fi
           NOTARIZE=false
-          if [ "${{ matrix.target }}" = mac ] && [ -n "$APPLE_ID" ]; then NOTARIZE=true; fi
+          if [ "${{ matrix.target }}" = mac ] && [ -n "${APPLE_ID:-}" ]; then NOTARIZE=true; fi
           pnpm exec electron-vite build
           pnpm exec electron-builder --${{ matrix.target }} --publish never -c.mac.notarize=$NOTARIZE
         env:
