@@ -1,7 +1,8 @@
 name: Deploy web
 
 # Builds Easel for Cloudflare Workers (OpenNext), applies new D1 migrations and deploys, on
-# every push to main. It runs no tests (those run on pull requests, in ci.yml); the build
+# pushes to main that touch the web app or what it's built from. Desktop, Raycast and docs
+# changes don't redeploy. It runs no tests (those run on pull requests, in ci.yml); the build
 # still typechecks. Needs two repository secrets:
 #   CLOUDFLARE_API_TOKEN   a token that can edit Workers, D1, R2 and KV on the account
 #   CLOUDFLARE_ACCOUNT_ID  the account to deploy to
@@ -11,11 +12,15 @@ name: Deploy web
 on:
   push:
     branches: [main]
-    paths-ignore:
-      - "apps/desktop/**"
-      - "apps/raycast/**"
-      - "docs/**"
-      - "**/*.md"
+    paths:
+      - "apps/web/**"
+      - "!apps/web/**/*.md"
+      - "packages/desktop-bridge/**"
+      - "pnpm-lock.yaml"
+      - "pnpm-workspace.yaml"
+      - "package.json"
+      - ".npmrc"
+      - ".github/workflows/deploy-web.yml"
   workflow_dispatch:
 
 permissions:

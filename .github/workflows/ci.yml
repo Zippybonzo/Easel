@@ -1,7 +1,9 @@
 name: CI
 
 # Pushes get the quick checks (lint, typecheck, the AI audit, the desktop build); the test
-# suites, which are slow, run on pull requests and when started by hand.
+# suites, which are slow, run on pull requests and when started by hand. Each job runs only
+# when something it covers changed: a desktop-only push skips the web jobs, a docs-only one
+# skips them all. Skipped jobs count as passing for branch protection.
 on:
   push:
   pull_request:
@@ -20,10 +22,53 @@ env:
   ELECTRON_SKIP_BINARY_DOWNLOAD: "1"
 
 jobs:
-  web:
-    name: Web
+  changes:
+    name: Changes
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      lint: ${{ steps.filter.outputs.lint }}
+      web: ${{ steps.filter.outputs.web }}
+      desktop: ${{ steps.filter.outputs.desktop }}
+      raycast: ${{ steps.filter.outputs.raycast }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dorny/paths-filter@v3
+        id: filter
+        with:
+          filters: |
+            shared: &shared
+              - "pnpm-lock.yaml"
+              - "pnpm-workspace.yaml"
+              - "package.json"
+              - ".npmrc"
+              - ".github/workflows/ci.yml"
+            lint:
+              - *shared
+              - "biome.json"
+              - "apps/**"
+              - "packages/**"
+            web:
+              - *shared
+              - "apps/web/**"
+              - "packages/desktop-bridge/**"
+            desktop:
+              - *shared
+              - "apps/desktop/**"
+              - "packages/desktop-bridge/**"
+            raycast:
+              - *shared
+              - "apps/raycast/**"
+
+  lint:
+    name: Lint
+    needs: changes
+    if: github.event_name == 'workflow_dispatch' || needs.changes.outputs.lint == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
@@ -37,6 +82,23 @@ jobs:
 
       - name: Lint (whole repo)
         run: pnpm lint
+
+  web:
+    name: Web
+    needs: changes
+    if: github.event_name == 'workflow_dispatch' || needs.changes.outputs.web == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Install
+        run: pnpm install --frozen-lockfile
 
       - name: Typecheck
         run: pnpm --filter @easel/desktop-bridge --filter @easel/web typecheck
@@ -59,6 +121,8 @@ jobs:
 
   desktop:
     name: Desktop
+    needs: changes
+    if: github.event_name == 'workflow_dispatch' || needs.changes.outputs.desktop == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -84,6 +148,8 @@ jobs:
 
   raycast:
     name: Raycast extension
+    needs: changes
+    if: github.event_name == 'workflow_dispatch' || needs.changes.outputs.raycast == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
