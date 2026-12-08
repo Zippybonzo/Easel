@@ -230,7 +230,6 @@ export function ViewTabs({
       await apiDelete(`/api/views/${target.id}`);
       if (target.id === current.id) setViewId(views.find((v) => v.id !== target.id)?.id);
       await refresh();
-      toast("View deleted");
     } catch (e) {
       toast((e as Error).message || "Could not delete the view", { tone: "error" });
     }

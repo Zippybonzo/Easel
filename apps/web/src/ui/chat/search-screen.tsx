@@ -372,7 +372,7 @@ export function ChatSearchScreen() {
                 title={failed ? "Search didn’t work" : "No messages found"}
               >
                 {failed
-                  ? "Something went wrong on our side. Try again in a moment."
+                  ? "Search failed. Try again."
                   : filters.scope === "joined"
                     ? "Try fewer words, or search all channels."
                     : narrowed

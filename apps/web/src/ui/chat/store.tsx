@@ -12,7 +12,6 @@ import { apiGet } from "@/lib/fetcher";
 import { workspacePath } from "@/lib/paths";
 import { onWsHealth, wsBlocked } from "@/lib/ws-health";
 import { usePresence, useWorkspace } from "@/ui/app/providers";
-import { useToast } from "@/ui/toast";
 import { useRouter } from "next/navigation";
 import {
   createContext,
@@ -99,7 +98,6 @@ export function ChatProvider({ children }: { children: React.ReactNode }) {
   const enabled = user.role !== "guest" && workspace.chat !== false;
   const presence = usePresence();
   const router = useRouter();
-  const { toast } = useToast();
   const [rooms, setRooms] = useState<ChatRoomSummary[] | null>(null);
   const [categories, setCategories] = useState<ChatCategory[]>([]);
   const [canManageCategories, setCanManageCategories] = useState(false);
@@ -290,15 +288,10 @@ export function ChatProvider({ children }: { children: React.ReactNode }) {
     const where = known.kind === "channel" ? `#${known.name}` : roomLabel(known);
     const from = event.from;
     const away = event.ping && known.notify !== "none" && !lookingAtEasel();
-    if (!from || !(ping || away)) return;
-    // Do not disturb holds the toast and the desktop notification alike.
+    if (!from || !away) return;
+    // Do not disturb holds the desktop notification.
     void loadDnd().then(() => {
       if (dndActive()) return;
-      if (ping)
-        toast(`${from} in ${where}${event.preview ? `: ${event.preview}` : ""}`, {
-          action: { label: "Open", onClick: () => router.push(href(event.roomId)) },
-          duration: 6000,
-        });
       // Away from Easel (another tab or app), the same news reaches the desktop, if allowed.
       if (away)
         notifyChat({

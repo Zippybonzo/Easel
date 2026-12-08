@@ -673,11 +673,9 @@ export function RoomView({ roomId, focusId }: { roomId: string; focusId?: string
             r.id === m.id ? { ...r, pinnedAt: pinned ? new Date().toISOString() : null } : r,
           ),
         );
-        apiPost(`/api/chat/rooms/${roomId}/messages/${m.id}/pin`, { pinned })
-          .then(() => toast(pinned ? "Pinned" : "Unpinned"))
-          .catch((e) =>
-            toast(e instanceof ApiError ? e.message : "Couldn’t pin that", { tone: "error" }),
-          );
+        apiPost(`/api/chat/rooms/${roomId}/messages/${m.id}/pin`, { pinned }).catch((e) =>
+          toast(e instanceof ApiError ? e.message : "Couldn’t pin that", { tone: "error" }),
+        );
       },
       remove: async (m) => {
         if (
@@ -702,7 +700,6 @@ export function RoomView({ roomId, focusId }: { roomId: string; focusId?: string
         chat.patchRoom(roomId, { lastReadSeq: seq - 1, unread: Math.max(1, last - seq + 1) });
         setReadMark(seq - 1);
         void apiPost(`/api/chat/rooms/${roomId}/read`, { seq, unread: true }).catch(() => {});
-        toast("Marked unread from here");
       },
       jump: (messageId) => {
         const el = document.getElementById(`m-${messageId}`);

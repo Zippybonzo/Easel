@@ -272,10 +272,9 @@ function Welcome() {
         <span>@</span>
         <span>💬</span>
       </div>
-      <h2 className="mt-5 text-[20px] font-semibold">Talk where the work is</h2>
+      <h2 className="mt-5 text-[20px] font-semibold">No conversations yet</h2>
       <p className="mt-1.5 max-w-[440px] text-[14px] text-[var(--text-secondary)] [text-wrap:pretty]">
-        Make a channel for a project or a team, message someone directly, or start a group. Reply
-        inline, react, pin what matters, and bring an agent into the conversation.
+        Make a channel for a project or team, message someone directly, or start a group.
       </p>
       <div className="mt-5 flex flex-wrap justify-center gap-2">
         <Button variant="primary" onClick={() => openChatDialog("channel")}>

@@ -319,8 +319,6 @@ export function MailApp() {
   // Every (re)connect is a catch-up: whatever was announced while there was no socket.
   const live = useMailStream(boot?.database?.workspaceId ?? "", (event) => {
     refreshSoon();
-    if (event.kind === "new")
-      toast(`${event.from || "New mail"} · ${event.subject || "(no subject)"}`);
   });
   const liveRef = useRef(live);
   liveRef.current = live;

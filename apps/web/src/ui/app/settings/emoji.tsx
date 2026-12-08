@@ -68,7 +68,6 @@ export function EmojiSettings() {
       setEmoji((prev) => [...(prev ?? []), added].sort((a, b) => a.name.localeCompare(b.name)));
       setPending(null);
       setName("");
-      toast(`:${added.name}: added`);
     } catch (e) {
       toast(e instanceof ApiError ? e.message : "Could not add the emoji", { tone: "error" });
     } finally {
@@ -87,7 +86,6 @@ export function EmojiSettings() {
       await apiDelete(`/api/workspace/emoji/${e.id}`);
       setEmoji((prev) => (prev ?? []).filter((x) => x.id !== e.id));
       window.dispatchEvent(new Event("easel:custom-emoji-changed"));
-      toast(`:${e.name}: removed`);
     } catch (err) {
       toast(err instanceof ApiError ? err.message : "Could not remove the emoji", {
         tone: "error",
@@ -103,7 +101,7 @@ export function EmojiSettings() {
       {user.role !== "guest" ? (
         <SettingsSection
           title="Add custom emoji"
-          description="Square images work best. PNG, GIF, JPG or WebP up to 1 MB. Everyone in the workspace can use them in the emoji picker and as page icons."
+          description="Square PNG, GIF, JPG or WebP, up to 1 MB. Everyone can use them in the emoji picker and as page icons."
         >
           <div className="flex flex-wrap items-center gap-3 py-3" data-settings-row>
             <button

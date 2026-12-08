@@ -356,10 +356,8 @@ function NewRowButton({ store }: { store: DatabaseStore }) {
     );
     if (existing) {
       removeShortcut(workspace.id, existing.id);
-      toast("Removed from sidebar");
     } else {
       addShortcut(workspace.id, { label, databaseId, templateId });
-      toast("Added to sidebar");
     }
   };
 
@@ -612,7 +610,7 @@ function NewRowButton({ store }: { store: DatabaseStore }) {
         >
           <DescribeRecords
             target={{ databaseId, viewId: store.view?.id }}
-            placeholder="Describe what to add, like “three tasks for launch week: design review Friday with Ada, copy edit by Thursday (high)…”"
+            placeholder="Describe what to add, like “three launch tasks: design review Friday with Ada, copy edit Thursday (high)”"
             onClose={() => setDescribeOpen(false)}
             onCreated={(result) => void described(result)}
           />

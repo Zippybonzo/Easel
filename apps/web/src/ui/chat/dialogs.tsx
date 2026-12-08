@@ -1318,7 +1318,7 @@ export function AgentsDialog({
       <DialogContent maxWidth={480}>
         <DialogHeader
           title="Agents in this conversation"
-          description="Mention an agent, or reply to one, to ask it something. It answers in the conversation, working with what the person who asked can see."
+          description="Mention an agent, or reply to one, to ask it something. It answers in the conversation, using only what the asker can see."
         />
         <DialogBody className="flex flex-col gap-1 px-2 sm:px-3">
           {available === null ? (

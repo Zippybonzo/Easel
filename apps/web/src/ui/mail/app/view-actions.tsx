@@ -63,7 +63,6 @@ export function ViewMenuItems({
       await apiDelete(`/api/views/${view.id}`);
       await store.refresh();
       if (next) store.setViewId(next.id);
-      toast("View deleted");
     } catch (e) {
       toast(e instanceof ApiError ? e.message : "Couldn’t delete the view", { tone: "error" });
     }

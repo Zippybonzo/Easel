@@ -7,11 +7,11 @@ import { Bell, X } from "@/ui/icons";
 import { useEffect, useState, useSyncExternalStore } from "react";
 
 /**
- * Notifications for Easel Chat, for the same messages that get the in-app toast (mentions,
- * replies, DMs and groups, in rooms not muted):
+ * Notifications for Easel Chat, for mentions, replies, DMs and groups in rooms not muted. There
+ * is no in-app toast for a message: the sidebar's unread badges say it arrived.
  *
  * - With an Easel tab open, the unread stream (`ChatProvider`) shows one while you're looking
- *   elsewhere.
+ *   at another window.
  * - With Easel closed, the server sends a Web Push to each browser you turned them on in
  *   (`src/server/push`), and the service worker (`public/sw.js`) shows it.
  * - Inside Easel Desktop they're native notifications instead (`window.easelDesktop`, see
