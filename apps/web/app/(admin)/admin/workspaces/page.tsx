@@ -1,6 +1,11 @@
 import { formatMicros } from "@/ai/models";
 import { adminOrNotFound } from "@/server/admin/guard";
-import { listAdminWorkspaces } from "@/server/admin/workspaces";
+import {
+  WORKSPACES_PER_PAGE,
+  WORKSPACE_SORTS,
+  countAdminWorkspaces,
+  listAdminWorkspaces,
+} from "@/server/admin/workspaces";
 import { listWorkspaceAi } from "@/server/ai/admin";
 import { all } from "@/server/db/client";
 import {
@@ -11,10 +16,14 @@ import {
   When,
   formatBytes,
   formatNumber,
+  listHref,
+  parsePage,
+  parseSort,
+  sortLink,
 } from "@/ui/admin/common";
 import { SearchForm } from "@/ui/admin/search-form";
 import { AdminChrome } from "@/ui/admin/shell";
-import { Table, Td, Th, Tr, linkClass } from "@/ui/admin/table";
+import { Pager, SortTh, Table, Td, Th, Tr, linkClass } from "@/ui/admin/table";
 import { EmptyState } from "@/ui/empty-state";
 import { Building2 } from "@/ui/icons";
 import { WorkspaceIcon } from "@/ui/onboarding/workspace-icon";
@@ -31,13 +40,30 @@ const STATUS_TABS = [
 
 export default async function WorkspacesPage({
   searchParams,
-}: { searchParams: Promise<{ q?: string; status?: string }> }) {
+}: {
+  searchParams: Promise<{
+    q?: string;
+    status?: string;
+    sort?: string;
+    dir?: string;
+    page?: string;
+  }>;
+}) {
   await adminOrNotFound();
-  const { q: rawQ, status } = await searchParams;
+  const { q: rawQ, status, sort: rawSort, dir: rawDir, page: rawPage } = await searchParams;
   const q = rawQ?.trim().slice(0, 100) || undefined;
   const valid = ["active", "suspended", "deleted"].includes(status ?? "") ? status : undefined;
+  const sorting = parseSort(rawSort, rawDir, WORKSPACE_SORTS);
+  const matching = await countAdminWorkspaces({ q, status: valid });
+  const page = Math.min(parsePage(rawPage), Math.max(1, Math.ceil(matching / WORKSPACES_PER_PAGE)));
   const [rows, counts, aiRows] = await Promise.all([
-    listAdminWorkspaces({ q, status: valid }),
+    listAdminWorkspaces({
+      q,
+      status: valid,
+      sort: sorting.active,
+      dir: sorting.dir,
+      offset: (page - 1) * WORKSPACES_PER_PAGE,
+    }),
     all<{ status: string; n: number }>(
       "SELECT status, COUNT(*) AS n FROM workspace GROUP BY status",
     ),
@@ -46,12 +72,17 @@ export default async function WorkspacesPage({
   const ai = new Map(aiRows.map((r) => [r.id, r]));
   const count = Object.fromEntries(counts.map((c) => [c.status, c.n])) as Record<string, number>;
   const total = counts.reduce((sum, c) => sum + c.n, 0);
-  const href = (params: { q?: string; status?: string }) => {
-    const search = new URLSearchParams();
-    if (params.q) search.set("q", params.q);
-    if (params.status) search.set("status", params.status);
-    const query = search.toString();
-    return query ? `/admin/workspaces?${query}` : "/admin/workspaces";
+  const state = {
+    q,
+    status: valid,
+    sort: sorting.active,
+    dir: sorting.active ? sorting.dir : undefined,
+  };
+  const href = (changes: Partial<typeof state> & { page?: number }) =>
+    listHref("/admin/workspaces", { ...state, ...changes });
+  const column = (key: (typeof WORKSPACE_SORTS)[number], firstDir: "asc" | "desc") => {
+    const link = sortLink(sorting, key, firstDir);
+    return { href: href({ sort: link.sort, dir: link.dir }), direction: link.direction };
   };
   const live = rows.some((r) => r.live);
   return (
@@ -67,14 +98,14 @@ export default async function WorkspacesPage({
           tabs={STATUS_TABS.map((tab) => ({
             label: tab.label,
             count: tab.value ? (count[tab.value] ?? 0) : total,
-            href: href({ q, status: tab.value }),
+            href: href({ status: tab.value }),
             active: tab.value === valid,
           }))}
         />
         <SearchForm
           action="/admin/workspaces"
           q={q}
-          hidden={{ status: valid }}
+          hidden={{ status: valid, sort: state.sort, dir: state.dir }}
           placeholder="Name, address or server"
           label="Search workspaces by name, address or Discord server"
         />
@@ -84,14 +115,22 @@ export default async function WorkspacesPage({
           <Table>
             <thead>
               <tr>
-                <Th>Workspace</Th>
+                <SortTh {...column("name", "asc")}>Workspace</SortTh>
                 <Th className="hidden md:table-cell">Owner</Th>
                 <Th>Status</Th>
-                <Th className="text-right">Members</Th>
+                <SortTh {...column("members", "desc")} className="text-right">
+                  Members
+                </SortTh>
                 <Th className="hidden lg:table-cell">AI</Th>
-                <Th className="hidden text-right sm:table-cell">Pages</Th>
-                <Th className="hidden text-right sm:table-cell">Storage</Th>
-                <Th className="hidden lg:table-cell">Created</Th>
+                <SortTh {...column("pages", "desc")} className="hidden text-right sm:table-cell">
+                  Pages
+                </SortTh>
+                <SortTh {...column("storage", "desc")} className="hidden text-right sm:table-cell">
+                  Storage
+                </SortTh>
+                <SortTh {...column("created", "desc")} className="hidden lg:table-cell">
+                  Created
+                </SortTh>
               </tr>
             </thead>
             <tbody>
@@ -143,6 +182,13 @@ export default async function WorkspacesPage({
               ))}
             </tbody>
           </Table>
+          <Pager
+            page={page}
+            pageSize={WORKSPACES_PER_PAGE}
+            total={matching}
+            href={(n) => href({ page: n > 1 ? n : undefined })}
+            noun="workspace"
+          />
           {live ? (
             <p className="mt-2 text-[12px] text-[var(--text-tertiary)]">
               Some numbers were counted just now because the daily usage rollup hasn’t reached those

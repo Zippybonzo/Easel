@@ -16,9 +16,9 @@ import {
   userLabel,
 } from "@/ui/admin/common";
 import { AdminChrome } from "@/ui/admin/shell";
-import { Table, Td, Th, Tr, linkClass, outlineLinkClass } from "@/ui/admin/table";
+import { Table, Td, Th, Tr, linkClass, outlineLinkClass, smallLinkClass } from "@/ui/admin/table";
 import { WorkspaceControls } from "@/ui/admin/workspace-controls";
-import { ArrowUpRight } from "@/ui/icons";
+import { ArrowUpRight, ChevronRight } from "@/ui/icons";
 import { WorkspaceIcon } from "@/ui/onboarding/workspace-icon";
 import Link from "next/link";
 
@@ -217,7 +217,15 @@ export default async function WorkspaceDetailPage({ params }: { params: Promise<
         members={members}
       />
 
-      <Section title="Recent activity">
+      <Section
+        title="Recent activity"
+        actions={
+          <Link href={`/admin/audit?workspaceId=${ws.id}`} className={smallLinkClass}>
+            Audit log
+            <ChevronRight size={14} aria-hidden />
+          </Link>
+        }
+      >
         <AuditTable
           rows={audit.rows}
           emptyDescription="Actions an admin takes on this workspace are recorded here."

@@ -17,7 +17,7 @@ export default async function AdminAiModelsPage() {
       />
       <PageHeader
         title="Model catalog"
-        description="Every model OpenRouter offers. Search, compare prices and see what each one can do before you give it to a workspace."
+        description="Every model OpenRouter offers. Compare prices and abilities before giving one to a workspace."
       />
       <ModelCatalog />
     </>

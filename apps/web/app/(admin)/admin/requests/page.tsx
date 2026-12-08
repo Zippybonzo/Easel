@@ -20,7 +20,7 @@ export default async function RequestsPage({
       <AdminChrome trail={[{ title: "Requests", href: "/admin/requests" }]} />
       <PageHeader
         title="Workspace requests"
-        description="Approving creates the workspace with the default limits and tells the requester. Declining asks for a reason they will see."
+        description="Approving creates the workspace with the default limits and notifies the requester. Declining needs a reason they’ll see."
       />
       <RequestTabs status={status} counts={counts} q={q} />
       <RequestsList

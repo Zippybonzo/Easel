@@ -1,6 +1,7 @@
 import { badRequest, notFound } from "@/lib/errors";
 import { nowIso } from "@/lib/time";
 import { all, first, run } from "../db/client";
+import { LIKE_ESCAPE, likeContains } from "../db/like";
 import { type PlatformAdminContext, auditEntry } from "../tenancy/platform";
 import { type AccountRecord, removeAccount } from "./accounts";
 import { ensureMailHome } from "./home";
@@ -37,8 +38,10 @@ export async function listAddresses(status: "pending" | "active" | "all", q?: st
     args.push(status);
   }
   if (q?.trim()) {
-    where.push("(a.address LIKE ? OR u.global_name LIKE ? OR u.username LIKE ? OR u.email LIKE ?)");
-    const like = `%${q.trim()}%`;
+    where.push(
+      `(a.address LIKE ? ${LIKE_ESCAPE} OR u.global_name LIKE ? ${LIKE_ESCAPE} OR u.username LIKE ? ${LIKE_ESCAPE} OR u.email LIKE ? ${LIKE_ESCAPE})`,
+    );
+    const like = likeContains(q.trim());
     args.push(like, like, like, like);
   }
   const rows = await all<{

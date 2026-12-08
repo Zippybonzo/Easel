@@ -1,9 +1,24 @@
 import { adminOrNotFound } from "@/server/admin/guard";
-import { searchUsers, userFilters } from "@/server/admin/users";
-import { Badge, FilterTabs, PageHeader, When } from "@/ui/admin/common";
+import {
+  USERS_PER_PAGE,
+  USER_SORTS,
+  countUsers,
+  searchUsers,
+  userFilters,
+} from "@/server/admin/users";
+import {
+  Badge,
+  FilterTabs,
+  PageHeader,
+  When,
+  listHref,
+  parsePage,
+  parseSort,
+  sortLink,
+} from "@/ui/admin/common";
 import { SearchForm } from "@/ui/admin/search-form";
 import { AdminChrome } from "@/ui/admin/shell";
-import { Table, Td, Th, Tr, linkClass } from "@/ui/admin/table";
+import { Pager, SortTh, Table, Td, Th, Tr, linkClass } from "@/ui/admin/table";
 import { Avatar } from "@/ui/avatar";
 import { EmptyState } from "@/ui/empty-state";
 import { Users } from "@/ui/icons";
@@ -19,18 +34,44 @@ const TABS = [
 
 export default async function UsersPage({
   searchParams,
-}: { searchParams: Promise<{ q?: string; filter?: string }> }) {
+}: {
+  searchParams: Promise<{
+    q?: string;
+    filter?: string;
+    sort?: string;
+    dir?: string;
+    page?: string;
+  }>;
+}) {
   await adminOrNotFound();
-  const { q: rawQ, filter: rawFilter } = await searchParams;
+  const {
+    q: rawQ,
+    filter: rawFilter,
+    sort: rawSort,
+    dir: rawDir,
+    page: rawPage,
+  } = await searchParams;
   const q = rawQ?.trim().slice(0, 100) || undefined;
   const filter = userFilters.find((f) => f === rawFilter) ?? "all";
-  const users = await searchUsers(q ?? "", filter);
-  const href = (f: string) => {
-    const search = new URLSearchParams();
-    if (q) search.set("q", q);
-    if (f !== "all") search.set("filter", f);
-    const query = search.toString();
-    return query ? `/admin/users?${query}` : "/admin/users";
+  const sorting = parseSort(rawSort, rawDir, USER_SORTS);
+  const total = await countUsers(q ?? "", filter);
+  const page = Math.min(parsePage(rawPage), Math.max(1, Math.ceil(total / USERS_PER_PAGE)));
+  const users = await searchUsers(q ?? "", filter, {
+    sort: sorting.active,
+    dir: sorting.dir,
+    offset: (page - 1) * USERS_PER_PAGE,
+  });
+  const state = {
+    q,
+    filter: filter === "all" ? undefined : filter,
+    sort: sorting.active,
+    dir: sorting.active ? sorting.dir : undefined,
+  };
+  const href = (changes: Partial<typeof state> & { page?: number }) =>
+    listHref("/admin/users", { ...state, ...changes });
+  const column = (key: (typeof USER_SORTS)[number], firstDir: "asc" | "desc") => {
+    const link = sortLink(sorting, key, firstDir);
+    return { href: href({ sort: link.sort, dir: link.dir }), direction: link.direction };
   };
   return (
     <>
@@ -44,15 +85,15 @@ export default async function UsersPage({
           label="Show"
           tabs={TABS.map((t) => ({
             label: t.label,
-            href: href(t.value),
+            href: href({ filter: t.value === "all" ? undefined : t.value }),
             active: t.value === filter,
           }))}
         />
         <SearchForm
           action="/admin/users"
           q={q}
-          hidden={{ filter: filter === "all" ? undefined : filter }}
-          placeholder="Name, username, email or Discord id"
+          hidden={{ filter: state.filter, sort: state.sort, dir: state.dir }}
+          placeholder="Name, email or Discord id"
           label="Search users"
         />
       </div>
@@ -60,11 +101,17 @@ export default async function UsersPage({
         <Table>
           <thead>
             <tr>
-              <Th>Person</Th>
-              <Th className="text-right">Workspaces</Th>
+              <SortTh {...column("name", "asc")}>Person</SortTh>
+              <SortTh {...column("workspaces", "desc")} className="text-right">
+                Workspaces
+              </SortTh>
               <Th>Status</Th>
-              <Th className="hidden sm:table-cell">Last seen</Th>
-              <Th className="hidden md:table-cell">Joined</Th>
+              <SortTh {...column("seen", "desc")} className="hidden sm:table-cell">
+                Last seen
+              </SortTh>
+              <SortTh {...column("joined", "desc")} className="hidden md:table-cell">
+                Joined
+              </SortTh>
             </tr>
           </thead>
           <tbody>
@@ -125,11 +172,14 @@ export default async function UsersPage({
           }
         />
       )}
-      {users.length === 100 ? (
-        <p className="mt-2 text-[12px] text-[var(--text-tertiary)]">
-          Showing the first 100. Search to narrow it down.
-        </p>
-      ) : null}
+      <Pager
+        page={page}
+        pageSize={USERS_PER_PAGE}
+        total={total}
+        href={(n) => href({ page: n > 1 ? n : undefined })}
+        noun="person"
+        plural="people"
+      />
     </>
   );
 }

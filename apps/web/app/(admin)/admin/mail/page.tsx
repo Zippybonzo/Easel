@@ -21,7 +21,7 @@ export default async function MailAddressesPage({
       <AdminChrome trail={[{ title: "Mail", href: "/admin/mail" }]} />
       <PageHeader
         title="Mail addresses"
-        description="People ask for an address on your mail domain here. Once approved it is theirs for good: only a platform admin can release it or hand it to someone else."
+        description="Requests for an address on your mail domain. Approved addresses are permanent; only a platform admin can release or reassign one."
       />
       <MailAddressTabs status={status} counts={counts} q={q} />
       <MailAddressList

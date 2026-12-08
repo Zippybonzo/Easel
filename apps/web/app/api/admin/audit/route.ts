@@ -11,6 +11,10 @@ export const GET = route(async (request) => {
       workspaceId: z.string().optional(),
       action: z.string().optional(),
       actorUserId: z.string().optional(),
+      targetId: z.string().optional(),
+      q: z.string().max(100).optional(),
+      from: z.string().max(10).optional(),
+      to: z.string().max(10).optional(),
       cursor: z.string().optional(),
     }),
   );

@@ -198,7 +198,7 @@ export function WorkspaceAiControls({
 
           <Row
             label="Monthly budget"
-            hint="Spending is counted from the 1st (UTC). When it is reached, AI pauses until the next month or until you raise it."
+            hint="Counted from the 1st (UTC). At the limit, AI pauses until next month or until you raise it."
           >
             <div className="flex flex-col gap-3 sm:items-end">
               <BudgetField

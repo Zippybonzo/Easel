@@ -1,5 +1,7 @@
 import { cn } from "@/lib/cn";
 import type { MenuInput } from "@/lib/menu-entries";
+import { ArrowDown, ArrowUp, ChevronLeft, ChevronRight } from "@/ui/icons";
+import Link from "next/link";
 import type { ReactNode } from "react";
 import { EntriesContextMenu } from "../menu-entries";
 
@@ -30,6 +32,109 @@ export function Th({ children, className }: { children?: ReactNode; className?: 
     >
       {children}
     </th>
+  );
+}
+
+/**
+ * A column header that sorts the list. A link, so the sort lives in the address; `href` is
+ * where a click goes (the opposite direction when this column is already the sort).
+ */
+export function SortTh({
+  children,
+  href,
+  direction,
+  className,
+}: {
+  children: ReactNode;
+  href: string;
+  /** The direction this column is sorted in now, if it is the sort. */
+  direction?: "asc" | "desc";
+  className?: string;
+}) {
+  const Arrow = direction === "asc" ? ArrowUp : ArrowDown;
+  return (
+    <th
+      scope="col"
+      aria-sort={direction ? (direction === "asc" ? "ascending" : "descending") : undefined}
+      className={cn(
+        "sticky top-0 z-[1] h-8 whitespace-nowrap border-b border-[var(--border)] bg-[var(--bg-primary)] px-1 text-[12px] font-medium",
+        className,
+      )}
+    >
+      <Link
+        href={href}
+        className={cn(
+          "easel-hover inline-flex h-6 items-center gap-1 rounded-[4px] px-2 outline-none hover:bg-[var(--bg-hover)] focus-visible:shadow-[var(--shadow-focus)]",
+          direction ? "text-[var(--text-primary)]" : "text-[var(--text-tertiary)]",
+        )}
+      >
+        {children}
+        {direction ? <Arrow size={12} aria-hidden /> : null}
+      </Link>
+    </th>
+  );
+}
+
+/** "51–100 of 230", with links to the pages either side. `href` builds a page's address. */
+export function Pager({
+  page,
+  pageSize,
+  total,
+  href,
+  noun,
+  plural = `${noun}s`,
+}: {
+  page: number;
+  pageSize: number;
+  total: number;
+  href: (page: number) => string;
+  noun: string;
+  plural?: string;
+}) {
+  if (total <= 0) return null;
+  const pages = Math.ceil(total / pageSize);
+  const from = (page - 1) * pageSize + 1;
+  const to = Math.min(total, page * pageSize);
+  const arrow =
+    "easel-hover inline-flex h-7 items-center gap-1 rounded-[6px] px-2 text-[13px] font-medium outline-none focus-visible:shadow-[var(--shadow-focus)]";
+  const on = "text-[var(--text-secondary)] hover:bg-[var(--bg-hover)]";
+  const off = "pointer-events-none text-[var(--text-quaternary)]";
+  return (
+    <nav
+      aria-label={`${noun} pages`}
+      className="mt-3 flex items-center justify-between gap-3 text-[13px] text-[var(--text-secondary)]"
+    >
+      <span className="tabular-nums">
+        {pages > 1 ? `${from.toLocaleString("en-US")}–${to.toLocaleString("en-US")} of ` : ""}
+        {total.toLocaleString("en-US")} {total === 1 ? noun : plural}
+      </span>
+      {pages > 1 ? (
+        <span className="flex items-center gap-1">
+          {page > 1 ? (
+            <Link href={href(page - 1)} className={cn(arrow, on)}>
+              <ChevronLeft size={14} aria-hidden />
+              Previous
+            </Link>
+          ) : (
+            <span aria-hidden className={cn(arrow, off)}>
+              <ChevronLeft size={14} />
+              Previous
+            </span>
+          )}
+          {page < pages ? (
+            <Link href={href(page + 1)} className={cn(arrow, on)}>
+              Next
+              <ChevronRight size={14} aria-hidden />
+            </Link>
+          ) : (
+            <span aria-hidden className={cn(arrow, off)}>
+              Next
+              <ChevronRight size={14} />
+            </span>
+          )}
+        </span>
+      ) : null}
+    </nav>
   );
 }
 

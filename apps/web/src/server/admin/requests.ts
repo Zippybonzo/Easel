@@ -4,6 +4,7 @@ import { nowIso } from "@/lib/time";
 import type { z } from "zod";
 import { fetchGuildAsBot, guildIconUrl } from "../auth/discord";
 import { all, db, first, raw, run } from "../db/client";
+import { LIKE_ESCAPE, likeContains } from "../db/like";
 import { workspace, workspaceMembers, workspaceQuotas, type workspaceRequests } from "../db/schema";
 import { dmRequester, notifyPlatform, settleRequestNotifications } from "../notifications/platform";
 import { enqueue } from "../queue/producer";
@@ -44,11 +45,12 @@ export type AdminRequestRow = {
 export async function listRequests(status: RequestStatus, q?: string): Promise<AdminRequestRow[]> {
   const params: unknown[] = [status];
   let search = "";
-  const term = q?.trim().replace(/[%_]/g, "");
+  const term = q?.trim();
   if (term) {
-    search = `AND (r.requested_name LIKE ? OR r.requested_slug LIKE ? OR r.guild_name LIKE ?
-                   OR u.username LIKE ? OR u.global_name LIKE ?)`;
-    const like = `%${term}%`;
+    search = `AND (r.requested_name LIKE ? ${LIKE_ESCAPE} OR r.requested_slug LIKE ? ${LIKE_ESCAPE}
+                   OR r.guild_name LIKE ? ${LIKE_ESCAPE} OR u.username LIKE ? ${LIKE_ESCAPE}
+                   OR u.global_name LIKE ? ${LIKE_ESCAPE})`;
+    const like = likeContains(term);
     params.push(like, like, like, like, like);
   }
   return all<AdminRequestRow>(

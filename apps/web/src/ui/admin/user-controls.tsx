@@ -86,7 +86,7 @@ export function UserControls({
         open={dialog === "password"}
         onOpenChange={(o) => !o && setDialog(null)}
         title="Remove password sign-in?"
-        description="Their password is deleted and they are signed out everywhere. They can sign in with Discord and set a new one."
+        description="Their password is deleted and they’re signed out everywhere. They can sign in with Discord and set a new one."
         confirmLabel="Remove password"
         destructive
         reasonLabel="Reason"

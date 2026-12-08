@@ -3,6 +3,7 @@ import { nowIso, plusMs } from "@/lib/time";
 import { and, eq } from "drizzle-orm";
 import { z } from "zod";
 import { all, db, first } from "../db/client";
+import { LIKE_ESCAPE, likeContains } from "../db/like";
 import { workspace, workspaceQuotas } from "../db/schema";
 import { bumpPermissionVersion } from "../permissions/resolve";
 import { type PlatformAdminContext, auditEntry } from "../tenancy/platform";
@@ -72,20 +73,63 @@ export type WorkspaceListRow = {
   live?: boolean;
 };
 
-export async function listAdminWorkspaces(
-  filter: { q?: string; status?: string } = {},
-): Promise<WorkspaceListRow[]> {
+export const WORKSPACE_SORTS = ["name", "members", "pages", "storage", "created"] as const;
+export type WorkspaceSort = (typeof WORKSPACE_SORTS)[number];
+export const WORKSPACES_PER_PAGE = 50;
+
+// Usage comes from the daily rollup; a workspace it hasn't reached yet sorts as empty.
+const WORKSPACE_ORDER: Record<WorkspaceSort, string> = {
+  name: "LOWER(w.name)",
+  members: "COALESCE(u.members, -1)",
+  pages: "COALESCE(u.pages, -1)",
+  storage: "COALESCE(u.storage_bytes, -1)",
+  created: "w.created_at",
+};
+
+export type WorkspaceListFilter = {
+  q?: string;
+  status?: string;
+  sort?: WorkspaceSort;
+  dir?: "asc" | "desc";
+  /** Rows to skip. */
+  offset?: number;
+  limit?: number;
+};
+
+function workspaceWhere(filter: WorkspaceListFilter) {
   const where: string[] = [];
   const params: unknown[] = [];
   if (filter.status) {
     where.push("w.status = ?");
     params.push(filter.status);
   }
-  if (filter.q) {
-    where.push("(w.name LIKE ? OR w.slug LIKE ? OR w.discord_guild_name LIKE ?)");
-    const like = `%${filter.q.replace(/[%_]/g, "")}%`;
+  const term = filter.q?.trim();
+  if (term) {
+    where.push(
+      `(w.name LIKE ? ${LIKE_ESCAPE} OR w.slug LIKE ? ${LIKE_ESCAPE} OR w.discord_guild_name LIKE ? ${LIKE_ESCAPE})`,
+    );
+    const like = likeContains(term);
     params.push(like, like, like);
   }
+  return { clause: where.length ? `WHERE ${where.join(" AND ")}` : "", params };
+}
+
+/** How many workspaces a search finds, for the pager. */
+export async function countAdminWorkspaces(filter: WorkspaceListFilter = {}): Promise<number> {
+  const { clause, params } = workspaceWhere(filter);
+  const row = await first<{ n: number }>(`SELECT COUNT(*) AS n FROM workspace w ${clause}`, params);
+  return row?.n ?? 0;
+}
+
+export async function listAdminWorkspaces(
+  filter: WorkspaceListFilter = {},
+): Promise<WorkspaceListRow[]> {
+  const { clause, params } = workspaceWhere(filter);
+  const order = filter.sort
+    ? `${WORKSPACE_ORDER[filter.sort]} ${filter.dir === "asc" ? "ASC" : "DESC"}, w.id`
+    : "w.created_at DESC, w.id";
+  const limit = Math.max(1, Math.min(filter.limit ?? WORKSPACES_PER_PAGE, 200));
+  const offset = Math.max(0, Math.floor(filter.offset ?? 0));
   const rows = await all<WorkspaceListRow>(
     `SELECT w.id, w.name, w.slug, w.discord_guild_name, w.status, w.is_default, w.created_at,
             u.members, u.pages, u.storage_bytes,
@@ -96,8 +140,8 @@ export async function listAdminWorkspaces(
      FROM workspace w
      LEFT JOIN workspace_usage_daily u ON u.workspace_id = w.id
        AND u.day = (SELECT MAX(day) FROM workspace_usage_daily WHERE workspace_id = w.id)
-     ${where.length ? `WHERE ${where.join(" AND ")}` : ""}
-     ORDER BY w.created_at DESC LIMIT 200`,
+     ${clause}
+     ORDER BY ${order} LIMIT ${limit} OFFSET ${offset}`,
     params,
   );
   const missing = rows.filter((r) => r.members === null && r.status !== "deleted").map((r) => r.id);

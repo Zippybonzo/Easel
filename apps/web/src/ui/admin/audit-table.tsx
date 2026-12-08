@@ -31,6 +31,18 @@ const ACTIONS: Record<string, string> = {
   "workspace.ai.update": "Changed a workspace’s AI",
 };
 
+const TARGET_LABELS: Record<string, string> = {
+  user: "Person",
+  workspace: "Workspace",
+  workspace_request: "Request",
+  mail_address: "Mail address",
+  platform: "Platform",
+};
+
+/** The console's page for what an entry is about, where it has one. */
+const targetHref = (type: string, id: string): string | null =>
+  type === "user" ? `/admin/users/${id}` : type === "workspace" ? `/admin/workspaces/${id}` : null;
+
 /** A sentence for an audit action, falling back to its code. */
 export const auditActionLabel = (action: string): string => ACTIONS[action] ?? action;
 
@@ -67,18 +79,36 @@ export function AuditTable({
               <When at={row.created_at} />
             </Td>
             <Td className="max-w-[180px] truncate">
-              {row.actor_name ?? (row.actor_kind === "system" ? "Easel" : row.actor_kind)}
+              {row.actor_user_id && row.actor_name ? (
+                <Link href={`/admin/users/${row.actor_user_id}`} className={linkClass}>
+                  {row.actor_name}
+                </Link>
+              ) : (
+                (row.actor_name ?? (row.actor_kind === "system" ? "Easel" : row.actor_kind))
+              )}
             </Td>
             <Td className="whitespace-nowrap">
               <span title={row.action}>{auditActionLabel(row.action)}</span>
             </Td>
             <Td className="hidden max-w-[200px] truncate text-[var(--text-secondary)] md:table-cell">
-              {row.target_type}
+              {TARGET_LABELS[row.target_type] ?? row.target_type}
               {row.target_id ? (
-                <span className="font-mono text-[13px]" title={row.target_id}>
+                <>
                   {" "}
-                  {row.target_id.slice(0, 8)}
-                </span>
+                  {targetHref(row.target_type, row.target_id) ? (
+                    <Link
+                      href={targetHref(row.target_type, row.target_id) as string}
+                      className={`${linkClass} font-mono text-[13px]`}
+                      title={row.target_id}
+                    >
+                      {row.target_id.slice(0, 8)}
+                    </Link>
+                  ) : (
+                    <span className="font-mono text-[13px]" title={row.target_id}>
+                      {row.target_id.slice(0, 8)}
+                    </span>
+                  )}
+                </>
               ) : null}
             </Td>
             <Td className="max-w-[200px] truncate">

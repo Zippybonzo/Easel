@@ -1,11 +1,13 @@
+import { listAudit } from "@/server/admin/audit";
 import { adminOrNotFound } from "@/server/admin/guard";
 import { getAdminUser } from "@/server/admin/users";
+import { AuditTable } from "@/ui/admin/audit-table";
 import { Badge, PageHeader, Section, When, userLabel } from "@/ui/admin/common";
 import { AdminChrome } from "@/ui/admin/shell";
-import { Table, Td, Th, Tr, linkClass } from "@/ui/admin/table";
+import { Table, Td, Th, Tr, linkClass, smallLinkClass } from "@/ui/admin/table";
 import { MailAddressPermission, UserControls } from "@/ui/admin/user-controls";
 import { EmptyState } from "@/ui/empty-state";
-import { Building2 } from "@/ui/icons";
+import { Building2, ChevronRight } from "@/ui/icons";
 import Link from "next/link";
 
 export const metadata = { title: "User" };
@@ -22,6 +24,7 @@ export default async function UserDetailPage({ params }: { params: Promise<{ id:
     manageMailAddresses,
     mailAddresses,
   } = await getAdminUser(id);
+  const audit = await listAudit({ targetId: id, limit: 10 });
   return (
     <>
       <AdminChrome
@@ -201,6 +204,20 @@ export default async function UserDetailPage({ params }: { params: Promise<{ id:
           </Table>
         </Section>
       ) : null}
+      <Section
+        title="Recent activity"
+        actions={
+          <Link href={`/admin/audit?targetId=${user.id}`} className={smallLinkClass}>
+            Audit log
+            <ChevronRight size={14} aria-hidden />
+          </Link>
+        }
+      >
+        <AuditTable
+          rows={audit.rows}
+          emptyDescription="Admin actions taken on this person are recorded here."
+        />
+      </Section>
     </>
   );
 }

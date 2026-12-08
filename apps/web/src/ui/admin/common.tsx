@@ -135,6 +135,51 @@ export function FilterTabs({
   );
 }
 
+/** A list's address: `base` with whichever of `params` have a value. */
+export function listHref(
+  base: string,
+  params: Record<string, string | number | null | undefined>,
+): string {
+  const search = new URLSearchParams();
+  for (const [key, value] of Object.entries(params))
+    if (value !== undefined && value !== null && value !== "") search.set(key, String(value));
+  const query = search.toString();
+  return query ? `${base}?${query}` : base;
+}
+
+/** The `page` query parameter: a whole number from 1. */
+export const parsePage = (raw: string | undefined): number => {
+  const n = Number.parseInt(raw ?? "", 10);
+  return Number.isFinite(n) && n > 0 ? Math.min(n, 100_000) : 1;
+};
+
+/**
+ * A sortable list's state from its query. No `sort` means the list's own order (`active` is
+ * undefined); `dir` defaults to descending, which is what most columns want first.
+ */
+export function parseSort<K extends string>(
+  sort: string | undefined,
+  dir: string | undefined,
+  allowed: readonly K[],
+): { active: K | undefined; dir: "asc" | "desc" } {
+  const active = allowed.find((k) => k === sort);
+  return { active, dir: dir === "asc" ? "asc" : "desc" };
+}
+
+/** Where a column header goes: its own sort, or the other direction if it already is. */
+export function sortLink<K extends string>(
+  state: { active: K | undefined; dir: "asc" | "desc" },
+  key: K,
+  firstDir: "asc" | "desc",
+): { sort: K; dir: "asc" | "desc"; direction: "asc" | "desc" | undefined } {
+  const current = state.active === key;
+  return {
+    sort: key,
+    dir: current ? (state.dir === "asc" ? "desc" : "asc") : firstDir,
+    direction: current ? state.dir : undefined,
+  };
+}
+
 /** Shown in a cell or tile that has no value. */
 export const EMPTY = "—";
 

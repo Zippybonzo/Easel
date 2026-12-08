@@ -1,12 +1,15 @@
+import { relativeTime } from "@/lib/time";
 import { adminOrNotFound } from "@/server/admin/guard";
 import { listAdminFailures } from "@/server/admin/jobs";
-import { getOverview } from "@/server/admin/overview";
+import { getOverview, workspacesNearLimits, workspacesPurgingSoon } from "@/server/admin/overview";
 import { listRequests } from "@/server/admin/requests";
+import { first } from "@/server/db/client";
 import { defaultQuotas } from "@/server/tenancy/workspaces";
 import { AuditTable } from "@/ui/admin/audit-table";
 import { AutoApproveCard } from "@/ui/admin/auto-approve";
 import { PageHeader, Section, Stat, formatBytes, formatNumber } from "@/ui/admin/common";
 import { RequestsList } from "@/ui/admin/requests";
+import { SearchForm } from "@/ui/admin/search-form";
 import { AdminChrome } from "@/ui/admin/shell";
 import { smallLinkClass } from "@/ui/admin/table";
 import { AlertTriangle, ChevronRight } from "@/ui/icons";
@@ -16,19 +19,73 @@ export const metadata = { title: "Overview" };
 
 export default async function AdminOverviewPage() {
   await adminOrNotFound();
-  const [o, pending, failures] = await Promise.all([
+  const [o, pending, failures, nearLimits, purging, mailPending] = await Promise.all([
     getOverview(),
     listRequests("pending"),
     listAdminFailures(),
+    workspacesNearLimits(),
+    workspacesPurgingSoon(),
+    first<{ n: number }>(
+      "SELECT COUNT(*) AS n FROM mail_accounts WHERE kind = 'worker' AND status = 'pending'",
+    )
+      .then((r) => r?.n ?? 0)
+      .catch(() => 0),
   ]);
   const t = o.totals;
   const suspended = o.workspaces.suspended ?? 0;
+  const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
+  const attention: { key: string; href: string; text: string; urgent?: boolean }[] = [];
+  if (failures.length)
+    attention.push({
+      key: "jobs",
+      href: "/admin/jobs",
+      text: `${plural(failures.length, "background job", "background jobs")} failed after every retry`,
+      urgent: true,
+    });
+  if (mailPending)
+    attention.push({
+      key: "mail",
+      href: "/admin/mail",
+      text: `${plural(mailPending, "mail address is", "mail addresses are")} waiting for approval`,
+    });
+  if (suspended)
+    attention.push({
+      key: "suspended",
+      href: "/admin/workspaces?status=suspended",
+      text: `${plural(suspended, "workspace is", "workspaces are")} suspended`,
+    });
+  for (const w of purging)
+    attention.push({
+      key: `purge-${w.id}`,
+      href: `/admin/workspaces/${w.id}`,
+      text: `${w.name}’s data is erased ${relativeTime(w.purge_after)}. Restore it before then to keep it.`,
+      urgent: true,
+    });
+  for (const n of nearLimits.slice(0, 5))
+    attention.push({
+      key: `limit-${n.id}-${n.what}`,
+      href: `/admin/workspaces/${n.id}`,
+      text: `${n.name} has used ${n.percent}% of its ${n.what} limit`,
+    });
+  if (nearLimits.length > 5)
+    attention.push({
+      key: "limits-more",
+      href: "/admin/workspaces?sort=storage&dir=desc",
+      text: `${nearLimits.length - 5} more near a limit`,
+    });
   return (
     <>
       <AdminChrome trail={[]} />
       <PageHeader
         title="Overview"
-        description="Workspaces, people and requests across this Easel deployment."
+        description="Workspaces, people and requests on this deployment."
+        actions={
+          <SearchForm
+            action="/admin/search"
+            placeholder="Find a workspace or person"
+            label="Search the console"
+          />
+        }
       />
 
       {pending.length ? (
@@ -52,33 +109,23 @@ export default async function AdminOverviewPage() {
         </Section>
       ) : null}
 
-      {failures.length || suspended ? (
+      {attention.length ? (
         <div className="mb-10 flex flex-col gap-2">
-          {failures.length ? (
+          {attention.map((item) => (
             <Link
-              href="/admin/jobs"
-              className="easel-hover flex items-center gap-2 rounded-[8px] bg-[var(--color-bg-orange)] px-3 py-2.5 text-[14px] hover:brightness-[0.98]"
+              key={item.key}
+              href={item.href}
+              className={`easel-hover flex items-center gap-2 rounded-[8px] px-3 py-2.5 text-[14px] ${
+                item.urgent
+                  ? "bg-[var(--color-bg-orange)] hover:brightness-[0.98]"
+                  : "bg-[var(--bg-hover)] hover:bg-[var(--bg-active)]"
+              }`}
             >
               <AlertTriangle size={15} aria-hidden className="shrink-0" />
-              <span className="min-w-0 flex-1">
-                {failures.length} background {failures.length === 1 ? "job" : "jobs"} failed after
-                every retry
-              </span>
+              <span className="min-w-0 flex-1">{item.text}</span>
               <ChevronRight size={14} aria-hidden />
             </Link>
-          ) : null}
-          {suspended ? (
-            <Link
-              href="/admin/workspaces?status=suspended"
-              className="easel-hover flex items-center gap-2 rounded-[8px] bg-[var(--bg-hover)] px-3 py-2.5 text-[14px] hover:bg-[var(--bg-active)]"
-            >
-              <AlertTriangle size={15} aria-hidden className="shrink-0" />
-              <span className="min-w-0 flex-1">
-                {suspended} {suspended === 1 ? "workspace is" : "workspaces are"} suspended
-              </span>
-              <ChevronRight size={14} aria-hidden />
-            </Link>
-          ) : null}
+          ))}
         </div>
       ) : null}
 

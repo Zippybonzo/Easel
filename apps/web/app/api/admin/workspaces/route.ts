@@ -12,5 +12,5 @@ export const GET = route(async (request) => {
       status: z.enum(["active", "suspended", "deleted"]).optional(),
     }),
   );
-  return json({ workspaces: await listAdminWorkspaces({ q, status }) });
+  return json({ workspaces: await listAdminWorkspaces({ q, status, limit: 200 }) });
 });
