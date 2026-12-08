@@ -72,7 +72,7 @@ export class ErrorBoundary extends Component<Props, State> {
 
 export function ErrorNotice({
   title,
-  detail = "Something went wrong here, but your content is safe.",
+  detail = "Something broke here. Your content is safe.",
   onRetry,
   compact,
 }: {

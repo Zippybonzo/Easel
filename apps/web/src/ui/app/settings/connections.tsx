@@ -223,7 +223,7 @@ export function WebhooksManager() {
   return (
     <SettingsSection
       title="Webhooks"
-      description="Easel sends a signed POST request to your URL when something happens in a teamspace. Private pages are never sent."
+      description="Easel sends a signed POST to your URL when something happens in a teamspace. Private pages are never sent."
       actions={
         creating ? null : (
           <Button size="sm" variant="primary" onClick={() => setCreating(true)}>

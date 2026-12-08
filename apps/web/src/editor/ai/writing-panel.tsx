@@ -108,7 +108,7 @@ function runLabel(spec: RunSpec): string {
 function friendlyError(error: unknown): { code: string; message: string } {
   if (error instanceof ApiError) {
     if (error.code === "internal" || error.code === "upstream_failed")
-      return { code: error.code, message: "Something went wrong on our side. Try again." };
+      return { code: error.code, message: "Something went wrong. Try again." };
     return { code: error.code, message: error.message };
   }
   return { code: "internal", message: "Something went wrong. Try again." };

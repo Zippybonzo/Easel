@@ -655,7 +655,7 @@ export function InterfacesTab({
             <EmptyState
               icon={<AppWindow size={16} />}
               title="No apps yet"
-              description="An app turns this base into something people can use without seeing the base: pages to browse, forms to add, buttons that act. Publish it at its own address when it is ready."
+              description="An app lets people use this base without seeing it: pages to browse, forms to add, buttons that act. Publish it at its own address when ready."
               action={
                 canManage ? (
                   <Button variant="primary" size="sm" onClick={() => setNewApp(true)}>

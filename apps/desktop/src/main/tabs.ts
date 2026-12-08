@@ -263,7 +263,7 @@ export class Tab {
         title: code <= -100 && code > -200 ? `Can’t reach ${host}` : "This page didn’t load",
         message:
           code <= -100 && code > -200
-            ? "You might be offline, or the server might be down. Easel will try again when you retry."
+            ? "You may be offline, or the server may be down. Try again in a moment."
             : `${description || "Something went wrong"} (${code}).`,
       };
       this.loading = false;
@@ -273,7 +273,7 @@ export class Tab {
       if (details.reason === "clean-exit") return;
       this.failed = {
         title: "This tab stopped working",
-        message: "Its page crashed or ran out of memory. Reload to bring it back.",
+        message: "The page crashed or ran out of memory. Reload to restore it.",
       };
       this.ready = false;
       this.host.changed(this);

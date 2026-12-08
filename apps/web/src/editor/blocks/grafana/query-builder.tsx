@@ -579,7 +579,7 @@ function QueryOptions({
       {open ? (
         <div className="easel-fade flex flex-wrap items-end gap-x-4 gap-y-3 px-3 pb-3 pt-1">
           <div className="flex flex-col gap-1">
-            <FieldLabel hint="Auto names series by the labels that tell them apart. Verbose shows every label. Custom takes a template such as {{instance}}.">
+            <FieldLabel hint="Auto uses the labels that tell series apart. Verbose shows all of them. Custom takes a template, like {{instance}}.">
               Legend
             </FieldLabel>
             <div className="flex items-center gap-1.5">
@@ -631,7 +631,7 @@ function QueryOptions({
             />
           </label>
           <div className="flex flex-col gap-1">
-            <FieldLabel hint="Range draws the query over time. Instant reads one value at the end of the range, which is quicker for stats, gauges and tables.">
+            <FieldLabel hint="Range draws the query over time. Instant reads one value, which is faster for stats, gauges and tables.">
               Type
             </FieldLabel>
             <div

@@ -132,8 +132,8 @@ const FEATURES: Feature[] = [
     eyebrow: "Pages",
     icon: FileText,
     tint: "orange",
-    title: "Write in blocks that bend to the work.",
-    body: "Type / for anything: toggles, callouts, code, Mermaid diagrams, equations, PDFs, whiteboards and embeds. Drag any block wherever it belongs.",
+    title: "Write in blocks.",
+    body: "Type / for toggles, callouts, code, Mermaid diagrams, equations, PDFs, whiteboards and embeds. Drag blocks anywhere.",
     points: [
       "Two to five resizable columns",
       "Synced blocks that stay the same everywhere",
@@ -146,8 +146,8 @@ const FEATURES: Feature[] = [
     eyebrow: "Databases and Bases",
     icon: Database,
     tint: "blue",
-    title: "One database, every way of seeing it.",
-    body: "Tables, boards, galleries, calendars, timelines, charts and dashboards, all on the same rows. When the data outgrows a page, Bases give it real typed tables of its own.",
+    title: "One database, many views.",
+    body: "Tables, boards, galleries, calendars, timelines, charts and dashboards on the same rows. For bigger data, Bases add typed tables of their own.",
     points: [
       "23 property types, with formulas, relations and rollups",
       "Filters, sorts, grouping and sub-grouping",
@@ -161,8 +161,8 @@ const FEATURES: Feature[] = [
     icon: Hash,
     tint: "pink",
     isNew: true,
-    title: "Talk it through without leaving the work.",
-    body: "Channels, group chats and DMs live right in your workspace, next to the pages they're about. Reply inline, react, pin what matters, and bring an agent into the conversation when you want a hand.",
+    title: "Chat next to the work.",
+    body: "Channels, group chats and DMs sit beside the pages they’re about. Reply inline, react, pin, and mention an agent when you want a hand.",
     points: [
       "Channels gated by role or teamspace access",
       "Images, GIFs, custom emoji and full-text search",
@@ -177,7 +177,7 @@ const FEATURES: Feature[] = [
     tint: "green",
     isNew: true,
     title: "An inbox that works like a database.",
-    body: "Connect Gmail, Outlook or any IMAP mailbox, or receive mail at your own domain. Every email is a page, so views, filters and properties all just work, and replies are written in the block editor.",
+    body: "Connect Gmail, Outlook or any IMAP mailbox, or receive mail at your own domain. Every email is a page, so views, filters and properties apply, and replies are written in the block editor.",
     points: [
       "Auto labels that file new mail for you",
       "AI summaries at the top of long threads",
@@ -190,8 +190,8 @@ const FEATURES: Feature[] = [
     eyebrow: "Easel Agent",
     icon: AgentMark,
     tint: "ai",
-    title: "An agent that already knows your work.",
-    body: "Ask a question and Easel Agent answers from your own pages, with sources. Then hand it the work: it drafts pages, tidies databases and builds whole trackers in front of you, with exactly your permissions.",
+    title: "An agent that reads your pages.",
+    body: "Ask a question and Easel Agent answers from your pages, with sources. Or hand it the work: it drafts pages, tidies databases and builds trackers while you watch, with only your permissions.",
     points: [
       "Answers with citations from your workspace",
       "Writes and edits in the page while you watch",
@@ -204,8 +204,8 @@ const FEATURES: Feature[] = [
     eyebrow: "Collaboration",
     icon: Users,
     tint: "brown",
-    title: "Edit together, share on purpose.",
-    body: "See who is on the page, follow their cursors and talk it through in comments. Give each team its own space, then fine-tune access page by page.",
+    title: "Edit together.",
+    body: "See who’s on the page, follow their cursors and comment. Give each team its own space, then set access page by page.",
     points: [
       "Live cursors, comments, mentions and an inbox",
       "Teamspaces, guests and access requests",
@@ -218,8 +218,8 @@ const FEATURES: Feature[] = [
     eyebrow: "Forms and automations",
     icon: Workflow,
     tint: "yellow",
-    title: "Forms that fill your databases.",
-    body: "Build a form from question blocks, with conditional logic and file uploads. Every answer lands as a row, and automations take it from there.",
+    title: "Forms that feed databases.",
+    body: "Build a form from question blocks, with conditional logic and file uploads. Each answer becomes a row, and automations take it from there.",
     points: [
       "Set properties, add pages or notify people",
       "Anonymous forms with bot protection",
@@ -354,11 +354,11 @@ function SuiteGrid() {
   return (
     <section id="suite" className="mk-suite" aria-labelledby="mk-suite-title">
       <h2 id="mk-suite-title" className="mk-h2 mk-center" data-reveal>
-        Everything your team works in. One place.
+        Everything your team works in.
       </h2>
       <p className="mk-body mk-center mk-sub" data-reveal>
-        No more stitching a wiki, a tracker, a chat app and an inbox together. They share one
-        search, one set of permissions and one agent.
+        A wiki, a tracker, chat and an inbox that share one search, one set of permissions and one
+        agent.
       </p>
       <ul className="mk-suite-grid">
         {SUITE.map((s) => {
@@ -503,11 +503,11 @@ export function Landing({ signInHref }: { signInHref: string }) {
               <ArrowRight size={13} aria-hidden />
             </a>
             <h1 id="mk-hero-title" className="mk-h1 mk-rise" style={{ "--d": 1 } as CSSProperties}>
-              Where your team’s work takes shape.
+              Pages, databases, chat and mail in one place.
             </h1>
             <p className="mk-lede mk-rise" style={{ "--d": 2 } as CSSProperties}>
-              Pages, databases, chat and mail in one calm workspace you run yourself, with an AI
-              agent that knows your work and does only what you let it.
+              A workspace you run yourself, with an AI agent that works from your pages and does
+              only what you let it.
             </p>
             <div className="mk-ctas mk-rise" style={{ "--d": 3 } as CSSProperties}>
               <a href={signInHref} className="mk-btn mk-btn-lg">
@@ -551,11 +551,11 @@ export function Landing({ signInHref }: { signInHref: string }) {
             <AiMark size={22} />
           </span>
           <h2 id="mk-ai-title" className="mk-h2 mk-center" data-reveal>
-            AI in the places you already work.
+            AI where you already work.
           </h2>
           <p className="mk-body mk-center mk-sub" data-reveal>
-            No separate app and no copy and paste. The same purple squiggle turns up wherever AI can
-            help, in pages, databases, chat and mail, and stays out of the way everywhere else.
+            No separate app, no copy and paste. A purple squiggle marks where AI can help, in pages,
+            databases, chat and mail, and it stays out of the way elsewhere.
           </p>
           <Tiles items={AI_TOOLS} columns={3} />
         </section>
@@ -570,11 +570,11 @@ export function Landing({ signInHref }: { signInHref: string }) {
                 Self-hosting
               </p>
               <h2 id="mk-host-title" className="mk-h2">
-                Yours to run, on your own Cloudflare.
+                Runs on your Cloudflare.
               </h2>
               <p className="mk-body">
-                Easel deploys to your own Cloudflare account. Your pages, messages and mail live in
-                your database, and nobody else’s servers sit in between.
+                Easel deploys to your own Cloudflare account. Pages, messages and mail live in your
+                database, with no one else’s servers in between.
               </p>
             </div>
             <div className="mk-host-art" data-live>
@@ -593,7 +593,7 @@ export function Landing({ signInHref }: { signInHref: string }) {
 
         <section className="mk-band" aria-labelledby="mk-extras-title">
           <h2 id="mk-extras-title" className="mk-h2 mk-center" data-reveal>
-            And the details you’d expect.
+            And the rest.
           </h2>
           <Tiles items={EXTRAS} />
         </section>
@@ -603,11 +603,10 @@ export function Landing({ signInHref }: { signInHref: string }) {
             <BlankEaselIllustration className="mk-closing-art" />
             <div className="mk-closing-copy">
               <h2 id="mk-closing-title" className="mk-h2">
-                A blank page, ready when you are.
+                Start with a blank page.
               </h2>
               <p className="mk-body">
-                Sign in with Discord, or with the username your workspace gave you. Your pages,
-                channels and inbox will be waiting.
+                Sign in with Discord, or with the username your workspace gave you.
               </p>
               <div className="mk-ctas">
                 <a href={signInHref} className="mk-btn mk-btn-lg">

@@ -228,7 +228,7 @@ export function AgentsGallery() {
       <HubHeader
         icon={<Users size={36} className="text-[var(--text-secondary)]" />}
         title="Agents"
-        description="Teammates you describe in plain words. They run when asked, on a schedule, or when something changes in the workspace."
+        description="Teammates you describe in plain words. They run when asked, on a schedule, or when something changes."
         actions={
           canBuild ? (
             <Button variant="primary" asChild>

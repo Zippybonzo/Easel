@@ -125,7 +125,7 @@ function PanelCrash({
 function OverlayCrash({ label, onClose }: { label: string; onClose: () => void }) {
   const { toast } = useToast();
   useEffect(() => {
-    toast(`${label} could not be opened. Please try again.`, { tone: "error" });
+    toast(`Couldn’t open ${label}. Try again.`, { tone: "error" });
     onClose();
   }, []);
   return null;

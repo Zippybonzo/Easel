@@ -70,7 +70,7 @@ export function SecuritySettings({ canManage }: { canManage: boolean }) {
           <>
             <SettingsRow
               label="Disable publishing to the web"
-              description="Nobody can publish pages or share public links. Pages that are already published go offline until this is turned off."
+              description="Nobody can publish pages or share public links. Published pages go offline until this is off."
               htmlFor="settings-disable-publishing"
               control={
                 <Switch
@@ -82,7 +82,7 @@ export function SecuritySettings({ canManage }: { canManage: boolean }) {
             />
             <SettingsRow
               label="Guest invites"
-              description="Who can invite people from outside the workspace to individual pages. Invites already sent keep working until they expire."
+              description="Who can invite outsiders to individual pages. Invites already sent work until they expire."
               control={
                 <Select
                   value={policy.guestInvites}
@@ -119,7 +119,7 @@ export function SecuritySettings({ canManage }: { canManage: boolean }) {
 
       <SettingsSection
         title="Platform access"
-        description="When an Easel platform admin looks at your workspace to help with a problem, it is recorded here. Inspection is read-only, time-limited and needs a reason."
+        description="Recorded here whenever a platform admin looks at your workspace to help with a problem. Inspection is read-only, time-limited and needs a reason."
       >
         {entries === null ? (
           <SettingsSkeleton rows={2} table />

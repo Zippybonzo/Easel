@@ -69,7 +69,7 @@ export function ImportSettings({ teamspaces }: { teamspaces: { id: string; name:
   return (
     <SettingsSection
       title="Import"
-      description="A Notion export (.zip of Markdown and CSV), or a single Markdown, CSV or HTML file. Folders become nested pages and CSVs become databases."
+      description="A Notion export (.zip of Markdown and CSV), or a single Markdown, CSV or HTML file. Folders become nested pages; CSVs become databases."
     >
       <SettingsRow
         label="Import into"

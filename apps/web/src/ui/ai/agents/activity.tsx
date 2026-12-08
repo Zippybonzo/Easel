@@ -232,7 +232,7 @@ export function AgentActivity({ agentId, canSeeSpend }: { agentId: string; canSe
           compact
           icon={<Clock size={18} />}
           title="Nothing yet"
-          description="When this agent runs, whether you asked, a schedule fired, or another agent messaged it, it shows up here with what it did."
+          description="Every run shows up here, whether you asked, a schedule fired or another agent called it, with what it did."
         />
       ) : (
         <ol className="flex flex-col">

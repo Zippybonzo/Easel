@@ -291,7 +291,7 @@ export function ModelsSettings({ data, save }: { data: AiSettingsData; save: Sav
       <SettingsSection title="Thinking">
         <SettingsRow
           label="Default effort"
-          description="How long reasoning models think before an agent answers. People can change it per message. Higher is slower and costs more; models that can’t reason ignore it."
+          description="How long reasoning models think before answering. People can change it per message. Higher is slower and costs more; other models ignore it."
           control={
             <Select
               aria-label="Default thinking effort"
@@ -328,7 +328,7 @@ export function ModelsSettings({ data, save }: { data: AiSettingsData; save: Sav
         />
         <SettingsRow
           label="Mail model"
-          description="Sorts mail into Auto labels, previews a label while it’s being written, and summarises conversations. Runs on every new email, so price matters; a stronger model sorts subtler labels better."
+          description="Sorts mail into Auto labels, previews a label as it’s written, and summarises conversations. Runs on every new email, so price matters; stronger models sort subtler labels better."
           control={
             <ModelPicker
               variant="field"

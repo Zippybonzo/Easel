@@ -208,7 +208,7 @@ export function WorkspaceSettingsForm({
         <SettingsRow
           label="Spell check"
           htmlFor="settings-spellcheck"
-          description="Underline spelling, grammar and clarity suggestions while people write. Turning it off hides them for everyone in this workspace."
+          description="Underline spelling, grammar and clarity suggestions as people write. Turning it off hides them for everyone here."
           control={
             <Switch
               id="settings-spellcheck"
@@ -266,7 +266,7 @@ export function WorkspaceSettingsForm({
         <SettingsRow
           label="Agents in chat"
           htmlFor="settings-chat-agents"
-          description="Let people bring the Easel Agent and custom agents into conversations, where they answer when mentioned or replied to. Which agents exist, their models and spending are set under AI."
+          description="Let people bring Easel Agent and custom agents into conversations; they answer when mentioned or replied to. Which agents exist, their models and spending are set under AI."
           control={
             <Switch
               id="settings-chat-agents"
@@ -278,7 +278,7 @@ export function WorkspaceSettingsForm({
         />
         <SettingsRow
           label="Who can bring agents in"
-          description="Workspace admins only, or the people who already can: a channel's owners and admins, and anyone in a direct message or group."
+          description="Workspace admins only, or whoever already can: a channel's owners and admins, and anyone in a direct message or group."
           control={
             <Select
               aria-label="Who can bring agents in"

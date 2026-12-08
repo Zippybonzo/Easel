@@ -125,7 +125,7 @@ export function IdentitySettings({
             />
             <SettingsRow
               label="Invite links"
-              description="Let people join as members with a link made in People. Turning this off stops every existing link from working."
+              description="Let people join as members with a link made in People. Turning this off disables every existing link."
               htmlFor="settings-allow-join-links"
               control={
                 <Switch
@@ -137,7 +137,7 @@ export function IdentitySettings({
             />
             <SettingsRow
               label="Sign up with a password"
-              description="Let people without Discord create an account with a username and password from an invite link. Existing password sign-ins keep working."
+              description="Let people without Discord sign up with a username and password from an invite link. Existing password sign-ins keep working."
               htmlFor="settings-allow-password-signup"
               control={
                 <Switch

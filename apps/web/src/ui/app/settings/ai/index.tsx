@@ -500,7 +500,7 @@ function Privacy({ data, save }: { data: AiSettingsData; save: SaveAi }) {
         <SettingsRow
           label="Zero data retention"
           htmlFor="ai-zdr"
-          description="Only use model providers that promise to keep nothing: no prompts, no answers. Some models, including most free ones, stop being available while this is on, and answers may arrive more slowly."
+          description="Only use providers that keep nothing: no prompts, no answers. Some models, including most free ones, become unavailable, and answers may be slower."
           control={
             <Switch
               id="ai-zdr"
@@ -568,7 +568,7 @@ function Instructions({ data, save }: { data: AiSettingsData; save: SaveAi }) {
   return (
     <SettingsSection
       title="Instructions"
-      description="Guidance every agent in this workspace follows: the tone to write in, words to use, how your team works. Keep it short; every word is sent with every request."
+      description="Guidance every agent here follows: tone, words to use, how your team works. Keep it short; it’s sent with every request."
     >
       <PendingNote data={data} />
       <div className="py-3">

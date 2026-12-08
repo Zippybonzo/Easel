@@ -15,12 +15,11 @@ const ERRORS: Record<string, SignInError> = {
   role: {
     title: "You need a server role",
     message:
-      "Your Discord server hasn’t given you a role that grants access to Easel yet. Ask a server admin for one.",
+      "Your Discord server hasn’t given you a role with access to Easel. Ask a server admin.",
   },
   banned: {
     title: "Access removed",
-    message:
-      "This account can no longer sign in to Easel. If you think this is a mistake, ask a workspace admin.",
+    message: "This account can’t sign in to Easel. If that’s a mistake, ask a workspace admin.",
   },
   password: {
     title: "Wrong username or password",
@@ -233,4 +232,9 @@ export async function signOut(origin: string): Promise<void> {
     headers: { origin, "content-type": "application/json" },
     body: "{}",
   }).catch(() => {});
+  // If the server was unreachable its session is still valid, and the next launch would sign
+  // straight back in. Drop the cookies here too, so signing out always signs out.
+  await easelSession()
+    .clearStorageData({ storages: ["cookies"], origin })
+    .catch(() => {});
 }

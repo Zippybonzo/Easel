@@ -102,7 +102,7 @@ export function BasesIndex({ canCreate }: { canCreate: boolean }) {
       <Screen width="wide">
         <ScreenHeader
           title="Bases"
-          description="Every base in this workspace you can open. New bases start in Private; move them anywhere in the sidebar like any page."
+          description="Every base you can open. New bases start in Private; move them anywhere in the sidebar."
           // With nothing here yet the empty state carries the one call to action.
           actions={
             bases?.length ? (

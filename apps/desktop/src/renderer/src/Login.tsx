@@ -100,9 +100,7 @@ function ServerStep({
   return (
     <div className="step">
       <h1>Welcome to Easel</h1>
-      <p className="login-sub">
-        Enter your workspace’s address to get started. You can paste an invite link, too.
-      </p>
+      <p className="login-sub">Enter your workspace’s address, or paste an invite link.</p>
       {error ? <Notice error={error} /> : null}
       <form
         onSubmit={(e) => {
@@ -203,7 +201,7 @@ function SignInStep({ server }: { server: ServerInfo }) {
   return (
     <div className="step">
       <h1>Sign in</h1>
-      <p className="login-sub">Use the same account you use for Easel on the web.</p>
+      <p className="login-sub">Use your Easel web account.</p>
       <ServerChip server={server} />
       {error ? <Notice error={error} /> : null}
 
@@ -299,8 +297,7 @@ function InviteStep({
     <div className="step">
       <h1>You’re invited</h1>
       <p className="login-sub">
-        Accept the invite to make your account and join the workspace. It opens in a small window
-        and comes back here when you’re in.
+        Accepting opens a small window. Join there and you’ll land back here.
       </p>
       <ServerChip server={server} />
       {error ? <Notice error={error} /> : null}
@@ -503,11 +500,8 @@ function Scene() {
         ))}
       </div>
       <div className="stage-copy">
-        <h2>Everything your team makes, one window away.</h2>
-        <p>
-          Tabs for every page, a ping the moment someone needs you, and a workspace that opens as
-          fast as you do.
-        </p>
+        <h2>Your workspace, in its own window.</h2>
+        <p>Tabs for pages, a notification the moment someone needs you, and a quick start.</p>
       </div>
     </aside>
   );

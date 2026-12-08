@@ -94,7 +94,7 @@ export function ConnectionsList() {
       <HubHeader
         icon={<Plug size={36} className="text-[var(--text-secondary)]" />}
         title="Connected tools"
-        description="Let agents use tools outside Easel, like GitHub or your own code. Each agent only gets the tools you give it, and only what its credential allows."
+        description="Let agents use outside tools, like GitHub or your own code. Each agent gets only the tools you give it, and only what its credential allows."
         actions={
           canConnect ? (
             <Button variant="primary" asChild>

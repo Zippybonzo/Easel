@@ -130,7 +130,7 @@ export function DeveloperSettings({ canManage }: { canManage: boolean }) {
         />
         <SettingsRow
           label="Verifying deliveries"
-          description="Each request has x-easel-event, x-easel-delivery and x-easel-signature headers. The signature is an HMAC-SHA256 of the timestamp and the raw body, made with the webhook’s signing secret."
+          description="Each request carries x-easel-event, x-easel-delivery and x-easel-signature headers. The signature is an HMAC-SHA256 of the timestamp and raw body, using the webhook’s signing secret."
         />
         <CodeBlock label="verification example" code={VERIFY} />
       </SettingsSection>

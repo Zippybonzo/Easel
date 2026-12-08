@@ -300,7 +300,7 @@ export function ConnectionSetup() {
         <HubSection
           title="Your tool"
           className="mt-8"
-          description="This is your own code as a tool. Easel calls an https endpoint you run, for example on your own Cloudflare Worker, with the arguments below as JSON. The code runs on your infrastructure, not on Easel. Testing sends one empty request with an x-easel-test header."
+          description="Your own code as a tool. Easel calls an https endpoint you run, such as a Cloudflare Worker, with the arguments below as JSON. It runs on your infrastructure, not Easel’s. Testing sends one empty request with an x-easel-test header."
         >
           <PropertyList>
             <PropertyRow label={<label htmlFor="conn-tool">Tool name</label>}>

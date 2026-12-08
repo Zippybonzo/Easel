@@ -613,7 +613,7 @@ export function AgentEditor({
         <PropertyRow
           icon={<AtSign size={14} />}
           label="When mentioned"
-          hint="Anyone who can use it can @ it in a comment. A reply in the thread is visible to everyone who can open the page; a private reply goes to the person’s own conversation with it. “Decide each time” replies in the thread unless asked otherwise, or unless the answer uses pages other readers can’t open."
+          hint="Anyone who can use it can @ it in a comment. A thread reply is visible to everyone who can open the page; a private reply goes to that person’s own chat. “Decide each time” replies in the thread, unless asked otherwise or the answer draws on pages other readers can’t open."
         >
           <Select
             aria-label="When someone mentions it in a comment"
@@ -709,7 +709,7 @@ export function AgentEditor({
           disabled={!canEdit}
           maxLength={8000}
           aria-describedby="agent-instructions-hint"
-          placeholder="Say what to do each time it runs, what to look at, what to produce and where it goes. For example: every Monday, read last week’s meeting notes and list the action items on a new page called “Actions”."
+          placeholder="What to do each run, what to look at, what to produce and where it goes. For example: every Monday, read last week’s meeting notes and list the action items on a new page called “Actions”."
         />
         <p id="agent-instructions-hint" className="sr-only">
           Plain sentences work best.
@@ -770,7 +770,7 @@ export function AgentEditor({
                 <Row
                   id="may-msg"
                   label="May message"
-                  hint="Which people it can start a conversation with. “Involved” means whoever made a change it was told about, a row’s assignees and the page’s creator, if they can open the page."
+                  hint="Who it can start a conversation with. “Involved” means whoever made a change it was told about, plus a row’s assignees and the page’s creator, if they can open the page."
                   control={
                     <Select
                       aria-labelledby="may-msg"

@@ -100,7 +100,7 @@ export function SidebarSettings() {
   return (
     <SettingsPage
       title="Sidebar"
-      description="Choose what appears in the sidebar and how it behaves. Changes apply right away, and are kept for you in each workspace separately."
+      description="Choose what appears in the sidebar and how it behaves. Changes apply immediately, per workspace."
     >
       <SettingsSection
         title="Start page"
@@ -121,7 +121,7 @@ export function SidebarSettings() {
 
       <SettingsSection
         title="Layouts"
-        description="Each layout is its own arrangement of the sidebar. With more than one, switch between them from the workspace menu, under Appearance."
+        description="Each layout is its own sidebar arrangement. With more than one, switch from the workspace menu, under Appearance."
       >
         <div className="flex flex-col gap-5 py-2 md:flex-row md:gap-6">
           <div className="flex shrink-0 flex-col gap-px md:w-[188px]">
@@ -190,7 +190,7 @@ export function SidebarSettings() {
 
       <SettingsSection
         title="Bottom of the sidebar"
-        description="Updates, Templates, Trash and Settings can sit under the list or tuck into the ⋯ menu at the bottom. A layout can still hide any of them."
+        description="Updates, Templates, Trash and Settings can sit under the list or in the ⋯ menu at the bottom. A layout can still hide any of them."
       >
         {FOOT_IDS.map((id) => (
           <SettingsRow
@@ -302,7 +302,7 @@ export function SidebarSettings() {
         >
           <SettingsRow
             label="Window"
-            description="Also in the ⋯ menu on the agent. Sidebar sits beside the page, floating is a card over the corner (about two thirds tall), full screen opens a new chat on its own page."
+            description="Also in the agent’s ⋯ menu. Sidebar sits beside the page, floating is a card over the corner, full screen opens a new chat on its own page."
             control={
               <Select
                 value={agentMode}

@@ -1879,7 +1879,7 @@ export const Sidebar = memo(function Sidebar({
 function InboxCrash({ onClose }: { onClose: () => void }) {
   const { toast } = useToast();
   useEffect(() => {
-    toast("Inbox could not be opened. Please try again.", { tone: "error" });
+    toast("Couldn’t open the Inbox. Try again.", { tone: "error" });
     onClose();
   }, []);
   return null;

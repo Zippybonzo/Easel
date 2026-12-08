@@ -25,7 +25,7 @@ export default async function WatchingPage() {
         <HubHeader
           icon={<Eye size={36} className="text-[var(--text-secondary)]" />}
           title="Watching"
-          description="What Easel Agent is keeping an eye on for you. Ask it to watch a page or a database and it will tell you when something worth knowing changes."
+          description="What Easel Agent is watching for you. Ask it to watch a page or database and it tells you when something worth knowing changes."
         />
         <WatchingList />
       </AiHubScreen>

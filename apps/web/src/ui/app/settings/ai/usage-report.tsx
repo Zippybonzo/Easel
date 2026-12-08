@@ -297,7 +297,7 @@ export function UsageReport({
       {empty ? (
         <SettingsEmpty
           icon={<AiMark size={16} tone="current" />}
-          description="When people use Easel Agent, writing tools or autofill, what it costs shows up here, by day, feature, model, person and agent."
+          description="What Easel Agent, writing tools and autofill cost, by day, feature, model, person and agent."
         >
           No AI usage in this period
         </SettingsEmpty>

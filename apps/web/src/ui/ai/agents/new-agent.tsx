@@ -99,7 +99,7 @@ export function NewAgent() {
       <HubHeader
         icon={<AiMark size={32} working={working} />}
         title="New agent"
-        description="Describe what it should do the way you would to a new teammate. You’ll review and change everything before it is saved."
+        description="Describe it as you would to a new teammate. You can review and change everything before saving."
         className="sm:pt-8"
       />
       <AiPromptBox

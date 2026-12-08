@@ -106,7 +106,7 @@ export function ActivitySettings() {
   return (
     <SettingsSection
       title="Activity"
-      description="Everything AI changed in this workspace, and anything it sent outside it. Reading is not logged. Entries are kept for 180 days."
+      description="Everything AI changed here, and anything it sent outside. Reads aren’t logged. Kept for 180 days."
     >
       <div className="flex flex-wrap items-center gap-2 py-3">
         <Select

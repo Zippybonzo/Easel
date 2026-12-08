@@ -1581,7 +1581,7 @@ export function AutomationsTab({
             <EmptyState
               icon={<Workflow size={16} />}
               title={list.length ? "Choose an automation" : "No automations yet"}
-              description="Automations run steps for you when records change, forms are submitted, on a schedule, or when a webhook arrives."
+              description="Run steps when records change, forms are submitted, on a schedule, or when a webhook arrives."
               action={
                 canManage && firstTable && !list.length ? (
                   <Button

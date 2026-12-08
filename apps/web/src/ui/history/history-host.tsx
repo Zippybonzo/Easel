@@ -13,7 +13,7 @@ const HistoryModal = dynamic(() => import("./history-modal"), { ssr: false });
 function HistoryCrash() {
   const { toast } = useToast();
   useEffect(() => {
-    toast("Page history could not be opened. Please try again.", { tone: "error" });
+    toast("Couldn’t open page history. Try again.", { tone: "error" });
     setVersionParam(null);
   }, []);
   return null;
