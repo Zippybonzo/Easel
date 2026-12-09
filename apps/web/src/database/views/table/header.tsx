@@ -60,6 +60,67 @@ export const TableHeader = forwardRef<
 ) {
   const { properties, widths, lefts, frozen, win } = layout;
   const { readOnly } = useDatabase();
+  const rowRef = useRef<HTMLDivElement | null>(null);
+  const [drag, setDrag] = useState<ColumnDrag | null>(null);
+
+  // Drags a column header along the row. Positions are measured once, at press time, so the
+  // dragged header's own transform never moves the reference it is measured against.
+  const beginDrag = (from: number, startX: number, closeMenu: () => void) => {
+    const row = rowRef.current;
+    if (readOnly || !row) return;
+    const geometry = columnGeometry(row, properties, widths, frozen);
+    if (!geometry) return;
+    let active = false;
+    let place: ColumnDrag = { from, dx: 0, to: from, marker: 0 };
+    const onMove = (e: PointerEvent) => {
+      const dx = e.clientX - startX;
+      if (!active) {
+        if (Math.abs(dx) < DRAG_DISTANCE) return;
+        active = true;
+        // The header's menu opens on press, so it is closed once the press becomes a drag.
+        closeMenu();
+        document.body.style.cursor = "grabbing";
+        document.body.style.userSelect = "none";
+      }
+      place = dropPlace(geometry, widths, from, dx);
+      const next = place;
+      setDrag((prev) => (prev && sameDrag(prev, next) ? prev : next));
+    };
+    const finish = (cancelled: boolean) => {
+      window.removeEventListener("pointermove", onMove);
+      window.removeEventListener("pointerup", onUp);
+      window.removeEventListener("pointercancel", onCancel);
+      if (!active) return;
+      document.body.style.cursor = "";
+      document.body.style.userSelect = "";
+      // The release may still send a click to the header; that click must not open its menu.
+      const swallow = (e: MouseEvent) => {
+        e.stopPropagation();
+        e.preventDefault();
+      };
+      window.addEventListener("click", swallow, { capture: true, once: true });
+      setTimeout(() => window.removeEventListener("click", swallow, { capture: true }), 0);
+      setDrag(null);
+      if (!cancelled && place.to !== from) reorder(from, place.to);
+    };
+    const onUp = () => finish(false);
+    const onCancel = () => finish(true);
+    window.addEventListener("pointermove", onMove);
+    window.addEventListener("pointerup", onUp);
+    window.addEventListener("pointercancel", onCancel);
+  };
+
+  // Moves a column to a new place among the shown ones. Hidden properties keep their places
+  // in the saved list, and the title stays in it, so nothing is hidden or lost by a drag.
+  const reorder = (from: number, to: number) => {
+    const next = properties.map((p) => p.id).filter((_, i) => i !== from);
+    next.splice(to, 0, properties[from]!.id);
+    const base = store.view?.visibleProperties ?? store.database?.properties.map((p) => p.id) ?? [];
+    store.updateView({
+      visibleProperties: [...next, ...base.filter((id) => !next.includes(id))],
+    });
+  };
+
   const column = (i: number) => (
     <ColumnHeader
       key={properties[i]!.id}
@@ -72,6 +133,8 @@ export const TableHeader = forwardRef<
       lines={layout.lines}
       store={store}
       properties={properties}
+      dragOffset={drag?.from === i ? drag.dx : null}
+      onDragStart={readOnly ? undefined : (x, closeMenu) => beginDrag(i, x, closeMenu)}
     />
   );
   const columns = [];
@@ -93,7 +156,8 @@ export const TableHeader = forwardRef<
         }}
       >
         <div
-          className="flex h-[34px] min-w-max items-stretch border-y border-[var(--border)] text-[14px] text-[var(--text-secondary)] [--row-tint:transparent]"
+          ref={rowRef}
+          className="relative flex h-[34px] min-w-max items-stretch border-y border-[var(--border)] text-[14px] text-[var(--text-secondary)] [--row-tint:transparent]"
           role="row"
         >
           <div
@@ -119,6 +183,13 @@ export const TableHeader = forwardRef<
             </span>
           </div>
           {columns}
+          {drag ? (
+            <div
+              aria-hidden
+              className="pointer-events-none absolute bottom-1 top-1 z-30 w-[2px] rounded-full bg-[var(--accent)]"
+              style={{ left: drag.marker - 1 }}
+            />
+          ) : null}
           {readOnly ? (
             <div className="shrink-0" style={{ width: ADD_COLUMN_WIDTH }} />
           ) : (
@@ -158,6 +229,8 @@ function ColumnHeader({
   lines,
   store,
   properties,
+  dragOffset,
+  onDragStart,
 }: {
   property: PropertyDTO;
   index: number;
@@ -168,6 +241,10 @@ function ColumnHeader({
   lines: boolean;
   store: DatabaseStore;
   properties: PropertyDTO[];
+  /** How far this header is dragged along the row, while it is being moved. */
+  dragOffset: number | null;
+  /** Starts a reorder drag from a press at `startX`; `closeMenu` shuts this header's menu. */
+  onDragStart?: (startX: number, closeMenu: () => void) => void;
 }) {
   const [resizing, setResizing] = useState(false);
   const [editing, setEditing] = useState(false);
@@ -228,9 +305,23 @@ function ColumnHeader({
             lines && "border-r border-[var(--border)]",
             left !== undefined && "z-[5] bg-[var(--bg-primary)]",
             lastFrozen && "shadow-[1px_0_0_var(--border-strong)]",
+            dragOffset !== null &&
+              "z-30 bg-[var(--bg-primary)] opacity-90 shadow-[0_4px_12px_rgba(0,0,0,0.15)]",
           )}
-          style={{ width, ...(left !== undefined ? stickyStyle(left) : {}) }}
+          style={{
+            width,
+            ...(left !== undefined ? stickyStyle(left) : {}),
+            ...(dragOffset !== null ? { transform: `translateX(${dragOffset}px)` } : {}),
+          }}
           role="columnheader"
+          onPointerDown={
+            onDragStart
+              ? (e) => {
+                  if (e.button !== 0) return;
+                  onDragStart(e.clientX, () => setEditing(false));
+                }
+              : undefined
+          }
         >
           <PropertyMenu
             property={property}
@@ -343,6 +434,69 @@ type ColumnEntryProps = {
   width: number;
   headerRef: RefObject<HTMLDivElement | null>;
 };
+
+/** Pointer travel, in px, before a press on a header counts as a drag rather than a click. */
+const DRAG_DISTANCE = 4;
+
+type ColumnDrag = {
+  /** Index, among the shown columns, of the column being dragged. */
+  from: number;
+  /** Pointer travel since the press. */
+  dx: number;
+  /** Where it would land: an index among the other columns. */
+  to: number;
+  /** Row-relative x of the drop line. */
+  marker: number;
+};
+
+/**
+ * Row-relative left edge of every shown column, measured from one rendered, scrolling column.
+ * Frozen columns stick to the scroller's edge, so they are not used as the reference.
+ */
+function columnGeometry(
+  row: HTMLElement,
+  properties: PropertyDTO[],
+  widths: number[],
+  frozen: number,
+): { starts: number[]; end: number } | null {
+  const rowLeft = row.getBoundingClientRect().left;
+  const cells = [...row.querySelectorAll<HTMLElement>("[data-col]")].map((cell) => ({
+    cell,
+    index: properties.findIndex((p) => p.id === cell.dataset.col),
+  }));
+  const anchor = cells.find((c) => c.index >= frozen) ?? cells.find((c) => c.index >= 0) ?? null;
+  if (!anchor || anchor.index < 0) return null;
+  const origin = anchor.cell.getBoundingClientRect().left - rowLeft;
+  const starts: number[] = [];
+  let at = origin - widths.slice(0, anchor.index).reduce((sum, w) => sum + w, 0);
+  for (const w of widths) {
+    starts.push(at);
+    at += w;
+  }
+  return { starts, end: at };
+}
+
+/** Where a column dragged by `dx` would land, and where its drop line goes. */
+function dropPlace(
+  geometry: { starts: number[]; end: number },
+  widths: number[],
+  from: number,
+  dx: number,
+): ColumnDrag {
+  const { starts, end } = geometry;
+  const center = starts[from]! + dx + widths[from]! / 2;
+  const others: number[] = [];
+  for (let i = 0; i < widths.length; i++) if (i !== from) others.push(i);
+  // Lands after every other column whose middle the dragged column has passed.
+  const to = others.filter((i) => starts[i]! + widths[i]! / 2 < center).length;
+  const next = others[to];
+  const marker = next === undefined ? end : starts[next]!;
+  return { from, dx, to, marker };
+}
+
+function sameDrag(a: ColumnDrag, b: ColumnDrag) {
+  return a.from === b.from && a.dx === b.dx && a.to === b.to && a.marker === b.marker;
+}
 
 const WIDTHS = [
   { value: "120", label: "Narrow" },

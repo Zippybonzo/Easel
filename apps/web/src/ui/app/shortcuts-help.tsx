@@ -24,7 +24,15 @@ const GROUPS: { title: string; rows: Row[] }[] = [
   {
     title: "Getting around",
     rows: [
-      { label: "Search and jump to a page", keys: [["Mod", "K"]] },
+      {
+        label: "Search and jump to a page",
+        keys: isMac
+          ? [
+              ["Mod", "K"],
+              ["Mod", "P"],
+            ]
+          : [["Mod", "K"]],
+      },
       { label: "Back", keys: [["Mod", "["]] },
       { label: "Forward", keys: [["Mod", "]"]] },
       { label: "New page", keys: [NEW_PAGE_KEYS] },

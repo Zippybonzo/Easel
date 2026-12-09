@@ -131,7 +131,10 @@ export function useColumnWindow(
     };
   }, [scrollerRef, headerRef, virtual]);
 
-  return window_;
+  // The stored window is only refreshed after a render, so when a column is removed (its
+  // property deleted) the first render would still index the old, longer range. Recomputed here
+  // for this render, the window never names a column that is no longer there.
+  return window_.end > widths.length || window_.start > widths.length ? compute() : window_;
 }
 
 const sameWindow = (a: ColumnWindow, b: ColumnWindow) =>

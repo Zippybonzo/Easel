@@ -48,7 +48,7 @@ export function PreviewOutline({
           </button>
         ) : null}
         {selectedId ? (
-          <span className="ml-auto flex h-6 min-w-0 items-center gap-0.5 rounded-full bg-[var(--accent-bg)] pl-2 pr-0.5 text-[12px] text-[var(--accent)]">
+          <span className="ml-auto flex h-6 min-w-0 items-center gap-0.5 rounded-full bg-[var(--accent-bg)] pl-2 pr-0.5 text-[12px] text-[var(--accent-text)]">
             <span className="min-w-0 truncate">Opens at “{label}”</span>
             <Tooltip label="Open from the top">
               <button

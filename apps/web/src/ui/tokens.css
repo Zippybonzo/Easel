@@ -42,6 +42,9 @@
   --accent-bg-hover: rgba(35, 131, 226, 0.16);
   --selection: rgba(35, 131, 226, 0.28);
   --search-highlight: rgba(255, 196, 0, 0.42);
+  /* Commented text in the page editor: the wash behind the words and the edge under them. */
+  --comment-mark: rgba(255, 212, 0, 0.18);
+  --comment-mark-edge: rgba(255, 212, 0, 0.5);
   --danger: rgb(235, 87, 87);
   /* Inline code: the editor, page previews and anything else that sets code within a line. */
   --code-inline-text: #eb5757;
@@ -243,6 +246,8 @@
   --accent-bg-hover: rgba(35, 131, 226, 0.26);
   --selection: rgba(35, 131, 226, 0.35);
   --search-highlight: rgba(255, 196, 0, 0.3);
+  --comment-mark: rgba(255, 212, 0, 0.14);
+  --comment-mark-edge: rgba(255, 212, 0, 0.45);
   --danger: rgb(255, 115, 105);
   /* Lifted from --accent so blue words clear 4.5:1 on the page and on --accent-bg. */
   --accent-text: rgb(82, 156, 236);
@@ -385,4 +390,22 @@
   :root:not([data-theme="light"]) {
     color-scheme: dark;
   }
+}
+
+/* Chat: mentions (a marker bar and a wash behind the words) and the online dot. */
+:root {
+  --mention-text: rgb(232, 168, 0);
+  --mention-bg: rgba(250, 186, 0, 0.08);
+  --mention-bg-hover: rgba(250, 186, 0, 0.12);
+  --mention-bg-strong: rgba(250, 186, 0, 0.28);
+  --success: rgb(46, 170, 105);
+}
+
+:root[data-theme="dark"],
+:root[data-theme="amoled"] {
+  --mention-text: rgb(250, 190, 20);
+  --mention-bg: rgba(250, 186, 0, 0.1);
+  --mention-bg-hover: rgba(250, 186, 0, 0.15);
+  --mention-bg-strong: rgba(250, 186, 0, 0.3);
+  --success: rgb(74, 190, 130);
 }

@@ -38,8 +38,10 @@ import {
 } from "react";
 import { AgentBadge, AuthorAvatar } from "./bits";
 import { CustomEmoji } from "./body";
+import { type Draft, draftKey, drafts } from "./drafts-storage";
 import { loadCustomEmoji } from "./emoji";
 import { GifPicker } from "./gif-picker";
+import { isComposingKey } from "./keys";
 import {
   type FormatWrap,
   type MentionPair,
@@ -85,8 +87,30 @@ async function imageSize(file: File): Promise<{ width: number; height: number }>
 export const imagesIn = (files: Iterable<File> | ArrayLike<File>): File[] =>
   Array.from(files).filter((f) => IMAGE_TYPES.has(f.type));
 
-/** Unsent words survive switching rooms (for this tab). */
-const drafts = new Map<string, { text: string; pairs: MentionPair[] }>();
+function readStoredDraft(roomId: string): Draft | undefined {
+  try {
+    const raw = window.localStorage.getItem(draftKey(roomId));
+    if (!raw) return undefined;
+    const parsed = JSON.parse(raw) as Partial<Draft> | null;
+    if (typeof parsed?.text !== "string" || !Array.isArray(parsed.pairs)) return undefined;
+    return { text: parsed.text, pairs: parsed.pairs };
+  } catch {
+    return undefined;
+  }
+}
+
+function writeStoredDraft(roomId: string, draft: Draft | null) {
+  try {
+    if (draft?.text) window.localStorage.setItem(draftKey(roomId), JSON.stringify(draft));
+    else window.localStorage.removeItem(draftKey(roomId));
+  } catch {
+    // Storage full or blocked (private mode): the draft still lives for this visit.
+  }
+}
+
+/** A pasted web address, and the selected words it can turn into a link label. */
+const LINK_PASTE = /^https?:\/\/[^\s)]+$/;
+const LINK_LABEL_BAD = /[[\]\n]/;
 
 type PageHit = {
   id: string;
@@ -338,9 +362,25 @@ export const Composer = forwardRef<
   handle,
 ) {
   const chat = useChat();
-  const saved = drafts.get(room.id);
+  // Read once per mount (the composer is keyed by room), not on every render.
+  const [saved] = useState(() => drafts.get(room.id) ?? readStoredDraft(room.id));
   const [text, setText] = useState(saved?.text ?? "");
   const pairs = useRef<MentionPair[]>(saved?.pairs ?? []);
+  // A pending write to localStorage, so typing doesn't write on every key.
+  const draftWrite = useRef<{
+    roomId: string;
+    draft: Draft | null;
+    timer: ReturnType<typeof setTimeout>;
+  } | null>(null);
+  const flushDraft = () => {
+    const pending = draftWrite.current;
+    if (!pending) return;
+    clearTimeout(pending.timer);
+    draftWrite.current = null;
+    writeStoredDraft(pending.roomId, pending.draft);
+  };
+  // Hint under the composer for a send that can't go yet (a picture still uploading, too long).
+  const [hint, setHint] = useState<string | null>(null);
   const ref = useRef<HTMLTextAreaElement | null>(null);
   // Easel Agent's launcher rises above the composer rather than over its send button.
   const wrapRef = useRef<HTMLDivElement | null>(null);
@@ -411,8 +451,30 @@ export const Composer = forwardRef<
   };
 
   useEffect(() => {
-    drafts.set(room.id, { text, pairs: pairs.current });
+    const draft = { text, pairs: pairs.current };
+    drafts.set(room.id, draft);
+    const pending = draftWrite.current;
+    if (pending) clearTimeout(pending.timer);
+    const roomId = room.id;
+    const write = {
+      roomId,
+      draft: text ? draft : null,
+      timer: setTimeout(() => {
+        if (draftWrite.current === write) draftWrite.current = null;
+        writeStoredDraft(roomId, write.draft);
+      }, 300),
+    };
+    draftWrite.current = write;
   }, [room.id, text]);
+
+  // Leaving the room (the composer unmounts) saves what was typed at once.
+  useEffect(() => () => flushDraft(), []);
+
+  useEffect(() => {
+    if (!hint) return;
+    const timer = setTimeout(() => setHint(null), 2500);
+    return () => clearTimeout(timer);
+  }, [hint]);
 
   useImperativeHandle(handle, () => ({
     focus: () => ref.current?.focus(),
@@ -621,12 +683,23 @@ export const Composer = forwardRef<
       imageToken({ fileId: a.fileId!, width: a.width, height: a.height }),
     );
     const body = [words, images.join("\n")].filter(Boolean).join("\n");
-    if (!body || disabled || uploading) return;
-    if (body.length > CHAT_BODY_MAX) return;
+    if (!body || disabled) return;
+    if (uploading) {
+      setHint("Waiting for the picture to finish uploading…");
+      return;
+    }
+    if (body.length > CHAT_BODY_MAX) {
+      setHint("Message is too long");
+      return;
+    }
     onSend(body);
     setText("");
     pairs.current = [];
     drafts.delete(room.id);
+    // Sent: the stored draft goes now, not after the debounce.
+    if (draftWrite.current) clearTimeout(draftWrite.current.timer);
+    draftWrite.current = null;
+    writeStoredDraft(room.id, null);
     for (const a of ready) URL.revokeObjectURL(a.preview);
     setAttachments((prev) => prev.filter((a) => !a.fileId));
   }, [text, disabled, onSend, room.id, ready, uploading]);
@@ -875,6 +948,7 @@ export const Composer = forwardRef<
             onBlur={() => setFocused(false)}
             onChange={(e) => {
               setText(e.target.value);
+              setHint(null);
               setCaret(e.target.selectionStart);
               setSelection([e.target.selectionStart, e.target.selectionEnd]);
               setDismissed(null);
@@ -883,9 +957,29 @@ export const Composer = forwardRef<
             onPaste={(e) => {
               // A screenshot or copied picture becomes an attachment; text pastes as usual.
               const files = imagesIn(e.clipboardData.files);
-              if (!files.length) return;
+              if (files.length) {
+                e.preventDefault();
+                attach(files);
+                return;
+              }
+              // A link pasted over selected words becomes a markdown link on those words.
+              const el = e.currentTarget;
+              const url = e.clipboardData.getData("text/plain").trim();
+              const from = el.selectionStart;
+              const to = el.selectionEnd;
+              if (to <= from || !LINK_PASTE.test(url)) return;
+              const label = text.slice(from, to);
+              if (LINK_LABEL_BAD.test(label)) return;
               e.preventDefault();
-              attach(files);
+              const insert = `[${label}](${url})`;
+              setText(text.slice(0, from) + insert + text.slice(to));
+              setHint(null);
+              requestAnimationFrame(() => {
+                const at = from + insert.length;
+                el.setSelectionRange(at, at);
+                setCaret(at);
+                setSelection([at, at]);
+              });
             }}
             onSelect={(e) => {
               const el = e.target as HTMLTextAreaElement;
@@ -893,7 +987,7 @@ export const Composer = forwardRef<
               setSelection([el.selectionStart, el.selectionEnd]);
             }}
             onKeyDown={(e) => {
-              if (e.nativeEvent.isComposing) return;
+              if (isComposingKey(e)) return;
               if (open && suggestions.length) {
                 if (e.key === "ArrowDown") {
                   e.preventDefault();
@@ -985,6 +1079,11 @@ export const Composer = forwardRef<
           </Tooltip>
         </div>
       </div>
+      {hint ? (
+        <div className="easel-chat-composer-hint" role="status">
+          {hint}
+        </div>
+      ) : null}
     </div>
   );
 });

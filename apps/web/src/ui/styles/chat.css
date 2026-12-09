@@ -200,11 +200,11 @@
   animation: easel-chat-flash 2.4s var(--ease-out) both;
 }
 .easel-chat-message.is-mention {
-  background: rgba(250, 186, 0, 0.08);
-  box-shadow: inset 2px 0 0 rgb(232, 168, 0);
+  background: var(--mention-bg);
+  box-shadow: inset 2px 0 0 var(--mention-text);
 }
 .easel-chat-message.is-mention:hover {
-  background: rgba(250, 186, 0, 0.12);
+  background: var(--mention-bg-hover);
 }
 .easel-chat-message.is-pending .easel-chat-body {
   opacity: 0.55;
@@ -233,6 +233,12 @@
 }
 .easel-chat-message:hover .easel-chat-stamp {
   opacity: 1;
+}
+/* No hover on a touch screen: the stamps stay in view, subtly, so a message's time is there. */
+@media (hover: none) {
+  .easel-chat-stamp {
+    opacity: 0.7;
+  }
 }
 
 .easel-chat-body {
@@ -302,7 +308,7 @@ a.easel-chat-mention:hover {
   background: var(--accent-bg-hover);
 }
 .easel-chat-mention.is-me {
-  background: rgba(250, 186, 0, 0.28);
+  background: var(--mention-bg-strong);
   color: inherit;
 }
 .easel-chat-mention.is-agent {
@@ -738,7 +744,7 @@ a.easel-chat-mention:hover {
   transition: background-color var(--dur-fade) var(--ease-out);
 }
 .easel-chat-dot.is-online {
-  background: rgb(46, 170, 105);
+  background: var(--success);
 }
 .easel-chat-card {
   display: flex;
@@ -1696,6 +1702,13 @@ a.easel-chat-mention.is-page:hover {
 }
 .easel-chat-composer.is-dropping {
   box-shadow: inset 0 0 0 2px var(--accent-fill);
+}
+/* Why a send didn't go yet (a picture uploading, too long). Quiet; it clears on the next key. */
+.easel-chat-composer-hint {
+  padding: 4px 14px 0;
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--text-secondary);
 }
 
 /* ---------- Notification prompt -------------------------------------------------------------- */

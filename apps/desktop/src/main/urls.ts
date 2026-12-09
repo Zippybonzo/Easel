@@ -58,6 +58,9 @@ export const isLoginPath = (path: string) => path === "/login" || path.startsWit
 export const isAuthPath = (path: string) =>
   isLoginPath(path) || path.startsWith("/auth/") || path.startsWith("/join/");
 
+/** Web and mail links the system may open outside the app. Nothing else (no file:, no app:). */
+export const isExternalUrl = (url: string) => /^(https?:|mailto:)/i.test(url);
+
 /** A safe in-app path to open: starts with one slash, no scheme tricks. */
 export function safePath(path: unknown): string | null {
   if (typeof path !== "string" || !path.startsWith("/") || path.startsWith("//")) return null;

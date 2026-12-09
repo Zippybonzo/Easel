@@ -98,7 +98,7 @@ container, so every screen starts at the same height.
 
 ## Radius and shadow
 
-`--radius-sm: 8px`, `--radius-md: 10px`, `--radius-lg: 14px`. Buttons, icon buttons, inputs, menu
+`--radius-sm: 6px`, `--radius-md: 8px`, `--radius-lg: 12px`. Buttons, icon buttons, inputs, menu
 rows and list rows are 8px, popovers, menus, cards and the editor's floating toolbars are 12px,
 dialogs are 14px, and chips and checkboxes stay at 3-4px. Nested radii shrink with the padding between them, so a menu
 with 4px padding has 12px corners around 8px rows.
@@ -295,7 +295,7 @@ Text inputs are 14px but 16px on coarse pointers (`[@media(pointer:coarse)]:text
 shared input classes), so iOS never zooms the page when a field takes focus.
 
 A toast that offers an action or reports an error stays until it's dismissed (or pushed out by
-newer ones; four at most), and hover or focus pauses the others, so there's always time to reach
+newer ones; three at most), and hover or focus pauses the others, so there's always time to reach
 Undo. ⌘Z / Ctrl+Z outside a text field runs the newest Undo, and the button shows the shortcut.
 
 Overlays are real modals: the phone navigation drawer and quick find move focus inside when they
@@ -304,8 +304,8 @@ quick find, often the caret in a page title) when they close. Both have a visibl
 on touch screens.
 
 `<Button loading>` shows a spinner, sets `aria-busy` and blocks clicks; use it for any button that
-awaits a request. Tooltips and toasts are always dark (`--bg-tooltip`) in every theme, so their
-white text and tints are deliberate rather than themed.
+awaits a request. Tooltips are always dark (`--bg-tooltip`) in every theme, so their white text is deliberate.
+Toasts sit on `--bg-primary` with `--text-primary` text, so they follow the theme like a popover.
 
 ## Sidebar preferences
 

@@ -11,7 +11,7 @@ import { type WebContents, WebContentsView, app, shell } from "electron";
 import type { ChromeTab, Theme } from "../shared/ipc";
 import { pageContextMenu } from "./context-menu";
 import { PARTITION, dropSnapshot, saveSnapshot, snapshotUrl } from "./session";
-import { isLoginPath, pathOnServer, tabTitle } from "./urls";
+import { isExternalUrl, isLoginPath, pathOnServer, tabTitle } from "./urls";
 
 export const THEME_BACKGROUND: Record<Theme, string> = {
   light: "#ffffff",
@@ -283,7 +283,7 @@ export class Tab {
       const path = pathOnServer(url, origin);
       if (path !== null) {
         this.host.openTab(path, { background: disposition === "background-tab", after: this });
-      } else if (/^https?:|^mailto:/i.test(url)) {
+      } else if (isExternalUrl(url)) {
         void shell.openExternal(url);
       }
       return { action: "deny" };

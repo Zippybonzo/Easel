@@ -27,6 +27,7 @@ import type { DatabaseStore } from "../store";
 import type { PropertyDTO } from "../types";
 import { requestAutofillPanel } from "./autofill-request";
 import { propertyIcons } from "./layout-meta";
+import { requestRename } from "./rename-request";
 import { NUMBER_FORMAT_NAMES, type TypeSuggestion, suggestPropertyType } from "./suggest";
 
 const groupLabels = { basic: "Basic", advanced: "Advanced", computed: "Automatic" } as const;
@@ -100,11 +101,15 @@ export function NewPropertyMenu({
   const create = async ({ type, config }: TypeSuggestion) => {
     if (!database) return;
     try {
-      await apiPost(`/api/databases/${database.pageId}/properties`, {
-        name: typed || propertyRegistry[type].label,
-        type,
-        ...(config ? { config } : {}),
-      });
+      const { property } = await apiPost<{ property: PropertyDTO }>(
+        `/api/databases/${database.pageId}/properties`,
+        {
+          name: typed || propertyRegistry[type].label,
+          type,
+          ...(config ? { config } : {}),
+        },
+      );
+      requestRename(property.id);
       refresh();
     } catch (e) {
       toast((e as Error).message || "Could not add the property", { tone: "error" });
@@ -183,6 +188,8 @@ export function NewPropertyMenu({
                   ?.querySelector<HTMLElement>('[role="menuitem"]')
                   ?.focus();
               }
+              // The Enter that confirms an input method's composition is not a pick.
+              if (e.nativeEvent.isComposing || e.keyCode === 229) return;
               if (e.key === "Enter" && target) {
                 e.preventDefault();
                 setOpen(false);

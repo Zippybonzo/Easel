@@ -469,7 +469,7 @@ export function Shell({
         else onCollapsedChange(!collapsed);
         return;
       }
-      if (matches(e, "mod+shift+l")) {
+      if (matches(e, "mod+shift+l") && !typing) {
         e.preventDefault();
         setTheme(resolveTheme(preference) !== "light" ? "light" : "dark");
         return;
@@ -489,7 +489,7 @@ export function Shell({
       // "?" too, but only where a key isn't already someone's: not while typing, and not in
       // a grid, menu or dialog that takes printable keys itself.
       if (
-        matches(e, "mod+/") ||
+        (matches(e, "mod+/") && !e.defaultPrevented) ||
         (e.key === "?" &&
           !typing &&
           !e.defaultPrevented &&

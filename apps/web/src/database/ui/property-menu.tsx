@@ -46,6 +46,7 @@ import { onAutofillRequest, takeAutofillRequest } from "./autofill-request";
 import { dataOpsEntries } from "./data-ops/entries";
 import { propertyIconOf, propertyIcons } from "./layout-meta";
 import { PropertyConfigEditor } from "./property-config";
+import { onRenameRequest, takeRenameRequest } from "./rename-request";
 import { NUMBER_FORMAT_NAMES, allRowsLoaded, fittingType } from "./suggest";
 
 const DUPLICABLE_WITH_VALUES = new Set([
@@ -361,6 +362,32 @@ export function PropertyMenu({
     });
   }, [autofill, property.id]);
 
+  // Opened just after a basic property was made: the menu opens with its name selected, ready to
+  // be typed over. Not gated on autofill, unlike the request above.
+  const nameInput = useRef<HTMLInputElement | null>(null);
+  const focusName = useRef(false);
+  useEffect(() => {
+    const take = () => {
+      if (!takeRenameRequest(property.id)) return;
+      focusName.current = true;
+      changeOpenRef.current(true);
+    };
+    take();
+    return onRenameRequest((id) => {
+      if (id === property.id) take();
+    });
+  }, [property.id]);
+  // The menu focuses its first item as it opens, so the name is focused a frame later.
+  useEffect(() => {
+    if (!isOpen || !focusName.current) return;
+    focusName.current = false;
+    const frame = requestAnimationFrame(() => {
+      nameInput.current?.focus();
+      nameInput.current?.select();
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [isOpen]);
+
   const setIcon = async (icon: string | null) => {
     try {
       await apiPatch(`/api/properties/${property.id}`, { config: { icon } });
@@ -426,6 +453,7 @@ export function PropertyMenu({
       <MenuContent className={setup ? "w-auto p-0" : "w-[260px]"}>
         <div className={setup ? "px-2.5 pt-2.5" : "px-1 pb-1.5 pt-1"}>
           <Input
+            ref={nameInput}
             aria-label="Property name"
             placeholder="Property name"
             value={name}

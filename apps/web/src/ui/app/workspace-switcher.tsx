@@ -7,6 +7,7 @@ import { formatCombo, isMac } from "@/lib/keyboard";
 import { type SwitcherWorkspace, pausedNote, roleLabel } from "@/lib/membership-labels";
 import type { MenuInput } from "@/lib/menu-entries";
 import { workspacePath } from "@/lib/paths";
+import { clearChatDrafts } from "@/ui/chat/drafts-storage";
 import { forgetPushHere } from "@/ui/chat/notifications";
 import {
   ArrowLeftRight,
@@ -74,6 +75,7 @@ async function logOut() {
   } catch {
   } finally {
     await clearOfflineDocs().catch(() => {});
+    clearChatDrafts();
     window.location.assign("/login");
   }
 }

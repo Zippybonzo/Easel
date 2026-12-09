@@ -37,6 +37,7 @@ import { useRouter } from "next/navigation";
 import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { AgentBadge, AuthorAvatar, RoomIcon } from "./bits";
 import { openChatDialog } from "./dialog-host";
+import { isComposingKey } from "./keys";
 import { groupByCategory, useChat } from "./store";
 
 type Teamspace = { id: string; name: string };
@@ -318,7 +319,7 @@ export function CreateChannelDialog({
                 value={name}
                 maxLength={80}
                 onChange={(e) => setName(e.target.value)}
-                onKeyDown={(e) => e.key === "Enter" && void create()}
+                onKeyDown={(e) => e.key === "Enter" && !isComposingKey(e) && void create()}
                 placeholder="e.g. launch-plans"
                 className="pl-7"
               />
@@ -425,7 +426,7 @@ function PeoplePicker({
           onChange={(e) => setQ(e.target.value)}
           onKeyDown={(e) => {
             if (e.key === "Backspace" && !q && selected.length) onChange(selected.slice(0, -1));
-            if (e.key === "Enter" && shown[0]) {
+            if (e.key === "Enter" && !isComposingKey(e) && shown[0]) {
               e.preventDefault();
               toggle(shown[0]);
               setQ("");
@@ -803,7 +804,7 @@ export function BrowseChannelsDialog({
     } else if (e.key === "ArrowUp") {
       e.preventDefault();
       setActive((i) => Math.max(0, i - 1));
-    } else if (e.key === "Enter" && !e.nativeEvent.isComposing) {
+    } else if (e.key === "Enter" && !isComposingKey(e)) {
       e.preventDefault();
       const c = flat[active];
       if (!c) return;

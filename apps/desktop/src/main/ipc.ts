@@ -148,8 +148,14 @@ export function registerIpc(main: () => MainWindow | null, actions: { signOut: (
     if (state.icon === null) clean.icon = null;
     else if (state.icon?.kind === "emoji")
       clean.icon = { kind: "emoji", value: text(state.icon.value, 16) };
-    else if (state.icon?.kind === "image" && typeof state.icon.url === "string")
-      clean.icon = { kind: "image", url: new URL(state.icon.url, from.w.origin()).toString() };
+    else if (state.icon?.kind === "image" && typeof state.icon.url === "string") {
+      // A page can send a URL that doesn't parse; it gets no picture rather than an exception.
+      try {
+        clean.icon = { kind: "image", url: new URL(state.icon.url, from.w.origin()).toString() };
+      } catch {
+        clean.icon = null;
+      }
+    }
     if (typeof state.sidebarCollapsed === "boolean")
       clean.sidebarCollapsed = state.sidebarCollapsed;
     if (typeof state.sidebarWidth === "number" && Number.isFinite(state.sidebarWidth))

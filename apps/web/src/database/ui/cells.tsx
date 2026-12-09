@@ -385,6 +385,7 @@ function AutoTextarea({
 }) {
   const ref = useRef<HTMLTextAreaElement | null>(null);
   const [draft, setDraft] = useState(value);
+  const cancel = useRef(false);
   useEffect(() => setDraft(value), [value]);
   useEffect(() => {
     const node = ref.current;
@@ -406,9 +407,19 @@ function AutoTextarea({
       readOnly={readOnly}
       placeholder="Empty"
       onChange={(e) => setDraft(e.target.value)}
-      onBlur={() => draft !== value && onCommit(draft)}
+      onBlur={() => {
+        if (cancel.current) {
+          cancel.current = false;
+          return;
+        }
+        if (draft !== value) onCommit(draft);
+      }}
       onKeyDown={(e) => {
-        if (e.key === "Escape") e.currentTarget.blur();
+        if (e.key !== "Escape" || e.nativeEvent.isComposing) return;
+        // Escape drops the draft and leaves the field without committing it.
+        cancel.current = true;
+        setDraft(value);
+        e.currentTarget.blur();
       }}
     />
   );
@@ -419,7 +430,13 @@ function TitleCell({ property, value, row, readOnly, onChange, variant, wrapAll 
   const removing = suggestions?.removing.get(row.id);
   const multiline = isMultilineField(property, variant, inlineToPlain(value) || row.title, wrapAll);
   const [draft, setDraft] = useState(inlineToPlain(value) || row.title);
+  const cancel = useRef(false);
   useEffect(() => setDraft(inlineToPlain(value) || row.title), [value, row.title]);
+  // A title is one line of words: runs of spaces and line breaks become one space.
+  const commitTitle = (text: string) => {
+    const next = text.replace(/\s+/g, " ").trim();
+    if (next !== (inlineToPlain(value) || row.title)) onChange(plainToInline(next));
+  };
 
   return (
     <div
@@ -437,7 +454,7 @@ function TitleCell({ property, value, row, readOnly, onChange, variant, wrapAll 
         <AutoTextarea
           value={draft}
           readOnly={readOnly}
-          onCommit={(text) => onChange(plainToInline(text))}
+          onCommit={commitTitle}
           className="flex-1 font-medium"
         />
       ) : (
@@ -453,12 +470,21 @@ function TitleCell({ property, value, row, readOnly, onChange, variant, wrapAll 
           placeholder="Untitled"
           onChange={(e) => setDraft(e.target.value)}
           onBlur={() => {
-            if (draft !== (inlineToPlain(value) || row.title)) onChange(plainToInline(draft));
+            if (cancel.current) {
+              cancel.current = false;
+              return;
+            }
+            commitTitle(draft);
           }}
           onKeyDown={(e) => {
+            if (e.nativeEvent.isComposing || e.keyCode === 229) return;
             if (e.key === "Enter") {
               e.currentTarget.blur();
               openRow(row.id);
+            } else if (e.key === "Escape") {
+              cancel.current = true;
+              setDraft(inlineToPlain(value) || row.title);
+              e.currentTarget.blur();
             }
           }}
         />
@@ -497,6 +523,7 @@ function RestrictedMark({ restricted }: { restricted: NonNullable<RowDTO["restri
 
 function TextCell({ property, value, readOnly, onChange, variant, wrapAll }: CellProps) {
   const [draft, setDraft] = useState(inlineToPlain(value));
+  const cancel = useRef(false);
   useEffect(() => setDraft(inlineToPlain(value)), [value]);
   if (isMultilineField(property, variant, inlineToPlain(value), wrapAll))
     return (
@@ -515,9 +542,21 @@ function TextCell({ property, value, readOnly, onChange, variant, wrapAll }: Cel
       placeholder="Empty"
       onChange={(e) => setDraft(e.target.value)}
       onBlur={() => {
+        if (cancel.current) {
+          cancel.current = false;
+          return;
+        }
         if (draft !== inlineToPlain(value)) onChange(plainToInline(draft));
       }}
-      onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
+      onKeyDown={(e) => {
+        if (e.nativeEvent.isComposing || e.keyCode === 229) return;
+        if (e.key === "Enter") e.currentTarget.blur();
+        else if (e.key === "Escape") {
+          cancel.current = true;
+          setDraft(inlineToPlain(value));
+          e.currentTarget.blur();
+        }
+      }}
     />
   );
 }
@@ -533,6 +572,8 @@ function SimpleTextCell({
 }: CellProps & { type: "email" | "tel" }) {
   const [draft, setDraft] = useState(String(value ?? ""));
   const [editing, setEditing] = useState(false);
+  // Set by Escape, so the blur it causes drops the draft instead of committing it.
+  const cancel = useRef(false);
   useEffect(() => setDraft(String(value ?? "")), [value]);
   // Addresses and numbers are never long enough to wrap by themselves; only "Multiple lines".
   if (isMultilineField(property, variant, null, wrapAll))
@@ -540,15 +581,17 @@ function SimpleTextCell({
 
   if (!editing && value) {
     const text = String(value).trim();
-    const href = type === "email" ? `mailto:${text}` : `tel:${text.replace(/[^\d+*#]/g, "")}`;
+    const href = safeHref(text, type === "email" ? "email" : "phone");
+    const label = "truncate underline decoration-[var(--text-quaternary)] underline-offset-2";
     return (
       <span className={cn(cellBase, "group/link")}>
-        <a
-          href={href}
-          className="truncate underline decoration-[var(--text-quaternary)] underline-offset-2"
-        >
-          {text}
-        </a>
+        {href ? (
+          <a href={href} className={label}>
+            {text}
+          </a>
+        ) : (
+          <span className="truncate">{text}</span>
+        )}
         {!readOnly ? (
           <button
             type="button"
@@ -579,9 +622,21 @@ function SimpleTextCell({
       onFocus={() => setEditing(true)}
       onBlur={() => {
         setEditing(false);
+        if (cancel.current) {
+          cancel.current = false;
+          return;
+        }
         if (draft !== String(value ?? "")) onChange(draft);
       }}
-      onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
+      onKeyDown={(e) => {
+        if (e.nativeEvent.isComposing || e.keyCode === 229) return;
+        if (e.key === "Enter") e.currentTarget.blur();
+        else if (e.key === "Escape") {
+          cancel.current = true;
+          setDraft(String(value ?? ""));
+          e.currentTarget.blur();
+        }
+      }}
     />
   );
 }
@@ -640,6 +695,8 @@ function NumberCell({ property, row, value, readOnly, onChange }: CellProps) {
         : String(v);
   const [draft, setDraft] = useState(draftOf(value));
   const [editing, setEditing] = useState(false);
+  // Set by Escape, so the blur it causes drops the draft instead of committing it.
+  const cancel = useRef(false);
   useEffect(() => {
     if (!editing) setDraft(draftOf(value));
   }, [value, editing, config.format]);
@@ -715,22 +772,42 @@ function NumberCell({ property, row, value, readOnly, onChange }: CellProps) {
       onChange={(e) => setDraft(e.target.value)}
       onBlur={() => {
         setEditing(false);
+        if (cancel.current) {
+          cancel.current = false;
+          return;
+        }
         if (draft === draftOf(value)) return;
         const parsed = propertyType("number").parse(draft, config);
+        // Text that is not a number is not saved: the cell keeps its value and says why.
+        if (parsed === undefined) {
+          toast(`“${draft.trim()}” isn’t a number`, { tone: "error" });
+          return;
+        }
         // A percent column reads "45" as 45%, the way "45%" is, not as 4,500%.
         const said =
           config.format === "percent" && typeof parsed === "number" && !draft.includes("%")
             ? parsed / 100
             : parsed;
-        const next = said === undefined ? (value ?? null) : said;
+        const next = said ?? null;
         if (next === (value ?? null)) return;
         onChange(next);
         if (next !== null && typeof value !== "number") void adoptFormat(draft);
       }}
-      onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
+      onKeyDown={(e) => {
+        if (e.nativeEvent.isComposing || e.keyCode === 229) return;
+        if (e.key === "Enter") e.currentTarget.blur();
+        else if (e.key === "Escape") {
+          cancel.current = true;
+          setDraft(draftOf(value));
+          e.currentTarget.blur();
+        }
+      }}
     />
   );
 }
+
+// Matches optionKey in property-config.tsx: case, outer spaces and runs of spaces don't count.
+const optionKey = (name: string) => name.replace(/\s+/g, " ").trim().toLowerCase();
 
 function SelectCell({
   property,
@@ -751,8 +828,10 @@ function SelectCell({
   const chipVariant = property.type === "status" ? "status" : "tag";
   const selected = multiple ? ((value as string[]) ?? []) : value ? [value as string] : [];
   const options = property.options ?? [];
-  const filtered = options.filter((o) => o.name.toLowerCase().includes(query.toLowerCase()));
-  const exact = options.find((o) => o.name.toLowerCase() === query.trim().toLowerCase());
+  // Same comparison as optionKey in property-config.tsx, so " to  DO " finds "To do".
+  const needle = optionKey(query);
+  const filtered = options.filter((o) => optionKey(o.name).includes(needle));
+  const exact = options.find((o) => optionKey(o.name) === needle && needle !== "");
 
   const create = async () => {
     const name = query.trim();
@@ -768,6 +847,7 @@ function SelectCell({
     }
     onChange(multiple ? [...selected, `new:${name}`] : `new:${name}`);
     setQuery("");
+    if (!multiple) setOpen(false);
     refresh();
   };
 
@@ -799,11 +879,14 @@ function SelectCell({
   const count = flat.length + (canCreate ? 1 : 0);
   const optionId = (i: number) => `${listId}-${i}`;
 
-  // Typing highlights the exact match, else the first that contains the words, else Create,
-  // so Enter picks the option you meant instead of making a near-duplicate.
+  // Typing highlights the exact match, else the first option that contains the text (as Notion
+  // does), and Create only when no option matches, so Enter makes the option you typed rather
+  // than a duplicate. Nothing typed highlights the first.
   useEffect(() => {
     navigated.current = false;
-    setActive(exact ? Math.max(0, flat.indexOf(exact)) : 0);
+    setActive(
+      exact ? Math.max(0, flat.indexOf(exact)) : flat.length > 0 ? 0 : canCreate ? flat.length : 0,
+    );
   }, [query]);
 
   useEffect(() => {
@@ -860,6 +943,7 @@ function SelectCell({
                 setActive((i) => (i + (e.key === "ArrowDown" ? 1 : count - 1)) % count);
                 return;
               }
+              if (e.nativeEvent.isComposing || e.keyCode === 229) return;
               if (e.key !== "Enter" || (!query.trim() && !navigated.current)) return;
               e.preventDefault();
               pickActive();
@@ -937,6 +1021,10 @@ function SelectCell({
     </Popover>
   );
 }
+
+/** Whole days since the epoch, so two dates compare and subtract by the calendar day. */
+const dayNumber = (p: { y: number; m: number; d: number }) =>
+  Date.UTC(p.y, p.m - 1, p.d) / 86_400_000;
 
 const dayOfIso = (iso: string | null | undefined): Day | null => {
   const parts = partsOf(iso);
@@ -1021,16 +1109,50 @@ function DateCell({ property, value, readOnly, onChange }: CellProps) {
 
   const setPart = (which: "start" | "end", parts: { y: number; m: number; d: number }) => {
     const existing = partsOf(which === "start" ? v?.start : v?.end);
-    const iso = isoFrom({
-      ...parts,
-      hh: existing?.hh ?? 0,
-      mm: existing?.mm ?? 0,
-    });
-    onChange({
-      ...(v ?? {}),
-      start: which === "start" ? iso : (v?.start ?? iso),
-      ...(which === "end" ? { end: iso } : {}),
-    });
+    const time = { hh: existing?.hh ?? 0, mm: existing?.mm ?? 0 };
+    const iso = isoFrom({ ...parts, ...time });
+    const startParts = partsOf(v?.start);
+    const endParts = partsOf(v?.end);
+    if (which === "start") {
+      // Moving the start keeps the length of the range: the end moves by the same days.
+      let end = v?.end;
+      if (hasRange && startParts && endParts) {
+        const moved = new Date(
+          Date.UTC(
+            endParts.y,
+            endParts.m - 1,
+            endParts.d + dayNumber(parts) - dayNumber(startParts),
+          ),
+        );
+        end = isoFrom({
+          y: moved.getUTCFullYear(),
+          m: moved.getUTCMonth() + 1,
+          d: moved.getUTCDate(),
+          hh: endParts.hh,
+          mm: endParts.mm,
+        });
+      }
+      onChange({ ...(v ?? {}), start: iso, ...(hasRange ? { end } : {}) });
+      return;
+    }
+    // An end before the start is not a range: it lands on the start's day instead.
+    const before = !!startParts && dayNumber(parts) < dayNumber(startParts);
+    let endIso =
+      before && startParts
+        ? isoFrom({ y: startParts.y, m: startParts.m, d: startParts.d, ...time })
+        : iso;
+    // With a time, the whole timestamps decide: an end on the start's day but earlier in that day
+    // takes the start's time, so the range never runs backwards.
+    const landed = partsOf(endIso);
+    if (
+      v?.hasTime &&
+      startParts &&
+      landed &&
+      dayNumber(landed) === dayNumber(startParts) &&
+      Date.parse(endIso) < Date.parse(isoFrom(startParts))
+    )
+      endIso = isoFrom(startParts);
+    onChange({ ...(v ?? {}), start: v?.start ?? endIso, end: endIso });
   };
 
   const commitDate = (which: "start" | "end", text: string): boolean => {
@@ -1166,19 +1288,21 @@ function DateCell({ property, value, readOnly, onChange }: CellProps) {
             Include time
             <Switch
               checked={!!v?.hasTime}
-              onCheckedChange={(on) =>
-                onChange({ ...(v ?? { start: new Date().toISOString() }), hasTime: on })
-              }
+              // Needs a date to add a time to: an empty cell gets none made up for it.
+              disabled={!v?.start}
+              onCheckedChange={(on) => v?.start && onChange({ ...v, hasTime: on })}
             />
           </label>
           <div className="flex min-h-7 items-center justify-between gap-3 text-[14px]">
             Remind
             <UiSelect
               className="-mr-2 text-[var(--text-secondary)]"
+              disabled={!v?.start}
               value={String((value as any)?.reminder?.amount ?? "none")}
               onValueChange={(amount) =>
+                v?.start &&
                 onChange({
-                  ...(v ?? { start: new Date().toISOString() }),
+                  ...v,
                   reminder: amount === "none" ? null : { unit: "day", amount: Number(amount) },
                 })
               }
@@ -1327,6 +1451,7 @@ function PersonCell({ property, value, readOnly, onChange }: CellProps) {
                 setNavigated(true);
                 return;
               }
+              if (e.nativeEvent.isComposing || e.keyCode === 229) return;
               if (e.key !== "Enter" || !highlighted) return;
               e.preventDefault();
               const person = matches[active];
@@ -1383,6 +1508,9 @@ function FilesCell({ value, readOnly, onChange }: CellProps) {
   const { toast } = useToast();
   const [uploading, setUploading] = useState(false);
   const ids = (value as string[]) ?? [];
+  // Uploads take a while: what they add to is the value as it is when they finish.
+  const latestIds = useRef(ids);
+  latestIds.current = ids;
 
   return (
     <div className={cn(cellBase, "flex-wrap")}>
@@ -1440,10 +1568,20 @@ function FilesCell({ value, readOnly, onChange }: CellProps) {
               if (!files.length) return;
               setUploading(true);
               try {
-                const uploaded = await Promise.all(files.map((f) => uploadFile(f)));
-                onChange([...ids, ...uploaded]);
-              } catch (err) {
-                toast((err as Error).message || "Could not upload the file", { tone: "error" });
+                // One file failing keeps the others: they are added, the failure is said.
+                const results = await Promise.allSettled(files.map((f) => uploadFile(f)));
+                const uploaded = results.flatMap((r) =>
+                  r.status === "fulfilled" ? [r.value] : [],
+                );
+                if (uploaded.length) onChange([...latestIds.current, ...uploaded]);
+                const failed = results.flatMap((r) => (r.status === "rejected" ? [r.reason] : []));
+                if (failed.length)
+                  toast(
+                    failed.length === files.length
+                      ? (failed[0] as Error)?.message || "Could not upload the file"
+                      : `${failed.length} of ${files.length} files could not be uploaded`,
+                    { tone: "error" },
+                  );
               } finally {
                 setUploading(false);
               }
@@ -1471,26 +1609,55 @@ const hostnameOf = (text: string) => {
   }
 };
 
+/**
+ * The href a stored link cell links to, or null when its text should be shown without a link.
+ * Only http(s) for links (a bare "example.com" gets https), mailto: for email, tel: for phone.
+ * A stored "javascript:" or "data:" value is never a link.
+ */
+export function safeHref(text: string, kind: "url" | "email" | "phone"): string | null {
+  const raw = text.trim();
+  if (!raw) return null;
+  if (kind === "email") return /\s/.test(raw) ? null : `mailto:${raw}`;
+  if (kind === "phone") {
+    const digits = raw.replace(/[^\d+*#]/g, "");
+    return digits ? `tel:${digits}` : null;
+  }
+  try {
+    // Without "://" the text is a host, so https is put in front of it and any scheme it
+    // might have typed ("javascript:...") becomes a host that does not parse.
+    const url = new URL(raw.includes("://") ? raw : `https://${raw}`);
+    if (url.protocol !== "http:" && url.protocol !== "https:") return null;
+    if (url.username || url.password) return null;
+    return url.href;
+  } catch {
+    return null;
+  }
+}
+
 function UrlCell({ property, value, readOnly, onChange, variant, wrapAll }: CellProps) {
   const multiline = isMultilineField(property, variant, String(value ?? ""), wrapAll);
   const [draft, setDraft] = useState(String(value ?? ""));
   const [editing, setEditing] = useState(false);
+  const cancel = useRef(false);
   useEffect(() => setDraft(String(value ?? "")), [value]);
 
-  if (!editing && value)
+  if (!editing && value) {
+    const href = safeHref(String(value), "url");
+    const label =
+      property.config?.showFullUrl === false ? hostnameOf(String(value)) : String(value);
+    const labelClass = cn(
+      "underline decoration-[var(--text-quaternary)] underline-offset-2",
+      multiline ? "break-all" : "truncate",
+    );
     return (
       <span className={cn(multiline ? multilineBase : cellBase, "group/url")}>
-        <a
-          href={String(value).startsWith("http") ? String(value) : `https://${value}`}
-          target="_blank"
-          rel="noopener noreferrer"
-          className={cn(
-            "underline decoration-[var(--text-quaternary)] underline-offset-2",
-            multiline ? "break-all" : "truncate",
-          )}
-        >
-          {property.config?.showFullUrl === false ? hostnameOf(String(value)) : String(value)}
-        </a>
+        {href ? (
+          <a href={href} target="_blank" rel="noopener noreferrer" className={labelClass}>
+            {label}
+          </a>
+        ) : (
+          <span className={cn(multiline ? "break-all" : "truncate")}>{label}</span>
+        )}
         {!readOnly ? (
           <button
             type="button"
@@ -1506,6 +1673,7 @@ function UrlCell({ property, value, readOnly, onChange, variant, wrapAll }: Cell
         ) : null}
       </span>
     );
+  }
 
   return (
     <input
@@ -1519,9 +1687,21 @@ function UrlCell({ property, value, readOnly, onChange, variant, wrapAll }: Cell
       onFocus={() => setEditing(true)}
       onBlur={() => {
         setEditing(false);
+        if (cancel.current) {
+          cancel.current = false;
+          return;
+        }
         if (draft !== String(value ?? "")) onChange(draft);
       }}
-      onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
+      onKeyDown={(e) => {
+        if (e.nativeEvent.isComposing || e.keyCode === 229) return;
+        if (e.key === "Enter") e.currentTarget.blur();
+        else if (e.key === "Escape") {
+          cancel.current = true;
+          setDraft(String(value ?? ""));
+          e.currentTarget.blur();
+        }
+      }}
     />
   );
 }
@@ -1768,6 +1948,9 @@ function PlaceCell({ value, readOnly, onChange }: CellProps) {
     { name: string; lat: number; lng: number; address: string }[]
   >([]);
   const [searched, setSearched] = useState(false);
+  const [failed, setFailed] = useState(false);
+  // Each search takes a number: a response for an older query never overwrites a newer one.
+  const searchSeq = useRef(0);
   const place = value as { name: string; lat: number; lng: number; address?: string } | null;
 
   if (readOnly || !onChange)
@@ -1805,14 +1988,27 @@ function PlaceCell({ value, readOnly, onChange }: CellProps) {
           placeholder="Search for a place…"
           value={query}
           onChange={async (e) => {
-            setQuery(e.target.value);
-            if (e.target.value.length > 2) {
+            const text = e.target.value;
+            const seq = ++searchSeq.current;
+            setQuery(text);
+            if (text.length <= 2) {
+              setSearched(false);
+              setFailed(false);
+              return;
+            }
+            try {
               const res = await apiGet<{ places: any[] }>(
-                `/api/places?q=${encodeURIComponent(e.target.value)}`,
-              ).catch(() => ({ places: [] }));
-              setResults(res.places);
-              setSearched(true);
-            } else setSearched(false);
+                `/api/places?q=${encodeURIComponent(text)}`,
+              );
+              if (seq !== searchSeq.current) return;
+              setResults(res.places ?? []);
+              setFailed(false);
+            } catch {
+              if (seq !== searchSeq.current) return;
+              setResults([]);
+              setFailed(true);
+            }
+            setSearched(true);
           }}
         />
         <div className="-mx-1 mt-1.5 max-h-[240px] overflow-y-auto easel-scroll">
@@ -1829,7 +2025,8 @@ function PlaceCell({ value, readOnly, onChange }: CellProps) {
               </span>
             </button>
           ))}
-          {searched && !results.length ? (
+          {failed ? <p className={pickerEmptyClass}>Could not search places. Try again.</p> : null}
+          {searched && !failed && !results.length ? (
             <p className={pickerEmptyClass}>No places match “{query.trim()}”.</p>
           ) : null}
           {!searched && !results.length && !place ? (

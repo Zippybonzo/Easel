@@ -16,11 +16,15 @@ export class UnreadLedger {
     this.byTab.delete(tabId);
   }
 
-  /** Newest report for one workspace, or zeros. */
-  forWorkspace(workspace: string | null): DesktopUnread {
+  /**
+   * Newest report for one workspace, or zeros. A tab with no workspace is keyed by its own id
+   * (see report), so pass the tab's id for it.
+   */
+  forWorkspace(workspace: string | null, tabId?: string): DesktopUnread {
+    const key = workspace ?? (tabId !== undefined ? `tab:${tabId}` : null);
     let best: { unread: DesktopUnread; at: number } | null = null;
     for (const entry of this.byTab.values())
-      if (entry.workspace === workspace && (!best || entry.at > best.at)) best = entry;
+      if (entry.workspace === key && (!best || entry.at > best.at)) best = entry;
     return best?.unread ?? { inbox: 0, chatMentions: 0, chatUnread: 0 };
   }
 

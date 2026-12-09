@@ -28,6 +28,7 @@ import {
 } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import { useEffect, useState } from "react";
+import { isComposingKey } from "./keys";
 import { useChat } from "./store";
 
 /**
@@ -174,7 +175,7 @@ export function ManageCategoriesDialog({
               placeholder="New category, e.g. Projects"
               onChange={(e) => setName(e.target.value)}
               onKeyDown={(e) => {
-                if (e.key === "Enter" && !e.nativeEvent.isComposing) void add();
+                if (e.key === "Enter" && !isComposingKey(e)) void add();
               }}
               aria-label="New category name"
             />

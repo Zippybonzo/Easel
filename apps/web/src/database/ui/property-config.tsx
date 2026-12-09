@@ -26,7 +26,7 @@ import {
 import { SortableContext, useSortable, verticalListSortingStrategy } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import dynamic from "next/dynamic";
-import { type ReactNode, useEffect, useState } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import { rollupFunctions } from "../properties/rollup";
 import { sourcesOf } from "../sources";
 import type { DatabaseStore } from "../store";
@@ -223,10 +223,14 @@ function PropertyTypeConfig({
   );
 }
 
+/** Option names differ by case and spacing only: "To do" and " to  DO " are the same option. */
+const optionKey = (name: string) => name.replace(/\s+/g, " ").trim().toLowerCase();
+
 function OptionsEditor({ property, store }: { property: PropertyDTO; store: DatabaseStore }) {
   const { refresh } = store;
   const confirm = useConfirm();
   const saveError = useSaveError();
+  const { toast } = useToast();
   const [newName, setNewName] = useState("");
   const [dragging, setDragging] = useState<SelectOptionDTO | null>(null);
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 4 } }));
@@ -241,9 +245,22 @@ function OptionsEditor({ property, store }: { property: PropertyDTO; store: Data
       .filter((o) => (isStatus ? (o.group ?? groups[0]!.id) === groupId : true))
       .sort((a, b) => a.sortIndex - b.sortIndex);
 
+  // Two options with one name would be picked between by eye, so a name already in use is refused.
+  const nameTaken = (name: string, exceptId?: string) =>
+    options.some((o) => o.id !== exceptId && optionKey(o.name) === optionKey(name));
+
   const patchOption = async (optionId: string, body: Record<string, unknown>) => {
+    let next = body;
+    if (typeof body.name === "string") {
+      const clean = body.name.replace(/\s+/g, " ").trim();
+      if (clean && nameTaken(clean, optionId)) {
+        toast(`“${clean}” is already an option here`, { tone: "error" });
+        return;
+      }
+      next = { ...body, name: clean };
+    }
     try {
-      await apiPatch(`/api/properties/${property.id}/options/${optionId}`, body);
+      await apiPatch(`/api/properties/${property.id}/options/${optionId}`, next);
       refresh();
     } catch (e) {
       saveError(e);
@@ -260,10 +277,15 @@ function OptionsEditor({ property, store }: { property: PropertyDTO; store: Data
   };
 
   const addOption = async (groupId: string, name: string) => {
-    if (!name.trim()) return;
+    const clean = name.replace(/\s+/g, " ").trim();
+    if (!clean) return;
+    if (nameTaken(clean)) {
+      toast(`“${clean}” is already an option here`, { tone: "error" });
+      return;
+    }
     try {
       await apiPost(`/api/properties/${property.id}/options`, {
-        name: name.trim(),
+        name: clean,
         group: isStatus ? groupId : undefined,
       });
       refresh();
@@ -474,6 +496,8 @@ function OptionGroup({
 }) {
   const [adding, setAdding] = useState(false);
   const [draft, setDraft] = useState("");
+  // Enter adds the option and closes the field; the blur that may follow must not add it again.
+  const submitted = useRef(false);
   const { setNodeRef, isOver } = useDroppable({ id: `group:${group.id}` });
 
   return (
@@ -550,6 +574,8 @@ function OptionGroup({
           className="px-1 py-0.5"
           onSubmit={(e) => {
             e.preventDefault();
+            if (submitted.current) return;
+            submitted.current = true;
             onAdd(draft);
             setDraft("");
             setAdding(false);
@@ -562,6 +588,7 @@ function OptionGroup({
             value={draft}
             onChange={(e) => setDraft(e.target.value)}
             onBlur={() => {
+              if (submitted.current) return;
               if (draft.trim()) onAdd(draft);
               setDraft("");
               setAdding(false);
@@ -569,7 +596,14 @@ function OptionGroup({
           />
         </form>
       ) : (
-        <button type="button" className={addRowClass} onClick={() => setAdding(true)}>
+        <button
+          type="button"
+          className={addRowClass}
+          onClick={() => {
+            submitted.current = false;
+            setAdding(true);
+          }}
+        >
           <Plus size={14} /> New option
         </button>
       )}

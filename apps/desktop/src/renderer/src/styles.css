@@ -316,6 +316,13 @@ button {
   opacity: 1;
 }
 
+/* Keyboard users: the close button shows as soon as the tab or the button has focus. */
+.tab-close:focus-visible,
+.tab:focus-visible .tab-close,
+.tab:focus-within .tab-close {
+  opacity: 1;
+}
+
 .tab-close:hover {
   background: var(--hover);
   color: var(--text);
@@ -1030,6 +1037,12 @@ button {
 }
 
 .recent-row:hover .tab-close {
+  opacity: 1;
+}
+
+.recent-row .tab-close:focus-visible,
+.recent-row:focus-visible .tab-close,
+.recent-row:focus-within .tab-close {
   opacity: 1;
 }
 

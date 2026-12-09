@@ -20,6 +20,11 @@
   color: var(--text-primary);
 }
 
+/* A 10% black shadow vanishes on the dark surfaces, so the menus and popovers need a deeper one. */
+:is(:root[data-theme="dark"], :root[data-theme="amoled"]) .easel-editor {
+  --bn-colors-shadow: rgba(0, 0, 0, 0.45);
+}
+
 .easel-editor .bn-editor {
   padding-inline: 0;
   font-size: 16px;
@@ -123,26 +128,35 @@
   font-style: normal;
 }
 
+/*
+ * An empty heading shows its "Heading N" hint only on the line being written, while the editor
+ * has focus, as the paragraph hint does below. Otherwise every empty spacer heading would show
+ * grey ghost text on page load.
+ */
 .easel-editor
-  .bn-block-content[data-content-type="heading"][data-level="1"]
+  .bn-editor.ProseMirror-focused
+  .bn-block-content[data-is-empty-and-focused][data-content-type="heading"][data-level="1"]
   .bn-inline-content:has(> .ProseMirror-trailingBreak:only-child)::before {
   content: "Heading 1";
 }
 
 .easel-editor
-  .bn-block-content[data-content-type="heading"][data-level="2"]
+  .bn-editor.ProseMirror-focused
+  .bn-block-content[data-is-empty-and-focused][data-content-type="heading"][data-level="2"]
   .bn-inline-content:has(> .ProseMirror-trailingBreak:only-child)::before {
   content: "Heading 2";
 }
 
 .easel-editor
-  .bn-block-content[data-content-type="heading"][data-level="3"]
+  .bn-editor.ProseMirror-focused
+  .bn-block-content[data-is-empty-and-focused][data-content-type="heading"][data-level="3"]
   .bn-inline-content:has(> .ProseMirror-trailingBreak:only-child)::before {
   content: "Heading 3";
 }
 
 .easel-editor
-  .bn-block-content[data-content-type="heading"][data-level="4"]
+  .bn-editor.ProseMirror-focused
+  .bn-block-content[data-is-empty-and-focused][data-content-type="heading"][data-level="4"]
   .bn-inline-content:has(> .ProseMirror-trailingBreak:only-child)::before {
   content: "Heading 4";
 }
@@ -1233,8 +1247,8 @@ button.easel-code-lang:hover,
 }
 
 .easel-editor .bn-thread-mark:not([data-orphan="true"]) {
-  background: rgba(255, 212, 0, 0.18);
-  border-bottom: 2px solid rgba(255, 212, 0, 0.5);
+  background: var(--comment-mark);
+  border-bottom: 2px solid var(--comment-mark-edge);
 }
 
 .easel-editor .bn-editor .ProseMirror-selectednode > *,

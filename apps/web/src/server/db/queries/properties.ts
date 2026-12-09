@@ -711,7 +711,8 @@ export async function convertProperty(
   if (existing.type === "title") throw badRequest("The title property cannot change type");
   const destructive = isDestructive(existing.type, targetType);
   const props = await propertyMap(existing.databaseId);
-  const from = props.get(propertyId)!;
+  const from = props.get(propertyId);
+  if (!from) throw notFound("Property not found");
   const core = strictPropertyType(targetType);
 
   const rows = await all<{ page_id: string; value_json: string | null }>(
@@ -944,9 +945,10 @@ export async function upsertSelectOption(input: {
   sortIndex?: number;
 }): Promise<string> {
   const now = nowIso();
+  const name = input.name?.trim();
   if (input.id) {
     const set: Record<string, unknown> = { updatedAt: now };
-    if (input.name !== undefined) set.name = input.name;
+    if (name !== undefined) set.name = name;
     if (input.color !== undefined) set.color = input.color;
     if (input.group !== undefined) set.group = input.group;
     if (input.sortIndex !== undefined) set.sortIndex = input.sortIndex;
@@ -967,9 +969,10 @@ export async function upsertSelectOption(input: {
     .values({
       id,
       propertyId: input.propertyId,
-      name: input.name ?? "",
+      name: name ?? "",
       color: input.color ?? OPTION_COLORS[existing.length % OPTION_COLORS.length]!,
-      sortIndex: input.sortIndex ?? (existing.length + 1) * 1024,
+      // After the highest existing option: deleting one can leave a gap that a count would reuse.
+      sortIndex: input.sortIndex ?? Math.max(0, ...existing.map((o) => o.sortIndex)) + 1024,
       group: input.group ?? null,
       createdAt: now,
       updatedAt: now,

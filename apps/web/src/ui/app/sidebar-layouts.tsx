@@ -876,7 +876,7 @@ function ChoiceRow({
     <button
       type="button"
       onClick={onPick}
-      className="easel-hover flex h-[30px] w-full min-w-0 items-center gap-2 rounded-[6px] px-2 text-left text-[14px] text-[var(--text-primary)] hover:bg-[var(--bg-hover)] focus-visible:bg-[var(--bg-hover)] focus-visible:outline-none"
+      className="easel-hover flex h-[30px] w-full min-w-0 items-center gap-2 rounded-[6px] px-2 text-left text-[14px] text-[var(--text-primary)] hover:bg-[var(--bg-hover)] focus-visible:bg-[var(--bg-hover)]"
     >
       <span className="flex h-5 w-5 shrink-0 items-center justify-center text-[var(--text-secondary)]">
         {icon}

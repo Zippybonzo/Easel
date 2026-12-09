@@ -12,7 +12,7 @@ import {
   SquarePen,
   X,
 } from "lucide-react";
-import { useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { ChromeState, ChromeTab } from "../../shared/ipc";
 import { api, mod } from "./state";
 
@@ -28,12 +28,35 @@ export function TitleBar({ state }: { state: ChromeState }) {
   const inbox = state.unread.inbox + state.unread.chat;
   const docked = !collapsed && state.sidebarWidth > 0;
 
+  // The cluster's own width (traffic lights, buttons, gaps, padding). On a Mac it can be wider
+  // than the sidebar's minimum, and then the divider has to sit after it, not at the sidebar.
+  const clusterRef = useRef<HTMLDivElement | null>(null);
+  const [clusterWidth, setClusterWidth] = useState(0);
+  useLayoutEffect(() => {
+    const cluster = clusterRef.current;
+    if (!cluster) return;
+    // Sum the children, not the cluster, so the minimum we set doesn't feed back into the reading.
+    const style = getComputedStyle(cluster);
+    const children = [...cluster.children] as HTMLElement[];
+    const gaps = (Number.parseFloat(style.columnGap) || 0) * Math.max(0, children.length - 1);
+    const content = children.reduce((sum, child) => sum + child.getBoundingClientRect().width, 0);
+    setClusterWidth(
+      Math.ceil(
+        content +
+          gaps +
+          Number.parseFloat(style.paddingLeft) +
+          Number.parseFloat(style.paddingRight),
+      ),
+    );
+  }, [state.platform, state.fullscreen]);
+
   return (
     <header className="titlebar" data-platform={state.platform} data-fullscreen={state.fullscreen}>
       <div
+        ref={clusterRef}
         className="titlebar-cluster"
         data-docked={docked}
-        style={{ minWidth: docked ? state.sidebarWidth : 0 }}
+        style={{ minWidth: docked ? Math.max(state.sidebarWidth, clusterWidth) : 0 }}
       >
         {/* A Mac has the app menu for settings and signing out; elsewhere there's no menu bar. */}
         {state.platform === "darwin" ? null : (
@@ -137,10 +160,27 @@ function Tabs({ state }: { state: ChromeState }) {
   const listRef = useRef<HTMLDivElement | null>(null);
   const [drag, setDrag] = useState<{ id: string; dx: number; order: string[] } | null>(null);
   const [narrow, setNarrow] = useState(false);
+  // The tab the arrow keys have moved to; the Tab key lands on it. Back to the open tab after
+  // the open tab changes.
+  const [cursor, setCursor] = useState<string | null>(null);
+  useEffect(() => setCursor(null), [state.activeTabId]);
 
   const order = drag?.order ?? state.tabs.map((t) => t.id);
   const byId = new Map(state.tabs.map((t) => [t.id, t]));
   const tabs = order.map((id) => byId.get(id)).filter((t): t is ChromeTab => !!t);
+  const focusable = cursor && tabs.some((t) => t.id === cursor) ? cursor : state.activeTabId;
+
+  /** Arrow keys move focus along the strip; Enter or Space opens the tab (TabItem). */
+  const moveFocus = (id: string, by: number) => {
+    const index = tabs.findIndex((t) => t.id === id);
+    const next = tabs[index + by];
+    if (index === -1 || !next) return;
+    setCursor(next.id);
+    const node = [...(listRef.current?.querySelectorAll<HTMLElement>(".tab") ?? [])].find(
+      (n) => n.dataset.id === next.id,
+    );
+    node?.focus();
+  };
 
   useLayoutEffect(() => {
     const list = listRef.current;
@@ -212,8 +252,10 @@ function Tabs({ state }: { state: ChromeState }) {
             tab={tab}
             active={tab.id === state.activeTabId}
             narrow={narrow}
+            focusable={tab.id === focusable}
             dragX={drag?.id === tab.id ? drag.dx : null}
             onPointerDown={(e) => startDrag(e, tab.id)}
+            onMoveFocus={(by) => moveFocus(tab.id, by)}
           />
         ))}
       </div>
@@ -234,20 +276,24 @@ function TabItem({
   tab,
   active,
   narrow,
+  focusable,
   dragX,
   onPointerDown,
+  onMoveFocus,
 }: {
   tab: ChromeTab;
   active: boolean;
   narrow: boolean;
+  focusable: boolean;
   dragX: number | null;
   onPointerDown: (e: React.PointerEvent) => void;
+  onMoveFocus: (by: number) => void;
 }) {
   const send = api();
   return (
     <div
       role="tab"
-      tabIndex={active ? 0 : -1}
+      tabIndex={focusable ? 0 : -1}
       aria-selected={active}
       className="tab"
       data-id={tab.id}
@@ -268,7 +314,26 @@ function TabItem({
         send.tabMenu(tab.id);
       }}
       onKeyDown={(e) => {
-        if (e.key === "Delete" || e.key === "Backspace") send.closeTab(tab.id);
+        // Keys from the tab's own close button belong to that button.
+        if (e.target !== e.currentTarget) return;
+        switch (e.key) {
+          case "Enter":
+          case " ":
+            e.preventDefault();
+            send.activateTab(tab.id);
+            break;
+          case "ArrowLeft":
+            e.preventDefault();
+            onMoveFocus(-1);
+            break;
+          case "ArrowRight":
+            e.preventDefault();
+            onMoveFocus(1);
+            break;
+          case "Delete":
+            send.closeTab(tab.id);
+            break;
+        }
       }}
     >
       <span className="tab-icon">

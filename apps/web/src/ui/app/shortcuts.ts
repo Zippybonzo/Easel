@@ -73,8 +73,10 @@ export function hasShortcut(workspaceId: string, databaseId: string, templateId:
   return read(workspaceId).some((s) => s.databaseId === databaseId && s.templateId === templateId);
 }
 
+/** False when the shortcut already exists or the list is full (nothing is written then). */
 export function addShortcut(workspaceId: string, shortcut: Omit<Shortcut, "id">): boolean {
   const list = read(workspaceId);
+  if (list.length >= MAX_SHORTCUTS) return false;
   if (
     list.some((s) => s.databaseId === shortcut.databaseId && s.templateId === shortcut.templateId)
   )

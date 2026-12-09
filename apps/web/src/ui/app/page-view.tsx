@@ -6,6 +6,7 @@ import { oneLine, splitTitlePaste } from "@/editor/paste-lines";
 import { cn } from "@/lib/cn";
 import { coverImageUrl } from "@/lib/cover-url";
 import { api, apiPatch } from "@/lib/fetcher";
+import { leadingEmoji } from "@/lib/leading-emoji";
 import { useImageReady } from "@/lib/motion";
 import {
   DEFAULT_PAGE_STYLE,
@@ -554,9 +555,14 @@ export function PageView({
   // leaving it then never asks for it to be discarded. See ./discard-on-leave.ts.
   const touchedRef = useRef(false);
   const firstLineRef = useRef(page.firstLine ?? "");
+  // A leading emoji moves to the icon at most once per visit (see commitLeadingEmoji).
+  const movedEmojiRef = useRef(false);
+  const composingRef = useRef(false);
+  const commitEmojiRef = useRef<() => void>(() => {});
   useEffect(() => {
     touchedRef.current = false;
     firstLineRef.current = page.firstLine ?? "";
+    movedEmojiRef.current = false;
   }, [page.id]);
 
   const showTitle = useCallback(
@@ -679,6 +685,8 @@ export function PageView({
         async (next, { keepalive }) => {
           await api(`/api/pages/${page.id}`, { method: "PATCH", json: { title: next }, keepalive });
           emitPageMeta({ id: page.id, title: next });
+          // A save with the input out of focus is a commit too; while it has focus, blur is.
+          if (!keepalive && document.activeElement !== titleRef.current) commitEmojiRef.current();
         },
         500,
         () => toastRef.current("Couldn’t save the title", { tone: "error" }),
@@ -813,6 +821,38 @@ export function PageView({
     setCover(next);
     void patch({ cover: next });
   };
+
+  // Undo puts the emoji back at the start of the title as it is now, so edits made since the move
+  // survive. The toast's closure is from the move, so the live textarea is read, not `title`.
+  const undoLeadingEmoji = (emoji: string) => {
+    const current = titleRef.current?.value ?? title;
+    const restored = current.trim() ? `${emoji} ${current}` : emoji;
+    setIcon(null);
+    setTitle(restored);
+    saveTitle(restored);
+    showTitle(restored);
+    void patch({ icon: null });
+  };
+  // "🚀 Launch plan" on a page with no icon: the emoji becomes the icon and leaves the title.
+  // Once per visit, and only when the title is committed (blur, or a save with focus elsewhere),
+  // never mid-composition and never on a read-only page.
+  const commitLeadingEmoji = () => {
+    const el = titleRef.current;
+    if (!el || !editable || icon || movedEmojiRef.current || composingRef.current) return;
+    const split = leadingEmoji(el.value);
+    if (!split) return;
+    movedEmojiRef.current = true;
+    const nextIcon: PageIconValue = { type: "emoji", emoji: split.emoji };
+    setIcon(nextIcon);
+    setTitle(split.rest);
+    saveTitle(split.rest);
+    showTitle(split.rest);
+    void patch({ icon: nextIcon });
+    toast(`Moved ${split.emoji} to the page icon`, {
+      action: { label: "Undo", onClick: () => undoLeadingEmoji(split.emoji) },
+    });
+  };
+  commitEmojiRef.current = commitLeadingEmoji;
 
   const position = draftPosition ?? cover?.position ?? 50;
   const coverImage = coverImageUrl(cover);
@@ -1235,6 +1275,13 @@ export function PageView({
         saveTitle(e.target.value);
         showTitle(e.target.value);
       }}
+      onCompositionStart={() => {
+        composingRef.current = true;
+      }}
+      onCompositionEnd={() => {
+        composingRef.current = false;
+      }}
+      onBlur={() => commitLeadingEmoji()}
       onKeyDown={(e) => {
         if (e.nativeEvent.isComposing) return;
         const plain = !e.shiftKey && !e.altKey && !e.metaKey && !e.ctrlKey;
