@@ -347,10 +347,7 @@ function MainPanel({
   const shownCount = database.properties.filter(
     (p) => visible.includes(p.id) || p.type === "title",
   ).length;
-  const filterCount = countFilters(
-    view.filter,
-    new Set(database.properties.map((p) => p.id)),
-  );
+  const filterCount = countFilters(view.filter, new Set(database.properties.map((p) => p.id)));
   const groupName = (field: "group" | "subGroup") => {
     const id = view[field]?.propertyId;
     return id ? (database.properties.find((p) => p.id === id)?.name ?? "None") : "None";

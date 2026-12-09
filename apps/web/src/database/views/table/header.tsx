@@ -464,8 +464,7 @@ function columnGeometry(
     cell,
     index: properties.findIndex((p) => p.id === cell.dataset.col),
   }));
-  const anchor =
-    cells.find((c) => c.index >= frozen) ?? cells.find((c) => c.index >= 0) ?? null;
+  const anchor = cells.find((c) => c.index >= frozen) ?? cells.find((c) => c.index >= 0) ?? null;
   if (!anchor || anchor.index < 0) return null;
   const origin = anchor.cell.getBoundingClientRect().left - rowLeft;
   const starts: number[] = [];

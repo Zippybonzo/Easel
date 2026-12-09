@@ -38,11 +38,14 @@ export function TitleBar({ state }: { state: ChromeState }) {
     // Sum the children, not the cluster, so the minimum we set doesn't feed back into the reading.
     const style = getComputedStyle(cluster);
     const children = [...cluster.children] as HTMLElement[];
-    const gaps = (parseFloat(style.columnGap) || 0) * Math.max(0, children.length - 1);
+    const gaps = (Number.parseFloat(style.columnGap) || 0) * Math.max(0, children.length - 1);
     const content = children.reduce((sum, child) => sum + child.getBoundingClientRect().width, 0);
     setClusterWidth(
       Math.ceil(
-        content + gaps + parseFloat(style.paddingLeft) + parseFloat(style.paddingRight),
+        content +
+          gaps +
+          Number.parseFloat(style.paddingLeft) +
+          Number.parseFloat(style.paddingRight),
       ),
     );
   }, [state.platform, state.fullscreen]);
