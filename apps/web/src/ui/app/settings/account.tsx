@@ -3,6 +3,7 @@
 import { clearOfflineDocs } from "@/editor/collab/offline-store";
 import { apiPost } from "@/lib/fetcher";
 import { Button } from "@/ui/button";
+import { clearChatDrafts } from "@/ui/chat/drafts-storage";
 import { forgetPushHere } from "@/ui/chat/notifications";
 import { useConfirm } from "@/ui/confirm";
 import { Select } from "@/ui/inputs";
@@ -131,6 +132,7 @@ export function AccountSettings({
                   await apiPost("/api/auth/logout");
                 } catch {}
                 await clearOfflineDocs().catch(() => {});
+                clearChatDrafts();
                 window.location.assign("/login");
               }}
             >

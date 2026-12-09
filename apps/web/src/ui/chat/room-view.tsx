@@ -559,15 +559,6 @@ export function RoomView({ roomId, focusId }: { roomId: string; focusId?: string
               ping: replyPing,
             }
           : null;
-      // Viewing an old window drops live messages, so a new one would land under a gap: go to the
-      // present first.
-      if (!retryId && hasNewerRef.current) {
-        try {
-          await jumpToPresent();
-        } catch {
-          // Sent below regardless; the gap stays until the next reload.
-        }
-      }
       const optimistic: Row = {
         id,
         roomId,
@@ -586,6 +577,10 @@ export function RoomView({ roomId, focusId }: { roomId: string; focusId?: string
         fresh: true,
       };
       setRows((prev) => [...prev.filter((r) => r.id !== id), optimistic]);
+      // Viewing an old window drops live messages, so a new one would land under a gap: go to the
+      // present. Not awaited: the optimistic row is already in view (jumpToPresent keeps pending and
+      // failed rows), and the POST below shouldn't wait on the GET.
+      if (!retryId && hasNewerRef.current) void jumpToPresent().catch(() => {});
       setReplyTo(null);
       setAtBottom(true);
       requestAnimationFrame(() => scrollToBottom(true));

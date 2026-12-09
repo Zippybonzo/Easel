@@ -38,6 +38,7 @@ import {
 } from "react";
 import { AgentBadge, AuthorAvatar } from "./bits";
 import { CustomEmoji } from "./body";
+import { type Draft, draftKey, drafts } from "./drafts-storage";
 import { loadCustomEmoji } from "./emoji";
 import { GifPicker } from "./gif-picker";
 import { isComposingKey } from "./keys";
@@ -85,12 +86,6 @@ async function imageSize(file: File): Promise<{ width: number; height: number }>
 /** The images among some files (a paste, a drop, the picker). */
 export const imagesIn = (files: Iterable<File> | ArrayLike<File>): File[] =>
   Array.from(files).filter((f) => IMAGE_TYPES.has(f.type));
-
-type Draft = { text: string; pairs: MentionPair[] };
-
-/** Unsent words survive switching rooms, and reloads (this browser), so they're kept in memory and in localStorage. */
-const drafts = new Map<string, Draft>();
-const draftKey = (roomId: string) => `easel:chat-draft:${roomId}`;
 
 function readStoredDraft(roomId: string): Draft | undefined {
   try {
@@ -367,7 +362,8 @@ export const Composer = forwardRef<
   handle,
 ) {
   const chat = useChat();
-  const saved = drafts.get(room.id) ?? readStoredDraft(room.id);
+  // Read once per mount (the composer is keyed by room), not on every render.
+  const [saved] = useState(() => drafts.get(room.id) ?? readStoredDraft(room.id));
   const [text, setText] = useState(saved?.text ?? "");
   const pairs = useRef<MentionPair[]>(saved?.pairs ?? []);
   // A pending write to localStorage, so typing doesn't write on every key.

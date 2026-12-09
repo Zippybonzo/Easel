@@ -172,7 +172,8 @@ export class MainWindow implements TabHost {
    * Shows last session's tabs at once (their pictures stand in until each page is ready) and
    * checks the session alongside, rather than making everyone wait on the network first.
    * A server that doesn't answer like Easel right now (a proxy's error page, a restart) is
-   * treated as unreachable: the tabs stay, and a server that was Easel never signs anyone out.
+   * treated as unreachable when there are tabs to keep: the tabs stay, and a server that was Easel
+   * never signs anyone out. With no tabs to keep, that answer goes to sign-in.
    */
   async boot(): Promise<void> {
     const server = settings().get("server");
@@ -193,9 +194,10 @@ export class MainWindow implements TabHost {
         this.restoreTabs();
         this.setPhase("app");
       }
-    } else if (who.kind === "unreachable" || who.kind === "not-easel") {
-      // Offline or not answering: keep the tabs; each draws "Can't reach" with a retry until the
-      // server's back.
+    } else if (who.kind === "unreachable" || (who.kind === "not-easel" && savedTabs.length)) {
+      // Offline, or not answering (a proxy or SSO page) with tabs to keep: keep them; each draws
+      // "Can't reach" with a retry until the server's back. With no saved tabs, a not-Easel answer
+      // goes to sign-in as before, rather than an empty app with no user.
       if (this.phase !== "app") {
         this.restoreTabs();
         this.setPhase("app");
