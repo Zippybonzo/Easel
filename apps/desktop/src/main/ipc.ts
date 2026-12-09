@@ -10,6 +10,7 @@ import { CHROME_CHANNELS } from "../shared/ipc";
 import { spotlightSupported } from "./spotlight";
 import { settings } from "./store";
 import type { Tab } from "./tabs";
+import { checkForUpdates, downloadUpdate, installUpdate } from "./updater";
 import type { MainWindow } from "./window";
 
 const COMMANDS = new Set<DesktopCommand["type"]>([
@@ -61,6 +62,8 @@ export function registerIpc(main: () => MainWindow | null, actions: { signOut: (
   handle(CHROME_CHANNELS.forgetServer, (w, url) => w.forgetServer(text(url, 2048)));
   handle(CHROME_CHANNELS.clearServer, (w) => w.clearServer());
 
+  on(CHROME_CHANNELS.installUpdate, () => installUpdate());
+  on(CHROME_CHANNELS.downloadUpdate, () => downloadUpdate());
   on(CHROME_CHANNELS.newTab, (w) => w.newTab());
   on(CHROME_CHANNELS.closeTab, (w, id) => w.closeTab(text(id, 64)));
   on(CHROME_CHANNELS.activateTab, (w, id) => w.activate(text(id, 64)));
@@ -105,6 +108,7 @@ export function registerIpc(main: () => MainWindow | null, actions: { signOut: (
       { type: "separator" },
       { label: "Settings", click: () => w.command({ type: "settings" }) },
       { label: "Keyboard shortcuts", click: () => w.command({ type: "shortcuts" }) },
+      { label: "Check for Updates…", click: () => checkForUpdates() },
       {
         label: "Keep running in the background",
         type: "checkbox",

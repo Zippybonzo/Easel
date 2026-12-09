@@ -162,5 +162,33 @@ these secrets exist:
 Without a certificate, macOS builds are signed ad hoc (Apple silicon won't run an app with no
 signature at all, and calls it "damaged"). macOS still doesn't know who made them, so the first
 time you open one, choose **Open Anyway** under System Settings → Privacy & Security, or clear the
-download flag with `xattr -dr com.apple.quarantine /Applications/Easel.app`. There's no
-auto-update yet.
+download flag with `xattr -dr com.apple.quarantine /Applications/Easel.app`.
+
+### Updates
+
+The app updates itself from the newest GitHub release (`src/main/updater.ts`, using
+`electron-updater`). It checks 10 seconds after launch, every four hours, and when you choose
+**Check for Updates…** (the Easel menu on a Mac, Help on the other platforms, or the ☰ menu
+on Windows and Linux).
+
+- **Windows, Linux AppImage:** the update downloads in the background. When it's ready, the title
+  bar shows **Update ready · Restart**; the update installs on restart, or on quit if you don't
+  restart. A `.deb` install goes through electron-updater's package updater, which is untested
+  here; if an update fails, the error is logged and nothing is shown.
+- **macOS, signed with a Developer ID:** the same as Windows (Squirrel.Mac installs the update).
+- **macOS, ad-hoc signed (no `CSC_LINK`):** Squirrel.Mac can't install into an app that isn't
+  signed by a Developer ID, so the app doesn't download anything. The title bar shows **Update
+  available · Download**, which opens the release page. CI marks these builds with
+  `easelUnsignedMac` in `package.json` (`-c.extraMetadata.easelUnsignedMac=true`).
+
+Errors such as no connection, or no release published yet, are logged and not shown, except for a
+check you asked for. Updates are never checked in `pnpm dev:desktop`. Set `EASEL_DISABLE_UPDATES=1`
+to turn them off.
+
+The feed is `publish: generic` pointing at `…/releases/latest/download`, so GitHub serves the
+`latest*.yml` and blockmap files from the newest release. Installed copies only update to releases
+published with them, so the first updatable build is the next one after 0.1.0.
+
+To release: bump `version` in `apps/desktop/package.json`, merge, and push a tag
+`desktop-v<version>` matching it. The release job publishes every installer and its update
+metadata.

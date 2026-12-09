@@ -100,7 +100,32 @@ export function TitleBar({ state }: { state: ChromeState }) {
       </div>
 
       <Tabs state={state} />
+      <UpdatePill update={state.update} />
     </header>
+  );
+}
+
+/**
+ * "Update ready · Restart" once an update is downloaded, or "Update available · Download" for
+ * builds that can't install one themselves. Nothing otherwise.
+ */
+function UpdatePill({ update }: { update: ChromeState["update"] }) {
+  const send = api();
+  if (update.kind === "idle") return null;
+  const ready = update.kind === "ready";
+  return (
+    <div className="update-pill" role="status">
+      <span className="update-pill-text">{ready ? "Update ready" : "Update available"}</span>
+      <span className="update-pill-dot" aria-hidden="true" />
+      <button
+        type="button"
+        className="update-pill-action"
+        title={ready ? `Restart to install Easel ${update.version}` : `Get Easel ${update.version}`}
+        onClick={() => (ready ? send.installUpdate() : send.downloadUpdate())}
+      >
+        {ready ? "Restart" : "Download"}
+      </button>
+    </div>
   );
 }
 

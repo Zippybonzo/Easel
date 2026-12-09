@@ -213,6 +213,47 @@ button {
   pointer-events: none;
 }
 
+/* Update pill: a quiet Notion-style chip at the bar's right end, only while there's an update. */
+.update-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+  height: 24px;
+  margin: auto 0 auto 8px;
+  padding: 0 3px 0 10px;
+  border-radius: 999px;
+  background: var(--paper);
+  box-shadow: inset 0 0 0 1px var(--border-strong);
+  color: var(--text-2);
+  font-size: 12px;
+  line-height: 1;
+  white-space: nowrap;
+  -webkit-app-region: no-drag;
+}
+
+.update-pill-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+
+.update-pill-action {
+  height: 18px;
+  padding: 0 8px;
+  border-radius: 999px;
+  background: var(--hover);
+  color: var(--text);
+  font: inherit;
+  font-weight: 600;
+  transition: background 80ms;
+}
+
+.update-pill-action:hover {
+  background: var(--active);
+}
+
 :root:not([data-focused="true"]) .titlebar .bar-button,
 :root:not([data-focused="true"]) .tab {
   opacity: 0.72;

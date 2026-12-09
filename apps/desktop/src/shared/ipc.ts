@@ -53,7 +53,17 @@ export type ChromeState = {
   /** The window's sidebar has drawn itself; until then the chrome draws its place. */
   sidebarReady: boolean;
   unread: { inbox: number; chat: number };
+  update: UpdateState;
 };
+
+/**
+ * What the title bar shows about updates: nothing, an update to download from the release page
+ * (unsigned macOS builds), or one that's downloaded and waits for a restart.
+ */
+export type UpdateState =
+  | { kind: "idle" }
+  | { kind: "available"; version: string }
+  | { kind: "ready"; version: string };
 
 export type SignInError = { title: string; message: string };
 export type Result<T extends object = object> =
@@ -85,6 +95,10 @@ export interface ChromeApi {
   /** Sends a command to the page in the active tab. */
   command(command: DesktopCommand): void;
   appMenu(x: number, y: number): void;
+  /** Restarts into a downloaded update. */
+  installUpdate(): void;
+  /** Opens the release page, for builds that can't install updates themselves. */
+  downloadUpdate(): void;
 }
 
 export const CHROME_CHANNELS = {
@@ -106,6 +120,8 @@ export const CHROME_CHANNELS = {
   forward: "easel:chrome:forward",
   command: "easel:chrome:command",
   appMenu: "easel:chrome:app-menu",
+  installUpdate: "easel:chrome:install-update",
+  downloadUpdate: "easel:chrome:download-update",
 } as const;
 
 /** The title bar's height; tabs' pages start below it. */

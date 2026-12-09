@@ -5,6 +5,7 @@ import { beforeReady, setupSessions } from "./session";
 import { pageFromActivity } from "./spotlight-items";
 import { settings } from "./store";
 import { createTray } from "./tray";
+import { checkForUpdates, startUpdates } from "./updater";
 import { MainWindow } from "./window";
 
 // A separate profile (tests, or a second account side by side): EASEL_USER_DATA=/some/dir.
@@ -53,8 +54,12 @@ if (!app.requestSingleInstanceLock()) {
     setupSessions();
     const signOut = () => void main?.signOut();
     registerIpc(() => main, { signOut });
-    Menu.setApplicationMenu(buildMenu(() => main, signOut));
+    Menu.setApplicationMenu(buildMenu(() => main, signOut, checkForUpdates));
     openWindow();
+    startUpdates({
+      parent: () => main?.win ?? null,
+      changed: () => main?.queueBroadcast(),
+    });
     if (process.platform !== "darwin")
       tray = createTray({
         open: () => (main ? main.show() : openWindow()),

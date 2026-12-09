@@ -24,6 +24,7 @@ import { SpotlightIndex } from "./spotlight";
 import { pageIdFromPath } from "./spotlight-items";
 import { settings } from "./store";
 import { THEME_BACKGROUND, Tab, type TabHost, newTabId } from "./tabs";
+import { currentUpdate } from "./updater";
 import { moveId, neighbourAfterClose, parseDeepLink, parseServerInput, safePath } from "./urls";
 
 /** The title bar's own colour, per theme: Notion's warm grey, a step off the page. */
@@ -1114,6 +1115,7 @@ export class MainWindow implements TabHost {
             sidebarReady: true,
           }),
       unread: { inbox: unread.inbox, chat: unread.chatMentions },
+      update: currentUpdate(),
     };
   }
 

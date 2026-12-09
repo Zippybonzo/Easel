@@ -33,6 +33,8 @@ const api: ChromeApi = {
   forward: send(CHROME_CHANNELS.forward),
   command: send(CHROME_CHANNELS.command),
   appMenu: send(CHROME_CHANNELS.appMenu),
+  installUpdate: send(CHROME_CHANNELS.installUpdate),
+  downloadUpdate: send(CHROME_CHANNELS.downloadUpdate),
 };
 
 contextBridge.exposeInMainWorld("easelChrome", api);
