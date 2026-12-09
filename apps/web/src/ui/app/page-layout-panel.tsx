@@ -918,7 +918,7 @@ export function PageLayoutPanel({
           <button
             type="button"
             onClick={() => void matchCover()}
-            className="easel-hover mt-1 rounded-[4px] px-1.5 py-0.5 text-[12px] text-[var(--accent)] hover:bg-[var(--bg-hover)]"
+            className="easel-hover mt-1 rounded-[4px] px-1.5 py-0.5 text-[12px] text-[var(--accent-text)] hover:bg-[var(--bg-hover)]"
           >
             Match cover
           </button>

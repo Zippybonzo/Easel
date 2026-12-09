@@ -242,7 +242,9 @@ export async function bulkWriteRows(input: {
   for (const [pageId, patch] of patches) {
     const out: Patch = {};
     for (const [propertyId, raw] of Object.entries(patch)) {
-      const prop = props.get(propertyId)!;
+      // A stale tab can still write to a property that was deleted since it loaded.
+      const prop = props.get(propertyId);
+      if (!prop) continue;
       if (DEFERRED_TYPES.has(prop.type)) {
         deferred.set(pageId, { ...(deferred.get(pageId) ?? {}), [propertyId]: raw });
         continue;
@@ -290,7 +292,8 @@ export async function bulkWriteRows(input: {
     let title: string | undefined;
 
     for (const [propertyId, value] of Object.entries(patch)) {
-      const prop = props.get(propertyId)!;
+      const prop = props.get(propertyId);
+      if (!prop) continue;
       const core = propertyType(prop.type);
       const options = [...(prop.options ?? []), ...(createdOptions.get(prop.id) ?? [])];
       const s = core.serialise(value as any, prop.config, { ...lookup, options });

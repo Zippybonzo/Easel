@@ -356,8 +356,8 @@ function NewRowButton({ store }: { store: DatabaseStore }) {
     );
     if (existing) {
       removeShortcut(workspace.id, existing.id);
-    } else {
-      addShortcut(workspace.id, { label, databaseId, templateId });
+    } else if (!addShortcut(workspace.id, { label, databaseId, templateId })) {
+      toast("Sidebar shortcuts are full — remove one to add another", { tone: "warning" });
     }
   };
 

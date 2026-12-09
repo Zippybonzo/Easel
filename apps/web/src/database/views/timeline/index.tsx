@@ -1127,9 +1127,10 @@ export function TimelineView({ store }: { store: DatabaseStore }) {
                   {edges.map((edge) => {
                     const a = geometryOf(edge.from);
                     const b = geometryOf(edge.to);
-                    const ia = rowIndex.get(edge.from)!.index;
-                    const ib = rowIndex.get(edge.to)!.index;
-                    if (!a || !b) return null;
+                    const ia = rowIndex.get(edge.from)?.index;
+                    const ib = rowIndex.get(edge.to)?.index;
+                    // An endpoint that is not rendered (filtered out, or deleted) has no line.
+                    if (!a || !b || ia === undefined || ib === undefined) return null;
                     const late = a.span.end > b.span.start + 1e-6;
                     return (
                       <path

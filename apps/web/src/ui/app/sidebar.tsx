@@ -1940,7 +1940,9 @@ function NavBody({
   return (
     <>
       <span className="flex h-5 w-5 shrink-0 items-center justify-center">{icon}</span>
-      <span className="min-w-0 flex-1 truncate">{label}</span>
+      <span className="min-w-0 flex-1 truncate" title={label}>
+        {label}
+      </span>
       {badge ? (
         <span className="flex h-[18px] min-w-[18px] shrink-0 items-center justify-center rounded-full bg-[var(--danger-fill)] px-1 text-[11px] font-semibold leading-none tabular-nums text-white">
           {badge > 99 ? "99+" : badge}
@@ -2088,7 +2090,9 @@ function CreateRowButton({
       <span className="flex h-5 w-5 shrink-0 items-center justify-center text-[var(--text-tertiary)]">
         <Plus size={15} />
       </span>
-      <span className="truncate text-[14px]">{label}</span>
+      <span className="truncate text-[14px]" title={label}>
+        {label}
+      </span>
     </button>
   );
 }
@@ -2233,7 +2237,9 @@ function SidebarRow({
       onClick={onClick}
     >
       <span className="flex h-5 w-5 shrink-0 items-center justify-center">{icon}</span>
-      <span className="flex-1 truncate text-left">{label}</span>
+      <span className="flex-1 truncate text-left" title={label}>
+        {label}
+      </span>
     </button>
   );
 }
@@ -2866,7 +2872,9 @@ function TeamspaceRow({
                   active ? "text-[var(--text-primary)]" : "text-[var(--sidebar-text)]",
                 )}
               >
-                <span className="truncate text-[14px] font-medium">{ts.name}</span>
+                <span className="truncate text-[14px] font-medium" title={ts.name}>
+                  {ts.name}
+                </span>
                 {locked ? (
                   <Tooltip label={`${accessLabel(ts.access)} teamspace · ${members}`}>
                     <span

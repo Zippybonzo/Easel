@@ -274,7 +274,7 @@ function ToastItem({
       {toast.action ? (
         <button
           type="button"
-          className="easel-hover shrink-0 rounded-[6px] px-2 py-0.5 font-medium text-[var(--accent)] hover:bg-[var(--bg-hover)]"
+          className="easel-hover shrink-0 rounded-[6px] px-2 py-0.5 font-medium text-[var(--accent-text)] hover:bg-[var(--bg-hover)]"
           onClick={() => {
             toast.action!.onClick();
             onDismiss();

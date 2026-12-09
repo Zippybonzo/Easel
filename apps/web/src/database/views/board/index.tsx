@@ -894,10 +894,10 @@ function calculationOf(
 ): { aggregation: AggregationId; property: PropertyDTO | null } | null {
   const options = view?.options;
   if (!options) return null;
-  const [entry] = Object.entries(options.aggregations ?? {});
-  if (entry) {
-    const property = properties.find((p) => p.id === entry[0]);
-    if (property) return { aggregation: entry[1], property };
+  // Skips calculations on deleted properties, so the first live one is still shown.
+  for (const [id, aggregation] of Object.entries(options.aggregations ?? {})) {
+    const property = properties.find((p) => p.id === id);
+    if (property) return { aggregation, property };
   }
   if (options.aggregation && options.aggregation !== "none")
     return { aggregation: options.aggregation, property: null };

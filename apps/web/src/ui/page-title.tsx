@@ -1,5 +1,5 @@
 import { cn } from "@/lib/cn";
-import { pageTitle } from "@/lib/page-title";
+import { pageTitle, pageTitleText } from "@/lib/page-title";
 
 /**
  * A page's name wherever pages are listed. An untitled page with content shows its first line,

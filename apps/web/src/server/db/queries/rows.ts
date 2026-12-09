@@ -250,7 +250,8 @@ async function queryRowsUnmarked(options: QueryOptions): Promise<QueryResult> {
   const limit = Math.min(options.limit ?? 50, MAX_CANDIDATES);
   const offset = options.cursor ? Number(atob(options.cursor)) || 0 : 0;
   const sorts = (options.sorts ?? []).filter((s) => props.has(s.property));
-  const grouped = !!options.groupBy;
+  // A group on a deleted property would show a headerless "All" section, so it is ignored.
+  const grouped = !!options.groupBy && props.has(options.groupBy.propertyId);
   const aggSpecs = options.aggregations ?? {};
   const aggPropIds = Object.entries(aggSpecs)
     .filter(([id, agg]) => props.has(id) && agg !== "none")
@@ -473,7 +474,7 @@ async function queryRowsUnmarked(options: QueryOptions): Promise<QueryResult> {
   const fullById = new Map(full.map((r) => [r.id, r]));
   for (const g of groups) {
     g.rows = (g.rows ?? []).map((r) => fullById.get(r.id) ?? r);
-    if (options.subGroupBy)
+    if (options.subGroupBy && props.has(options.subGroupBy.propertyId))
       g.subGroups = groupRowsWithHidden(g.rows, options.subGroupBy, props, lookup).groups;
   }
   return {

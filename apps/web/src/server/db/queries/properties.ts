@@ -711,7 +711,8 @@ export async function convertProperty(
   if (existing.type === "title") throw badRequest("The title property cannot change type");
   const destructive = isDestructive(existing.type, targetType);
   const props = await propertyMap(existing.databaseId);
-  const from = props.get(propertyId)!;
+  const from = props.get(propertyId);
+  if (!from) throw notFound("Property not found");
   const core = strictPropertyType(targetType);
 
   const rows = await all<{ page_id: string; value_json: string | null }>(
