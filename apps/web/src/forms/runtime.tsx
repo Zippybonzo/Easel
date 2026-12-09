@@ -10,7 +10,6 @@ import { ArrowLeft, ArrowRight, Check } from "@/ui/icons";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { QuestionInput } from "./inputs";
 import { applyOverride } from "./overrides";
-import { type TurnstileHandle, TurnstileWidget } from "./turnstile";
 import {
   type Conditional,
   type FormSection,
@@ -23,6 +22,7 @@ import {
   resolveNext,
   splitSections,
 } from "./sections";
+import { type TurnstileHandle, TurnstileWidget } from "./turnstile";
 
 export type FormPayload = {
   viewId: string;

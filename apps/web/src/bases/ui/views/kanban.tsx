@@ -8,7 +8,7 @@ import { EmptyState } from "@/ui/empty-state";
 import { Plus } from "@/ui/icons";
 import { Select } from "@/ui/inputs";
 import { useToast } from "@/ui/toast";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import type {
   BaseField,
   BaseTable,
@@ -56,6 +56,9 @@ export function KanbanView({
   const [columns, setColumns] = useState<Column[]>([]);
   const [dragging, setDragging] = useState<number | null>(null);
   const [over, setOver] = useState<string | null | undefined>(undefined);
+  // Moves in flight: the window emits for each optimistic write, so reloads wait for them.
+  const inFlight = useRef(0);
+  const version = useSyncExternalStore(win.subscribe, win.getVersion, win.getVersion);
 
   const keys: (string | null)[] = stack
     ? [null, ...(stack.config.options ?? []).map((o) => o.id)]
@@ -101,8 +104,8 @@ export function KanbanView({
   }, [JSON.stringify(keys), fetchColumn]);
 
   useEffect(() => {
-    void load();
-  }, [load, win.version === 0 ? 0 : win]);
+    if (inFlight.current === 0) void load();
+  }, [load, version]);
 
   if (!stack)
     return (
@@ -142,7 +145,14 @@ export function KanbanView({
       ),
     );
     win.patch(id, { [stack.id]: to });
-    await actions.setCells([{ id, cells: { [stack.id]: to } }]);
+    inFlight.current++;
+    try {
+      await actions.setCells([{ id, cells: { [stack.id]: to } }]);
+    } finally {
+      inFlight.current--;
+      // Reload from the server either way: when the save was reverted, the card goes back to its column.
+      void load();
+    }
   };
 
   return (

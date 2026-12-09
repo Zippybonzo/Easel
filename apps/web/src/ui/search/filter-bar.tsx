@@ -147,6 +147,11 @@ export function FilterBar({
   const onRowKeyDown = (e: React.KeyboardEvent<HTMLElement>) => {
     if (e.altKey || e.metaKey || e.ctrlKey) return;
     const row = e.currentTarget;
+    // A menu or popover opened from this row bubbles its keys here (React follows portals), so
+    // its arrows and Escape belong to it. A popup that holds the whole row, such as a dialog
+    // around the search, does not count.
+    const popup = (e.target as Element).closest?.('[role="menu"],[role="dialog"],[role="listbox"]');
+    if (popup && !popup.contains(row)) return;
     const buttons = [
       ...row.querySelectorAll<HTMLElement>("button:not([disabled]), [role='tab']"),
     ].filter((el, i, list) => list.indexOf(el) === i);

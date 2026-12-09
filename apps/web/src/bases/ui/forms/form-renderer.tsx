@@ -33,7 +33,7 @@ function displayOf(value: unknown, percent: boolean): string {
 }
 
 /** The value the typed text stands for: null when empty, the raw text while it does not parse. */
-function valueOf(text: string, percent: boolean): unknown {
+function valueOfText(text: string, percent: boolean): unknown {
   if (text === "") return null;
   const n = parseNumberText(text);
   if (n === null) return text;
@@ -59,7 +59,7 @@ function NumericInput({
   // The value changed from outside the field (a reset, a prefill): show it unless the text already means it.
   if (value !== seen) {
     setSeen(value);
-    if (valueOf(text, percent) !== value) setText(displayOf(value, percent));
+    if (valueOfText(text, percent) !== value) setText(displayOf(value, percent));
   }
   return (
     <Input
@@ -69,7 +69,7 @@ function NumericInput({
       onChange={(e) => {
         const next = e.target.value;
         setText(next);
-        onChange(valueOf(next, percent));
+        onChange(valueOfText(next, percent));
       }}
     />
   );

@@ -120,6 +120,9 @@ export function Grid(props: GridProps) {
   const rowHeight = ROW_HEIGHTS[config.rowHeight ?? "short"];
   const wrap = (config.rowHeight ?? "short") !== "short";
   const scrollRef = useRef<HTMLDivElement>(null);
+  // Ends the cell drag or marquee in progress: its timer and window listeners go with it.
+  const dragStop = useRef<(() => void) | null>(null);
+  useEffect(() => () => dragStop.current?.(), []);
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
   const [active, setActive] = useState<Cell | null>(null);
   const [anchor, setAnchor] = useState<Cell | null>(null);
@@ -237,6 +240,21 @@ export function Grid(props: GridProps) {
       ? { recordId: activeRecord.id, fieldId: activeField.id }
       : null;
 
+  // An edit belongs to the record it started on. When a remote delete or reorder moves that
+  // record off the active row, the edit is dropped rather than saved onto whoever is there now.
+  const editRecordId = useRef<number | null>(null);
+  useEffect(() => {
+    if (!editing) {
+      editRecordId.current = null;
+      return;
+    }
+    if (editRecordId.current === null) {
+      editRecordId.current = activeRecord?.id ?? null;
+      return;
+    }
+    if (activeRecord?.id !== editRecordId.current) setEditing(null);
+  }, [editing, activeRecord?.id]);
+
   // Share where we are with the room: table and view, the selected cell, selected rows.
   useEffect(() => {
     patchCursor(props.room, {
@@ -296,6 +314,15 @@ export function Grid(props: GridProps) {
       void actions.setCells([{ id: record.id, cells: { [field.id]: value } }]);
     },
     [actions],
+  );
+
+  /** A typed value goes to the record the edit started on, never to a record that moved into its row. */
+  const commitFromRow = useCallback(
+    (record: RecordDTO, field: BaseField, value: unknown) => {
+      if (editing && editRecordId.current !== null && record.id !== editRecordId.current) return;
+      commit(record, field, value);
+    },
+    [commit, editing],
   );
 
   const exitEditor = useCallback(
@@ -731,6 +758,7 @@ export function Grid(props: GridProps) {
     }
     setActive({ row, col });
     setAnchor(null);
+    dragStop.current?.();
     let last = { row, col };
     let lastPoint = { x: e.clientX, y: e.clientY };
     const tick = setInterval(() => {
@@ -745,13 +773,17 @@ export function Grid(props: GridProps) {
     const move = (ev: PointerEvent) => {
       lastPoint = { x: ev.clientX, y: ev.clientY };
     };
-    const up = () => {
+    const stop = () => {
       clearInterval(tick);
       window.removeEventListener("pointermove", move);
-      window.removeEventListener("pointerup", up);
+      window.removeEventListener("pointerup", stop);
+      window.removeEventListener("pointercancel", stop);
+      dragStop.current = null;
     };
     window.addEventListener("pointermove", move);
-    window.addEventListener("pointerup", up);
+    window.addEventListener("pointerup", stop);
+    window.addEventListener("pointercancel", stop);
+    dragStop.current = stop;
   };
 
   /** Rows between two positions, loading any that scrolled past unseen. */
@@ -784,6 +816,7 @@ export function Grid(props: GridProps) {
     };
     const additive = e.metaKey || e.ctrlKey || e.shiftKey;
     const base = additive ? selection : emptySelection();
+    dragStop.current?.();
     const startHit = pointToCell(e.clientX, e.clientY);
     let moved = false;
     let point = { x: e.clientX, y: e.clientY };
@@ -818,10 +851,15 @@ export function Grid(props: GridProps) {
       point = { x: ev.clientX, y: ev.clientY };
       update();
     };
-    const up = () => {
+    const stop = () => {
       clearInterval(tick);
       window.removeEventListener("pointermove", move);
       window.removeEventListener("pointerup", up);
+      window.removeEventListener("pointercancel", up);
+      dragStop.current = null;
+    };
+    const up = () => {
+      stop();
       setMarquee(null);
       if (!moved && startHit.row !== null && startHit.col === -1) {
         // A plain click in the gutter toggles that row; shift-click selects a range.
@@ -839,6 +877,8 @@ export function Grid(props: GridProps) {
     };
     window.addEventListener("pointermove", move);
     window.addEventListener("pointerup", up);
+    window.addEventListener("pointercancel", up);
+    dragStop.current = stop;
   };
 
   const toggleRow = (id: number) => {
@@ -1084,7 +1124,7 @@ export function Grid(props: GridProps) {
                   }
                   setMenu({ x: ev.clientX, y: ev.clientY, row });
                 }}
-                onCommit={commit}
+                onCommit={commitFromRow}
                 onExit={exitEditor}
                 onButton={props.onPressButton}
               />
@@ -1298,7 +1338,9 @@ const Row = memo(function Row(p: RowProps) {
   const { record, fields, index } = p;
   // A record AI just wrote drops into place (src/database/ai-activity.ts).
   const arriving = useRowArrival(`base:${p.tableId}`, record ? String(record.id) : "");
-  const rowBg = p.selected ? "bg-[rgba(35,131,226,0.07)]" : "group-hover/row:bg-[var(--bg-hover)]";
+  const rowBg = p.selected
+    ? "bg-[color-mix(in_srgb,var(--accent)_7%,transparent)]"
+    : "group-hover/row:bg-[var(--bg-hover)]";
   const cell = (col: number) => {
     const field = fields[col]!;
     const width = p.widths[col]!;
@@ -1323,7 +1365,7 @@ const Row = memo(function Row(p: RowProps) {
           ...(col === 0 ? { position: "sticky", left: GUTTER } : { left: p.lefts[col] }),
           width,
           backgroundImage: inRange
-            ? "linear-gradient(rgba(35,131,226,0.10), rgba(35,131,226,0.10))"
+            ? "linear-gradient(color-mix(in srgb, var(--accent) 10%, transparent), color-mix(in srgb, var(--accent) 10%, transparent))"
             : flash
               ? `linear-gradient(color-mix(in srgb, ${flash} 18%, transparent), color-mix(in srgb, ${flash} 18%, transparent))`
               : undefined,
@@ -1398,7 +1440,9 @@ const Row = memo(function Row(p: RowProps) {
       data-ai-arrive={arriving !== null ? "" : undefined}
       className={cn(
         "group/row easel-row-hover absolute left-0 flex",
-        p.selected ? "bg-[rgba(35,131,226,0.07)]" : "hover:bg-[var(--bg-hover)]",
+        p.selected
+          ? "bg-[color-mix(in_srgb,var(--accent)_7%,transparent)]"
+          : "hover:bg-[var(--bg-hover)]",
       )}
       style={{
         top: p.top,

@@ -1,6 +1,6 @@
 "use client";
 
-import { TurnstileWidget, type TurnstileHandle } from "@/forms/turnstile";
+import { type TurnstileHandle, TurnstileWidget } from "@/forms/turnstile";
 import { ApiError, apiPost } from "@/lib/fetcher";
 import { useMemo, useRef, useState } from "react";
 import type { PublicForm } from "../../forms";
