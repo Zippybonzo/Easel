@@ -29,6 +29,7 @@ import {
 import { CSS } from "@dnd-kit/utilities";
 import { useEffect, useState } from "react";
 import { useChat } from "./store";
+import { isComposingKey } from "./keys";
 
 /**
  * Arranging the workspace's channel categories (admins): add, rename in place, drag to
@@ -174,7 +175,7 @@ export function ManageCategoriesDialog({
               placeholder="New category, e.g. Projects"
               onChange={(e) => setName(e.target.value)}
               onKeyDown={(e) => {
-                if (e.key === "Enter" && !e.nativeEvent.isComposing) void add();
+                if (e.key === "Enter" && !isComposingKey(e)) void add();
               }}
               aria-label="New category name"
             />

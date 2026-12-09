@@ -386,3 +386,21 @@
     color-scheme: dark;
   }
 }
+
+/* Chat: mentions (a marker bar and a wash behind the words) and the online dot. */
+:root {
+  --mention-text: rgb(232, 168, 0);
+  --mention-bg: rgba(250, 186, 0, 0.08);
+  --mention-bg-hover: rgba(250, 186, 0, 0.12);
+  --mention-bg-strong: rgba(250, 186, 0, 0.28);
+  --success: rgb(46, 170, 105);
+}
+
+:root[data-theme="dark"],
+:root[data-theme="amoled"] {
+  --mention-text: rgb(250, 190, 20);
+  --mention-bg: rgba(250, 186, 0, 0.1);
+  --mention-bg-hover: rgba(250, 186, 0, 0.15);
+  --mention-bg-strong: rgba(250, 186, 0, 0.3);
+  --success: rgb(74, 190, 130);
+}

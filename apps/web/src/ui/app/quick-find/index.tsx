@@ -160,6 +160,20 @@ const readFlag = (key: string, fallback: boolean) => {
   return stored === "0" ? false : stored === "1" ? true : fallback;
 };
 
+/**
+ * Text the person has selected on the page when quick find opens: a short phrase, not inside a
+ * field, so it can start the search. Empty when there's nothing like that.
+ */
+function selectedPageText(): string {
+  const sel = typeof window === "undefined" ? null : window.getSelection();
+  if (!sel || sel.isCollapsed) return "";
+  const node = sel.anchorNode;
+  const el = node instanceof Element ? node : (node?.parentElement ?? null);
+  if (el?.closest("input, textarea")) return "";
+  const text = sel.toString().trim();
+  return text.length >= 2 && text.length <= 80 && !/[\r\n]/.test(text) ? text : "";
+}
+
 /** The round icon of the filter toggle: three lines, shortening, in a circle. */
 function FilterRowIcon({ size = 18 }: { size?: number }) {
   return (
@@ -240,7 +254,10 @@ export function QuickFind({
     openWhenReady.current = false;
     userMoved.current = false;
     markOnboardingStep("search");
-    setInput("");
+    // A phrase selected on the page becomes the query, selected so the first key replaces it.
+    const picked = selectedPageText();
+    setInput(picked);
+    if (picked) requestAnimationFrame(() => inputRef.current?.select());
     setScope("pages");
     setHistoryAt(-1);
     setShowFilters(readFlag(FILTERS_KEY, true));
@@ -961,7 +978,7 @@ export function QuickFind({
             ? `Search or ask a question in ${workspace.name}…`
             : `Search ${workspace.name}…`;
   const toolButton =
-    "easel-hover flex h-8 w-8 shrink-0 items-center justify-center rounded-[6px] text-[var(--text-tertiary)] outline-none hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] focus-visible:ring-2 focus-visible:ring-[var(--accent)] disabled:pointer-events-none disabled:opacity-35";
+    "easel-hover flex h-8 w-8 shrink-0 items-center justify-center rounded-[6px] text-[var(--text-tertiary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] disabled:pointer-events-none disabled:opacity-35";
 
   const tokenHelp = OPERATOR_HELP.slice(0, 5);
   const filterContext = useMemo(

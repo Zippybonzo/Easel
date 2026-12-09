@@ -16,6 +16,7 @@ import {
   Eye,
   EyeOff,
   Filter,
+  GripVertical,
   Layers,
   Link2,
   ListTree,
@@ -38,6 +39,16 @@ import { PageIcon } from "@/ui/page-icon";
 import { Popover, PopoverContent, PopoverTrigger } from "@/ui/popover";
 import { useToast } from "@/ui/toast";
 import { Tooltip } from "@/ui/tooltip";
+import {
+  DndContext,
+  type DragEndEvent,
+  PointerSensor,
+  closestCenter,
+  useSensor,
+  useSensors,
+} from "@dnd-kit/core";
+import { SortableContext, useSortable, verticalListSortingStrategy } from "@dnd-kit/sortable";
+import { CSS } from "@dnd-kit/utilities";
 import { useRouter } from "next/navigation";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { boardGroupableTypes, groupableTypes } from "../groups";
@@ -881,6 +892,44 @@ function LayoutOptions({
   return <div className="flex flex-col pb-0.5">{shown}</div>;
 }
 
+/** A shown property row in the visibility panel, with a grip that reorders it. */
+function SortableShownRow({
+  id,
+  disabled,
+  children,
+}: {
+  id: string;
+  disabled: boolean;
+  children: (handle: ReactNode) => ReactNode;
+}) {
+  const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
+    id,
+    disabled,
+  });
+  const handle = disabled ? (
+    <span className="w-4 shrink-0" aria-hidden />
+  ) : (
+    <button
+      type="button"
+      className="easel-hover flex h-6 w-4 shrink-0 cursor-grab items-center justify-center rounded-[4px] text-[var(--text-quaternary)] hover:text-[var(--text-secondary)] active:cursor-grabbing"
+      aria-label="Reorder property"
+      {...attributes}
+      {...listeners}
+    >
+      <GripVertical size={14} />
+    </button>
+  );
+  return (
+    <div
+      ref={setNodeRef}
+      style={{ transform: CSS.Translate.toString(transform), transition }}
+      className={cn("relative", isDragging && "z-10 opacity-60")}
+    >
+      {children(handle)}
+    </div>
+  );
+}
+
 function PropertiesPanel({
   store,
   onBack,
@@ -894,12 +943,34 @@ function PropertiesPanel({
   const { readOnly } = useDatabase();
   const { toast } = useToast();
   const [query, setQuery] = useState("");
+  const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 4 } }));
   if (!database || !view) return null;
   const visible = view.visibleProperties ?? database.properties.map((p) => p.id);
   const match = (name: string) => name.toLowerCase().includes(query.trim().toLowerCase());
-  const shown = database.properties.filter(
+  // Shown properties follow the view's column order, as the table does; unlisted ones go last.
+  const position = (id: string) => {
+    const at = visible.indexOf(id);
+    return at < 0 ? Number.MAX_SAFE_INTEGER : at;
+  };
+  const ordered = [...database.properties].sort((a, b) => position(a.id) - position(b.id));
+  const shown = ordered.filter(
     (p) => (visible.includes(p.id) || p.type === "title") && match(p.name),
   );
+  // Reordering needs the full list, so it is off while a search narrows it.
+  const reorderable = !readOnly && !query.trim();
+  const onReorder = ({ active, over }: DragEndEvent) => {
+    if (!over || active.id === over.id) return;
+    const ids = shown.map((p) => p.id);
+    const from = ids.indexOf(String(active.id));
+    const to = ids.indexOf(String(over.id));
+    if (from < 0 || to < 0) return;
+    const next = [...ids];
+    next.splice(to, 0, ...next.splice(from, 1));
+    // Hidden properties keep their places in the saved list, after the shown ones.
+    updateView({
+      visibleProperties: [...next, ...visible.filter((id) => !next.includes(id))],
+    });
+  };
   const hidden = database.properties.filter(
     (p) => !visible.includes(p.id) && p.type !== "title" && match(p.name),
   );
@@ -908,8 +979,9 @@ function PropertiesPanel({
       visibleProperties: visible.includes(id) ? visible.filter((v) => v !== id) : [...visible, id],
     });
 
-  const row = (p: (typeof database.properties)[number], on: boolean) => (
+  const row = (p: (typeof database.properties)[number], on: boolean, handle?: ReactNode) => (
     <div key={p.id} className={cn(rowClass, "cursor-default pr-1")}>
+      {handle}
       <span className="flex w-4 shrink-0 items-center justify-center text-[var(--text-secondary)]">
         <Icon name={propertyIconOf(p)} size={15} />
       </span>
@@ -965,7 +1037,19 @@ function PropertiesPanel({
           </button>
         ) : null}
       </div>
-      {shown.map((p) => row(p, true))}
+      <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={onReorder}>
+        <SortableContext
+          items={shown.map((p) => p.id)}
+          strategy={verticalListSortingStrategy}
+          disabled={!reorderable}
+        >
+          {shown.map((p) => (
+            <SortableShownRow key={p.id} id={p.id} disabled={!reorderable}>
+              {(handle) => row(p, true, handle)}
+            </SortableShownRow>
+          ))}
+        </SortableContext>
+      </DndContext>
       {!shown.length && !hidden.length ? (
         <p className="px-2 py-1.5 text-[13px] text-[var(--text-secondary)]">
           No properties match “{query.trim()}”.

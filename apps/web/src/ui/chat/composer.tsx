@@ -50,6 +50,7 @@ import {
 import { type PickedEmoji, ReactionPicker } from "./message";
 import { rememberPage } from "./page-refs";
 import { sortRooms, useChat } from "./store";
+import { isComposingKey } from "./keys";
 
 // ----- Images -------------------------------------------------------------------------------
 
@@ -893,7 +894,7 @@ export const Composer = forwardRef<
               setSelection([el.selectionStart, el.selectionEnd]);
             }}
             onKeyDown={(e) => {
-              if (e.nativeEvent.isComposing) return;
+              if (isComposingKey(e)) return;
               if (open && suggestions.length) {
                 if (e.key === "ArrowDown") {
                   e.preventDefault();

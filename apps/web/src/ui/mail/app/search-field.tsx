@@ -218,7 +218,7 @@ export function SearchField({
               type="button"
               aria-label={`Remove ${chipText(c)}`}
               onClick={() => setChips(chips.filter((x) => chipKey(x) !== chipKey(c)))}
-              className="flex h-4 w-4 items-center justify-center rounded-[3px] opacity-60 hover:bg-black/10 hover:opacity-100"
+              className="flex h-4 w-4 items-center justify-center rounded-[3px] opacity-60 hover:bg-[var(--bg-hover)] hover:opacity-100"
             >
               <X size={11} />
             </button>

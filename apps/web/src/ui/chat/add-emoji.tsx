@@ -17,6 +17,7 @@ import { Upload } from "@/ui/icons";
 import { Input } from "@/ui/inputs";
 import { useToast } from "@/ui/toast";
 import { useEffect, useRef, useState } from "react";
+import { isComposingKey } from "./keys";
 
 /**
  * Adds one of the workspace's own emoji without leaving chat: the same upload and checks as
@@ -161,7 +162,7 @@ export function AddEmojiDialog({
                   setError(null);
                 }}
                 onKeyDown={(e) => {
-                  if (e.key === "Enter") {
+                  if (e.key === "Enter" && !isComposingKey(e)) {
                     e.preventDefault();
                     void save();
                   }

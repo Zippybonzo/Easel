@@ -38,6 +38,7 @@ import { loadCustomEmoji } from "./emoji";
 import { toDisplay, toTokens } from "./mentions";
 import { knownPageTitle } from "./page-refs";
 import { useChat } from "./store";
+import { isComposingKey } from "./keys";
 
 /** Messages from one author within this long read as one block, Discord style. */
 const GROUP_MS = 7 * 60_000;
@@ -696,7 +697,7 @@ function EditBox({
           if (e.key === "Escape") {
             e.preventDefault();
             onCancel();
-          } else if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
+          } else if (e.key === "Enter" && !e.shiftKey && !isComposingKey(e)) {
             e.preventDefault();
             if (value.trim()) onSave(value);
           }

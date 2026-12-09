@@ -21,8 +21,11 @@ export function PageTitle({
   mutedClassName?: string;
 }) {
   const shown = pageTitle(title, firstLine, max);
+  // Hover shows the whole name, even when `max` cut the first line short or CSS truncates it.
+  const fullText = pageTitleText(title, firstLine, Number.POSITIVE_INFINITY);
   return (
     <span
+      title={fullText}
       className={cn(className, shown.fallback && (mutedClassName ?? "text-[var(--text-tertiary)]"))}
       data-title-fallback={
         shown.fallback ? (shown.untitled ? "untitled" : "first-line") : undefined

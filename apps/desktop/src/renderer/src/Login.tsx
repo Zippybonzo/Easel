@@ -21,6 +21,12 @@ import { api } from "./state";
 
 type Step = { kind: "server" } | { kind: "signin" } | { kind: "invite"; path: string };
 
+/** Shown when a sign-in call fails outright (the bridge rejects), rather than answering. */
+const GENERIC_ERROR: SignInError = {
+  title: "Something went wrong",
+  message: "Try again.",
+};
+
 /**
  * Signing in: pick the Easel server (people self-host, so there's no one address), then
  * Discord or a username and password, as on the web. An invite link pasted as the address
@@ -88,12 +94,17 @@ function ServerStep({
     if (!value.trim() || busy) return;
     setBusy(true);
     setError(null);
-    const result = await api().checkServer(value);
-    setBusy(false);
-    if (result.ok) onNext(result.invite);
-    else {
-      setError(result.error);
-      input.current?.focus();
+    try {
+      const result = await api().checkServer(value);
+      if (result.ok) onNext(result.invite);
+      else {
+        setError(result.error);
+        input.current?.focus();
+      }
+    } catch {
+      setError(GENERIC_ERROR);
+    } finally {
+      setBusy(false);
     }
   };
 
@@ -163,7 +174,20 @@ function RecentServer({
   onPick: () => void;
 }) {
   return (
-    <div className="recent-row" role="button" tabIndex={0} onClick={disabled ? undefined : onPick}>
+    <div
+      className="recent-row"
+      role="button"
+      tabIndex={0}
+      onClick={disabled ? undefined : onPick}
+      onKeyDown={(e) => {
+        // Keys from the row's own Forget button belong to that button.
+        if (e.target !== e.currentTarget || disabled) return;
+        if (e.key === "Enter" || e.key === " ") {
+          e.preventDefault();
+          onPick();
+        }
+      }}
+    >
       <ServerGlyph host={server.host} />
       <span className="server-chip-host">
         {server.host}
@@ -212,7 +236,11 @@ function SignInStep({ server }: { server: ServerInfo }) {
         onClick={async () => {
           setBusy("discord");
           setError(null);
-          finish(await api().signInWithDiscord());
+          try {
+            finish(await api().signInWithDiscord());
+          } catch {
+            finish({ ok: false, error: GENERIC_ERROR });
+          }
         }}
       >
         {busy === "discord" ? <span className="spinner" /> : <DiscordLogo />}
@@ -227,7 +255,11 @@ function SignInStep({ server }: { server: ServerInfo }) {
           if (!login || !password) return;
           setBusy("password");
           setError(null);
-          finish(await api().signInWithPassword(login, password));
+          try {
+            finish(await api().signInWithPassword(login, password));
+          } catch {
+            finish({ ok: false, error: GENERIC_ERROR });
+          }
         }}
       >
         <div className="field">
@@ -308,9 +340,14 @@ function InviteStep({
         onClick={async () => {
           setBusy(true);
           setError(null);
-          const result = await api().joinWithInvite(path);
-          setBusy(false);
-          if (!result.ok && result.error.title) setError(result.error);
+          try {
+            const result = await api().joinWithInvite(path);
+            if (!result.ok && result.error.title) setError(result.error);
+          } catch {
+            setError(GENERIC_ERROR);
+          } finally {
+            setBusy(false);
+          }
         }}
       >
         {busy ? <span className="spinner" /> : <Ticket size={15} />}
