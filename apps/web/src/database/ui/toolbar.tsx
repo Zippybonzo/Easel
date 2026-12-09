@@ -3,6 +3,7 @@
 import { useAi } from "@/ai/context";
 import { cn } from "@/lib/cn";
 import { apiDelete, apiGet, apiPatch, apiPost } from "@/lib/fetcher";
+import { readLastText, writeLastChoice } from "@/lib/last-choice";
 import { DescribeRecords } from "@/ui/ai/describe-records";
 import { AiMark } from "@/ui/ai/mark";
 import { useWorkspace } from "@/ui/app/providers";
@@ -304,6 +305,29 @@ export function DatabaseToolbar({
   );
 }
 
+/** The "last choice" value for a template picked from the New menu's "Blank row" item. */
+export const BLANK_CHOICE = "blank";
+
+/**
+ * The template a plain New click uses: the database's explicit default if it has one, else the
+ * template this person last made a row from here, if it still exists, else no template (blank).
+ */
+export function templateForNewRow({
+  defaultTemplateId,
+  remembered,
+  templateIds,
+}: {
+  defaultTemplateId: string | null;
+  remembered: string | null;
+  templateIds: readonly string[];
+}): string | undefined {
+  if (defaultTemplateId) return defaultTemplateId;
+  if (remembered && remembered !== BLANK_CHOICE && templateIds.includes(remembered)) {
+    return remembered;
+  }
+  return undefined;
+}
+
 function NewRowButton({ store }: { store: DatabaseStore }) {
   const { openRow, members, pageRefs } = useDatabase();
   const fileInput = useRef<HTMLInputElement | null>(null);
@@ -336,6 +360,33 @@ function NewRowButton({ store }: { store: DatabaseStore }) {
       templateId,
     );
 
+  // Remembered per database and person, so a plain New repeats the template they last used here.
+  const lastKey = databaseId ? `db-template:${databaseId}` : null;
+  const rememberLast = (value: string) => {
+    if (lastKey) writeLastChoice(lastKey, user.id, value);
+  };
+  const createFromMenu = (templateId: string | undefined) => {
+    rememberLast(templateId ?? BLANK_CHOICE);
+    create(templateId);
+  };
+
+  const newRow = async () => {
+    const remembered = !defaultTemplateId && lastKey ? readLastText(lastKey, user.id) : null;
+    if (!remembered || remembered === BLANK_CHOICE) return create(defaultTemplateId ?? undefined);
+    const list = templates ?? (await loadTemplates());
+    const id = templateForNewRow({
+      defaultTemplateId,
+      remembered,
+      templateIds: list.map((t) => t.id),
+    });
+    if (!id) return create();
+    create(id);
+    const title = list.find((t) => t.id === id)?.title || "Untitled template";
+    toast(`New from ${title}`, {
+      action: { label: "Use blank", onClick: () => rememberLast(BLANK_CHOICE) },
+    });
+  };
+
   useEffect(() => setTemplates(null), [databaseId]);
 
   const setDefault = async (templateId: string | null) => {
@@ -362,14 +413,17 @@ function NewRowButton({ store }: { store: DatabaseStore }) {
   };
 
   const loadTemplates = useCallback(async () => {
-    if (!databaseId) return;
+    if (!databaseId) return [];
     try {
       const res = await apiGet<{ templates: { id: string; title: string }[] }>(
         `/api/databases/${databaseId}/templates`,
       );
-      setTemplates(res.templates ?? []);
+      const list = res.templates ?? [];
+      setTemplates(list);
+      return list;
     } catch {
       setTemplates([]);
+      return [];
     }
   }, [databaseId]);
 
@@ -473,7 +527,7 @@ function NewRowButton({ store }: { store: DatabaseStore }) {
           <button
             type="button"
             className="easel-hover rounded-l-[6px] px-2.5 text-[14px] font-medium text-white hover:bg-[var(--accent-fill-hover)] active:brightness-95"
-            onClick={() => create(defaultTemplateId ?? undefined)}
+            onClick={() => void newRow()}
           >
             New
           </button>
@@ -517,7 +571,17 @@ function NewRowButton({ store }: { store: DatabaseStore }) {
                   <MenuSeparator />
                 </>
               ) : null}
-              {templates?.length ? <MenuLabel>Templates</MenuLabel> : null}
+              {templates?.length ? (
+                <>
+                  <MenuItem
+                    description="Start with no template"
+                    onSelect={() => createFromMenu(undefined)}
+                  >
+                    Blank row
+                  </MenuItem>
+                  <MenuLabel>Templates</MenuLabel>
+                </>
+              ) : null}
               {templates === null ? (
                 <div className="flex flex-col gap-2 px-2 py-2" aria-hidden>
                   <Skeleton className="h-3.5 w-36" />
@@ -526,7 +590,7 @@ function NewRowButton({ store }: { store: DatabaseStore }) {
               ) : templates.length ? (
                 templates.map((t) => (
                   <div key={t.id} className="flex items-center gap-0.5">
-                    <MenuItem className="min-w-0 flex-1" onSelect={() => create(t.id)}>
+                    <MenuItem className="min-w-0 flex-1" onSelect={() => createFromMenu(t.id)}>
                       <span className="flex min-w-0 flex-1 items-center gap-2">
                         <span className="truncate">{t.title || "Untitled template"}</span>
                         {t.id === defaultTemplateId ? (

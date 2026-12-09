@@ -274,3 +274,16 @@ A database property's values use as many lines as they need without anyone setti
   property in full at once, whatever its Lines setting. A reading preference, so it is per person
   and per database, kept in the browser, and shared by the page and the peek
   (`src/database/ui/show-in-full.ts`).
+
+## New row's template
+
+The New button makes a row from the template this person last used in that database, so the
+next plain click repeats it without asking. An explicit default template (set on the template
+in the New menu) always wins over that memory. Picking a template from the New menu remembers
+it; picking "Blank row" there remembers a blank, so New stops suggesting a template. A
+remembered template that has since been deleted is ignored and New makes a blank row. When New
+uses a remembered template, a toast says "New from <name>" with "Use blank" to switch the
+memory to blank for the next click; nothing already made is changed. The choice is kept in this
+browser (per person and database, `db-template:<databaseId>` in `src/lib/last-choice.ts`), and
+the pick itself is `templateForNewRow` in `src/database/ui/toolbar.tsx` (tested in
+`tests/unit/database-new-row-template.test.ts`).

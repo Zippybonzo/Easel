@@ -20,6 +20,15 @@ export function readLastChoice<T extends string>(
   }
 }
 
+/** The raw stored value, for a caller that checks it against a list only it can know. */
+export function readLastText(name: string, userId: string): string | null {
+  try {
+    return localStorage.getItem(key(name, userId));
+  } catch {
+    return null;
+  }
+}
+
 export function writeLastChoice(name: string, userId: string, value: string): void {
   try {
     localStorage.setItem(key(name, userId), value);
