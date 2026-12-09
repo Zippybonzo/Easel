@@ -822,11 +822,15 @@ export function PageView({
     void patch({ cover: next });
   };
 
-  const undoLeadingEmoji = (original: string) => {
+  // Undo puts the emoji back at the start of the title as it is now, so edits made since the move
+  // survive. The toast's closure is from the move, so the live textarea is read, not `title`.
+  const undoLeadingEmoji = (emoji: string) => {
+    const current = titleRef.current?.value ?? title;
+    const restored = current.trim() ? `${emoji} ${current}` : emoji;
     setIcon(null);
-    setTitle(original);
-    saveTitle(original);
-    showTitle(original);
+    setTitle(restored);
+    saveTitle(restored);
+    showTitle(restored);
     void patch({ icon: null });
   };
   // "🚀 Launch plan" on a page with no icon: the emoji becomes the icon and leaves the title.
@@ -838,7 +842,6 @@ export function PageView({
     const split = leadingEmoji(el.value);
     if (!split) return;
     movedEmojiRef.current = true;
-    const original = el.value;
     const nextIcon: PageIconValue = { type: "emoji", emoji: split.emoji };
     setIcon(nextIcon);
     setTitle(split.rest);
@@ -846,7 +849,7 @@ export function PageView({
     showTitle(split.rest);
     void patch({ icon: nextIcon });
     toast(`Moved ${split.emoji} to the page icon`, {
-      action: { label: "Undo", onClick: () => undoLeadingEmoji(original) },
+      action: { label: "Undo", onClick: () => undoLeadingEmoji(split.emoji) },
     });
   };
   commitEmojiRef.current = commitLeadingEmoji;

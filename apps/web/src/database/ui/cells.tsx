@@ -806,6 +806,9 @@ function NumberCell({ property, row, value, readOnly, onChange }: CellProps) {
   );
 }
 
+// Matches optionKey in property-config.tsx: case, outer spaces and runs of spaces don't count.
+const optionKey = (name: string) => name.replace(/\s+/g, " ").trim().toLowerCase();
+
 function SelectCell({
   property,
   value,
@@ -825,8 +828,10 @@ function SelectCell({
   const chipVariant = property.type === "status" ? "status" : "tag";
   const selected = multiple ? ((value as string[]) ?? []) : value ? [value as string] : [];
   const options = property.options ?? [];
-  const filtered = options.filter((o) => o.name.toLowerCase().includes(query.toLowerCase()));
-  const exact = options.find((o) => o.name.toLowerCase() === query.trim().toLowerCase());
+  // Same comparison as optionKey in property-config.tsx, so " to  DO " finds "To do".
+  const needle = optionKey(query);
+  const filtered = options.filter((o) => optionKey(o.name).includes(needle));
+  const exact = options.find((o) => optionKey(o.name) === needle && needle !== "");
 
   const create = async () => {
     const name = query.trim();
@@ -874,11 +879,14 @@ function SelectCell({
   const count = flat.length + (canCreate ? 1 : 0);
   const optionId = (i: number) => `${listId}-${i}`;
 
-  // Typing highlights the exact match, else Create when the text is new, so Enter makes the
-  // option you typed rather than toggling a partial match; nothing typed highlights the first.
+  // Typing highlights the exact match, else the first option that contains the text (as Notion
+  // does), and Create only when no option matches, so Enter makes the option you typed rather
+  // than a duplicate. Nothing typed highlights the first.
   useEffect(() => {
     navigated.current = false;
-    setActive(exact ? Math.max(0, flat.indexOf(exact)) : canCreate ? flat.length : 0);
+    setActive(
+      exact ? Math.max(0, flat.indexOf(exact)) : flat.length > 0 ? 0 : canCreate ? flat.length : 0,
+    );
   }, [query]);
 
   useEffect(() => {
@@ -1129,10 +1137,21 @@ function DateCell({ property, value, readOnly, onChange }: CellProps) {
     }
     // An end before the start is not a range: it lands on the start's day instead.
     const before = !!startParts && dayNumber(parts) < dayNumber(startParts);
-    const endIso =
+    let endIso =
       before && startParts
         ? isoFrom({ y: startParts.y, m: startParts.m, d: startParts.d, ...time })
         : iso;
+    // With a time, the whole timestamps decide: an end on the start's day but earlier in that day
+    // takes the start's time, so the range never runs backwards.
+    const landed = partsOf(endIso);
+    if (
+      v?.hasTime &&
+      startParts &&
+      landed &&
+      dayNumber(landed) === dayNumber(startParts) &&
+      Date.parse(endIso) < Date.parse(isoFrom(startParts))
+    )
+      endIso = isoFrom(startParts);
     onChange({ ...(v ?? {}), start: v?.start ?? endIso, end: endIso });
   };
 

@@ -4,7 +4,7 @@ import { useAi } from "@/ai/context";
 import { roomLabel } from "@/lib/chat/format";
 import { cn } from "@/lib/cn";
 import { apiGet, apiPost } from "@/lib/fetcher";
-import { alt, isMac, mod } from "@/lib/keyboard";
+import { alt, isMac, matches, mod } from "@/lib/keyboard";
 import { workspacePath } from "@/lib/paths";
 import { readStorage, writeStorage } from "@/lib/storage";
 import { useIsMobile, useMediaQuery } from "@/lib/use-media-query";
@@ -174,6 +174,24 @@ function selectedPageText(): string {
   return text.length >= 2 && text.length <= 80 && !/[\r\n]/.test(text) ? text : "";
 }
 
+// The shell opens quick find from a window keydown (Mod+K, or Mod+P outside a field), and passes
+// no trigger to QuickFind. This capture listener notes that a shortcut was just pressed, so only a
+// keyboard open prefills from the selection; a button or menu open never does. It is set up when
+// this module loads, which the shell does on idle, before the first keypress that opens it.
+const SHORTCUT_OPEN_WINDOW_MS = 1000;
+let shortcutPressedAt = 0;
+if (typeof window !== "undefined")
+  window.addEventListener(
+    "keydown",
+    (e) => {
+      const target = e.target as HTMLElement | null;
+      const typing =
+        target?.tagName === "INPUT" || target?.tagName === "TEXTAREA" || target?.isContentEditable;
+      if (matches(e, "mod+k") || (matches(e, "mod+p") && !typing)) shortcutPressedAt = Date.now();
+    },
+    true,
+  );
+
 /** The round icon of the filter toggle: three lines, shortening, in a circle. */
 function FilterRowIcon({ size = 18 }: { size?: number }) {
   return (
@@ -254,8 +272,11 @@ export function QuickFind({
     openWhenReady.current = false;
     userMoved.current = false;
     markOnboardingStep("search");
-    // A phrase selected on the page becomes the query, selected so the first key replaces it.
-    const picked = selectedPageText();
+    // A phrase selected on the page becomes the query, selected so the first key replaces it,
+    // but only when the palette was opened from the keyboard, never from a button or menu.
+    const fromShortcut = Date.now() - shortcutPressedAt < SHORTCUT_OPEN_WINDOW_MS;
+    shortcutPressedAt = 0;
+    const picked = fromShortcut ? selectedPageText() : "";
     setInput(picked);
     if (picked) requestAnimationFrame(() => inputRef.current?.select());
     setScope("pages");

@@ -370,21 +370,31 @@ function NewRowButton({ store }: { store: DatabaseStore }) {
     create(templateId);
   };
 
+  // A click while the previous one is still making its row is ignored: a double-click would
+  // otherwise make two rows, since the template list may load between the clicks.
+  const newRowBusy = useRef(false);
   const newRow = async () => {
-    const remembered = !defaultTemplateId && lastKey ? readLastText(lastKey, user.id) : null;
-    if (!remembered || remembered === BLANK_CHOICE) return create(defaultTemplateId ?? undefined);
-    const list = templates ?? (await loadTemplates());
-    const id = templateForNewRow({
-      defaultTemplateId,
-      remembered,
-      templateIds: list.map((t) => t.id),
-    });
-    if (!id) return create();
-    create(id);
-    const title = list.find((t) => t.id === id)?.title || "Untitled template";
-    toast(`New from ${title}`, {
-      action: { label: "Use blank", onClick: () => rememberLast(BLANK_CHOICE) },
-    });
+    if (newRowBusy.current) return;
+    newRowBusy.current = true;
+    try {
+      const remembered = !defaultTemplateId && lastKey ? readLastText(lastKey, user.id) : null;
+      if (!remembered || remembered === BLANK_CHOICE)
+        return await create(defaultTemplateId ?? undefined);
+      const list = templates ?? (await loadTemplates());
+      const id = templateForNewRow({
+        defaultTemplateId,
+        remembered,
+        templateIds: list.map((t) => t.id),
+      });
+      if (!id) return await create();
+      await create(id);
+      const title = list.find((t) => t.id === id)?.title || "Untitled template";
+      toast(`New from ${title}`, {
+        action: { label: "Use blank", onClick: () => rememberLast(BLANK_CHOICE) },
+      });
+    } finally {
+      newRowBusy.current = false;
+    }
   };
 
   useEffect(() => setTemplates(null), [databaseId]);
@@ -426,6 +436,11 @@ function NewRowButton({ store }: { store: DatabaseStore }) {
       return [];
     }
   }, [databaseId]);
+  // A remembered template means New will need the list, so load it ahead of the first click.
+  useEffect(() => {
+    const remembered = !defaultTemplateId && lastKey ? readLastText(lastKey, user.id) : null;
+    if (remembered && remembered !== BLANK_CHOICE) void loadTemplates();
+  }, [lastKey, defaultTemplateId, loadTemplates, user.id]);
 
   const createTemplate = async () => {
     if (!databaseId) return;
