@@ -54,16 +54,21 @@ export type ChromeState = {
   sidebarReady: boolean;
   unread: { inbox: number; chat: number };
   update: UpdateState;
+  /** Just launched a newer version than last time: shown once, then dismissed by the chrome. */
+  justUpdated: { version: string } | null;
 };
 
 /**
- * What the title bar shows about updates: nothing, an update to download from the release page
- * (unsigned macOS builds), or one that's downloaded and waits for a restart.
+ * What the title bar shows about updates. `available` is an update to fetch from the release
+ * page (unsigned macOS builds, which can't install themselves); `downloading` carries the
+ * percent so the title bar can draw a ring; `ready` is downloaded and waits for a restart.
+ * `notes` are a few plain-text lines from the release, possibly empty.
  */
 export type UpdateState =
   | { kind: "idle" }
-  | { kind: "available"; version: string }
-  | { kind: "ready"; version: string };
+  | { kind: "available"; version: string; notes: string[] }
+  | { kind: "downloading"; version: string; percent: number; notes: string[] }
+  | { kind: "ready"; version: string; notes: string[] };
 
 export type SignInError = { title: string; message: string };
 export type Result<T extends object = object> =
@@ -99,7 +104,20 @@ export interface ChromeApi {
   installUpdate(): void;
   /** Opens the release page, for builds that can't install updates themselves. */
   downloadUpdate(): void;
+  /** Opens the update card under the title bar's update pill (anchor in CSS pixels). */
+  openUpdateCard(anchor: UpdateCardAnchor): void;
+  /** The "Updated to …" note has gone; the main process won't send it again. */
+  dismissJustUpdated(): void;
+  /** Opens the release notes page for a version. */
+  openRelease(version: string): void;
+  /** Closes the update card (its own buttons, Escape, or the card's "Later"). */
+  closeUpdateCard(): void;
+  /** The update card's height, so its window fits its content. */
+  resizeUpdateCard(height: number): void;
 }
+
+/** Where the update pill is on screen, in CSS pixels of the title bar. */
+export type UpdateCardAnchor = { left: number; right: number; bottom: number };
 
 export const CHROME_CHANNELS = {
   getState: "easel:chrome:get-state",
@@ -122,6 +140,11 @@ export const CHROME_CHANNELS = {
   appMenu: "easel:chrome:app-menu",
   installUpdate: "easel:chrome:install-update",
   downloadUpdate: "easel:chrome:download-update",
+  openUpdateCard: "easel:chrome:open-update-card",
+  dismissJustUpdated: "easel:chrome:dismiss-just-updated",
+  openRelease: "easel:chrome:open-release",
+  closeUpdateCard: "easel:chrome:close-update-card",
+  resizeUpdateCard: "easel:chrome:resize-update-card",
 } as const;
 
 /** The title bar's height; tabs' pages start below it. */

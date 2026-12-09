@@ -1,13 +1,18 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { type BrowserWindow, type MessageBoxOptions, app, dialog, shell } from "electron";
+import { net, type BrowserWindow, type MessageBoxOptions, app, dialog, shell } from "electron";
 import { autoUpdater } from "electron-updater";
 import type { UpdateState } from "../shared/ipc";
+import { settings } from "./store";
 import {
+  LATEST_RELEASE_API,
   RELEASES_URL,
   UPDATE_CHECK_EVERY_MS,
   UPDATE_FIRST_CHECK_MS,
   type UpdateMode,
+  isNewer,
+  releaseNotesFrom,
+  releasePageUrl,
   unsignedMacFrom,
   updateMode,
 } from "./update-mode";
@@ -16,6 +21,9 @@ import {
  * Automatic updates from the latest GitHub release (electron-builder's generic provider, see
  * electron-builder.yml). Checks shortly after launch, every few hours, and on "Check for
  * Updates…". Errors are logged; only a check the person asked for says anything about them.
+ *
+ * The title bar hears about progress (throttled), the release's notes (fetched from GitHub, and
+ * empty when that fails), and once after an update, that the app has just been updated.
  */
 
 type Hooks = {
@@ -25,14 +33,31 @@ type Hooks = {
   changed: () => void;
 };
 
+/** Download progress reaches the title bar at most this often (the last value always does). */
+const PROGRESS_EVERY_MS = 250;
+const NOTES_TIMEOUT_MS = 5000;
+
 let hooks: Hooks | null = null;
 let mode: UpdateMode = "off";
 let state: UpdateState = { kind: "idle" };
+let justUpdated: { version: string } | null = null;
+let lastProgressAt = 0;
 /** A "Check for Updates…" is waiting for its answer, so the result gets a dialog. */
 let asked = false;
 
 export function currentUpdate(): UpdateState {
   return state;
+}
+
+export function currentJustUpdated(): { version: string } | null {
+  return justUpdated;
+}
+
+/** The "Updated to …" note has finished showing; it won't come back until the next update. */
+export function dismissJustUpdated(): void {
+  if (!justUpdated) return;
+  justUpdated = null;
+  hooks?.changed();
 }
 
 function setState(next: UpdateState) {
@@ -50,8 +75,20 @@ function readUnsignedMac(): boolean {
   }
 }
 
+/**
+ * The first launch of a newer version than the last one that ran (not a fresh install, and not
+ * a downgrade) gets the "Updated to …" note. The version is remembered either way.
+ */
+function noteThisLaunch(): void {
+  const now = app.getVersion();
+  const before = settings().get("installedVersion");
+  if (before && isNewer(now, before)) justUpdated = { version: now };
+  if (before !== now) settings().set("installedVersion", now);
+}
+
 export function startUpdates(next: Hooks): void {
   hooks = next;
+  noteThisLaunch();
   mode = updateMode({
     isPackaged: app.isPackaged,
     platform: process.platform,
@@ -67,7 +104,8 @@ export function startUpdates(next: Hooks): void {
   autoUpdater.on("update-available", (info) => {
     const version = info.version;
     if (mode === "notify") {
-      setState({ kind: "available", version });
+      setState({ kind: "available", version, notes: [] });
+      void loadNotes(version);
       if (asked) {
         asked = false;
         void ask({
@@ -79,12 +117,15 @@ export function startUpdates(next: Hooks): void {
           defaultId: 0,
           cancelId: 1,
         }).then((response) => {
-          if (response === 0) void shell.openExternal(RELEASES_URL);
+          if (response === 0) void shell.openExternal(releasePageUrl(version) ?? RELEASES_URL);
         });
       }
       return;
     }
-    // install: electron-updater starts the download itself; tell the person if they asked.
+    // install: electron-updater starts the download itself; the title bar shows its progress.
+    lastProgressAt = 0;
+    setState({ kind: "downloading", version, percent: 0, notes: [] });
+    void loadNotes(version);
     if (asked) {
       asked = false;
       void ask({
@@ -94,6 +135,16 @@ export function startUpdates(next: Hooks): void {
         buttons: ["OK"],
       });
     }
+  });
+
+  autoUpdater.on("download-progress", (progress) => {
+    if (state.kind !== "downloading") return;
+    const percent = Math.min(100, Math.max(0, Math.round(progress.percent)));
+    if (percent === state.percent) return;
+    const now = Date.now();
+    if (percent < 100 && now - lastProgressAt < PROGRESS_EVERY_MS) return;
+    lastProgressAt = now;
+    setState({ ...state, percent });
   });
 
   autoUpdater.on("update-not-available", () => {
@@ -108,7 +159,7 @@ export function startUpdates(next: Hooks): void {
   });
 
   autoUpdater.on("update-downloaded", (info) => {
-    setState({ kind: "ready", version: info.version });
+    setState({ kind: "ready", version: info.version, notes: notesFor(info.version) });
     if (!asked) return;
     asked = false;
     void ask({
@@ -125,6 +176,8 @@ export function startUpdates(next: Hooks): void {
 
   autoUpdater.on("error", (error) => {
     console.error("[updater]", error?.message ?? error);
+    // A failed download leaves the title bar with nothing to show; the next check tries again.
+    if (state.kind === "downloading") setState({ kind: "idle" });
     if (!asked) return;
     asked = false;
     void ask({
@@ -171,7 +224,11 @@ export function checkForUpdates(): void {
   void runCheck();
 }
 
-/** The title bar's "Restart" (only offered once an update is downloaded). */
+/**
+ * The title bar's "Restart" (only offered once an update is downloaded). quitAndInstall quits
+ * through the app's normal path: `before-quit` saves the tabs and their pictures (window.ts
+ * prepareToQuit) before the installer starts, so nothing needs saving here.
+ */
 export function installUpdate(): void {
   if (state.kind !== "ready") return;
   try {
@@ -181,9 +238,41 @@ export function installUpdate(): void {
   }
 }
 
-/** The title bar's "Download" for builds that can't install updates themselves. */
+/** "Download" for builds that can't install updates themselves: the release page. */
 export function downloadUpdate(): void {
-  if (mode === "notify") void shell.openExternal(RELEASES_URL);
+  if (mode !== "notify" || state.kind !== "available") return;
+  void shell.openExternal(releasePageUrl(state.version) ?? RELEASES_URL);
+}
+
+/** The release page for a version the title bar was given (validated; anything else is ignored). */
+export function openRelease(version: string): void {
+  const url = releasePageUrl(version);
+  if (url) void shell.openExternal(url);
+}
+
+/** The notes that belong to `version` if they're already in the state. */
+function notesFor(version: string): string[] {
+  return state.kind !== "idle" && state.version === version ? state.notes : [];
+}
+
+/** Fetches the release's notes; the card just shows none when this fails. */
+async function loadNotes(version: string): Promise<void> {
+  const notes = await fetchNotes(version);
+  if (!notes.length || state.kind === "idle" || state.version !== version) return;
+  setState({ ...state, notes });
+}
+
+async function fetchNotes(version: string): Promise<string[]> {
+  try {
+    const response = await net.fetch(LATEST_RELEASE_API, {
+      headers: { accept: "application/vnd.github+json", "user-agent": "Easel-Desktop" },
+      signal: AbortSignal.timeout(NOTES_TIMEOUT_MS),
+    });
+    if (!response.ok) return [];
+    return releaseNotesFrom(await response.json(), version);
+  } catch {
+    return [];
+  }
 }
 
 async function runCheck(): Promise<void> {

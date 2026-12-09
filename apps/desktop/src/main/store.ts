@@ -30,6 +30,8 @@ export type SavedState = {
   sidebarWorkspace: string | null;
   /** The server drew tabs without a sidebar last time, so there's room kept for the shared one. */
   sharedSidebar: boolean;
+  /** The version that last ran, to tell an update's first launch apart (updater.ts). */
+  installedVersion: string | null;
 };
 
 const DEFAULTS: SavedState = {
@@ -47,6 +49,7 @@ const DEFAULTS: SavedState = {
   sidebarWidth: 240,
   sidebarWorkspace: null,
   sharedSidebar: false,
+  installedVersion: null,
 };
 
 /** Before any page has reported its theme: Easel's "System" default, as the OS has it. */
