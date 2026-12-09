@@ -8,6 +8,7 @@ import { Code2, Plus, Trash2 } from "@/ui/icons";
 import { Input, Select } from "@/ui/inputs";
 import { EntriesContextMenu } from "@/ui/menu-entries";
 import { useToast } from "@/ui/toast";
+import { PanelError } from "@/ui/panel-error";
 import { Tooltip } from "@/ui/tooltip";
 import { useEffect, useState } from "react";
 import { useWorkspace } from "../providers";
@@ -40,11 +41,15 @@ export function ApiTokens() {
   const [scope, setScope] = useState("write");
   const [creating, setCreating] = useState(false);
   const [created, setCreated] = useState<string | null>(null);
+  const [loadError, setLoadError] = useState(false);
 
-  const load = () =>
-    apiGet<{ tokens: Token[] }>("/api/tokens")
+  // A failed first load says so, with a retry; a failed refresh keeps the list already shown.
+  const load = () => {
+    setLoadError(false);
+    return apiGet<{ tokens: Token[] }>("/api/tokens")
       .then((r) => setTokens(r.tokens))
-      .catch(() => setTokens([]));
+      .catch(() => setLoadError(true));
+  };
   useEffect(() => {
     void load();
   }, []);
@@ -133,7 +138,9 @@ export function ApiTokens() {
         />
       ) : null}
 
-      {tokens === null ? (
+      {tokens === null && loadError ? (
+        <PanelError title="Couldn’t load API tokens" onRetry={() => void load()} />
+      ) : tokens === null ? (
         <SettingsSkeleton rows={2} table />
       ) : tokens.length ? (
         <SettingsTable>

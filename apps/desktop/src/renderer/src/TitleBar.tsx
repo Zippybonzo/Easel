@@ -135,19 +135,38 @@ function BarButton({
 
 /** Under this a tab drops its title and keeps the icon and close button (styles.css). */
 const NARROW_PX = 100;
-/** The width tabs keep while they all fit. Past that they shrink, down to 64px (icon + close). */
+/**
+ * How tabs give up room, like Chrome's: they keep up to 240px and 120px while they fit; then they
+ * shrink to 64px (icon, title and close); then inactive tabs drop to 40px, icon only; and if even
+ * that doesn't fit, the strip scrolls.
+ */
 const COMFORT_TAB_PX = 120;
+const FLOOR_TAB_PX = 64;
+const ICON_TAB_PX = 40;
+type TabFit = "comfy" | "tight" | "icons" | "scroll";
 
 function Tabs({ state }: { state: ChromeState }) {
   const send = api();
   const listRef = useRef<HTMLDivElement | null>(null);
   const [drag, setDrag] = useState<{ id: string; dx: number; order: string[] } | null>(null);
   const [narrow, setNarrow] = useState(false);
-  const [crowded, setCrowded] = useState(false);
+  const [fit, setFit] = useState<TabFit>("comfy");
   // The tab the arrow keys have moved to; the Tab key lands on it. Back to the open tab after
   // the open tab changes.
   const [cursor, setCursor] = useState<string | null>(null);
   useEffect(() => setCursor(null), [state.activeTabId]);
+
+  // When the strip scrolls, the open tab is brought into view. Only the strip moves: scrolling
+  // the bar itself would shift the fixed title bar.
+  useEffect(() => {
+    const list = listRef.current;
+    const active = list?.querySelector<HTMLElement>('.tab[data-active="true"]');
+    if (!list || !active) return;
+    const a = active.getBoundingClientRect();
+    const l = list.getBoundingClientRect();
+    if (a.left < l.left) list.scrollLeft -= l.left - a.left;
+    else if (a.right > l.right) list.scrollLeft += a.right - l.right;
+  }, [state.activeTabId, fit]);
 
   const order = drag?.order ?? state.tabs.map((t) => t.id);
   const byId = new Map(state.tabs.map((t) => [t.id, t]));
@@ -176,7 +195,16 @@ function Tabs({ state }: { state: ChromeState }) {
       const bar = list.parentElement;
       const add = bar?.querySelector<HTMLElement>(".tab-new");
       const room = (bar?.clientWidth ?? 0) - (add ? add.offsetWidth + 4 : 0);
-      setCrowded(list.children.length * COMFORT_TAB_PX > room);
+      const count = list.children.length;
+      setFit(
+        count * COMFORT_TAB_PX <= room
+          ? "comfy"
+          : count * FLOOR_TAB_PX <= room
+            ? "tight"
+            : (count - 1) * ICON_TAB_PX + FLOOR_TAB_PX <= room
+              ? "icons"
+              : "scroll",
+      );
     };
     measure();
     const observer = new ResizeObserver(measure);
@@ -234,14 +262,24 @@ function Tabs({ state }: { state: ChromeState }) {
   };
 
   return (
-    <div className="tabs" role="tablist" aria-label="Tabs" data-crowded={crowded}>
-      <div className="tab-list" ref={listRef}>
+    <div className="tabs" role="tablist" aria-label="Tabs" data-fit={fit}>
+      <div
+        className="tab-list"
+        ref={listRef}
+        onWheel={(e) => {
+          // A wheel turn over the strip scrolls it sideways when tabs overflow.
+          const list = listRef.current;
+          if (list && !e.deltaX && e.deltaY && list.scrollWidth > list.clientWidth)
+            list.scrollLeft += e.deltaY;
+        }}
+      >
         {tabs.map((tab) => (
           <TabItem
             key={tab.id}
             tab={tab}
             active={tab.id === state.activeTabId}
             narrow={narrow}
+            iconic={(fit === "icons" || fit === "scroll") && tab.id !== state.activeTabId}
             focusable={tab.id === focusable}
             dragX={drag?.id === tab.id ? drag.dx : null}
             onPointerDown={(e) => startDrag(e, tab.id)}
@@ -266,6 +304,7 @@ function TabItem({
   tab,
   active,
   narrow,
+  iconic,
   focusable,
   dragX,
   onPointerDown,
@@ -274,6 +313,7 @@ function TabItem({
   tab: ChromeTab;
   active: boolean;
   narrow: boolean;
+  iconic: boolean;
   focusable: boolean;
   dragX: number | null;
   onPointerDown: (e: React.PointerEvent) => void;
@@ -289,6 +329,7 @@ function TabItem({
       data-id={tab.id}
       data-active={active}
       data-narrow={narrow && !active}
+      data-iconic={iconic}
       data-dragging={dragX !== null}
       title={tab.title}
       style={dragX !== null ? { transform: `translateX(${dragX}px)` } : undefined}

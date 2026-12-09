@@ -557,12 +557,19 @@ function Instructions({ data, save }: { data: AiSettingsData; save: SaveAi }) {
   const saved = data.settings.instructions;
   const [text, setText] = useState(saved);
   const [busy, setBusy] = useState(false);
-  useEffect(() => setText(saved), [saved]);
+  // The text last sent. Only a field that still holds it takes the saved value; anything typed
+  // while a save was in flight stays put.
+  const sent = useRef<string | null>(null);
+  useEffect(() => {
+    setText((current) => (sent.current === null || current === sent.current ? saved : current));
+  }, [saved]);
   const dirty = text !== saved;
   const left = LIMIT - text.length;
   const commit = async () => {
+    const value = text;
+    sent.current = value;
     setBusy(true);
-    await save({ instructions: text }, "Instructions saved", { optimistic: false });
+    await save({ instructions: value }, "Instructions saved", { optimistic: false });
     setBusy(false);
   };
   return (

@@ -3,6 +3,7 @@
 import { api, apiGet, apiPut } from "@/lib/fetcher";
 import { relativeTime } from "@/lib/time";
 import { Button } from "@/ui/button";
+import { PanelError } from "@/ui/panel-error";
 import { Input } from "@/ui/inputs";
 import { useToast } from "@/ui/toast";
 import { useEffect, useState } from "react";
@@ -19,15 +20,20 @@ export function PasswordSettings({ defaultLogin }: { defaultLogin: string }) {
   const [confirm, setConfirm] = useState("");
   const [current, setCurrent] = useState("");
   const [busy, setBusy] = useState<"save" | "remove" | null>(null);
+  // Until the status is known, neither "Set a password" nor "Change password" is shown: a
+  // failed read must not make someone who has a password think they have none.
+  const [loadError, setLoadError] = useState(false);
+  const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
+    setLoadError(false);
     apiGet<{ credential: Credential }>("/api/me/password")
       .then((r) => {
         setCredential(r.credential);
         if (r.credential) setLogin(r.credential.login);
       })
-      .catch(() => setCredential(null));
-  }, []);
+      .catch(() => setLoadError(true));
+  }, [attempt]);
 
   const reset = () => {
     setEditing(false);
@@ -76,7 +82,13 @@ export function PasswordSettings({ defaultLogin }: { defaultLogin: string }) {
     }
   };
 
-  if (credential === undefined) return <SettingsSkeleton rows={1} />;
+  if (credential === undefined) {
+    return loadError ? (
+      <PanelError title="Couldn’t load password sign-in" onRetry={() => setAttempt((n) => n + 1)} />
+    ) : (
+      <SettingsSkeleton rows={1} />
+    );
+  }
 
   return (
     <>

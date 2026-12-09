@@ -8,6 +8,7 @@ import {
   createContext,
   useContext,
   useEffect,
+  useRef,
   useState,
 } from "react";
 import { AUTH_ACTION_CLASS, AUTH_INPUT_CLASS, AUTH_SUBMIT_CLASS } from "./fields";
@@ -19,20 +20,37 @@ import { AUTH_ACTION_CLASS, AUTH_INPUT_CLASS, AUTH_SUBMIT_CLASS } from "./fields
  */
 function usePendingNavigation() {
   const [pending, setPending] = useState(false);
+  // A ref, not the state: two Enter presses before the re-render must still count as one submit.
+  const started = useRef(false);
   useEffect(() => {
-    const reset = () => setPending(false);
+    const reset = () => {
+      started.current = false;
+      setPending(false);
+    };
     window.addEventListener("pageshow", reset);
     return () => window.removeEventListener("pageshow", reset);
   }, []);
-  return [pending, () => setPending(true)] as const;
+  // Returns false when a navigation is already under way and this one should be ignored.
+  const begin = () => {
+    if (started.current) return false;
+    started.current = true;
+    setPending(true);
+    return true;
+  };
+  return [pending, begin] as const;
 }
 
 const PendingContext = createContext(false);
 
 export function AuthForm({ children, ...props }: ComponentProps<"form">) {
-  const [pending, start] = usePendingNavigation();
+  const [pending, begin] = usePendingNavigation();
   return (
-    <form {...props} onSubmit={start}>
+    <form
+      {...props}
+      onSubmit={(event) => {
+        if (!begin()) event.preventDefault();
+      }}
+    >
       <PendingContext.Provider value={pending}>{children}</PendingContext.Provider>
     </form>
   );
@@ -46,7 +64,7 @@ export function AuthSubmit({
   return (
     <button
       type="submit"
-      aria-disabled={pending}
+      disabled={pending}
       aria-busy={pending || undefined}
       className={`${AUTH_SUBMIT_CLASS} mt-1`}
     >
@@ -68,7 +86,7 @@ export function PasswordInput(props: Omit<ComponentProps<"input">, "type" | "cla
       <Tooltip label={visible ? "Hide password" : "Show password"}>
         <button
           type="button"
-          aria-label="Show password"
+          aria-label={visible ? "Hide password" : "Show password"}
           aria-pressed={visible}
           onClick={() => setVisible((v) => !v)}
           className="easel-hover easel-press absolute inset-y-0 right-0 flex w-9 items-center justify-center rounded-[6px] text-[var(--text-tertiary)] hover:text-[var(--text-primary)] focus-visible:shadow-[var(--shadow-focus)] focus-visible:outline-none"
@@ -92,11 +110,13 @@ export function PasswordInput(props: Omit<ComponentProps<"input">, "type" | "cla
 }
 
 export function DiscordButton({ href }: { href: string }) {
-  const [pending, start] = usePendingNavigation();
+  const [pending, begin] = usePendingNavigation();
   return (
     <a
       href={href}
-      onClick={start}
+      onClick={(event) => {
+        if (!begin()) event.preventDefault();
+      }}
       aria-busy={pending || undefined}
       aria-disabled={pending || undefined}
       className={`${AUTH_ACTION_CLASS} bg-[#5865F2] text-white hover:bg-[#4752c4] active:brightness-95 aria-disabled:pointer-events-none aria-disabled:opacity-70`}

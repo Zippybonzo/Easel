@@ -26,8 +26,10 @@ import { EntriesContextMenu } from "@/ui/menu-entries";
 import { PageIcon } from "@/ui/page-icon";
 import { Popover, PopoverContent, PopoverTrigger } from "@/ui/popover";
 import { Tooltip } from "@/ui/tooltip";
+import { useToast } from "@/ui/toast";
 import { useEffect, useId, useMemo, useState } from "react";
 import type { DatabaseStore } from "../../store";
+import { viewerTimezone } from "../../properties/date";
 import { useDatabase } from "../../ui/context";
 import { RowContextMenu } from "../../ui/row-context-menu";
 import { toolbarButtonClass } from "../shared";
@@ -60,8 +62,10 @@ const dayKey = (d: Date) => d.toISOString().slice(0, 10);
 
 export function CalendarView({ store }: { store: DatabaseStore }) {
   const { database, view, rows, updateView, createRow, setDateWindow } = store;
-  const { openRow, updateValue, readOnly } = useDatabase();
+  const { openRow, writeCells, readOnly } = useDatabase();
   const { workspace } = useWorkspace();
+  const { toast } = useToast();
+  const tz = useMemo(() => viewerTimezone(), []);
   const [cursor, setCursor] = useState(localToday);
   const [overflowDay, setOverflowDay] = useState<string | null>(null);
   const hintId = useId();
@@ -108,11 +112,11 @@ export function CalendarView({ store }: { store: DatabaseStore }) {
     const map = new Map<string, { start: number; end: number }>();
     if (!dateProperty) return map;
     for (const row of rows) {
-      const span = eventSpan(row, dateProperty, endProperty);
+      const span = eventSpan(row, dateProperty, endProperty, tz);
       if (span) map.set(row.id, span);
     }
     return map;
-  }, [rows, dateProperty, endProperty]);
+  }, [rows, dateProperty, endProperty, tz]);
 
   if (!database || !view) return null;
 
@@ -164,10 +168,18 @@ export function CalendarView({ store }: { store: DatabaseStore }) {
     const row = rows.find((r) => r.id === rowId);
     const delta = toDay - fromDay;
     if (!row || !delta) return;
-    await updateValue(rowId, dateProperty.id, shiftedDate(row.values[dateProperty.id], delta));
+    // Start and end go in one write, so a failure cannot move one and not the other.
+    const values: Record<string, unknown> = {
+      [dateProperty.id]: shiftedDate(row.values[dateProperty.id], delta),
+    };
     if (endProperty && endProperty.id !== dateProperty.id) {
       const endValue = row.values[endProperty.id];
-      if (endValue) await updateValue(rowId, endProperty.id, shiftedDate(endValue, delta));
+      if (endValue) values[endProperty.id] = shiftedDate(endValue, delta);
+    }
+    try {
+      await writeCells([{ pageId: rowId, values }]);
+    } catch {
+      toast("That event could not be moved", { tone: "error" });
     }
   };
 

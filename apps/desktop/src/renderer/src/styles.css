@@ -231,8 +231,10 @@ button {
   display: flex;
   align-items: stretch;
   min-width: 0;
-  /* Tabs past the room left don't run over the New tab button. */
-  overflow-x: clip;
+  /* When even icon-only tabs don't fit, the strip scrolls sideways (wheel and active-tab follow
+     are in TitleBar.tsx). The scrollbar is hidden; the tabs stay reachable. */
+  overflow-x: auto;
+  scrollbar-width: none;
   /* The first tab's left edge. */
   box-shadow: -1px 0 0 var(--border);
 }
@@ -332,10 +334,31 @@ button {
   color: var(--text);
 }
 
-/* When the tabs have to shrink to fit, they go down to the icon and the close button (about 63px
-   with the padding), and the title drops out below NARROW_PX (TitleBar.tsx). */
-.tabs[data-crowded="true"] .tab {
+.tab-list::-webkit-scrollbar {
+  display: none;
+}
+
+/* Tabs shrink in steps (TitleBar.tsx, TabFit). Past "comfy" they go down to 64px, which is the
+   icon, title and close button; the title drops out below NARROW_PX. */
+.tabs:not([data-fit="comfy"]) .tab {
   min-width: 64px;
+}
+
+/* Last step: inactive tabs are icon-only at 40px. The open tab keeps its close button. */
+.tabs .tab[data-iconic="true"] {
+  min-width: 40px;
+  padding: 0;
+  justify-content: center;
+}
+
+.tabs .tab[data-iconic="true"] .tab-title,
+.tabs .tab[data-iconic="true"] .tab-close {
+  display: none;
+}
+
+/* Inside the tab, so the strip's overflow doesn't clip it. */
+.tab:focus-visible {
+  outline-offset: -2px;
 }
 
 .tab[data-narrow="true"] .tab-title {

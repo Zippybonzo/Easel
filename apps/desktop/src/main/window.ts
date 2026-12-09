@@ -172,11 +172,12 @@ export class MainWindow implements TabHost {
     this.win.on("resize", () => this.layout());
     // Full screen hides the traffic lights, which narrows the Mac's bar cluster and so the sidebar's
     // minimum; the views have to move with it, not just the chrome.
-    for (const event of ["enter-full-screen", "leave-full-screen"] as const)
-      this.win.on(event, () => {
-        this.layout();
-        this.queueBroadcast();
-      });
+    const fullScreenChanged = () => {
+      this.layout();
+      this.queueBroadcast();
+    };
+    this.win.on("enter-full-screen", fullScreenChanged);
+    this.win.on("leave-full-screen", fullScreenChanged);
     this.win.on("focus", () => {
       this.spotlight.nudge();
       this.queueBroadcast();

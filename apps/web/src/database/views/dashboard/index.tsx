@@ -669,7 +669,11 @@ function ResizeHandle({
         const step = e.key === "ArrowLeft" ? -1 : e.key === "ArrowRight" ? 1 : 0;
         if (!step) return;
         e.preventDefault();
-        api.update((d) => withRow(d, resizeAt(row, leftIndex, step)));
+        // Resize the row as it is now, not as it was when this handle last rendered.
+        api.update((d) => {
+          const current = d.rows.find((r) => r.id === row.id);
+          return current ? withRow(d, resizeAt(current, leftIndex, step)) : d;
+        });
       }}
       className="group/handle relative flex w-3 shrink-0 cursor-col-resize touch-none justify-center outline-none"
     >

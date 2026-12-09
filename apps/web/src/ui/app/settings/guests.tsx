@@ -6,6 +6,7 @@ import { Avatar } from "@/ui/avatar";
 import { useConfirm } from "@/ui/confirm";
 import { AtSign, UserMinus, UserPlus } from "@/ui/icons";
 import { EntriesContextMenu } from "@/ui/menu-entries";
+import { PanelError } from "@/ui/panel-error";
 import { useToast } from "@/ui/toast";
 import { Tooltip } from "@/ui/tooltip";
 import Link from "next/link";
@@ -51,16 +52,19 @@ export function GuestsSettings({
   const confirm = useConfirm();
   const [list, setList] = useState<GuestItem[] | null>(guests ?? null);
   const [usage, setUsage] = useState<SeatUsage | null>(seats ?? null);
+  const [loadError, setLoadError] = useState(false);
+  const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
     if (guests || !canManage) return;
+    setLoadError(false);
     apiGet<{ guests: GuestItem[]; seats: SeatUsage }>("/api/members/guests")
       .then((r) => {
         setList(r.guests);
         setUsage(r.seats);
       })
-      .catch(() => setList([]));
-  }, [guests, canManage]);
+      .catch(() => setLoadError(true));
+  }, [guests, canManage, attempt]);
 
   if (!canManage) return <SettingsNote>Only workspace admins can manage guests.</SettingsNote>;
 
@@ -107,7 +111,12 @@ export function GuestsSettings({
         title="Guests"
         description="Guests only see the pages shared with them. Invite one from the Share menu of any page."
       >
-        {list === null ? (
+        {list === null && loadError ? (
+          <PanelError
+            title="Couldn’t load guests"
+            onRetry={() => setAttempt((n) => n + 1)}
+          />
+        ) : list === null ? (
           <SettingsSkeleton table />
         ) : list.length ? (
           <SettingsTable>

@@ -7,6 +7,7 @@ import { useConfirm } from "@/ui/confirm";
 import { Check, Copy, Link2, Trash2 } from "@/ui/icons";
 import { Select } from "@/ui/inputs";
 import { EntriesContextMenu } from "@/ui/menu-entries";
+import { PanelError } from "@/ui/panel-error";
 import { useToast } from "@/ui/toast";
 import { Tooltip } from "@/ui/tooltip";
 import { useEffect, useState } from "react";
@@ -67,11 +68,17 @@ export function InviteLinks({ discordLinked }: { discordLinked: boolean }) {
   const [uses, setUses] = useState("unlimited");
   const [creating, setCreating] = useState(false);
   const [copied, setCopied] = useState<string | null>(null);
+  const [loadError, setLoadError] = useState(false);
 
-  useEffect(() => {
+  // A failed first load says so, with a retry; a failed refresh keeps the list already shown.
+  const load = () => {
+    setLoadError(false);
     apiGet<{ links: JoinLink[] }>("/api/workspace/join-links")
       .then((res) => setLinks(res.links))
-      .catch(() => setLinks([]));
+      .catch(() => setLoadError(true));
+  };
+  useEffect(() => {
+    load();
   }, []);
 
   const copy = async (link: JoinLink) => {
@@ -139,7 +146,9 @@ export function InviteLinks({ discordLinked }: { discordLinked: boolean }) {
         </Button>
       </div>
 
-      {links === null ? (
+      {links === null && loadError ? (
+        <PanelError title="Couldn’t load invite links" onRetry={load} />
+      ) : links === null ? (
         <SettingsSkeleton rows={1} table />
       ) : links.length ? (
         <SettingsTable>

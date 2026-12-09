@@ -15,6 +15,7 @@ import { Button } from "@/ui/button";
 import { useConfirm } from "@/ui/confirm";
 import { Search, Smile, Trash2, Upload } from "@/ui/icons";
 import { useToast } from "@/ui/toast";
+import { PanelError } from "@/ui/panel-error";
 import { Tooltip } from "@/ui/tooltip";
 import { useEffect, useRef, useState } from "react";
 import { useWorkspace } from "../providers";
@@ -40,12 +41,15 @@ export function EmojiSettings() {
   const [saving, setSaving] = useState(false);
   const [query, setQuery] = useState("");
   const fileRef = useRef<HTMLInputElement>(null);
+  const [loadError, setLoadError] = useState(false);
+  const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
+    setLoadError(false);
     apiGet<{ emoji: CustomEmoji[] }>("/api/workspace/emoji")
       .then((r) => setEmoji(r.emoji))
-      .catch(() => setEmoji([]));
-  }, []);
+      .catch(() => setLoadError(true));
+  }, [attempt]);
 
   useEffect(() => () => (pending ? URL.revokeObjectURL(pending.preview) : undefined), [pending]);
 
@@ -197,7 +201,9 @@ export function EmojiSettings() {
           ) : null
         }
       >
-        {emoji === null ? (
+        {emoji === null && loadError ? (
+          <PanelError title="Couldn’t load custom emoji" onRetry={() => setAttempt((n) => n + 1)} />
+        ) : emoji === null ? (
           <SettingsSkeleton table />
         ) : shown.length ? (
           <SettingsTable>

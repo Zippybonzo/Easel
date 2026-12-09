@@ -255,6 +255,20 @@ describe("calendar spans", () => {
     expect(eventSpan(r, date, null)!.end - eventSpan(r, date, null)!.start).toBe(0);
   });
 
+  it("puts a timed event on its wall-clock day in the viewer's zone", () => {
+    // 23:30 on 9 June in Bogota (UTC-5, no daylight saving) is 04:30 UTC on the 10th.
+    const r = row("late", { d: { start: "2026-06-10T04:30:00.000Z", hasTime: true } });
+    const day = (y: number, m: number, d: number) => Date.UTC(y, m, d) / 86400000;
+    expect(eventSpan(r, date, null)!.start).toBe(day(2026, 5, 10));
+    expect(eventSpan(r, date, null, "America/Bogota")!.start).toBe(day(2026, 5, 9));
+    expect(eventSpan(r, date, null, "America/Bogota")!.end).toBe(day(2026, 5, 9));
+  });
+
+  it("keeps all-day dates on their own day whatever the zone", () => {
+    const r = row("day", { d: { start: "2026-06-10T00:00:00.000Z" } });
+    expect(eventSpan(r, date, null, "America/Bogota")!.start).toBe(Date.UTC(2026, 5, 10) / 86400000);
+  });
+
   it("lays multi-day events out as spanning bars in separate lanes", () => {
     const days = Array.from({ length: 7 }, (_, i) => new Date(Date.UTC(2026, 5, 8 + i)));
     const rows = [
