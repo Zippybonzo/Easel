@@ -14,6 +14,7 @@ import {
 } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { ChromeState, ChromeTab } from "../../shared/ipc";
+import { UpdateSlot } from "./Update";
 import { api, mod } from "./state";
 
 /**
@@ -100,6 +101,7 @@ export function TitleBar({ state }: { state: ChromeState }) {
       </div>
 
       <Tabs state={state} />
+      <UpdateSlot state={state} />
     </header>
   );
 }

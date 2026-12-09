@@ -14,9 +14,14 @@ extraResources:
   - from: resources
     to: resources
 asar: true
-# No auto-updater yet, so no update metadata (latest.yml) and no guessing a GitHub release to
-# publish to: CI uploads the installers itself (.github/workflows/desktop.yml).
-publish: null
+# Auto-updates (src/main/updater.ts) read the newest GitHub release. CI builds with
+# `--publish never` and uploads the installers itself (.github/workflows/desktop.yml); this only
+# makes electron-builder write the update metadata (latest*.yml, blockmaps) and the app-update.yml
+# that tells the app where to look. /releases/latest/download/<file> follows the newest release,
+# whatever its tag.
+publish:
+  provider: generic
+  url: https://github.com/Zippybonzo/Easel/releases/latest/download
 protocols:
   - name: Easel
     schemes: [easel]

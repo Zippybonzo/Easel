@@ -29,6 +29,7 @@
     "@vitejs/plugin-react": "^6",
     "electron": "^45",
     "electron-builder": "^26",
+    "electron-updater": "^6",
     "electron-vite": "^6",
     "lucide-react": "^0.487.0",
     "node-gyp": "^13",

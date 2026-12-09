@@ -8,7 +8,11 @@ import type { MainWindow } from "./window";
  * shortcuts that Easel already handles (⌘K, ⌘\, ⌘⇧N, ⌘,) stay with the page; the menu only
  * names them, through the bridge, so they're discoverable.
  */
-export function buildMenu(main: () => MainWindow | null, signOut: () => void): Menu {
+export function buildMenu(
+  main: () => MainWindow | null,
+  signOut: () => void,
+  checkUpdates: () => void,
+): Menu {
   const mac = process.platform === "darwin";
   const on = (fn: (w: MainWindow) => void) => () => {
     const w = main();
@@ -22,6 +26,7 @@ export function buildMenu(main: () => MainWindow | null, signOut: () => void): M
             label: app.name,
             submenu: [
               { role: "about" },
+              { label: "Check for Updates…", click: checkUpdates },
               { type: "separator" },
               {
                 label: "Settings…",
@@ -190,6 +195,12 @@ export function buildMenu(main: () => MainWindow | null, signOut: () => void): M
     {
       role: "help",
       submenu: [
+        ...(mac
+          ? []
+          : ([
+              { label: "Check for Updates…", click: checkUpdates },
+              { type: "separator" },
+            ] satisfies MenuItemConstructorOptions[])),
         {
           label: "Keyboard Shortcuts",
           accelerator: "CmdOrCtrl+/",

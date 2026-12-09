@@ -10,6 +10,19 @@ import { CHROME_CHANNELS } from "../shared/ipc";
 import { spotlightSupported } from "./spotlight";
 import { settings } from "./store";
 import type { Tab } from "./tabs";
+import {
+  closeUpdateCard,
+  isUpdateCardSender,
+  resizeUpdateCard,
+  toggleUpdateCard,
+} from "./update-card";
+import {
+  checkForUpdates,
+  dismissJustUpdated,
+  downloadUpdate,
+  installUpdate,
+  openRelease,
+} from "./updater";
 import type { MainWindow } from "./window";
 
 const COMMANDS = new Set<DesktopCommand["type"]>([
@@ -45,8 +58,22 @@ export function registerIpc(main: () => MainWindow | null, actions: { signOut: (
     ipcMain.handle(channel, chrome(fn));
   const on = (channel: string, fn: (w: MainWindow, ...args: any[]) => unknown) =>
     ipcMain.on(channel, chrome(fn));
+  // The update card is a window of its own, but it's the chrome's page too: these few channels
+  // answer it as well as the title bar.
+  const onChromeOrCard = (channel: string, fn: (w: MainWindow, ...args: any[]) => unknown) =>
+    ipcMain.on(channel, (event, ...args) => {
+      const w = main();
+      if (!w || (event.sender !== w.win.webContents && !isUpdateCardSender(event.sender))) return;
+      return fn(w, ...args);
+    });
 
-  handle(CHROME_CHANNELS.getState, (w) => w.state());
+  // The card asks for the state when it opens, so the state call answers it as well.
+  ipcMain.handle(CHROME_CHANNELS.getState, (event) => {
+    const w = main();
+    if (!w || (event.sender !== w.win.webContents && !isUpdateCardSender(event.sender)))
+      return undefined;
+    return w.state();
+  });
   handle(CHROME_CHANNELS.checkServer, (w, url) => w.checkServer(text(url, 2048)));
   handle(CHROME_CHANNELS.password, (w, login, password) =>
     w.passwordSignIn(text(login, 64), text(password, 512)),
@@ -61,6 +88,19 @@ export function registerIpc(main: () => MainWindow | null, actions: { signOut: (
   handle(CHROME_CHANNELS.forgetServer, (w, url) => w.forgetServer(text(url, 2048)));
   handle(CHROME_CHANNELS.clearServer, (w) => w.clearServer());
 
+  onChromeOrCard(CHROME_CHANNELS.installUpdate, () => installUpdate());
+  onChromeOrCard(CHROME_CHANNELS.downloadUpdate, () => downloadUpdate());
+  onChromeOrCard(CHROME_CHANNELS.openRelease, (_w, version) => openRelease(text(version, 32)));
+  onChromeOrCard(CHROME_CHANNELS.closeUpdateCard, () => closeUpdateCard());
+  onChromeOrCard(CHROME_CHANNELS.resizeUpdateCard, (_w, height) => resizeUpdateCard(count(height)));
+  on(CHROME_CHANNELS.dismissJustUpdated, () => dismissJustUpdated());
+  on(CHROME_CHANNELS.openUpdateCard, (w, raw) => {
+    const box = (raw ?? {}) as Record<string, unknown>;
+    const edge = (key: string) =>
+      typeof box[key] === "number" && Number.isFinite(box[key]) ? (box[key] as number) : 0;
+    const pill = { left: edge("left"), right: edge("right"), bottom: edge("bottom") };
+    toggleUpdateCard(w.win, pill, w.state().theme);
+  });
   on(CHROME_CHANNELS.newTab, (w) => w.newTab());
   on(CHROME_CHANNELS.closeTab, (w, id) => w.closeTab(text(id, 64)));
   on(CHROME_CHANNELS.activateTab, (w, id) => w.activate(text(id, 64)));
@@ -105,6 +145,7 @@ export function registerIpc(main: () => MainWindow | null, actions: { signOut: (
       { type: "separator" },
       { label: "Settings", click: () => w.command({ type: "settings" }) },
       { label: "Keyboard shortcuts", click: () => w.command({ type: "shortcuts" }) },
+      { label: "Check for Updates…", click: () => checkForUpdates() },
       {
         label: "Keep running in the background",
         type: "checkbox",

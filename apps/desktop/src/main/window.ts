@@ -24,6 +24,8 @@ import { SpotlightIndex } from "./spotlight";
 import { pageIdFromPath } from "./spotlight-items";
 import { settings } from "./store";
 import { THEME_BACKGROUND, Tab, type TabHost, newTabId } from "./tabs";
+import { sendToUpdateCard } from "./update-card";
+import { currentJustUpdated, currentUpdate } from "./updater";
 import { moveId, neighbourAfterClose, parseDeepLink, parseServerInput, safePath } from "./urls";
 
 /** The title bar's own colour, per theme: Notion's warm grey, a step off the page. */
@@ -1114,6 +1116,8 @@ export class MainWindow implements TabHost {
             sidebarReady: true,
           }),
       unread: { inbox: unread.inbox, chat: unread.chatMentions },
+      update: currentUpdate(),
+      justUpdated: currentJustUpdated(),
     };
   }
 
@@ -1123,7 +1127,9 @@ export class MainWindow implements TabHost {
     queueMicrotask(() => {
       this.broadcastQueued = false;
       if (this.win.isDestroyed()) return;
-      this.win.webContents.send(CHROME_CHANNELS.state, this.state());
+      const state = this.state();
+      this.win.webContents.send(CHROME_CHANNELS.state, state);
+      sendToUpdateCard(state);
       const active = this.active();
       this.win.setTitle(this.phase === "app" && active ? `${active.title} – Easel` : "Easel");
     });

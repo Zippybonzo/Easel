@@ -2,8 +2,9 @@ name: Desktop app
 
 # Builds Easel Desktop for macOS, Windows and Linux. It runs only when the desktop app, the
 # bridge it shares with the web app, or this file changes (a tag push always runs). Every run
-# uploads the installers as workflow artifacts; pushing a `desktop-v*` tag (say desktop-v0.2.0,
-# matching apps/desktop/package.json's version) also publishes them as a GitHub release.
+# uploads the installers, their update metadata and blockmaps as workflow artifacts; pushing a
+# `desktop-v*` tag (say desktop-v0.2.0, matching apps/desktop/package.json's version) also
+# publishes them as a GitHub release, which installed copies update from.
 #
 # Signing is optional and switches on when the secrets exist:
 #   macOS:   CSC_LINK + CSC_KEY_PASSWORD (Developer ID .p12, base64), and for notarising
@@ -99,7 +100,9 @@ jobs:
               # signature, and macOS calls the result "damaged"), so sign it ad hoc. Hardened
               # runtime stays off for that: with no team id, its library validation would
               # refuse Electron's own frameworks.
-              EXTRA+=(-c.mac.identity=- -c.mac.hardenedRuntime=false)
+              # The app is told it can't install updates itself (src/main/update-mode.ts): it
+              # points people at the release page instead.
+              EXTRA+=(-c.mac.identity=- -c.mac.hardenedRuntime=false -c.extraMetadata.easelUnsignedMac=true)
             else
               export CSC_IDENTITY_AUTO_DISCOVERY=false
             fi
@@ -125,6 +128,7 @@ jobs:
             apps/desktop/release/*/*.exe
             apps/desktop/release/*/*.AppImage
             apps/desktop/release/*/*.deb
+            apps/desktop/release/*/*.blockmap
             apps/desktop/release/*/latest*.yml
 
   release:
