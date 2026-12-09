@@ -168,27 +168,66 @@ export function useBlockWidth(): [(node: HTMLElement | null) => void, number] {
   return [setNode, width];
 }
 
+/** The drag in progress, if any: closing it releases the resize lock on the page. */
+let endActiveDrag: (() => void) | null = null;
+
+/**
+ * Drags a resize handle. Listeners sit on the window, so the drag ends on pointerup, cancel, a
+ * lost pointer capture or a window blur, even if the block that started it has been removed
+ * meanwhile; the page's resize lock is always released. Returns a function that ends the drag
+ * early (committing where it last moved).
+ */
 export function startDrag(
   event: React.PointerEvent,
   onMove: (dx: number, dy: number) => void,
   onEnd: (dx: number, dy: number) => void,
-) {
+): () => void {
   event.preventDefault();
   event.stopPropagation();
+  // One drag at a time: an earlier one that never saw its release is closed first.
+  endActiveDrag?.();
   const target = event.currentTarget as HTMLElement;
+  const pointerId = event.pointerId;
   const startX = event.clientX;
   const startY = event.clientY;
-  target.setPointerCapture(event.pointerId);
+  let last = { dx: 0, dy: 0 };
+  let finished = false;
+  target.setPointerCapture(pointerId);
   document.documentElement.dataset.easelResizing = "true";
-  const move = (e: PointerEvent) => onMove(e.clientX - startX, e.clientY - startY);
-  const up = (e: PointerEvent) => {
-    target.removeEventListener("pointermove", move);
-    target.removeEventListener("pointerup", up);
-    target.removeEventListener("pointercancel", up);
-    delete document.documentElement.dataset.easelResizing;
-    onEnd(e.clientX - startX, e.clientY - startY);
+
+  const detach = () => {
+    window.removeEventListener("pointermove", move);
+    window.removeEventListener("pointerup", up);
+    window.removeEventListener("pointercancel", up);
+    window.removeEventListener("blur", abandon);
+    target.removeEventListener("lostpointercapture", abandon);
   };
-  target.addEventListener("pointermove", move);
-  target.addEventListener("pointerup", up);
-  target.addEventListener("pointercancel", up);
+  const finish = (dx: number, dy: number) => {
+    if (finished) return;
+    finished = true;
+    detach();
+    if (endActiveDrag === stop) endActiveDrag = null;
+    delete document.documentElement.dataset.easelResizing;
+    onEnd(dx, dy);
+  };
+  const move = (e: PointerEvent) => {
+    if (e.pointerId !== pointerId) return;
+    last = { dx: e.clientX - startX, dy: e.clientY - startY };
+    onMove(last.dx, last.dy);
+  };
+  const up = (e: PointerEvent) => {
+    if (e.pointerId !== pointerId) return;
+    finish(e.clientX - startX, e.clientY - startY);
+  };
+  // Capture lost without a release (the block went, the window lost focus): end where it last moved.
+  const abandon = () => finish(last.dx, last.dy);
+  const stop = () => finish(last.dx, last.dy);
+
+  endActiveDrag = stop;
+  window.addEventListener("pointermove", move);
+  window.addEventListener("pointerup", up);
+  window.addEventListener("pointercancel", up);
+  window.addEventListener("blur", abandon);
+  target.addEventListener("lostpointercapture", abandon);
+  return stop;
 }

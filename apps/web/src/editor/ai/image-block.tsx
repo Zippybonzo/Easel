@@ -174,7 +174,7 @@ function AiImageView({ block, editor }: { block: any; editor: any }) {
   useEffect(() => {
     if (!working) return;
     const onKey = (event: KeyboardEvent) => {
-      if (event.key !== "Escape") return;
+      if (event.key !== "Escape" || event.isComposing || event.keyCode === 229) return;
       event.preventDefault();
       event.stopPropagation();
       stop();

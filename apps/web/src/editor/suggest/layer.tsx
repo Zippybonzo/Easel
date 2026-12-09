@@ -385,6 +385,7 @@ export function SuggestLayer({
   // pointer is on the suggestion or the card, and for a moment after, so it can be reached.
   const [hover, setHover] = useState<{ key: string; rect: DOMRect } | null>(null);
   const closeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const openAfterScroll = useRef<ReturnType<typeof setTimeout> | null>(null);
   const keepOpen = useCallback(() => {
     if (closeTimer.current) clearTimeout(closeTimer.current);
     closeTimer.current = null;
@@ -469,9 +470,22 @@ export function SuggestLayer({
       const el = targetOf(card.key);
       el?.scrollIntoView({ block: "center", behavior: scrollBehavior() });
       // Opens once the scroll has settled, where the suggestion now is.
-      setTimeout(() => showFor(card.key), 380);
+      if (openAfterScroll.current) clearTimeout(openAfterScroll.current);
+      openAfterScroll.current = setTimeout(() => {
+        openAfterScroll.current = null;
+        showFor(card.key);
+      }, 380);
     },
     [targetOf, showFor],
+  );
+
+  // A pending open belongs to the document it was scheduled in.
+  useEffect(
+    () => () => {
+      if (openAfterScroll.current) clearTimeout(openAfterScroll.current);
+      openAfterScroll.current = null;
+    },
+    [editor],
   );
 
   const accept = useCallback(

@@ -140,6 +140,12 @@ behaves the same way everywhere (the full inventory is in the questions lane's n
 it is ("Design" → 🎨, `iconFromWords` in `src/lib/suggest-icon.ts`), shown live in the icon
 button; picking or removing an icon wins. Duplicates were already "Name (copy)".
 
+**A leading emoji becomes the icon.** A page with no icon whose title starts with an emoji and a
+word ("🚀 Launch plan") moves the emoji to the icon and drops it from the title, once per visit,
+when the title is committed (on blur, or a save while the field is out of focus). A toast says
+"Moved 🚀 to the page icon" with Undo, which restores the title and clears the icon
+(`src/lib/leading-emoji.ts`, `commitLeadingEmoji` in `src/ui/app/page-view.tsx`).
+
 **New database** is one answer everywhere: a blank table, made at once and opened (sidebar,
 "+", page menus; Quick Find already did, without the toast). A toast offers "Use a template" for 8 seconds; picking one creates
 the template in the same place and moves the blank table to Trash, but only while it is still

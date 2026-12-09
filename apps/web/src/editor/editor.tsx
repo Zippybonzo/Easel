@@ -834,20 +834,31 @@ function CollaborativeEditor({
     };
     window.addEventListener("easel:paste-into-body", pasteIntoBody);
     const hash = location.hash.startsWith("#block-") ? location.hash.slice(7) : "";
+    // The deep-link scroll and its flash are cancelled if the editor goes before they finish.
+    let scrollFrame = 0;
+    let flashTimer: ReturnType<typeof setTimeout> | undefined;
+    let flashed: HTMLElement | null = null;
     if (hash) {
-      requestAnimationFrame(() => {
-        const el = document.querySelector(
+      scrollFrame = requestAnimationFrame(() => {
+        const el = document.querySelector<HTMLElement>(
           `[data-node-type="blockContainer"][data-id="${CSS.escape(hash)}"]`,
         );
         if (!el) return;
         el.scrollIntoView({ block: "center" });
         el.classList.add("easel-block-flash");
-        setTimeout(() => el.classList.remove("easel-block-flash"), 2000);
+        flashed = el;
+        flashTimer = setTimeout(() => {
+          el.classList.remove("easel-block-flash");
+          flashed = null;
+        }, 2000);
       });
     }
     return () => {
       window.removeEventListener("easel:focus-editor-start", focusStart);
       window.removeEventListener("easel:paste-into-body", pasteIntoBody);
+      cancelAnimationFrame(scrollFrame);
+      clearTimeout(flashTimer);
+      flashed?.classList.remove("easel-block-flash");
     };
   }, [editor, pageId]);
 

@@ -277,6 +277,8 @@ export function PasteUrlMenu({
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      // Keys that belong to an IME composition are not for the menu (Enter would pick an option).
+      if (e.isComposing || e.keyCode === 229) return;
       const { choices: list } = state.current;
       if (e.key === "ArrowDown" || e.key === "ArrowUp") {
         e.preventDefault();

@@ -214,7 +214,7 @@ export function SlashMenu({ items, loadingState, onItemClick }: SuggestionMenuPr
       <div className="easel-suggestion-menu w-[324px] overflow-hidden rounded-[8px] bg-[var(--bg-primary)] easel-popper">
         <div
           ref={listRef}
-          className="easel-scroll max-h-[min(380px,var(--radix-popper-available-height,380px))] overflow-y-auto p-1"
+          className="easel-scroll max-h-[min(380px,calc(100vh_-_120px))] overflow-y-auto p-1"
           role="listbox"
           aria-label="Blocks"
         >
@@ -388,14 +388,4 @@ export function MentionMenu({
       </div>
     </div>
   );
-}
-
-export function useSuggestionMenuEscape(onEscape: () => void) {
-  useEffect(() => {
-    const handler = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onEscape();
-    };
-    window.addEventListener("keydown", handler);
-    return () => window.removeEventListener("keydown", handler);
-  }, [onEscape]);
 }
