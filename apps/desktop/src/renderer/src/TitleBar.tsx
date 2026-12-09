@@ -28,35 +28,15 @@ export function TitleBar({ state }: { state: ChromeState }) {
   const inbox = state.unread.inbox + state.unread.chat;
   const docked = !collapsed && state.sidebarWidth > 0;
 
-  // The cluster's own width (traffic lights, buttons, gaps, padding). On a Mac it can be wider
-  // than the sidebar's minimum, and then the divider has to sit after it, not at the sidebar.
-  const clusterRef = useRef<HTMLDivElement | null>(null);
-  const [clusterWidth, setClusterWidth] = useState(0);
-  useLayoutEffect(() => {
-    const cluster = clusterRef.current;
-    if (!cluster) return;
-    // Sum the children, not the cluster, so the minimum we set doesn't feed back into the reading.
-    const style = getComputedStyle(cluster);
-    const children = [...cluster.children] as HTMLElement[];
-    const gaps = (Number.parseFloat(style.columnGap) || 0) * Math.max(0, children.length - 1);
-    const content = children.reduce((sum, child) => sum + child.getBoundingClientRect().width, 0);
-    setClusterWidth(
-      Math.ceil(
-        content +
-          gaps +
-          Number.parseFloat(style.paddingLeft) +
-          Number.parseFloat(style.paddingRight),
-      ),
-    );
-  }, [state.platform, state.fullscreen]);
-
+  // The sidebar's width is already the effective one: the main process never lets it go below the
+  // cluster's own width on a Mac (see sidebarSpace in main/window.ts), so the divider sits at the
+  // same x as the sidebar's view and the tab content.
   return (
     <header className="titlebar" data-platform={state.platform} data-fullscreen={state.fullscreen}>
       <div
-        ref={clusterRef}
         className="titlebar-cluster"
         data-docked={docked}
-        style={{ minWidth: docked ? Math.max(state.sidebarWidth, clusterWidth) : 0 }}
+        style={{ minWidth: docked ? state.sidebarWidth : 0 }}
       >
         {/* A Mac has the app menu for settings and signing out; elsewhere there's no menu bar. */}
         {state.platform === "darwin" ? null : (
@@ -153,13 +133,17 @@ function BarButton({
 
 // ----- Tabs ------------------------------------------------------------------------------
 
-const NARROW_PX = 72;
+/** Under this a tab drops its title and keeps the icon and close button (styles.css). */
+const NARROW_PX = 100;
+/** The width tabs keep while they all fit. Past that they shrink, down to 64px (icon + close). */
+const COMFORT_TAB_PX = 120;
 
 function Tabs({ state }: { state: ChromeState }) {
   const send = api();
   const listRef = useRef<HTMLDivElement | null>(null);
   const [drag, setDrag] = useState<{ id: string; dx: number; order: string[] } | null>(null);
   const [narrow, setNarrow] = useState(false);
+  const [crowded, setCrowded] = useState(false);
   // The tab the arrow keys have moved to; the Tab key lands on it. Back to the open tab after
   // the open tab changes.
   const [cursor, setCursor] = useState<string | null>(null);
@@ -188,10 +172,16 @@ function Tabs({ state }: { state: ChromeState }) {
     const measure = () => {
       const first = list.querySelector<HTMLElement>(".tab");
       setNarrow(!!first && first.getBoundingClientRect().width < NARROW_PX);
+      // Do all the tabs fit at their comfortable width, beside the New tab button?
+      const bar = list.parentElement;
+      const add = bar?.querySelector<HTMLElement>(".tab-new");
+      const room = (bar?.clientWidth ?? 0) - (add ? add.offsetWidth + 4 : 0);
+      setCrowded(list.children.length * COMFORT_TAB_PX > room);
     };
     measure();
     const observer = new ResizeObserver(measure);
     observer.observe(list);
+    if (list.parentElement) observer.observe(list.parentElement);
     return () => observer.disconnect();
   }, [state.tabs.length]);
 
@@ -244,7 +234,7 @@ function Tabs({ state }: { state: ChromeState }) {
   };
 
   return (
-    <div className="tabs" role="tablist" aria-label="Tabs">
+    <div className="tabs" role="tablist" aria-label="Tabs" data-crowded={crowded}>
       <div className="tab-list" ref={listRef}>
         {tabs.map((tab) => (
           <TabItem

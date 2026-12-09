@@ -46,6 +46,28 @@ const SPARE_DELAY_MS = 3000;
 /** Room the page keeps beside the shared sidebar, however wide it's dragged. */
 const MIN_PAGE_WIDTH = 360;
 
+/**
+ * The title bar's cluster over the sidebar on a Mac, in window pixels (the chrome isn't zoomed).
+ * It's the traffic-light inset (styles.css `--lights`), then the bar buttons (collapse, search,
+ * inbox, New page; the Menu button is Windows and Linux only), their 1px gaps and 6px of right
+ * padding (`.titlebar-cluster`). The sidebar can't be narrower than this, or the divider and the
+ * sidebar's edge part ways. Keep these in step with styles.css.
+ */
+const BAR_BUTTON_PX = 28;
+const BAR_GAP_PX = 1;
+const BAR_PADDING_RIGHT_PX = 6;
+const BAR_BUTTONS_DARWIN = 4;
+const LIGHTS_PX = 80;
+const LIGHTS_FULLSCREEN_PX = 10;
+
+/** The narrowest the sidebar can be on this platform, given the title bar's cluster. */
+function clusterMinWidth(fullscreen: boolean): number {
+  if (process.platform !== "darwin") return 0;
+  const lights = fullscreen ? LIGHTS_FULLSCREEN_PX : LIGHTS_PX;
+  const gaps = BAR_GAP_PX * (BAR_BUTTONS_DARWIN - 1);
+  return lights + BAR_BUTTON_PX * BAR_BUTTONS_DARWIN + gaps + BAR_PADDING_RIGHT_PX;
+}
+
 /** Whether a saved window rectangle still overlaps a screen (a monitor may have been unplugged). */
 function onSomeDisplay(rect: { x: number; y: number; width: number; height: number }): boolean {
   return screen
@@ -148,8 +170,13 @@ export class MainWindow implements TabHost {
 
     this.win.once("ready-to-show", () => this.win.show());
     this.win.on("resize", () => this.layout());
-    this.win.on("enter-full-screen", () => this.queueBroadcast());
-    this.win.on("leave-full-screen", () => this.queueBroadcast());
+    // Full screen hides the traffic lights, which narrows the Mac's bar cluster and so the sidebar's
+    // minimum; the views have to move with it, not just the chrome.
+    for (const event of ["enter-full-screen", "leave-full-screen"] as const)
+      this.win.on(event, () => {
+        this.layout();
+        this.queueBroadcast();
+      });
     this.win.on("focus", () => {
       this.spotlight.nudge();
       this.queueBroadcast();
@@ -698,7 +725,11 @@ export class MainWindow implements TabHost {
     return !!sidebar?.ready && sidebar.shell === "sidebar" && !sidebar.failed;
   }
 
-  /** How much of the window's width the sidebar takes, in window pixels (0 when closed). */
+  /**
+   * How much of the window's width the sidebar takes, in window pixels (0 when closed). Never
+   * narrower than the title bar's cluster on a Mac, so the sidebar's view, the bar's divider and
+   * the tab content all start at the same x. The page's own width is kept as it was dragged.
+   */
   private sidebarSpace(windowWidth: number): number {
     if (!this.shared || this.phase !== "app" || settings().get("sidebarCollapsed")) return 0;
     const sidebar = this.sidebar;
@@ -706,7 +737,8 @@ export class MainWindow implements TabHost {
     // Mail's is a fixed width; the workspace's is dragged, and remembered.
     const css =
       this.sidebarKind() === "mail" ? sidebar?.sidebarWidth || 248 : settings().get("sidebarWidth");
-    return Math.max(0, Math.min(Math.round(css * zoom), windowWidth - MIN_PAGE_WIDTH));
+    const wanted = Math.max(Math.round(css * zoom), clusterMinWidth(this.win.isFullScreen()));
+    return Math.max(0, Math.min(wanted, windowWidth - MIN_PAGE_WIDTH));
   }
 
   private makeSidebar(path: string): Tab {

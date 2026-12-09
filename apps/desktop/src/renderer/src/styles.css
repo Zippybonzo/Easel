@@ -231,6 +231,8 @@ button {
   display: flex;
   align-items: stretch;
   min-width: 0;
+  /* Tabs past the room left don't run over the New tab button. */
+  overflow-x: clip;
   /* The first tab's left edge. */
   box-shadow: -1px 0 0 var(--border);
 }
@@ -241,8 +243,10 @@ button {
   display: flex;
   align-items: center;
   gap: 7px;
-  flex: 0 1 220px;
-  min-width: 44px;
+  /* Up to 240px, and keeps 120px while they all fit; past that they shrink (see below). */
+  flex: 0 1 240px;
+  min-width: 120px;
+  max-width: 240px;
   padding: 0 6px 0 12px;
   color: var(--text-2);
   box-shadow: inset -1px 0 var(--border), inset 0 -1px var(--border);
@@ -328,15 +332,18 @@ button {
   color: var(--text);
 }
 
-/* Narrow tabs show just their icon, like pinned tabs. */
-.tab[data-narrow="true"] {
-  padding: 0;
-  justify-content: center;
+/* When the tabs have to shrink to fit, they go down to the icon and the close button (about 63px
+   with the padding), and the title drops out below NARROW_PX (TitleBar.tsx). */
+.tabs[data-crowded="true"] .tab {
+  min-width: 64px;
 }
 
-.tab[data-narrow="true"] .tab-title,
-.tab[data-narrow="true"] .tab-close {
+.tab[data-narrow="true"] .tab-title {
   display: none;
+}
+
+.tab[data-narrow="true"] .tab-close {
+  margin-left: auto;
 }
 
 .tab-new {
