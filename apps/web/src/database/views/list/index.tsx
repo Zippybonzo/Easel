@@ -4,7 +4,8 @@ import { cn } from "@/lib/cn";
 import { apiPost } from "@/lib/fetcher";
 import { Button } from "@/ui/button";
 import { EmptyState } from "@/ui/empty-state";
-import { GripVertical, List, Plus } from "@/ui/icons";
+import { ErrorNotice } from "@/ui/error-boundary";
+import { GripVertical, List, Plus, Search } from "@/ui/icons";
 import { PageIcon } from "@/ui/page-icon";
 import { useToast } from "@/ui/toast";
 import {
@@ -28,6 +29,7 @@ import {
 } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import { type MouseEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { activeFilter } from "../../filters";
 import type { DatabaseStore } from "../../store";
 import type { PropertyDTO, RowDTO } from "../../types";
 import { hasCardValue } from "../../ui/cells";
@@ -41,6 +43,14 @@ import { CardProperty, GroupCount, GroupLabel, NewTitle, newRowClass, rowTitle }
 
 const reorderInstructions =
   "To reorder, press Space or Enter, move with the up and down arrows, then press Space again to drop, or Escape to put it back.";
+
+/** Whether a filter or a search is narrowing the view (local edits win over the saved filter). */
+function isFiltered(store: DatabaseStore): boolean {
+  return (
+    !!activeFilter(store.localState.filter ?? store.view?.filter) ||
+    !!(store.localState.search ?? "").trim()
+  );
+}
 
 export function ListView({ store }: { store: DatabaseStore }) {
   const { database, view, rows, groups, createRow } = store;
@@ -57,6 +67,8 @@ export function ListView({ store }: { store: DatabaseStore }) {
   const [pendingOrder, setPendingOrder] = useState<{
     group: string | null;
     ids: string[];
+    /** The server has saved the order; it ends once the loaded rows show it. */
+    saved?: boolean;
   } | null>(null);
   const shownRows = (list: RowDTO[], group: string | null) => {
     if (!pendingOrder || pendingOrder.group !== group) return list;
@@ -70,6 +82,26 @@ export function ListView({ store }: { store: DatabaseStore }) {
       ...list.filter((r) => !placed.has(r.id)),
     ];
   };
+  // A saved order ends once the store's rows show it. The store can skip a reload while another
+  // move is in flight (it reloads later), so a timeout keeps a missed reload from pinning the order.
+  const savedOrder = pendingOrder?.saved ? pendingOrder : null;
+  useEffect(() => {
+    if (!savedOrder) return;
+    const timer = setTimeout(
+      () => setPendingOrder((cur) => (cur === savedOrder ? null : cur)),
+      3000,
+    );
+    return () => clearTimeout(timer);
+  }, [savedOrder]);
+  useEffect(() => {
+    if (!savedOrder) return;
+    const loaded = (
+      groups ? (groups.find((g) => g.key === savedOrder.group)?.rows ?? []) : rows
+    ).map((r) => r.id);
+    const shown =
+      loaded.length === savedOrder.ids.length && loaded.every((id, i) => id === savedOrder.ids[i]);
+    if (shown) setPendingOrder((cur) => (cur === savedOrder ? null : cur));
+  }, [savedOrder, rows, groups]);
   const titles = useRef(rows);
   titles.current = groups ? groups.flatMap((g) => g.rows ?? []) : rows;
   const announcements = useMemo<Announcements>(() => {
@@ -125,14 +157,15 @@ export function ListView({ store }: { store: DatabaseStore }) {
     if (from < 0 || to < 0) return;
 
     // Show the new order now; on failure the list goes back to the saved order.
-    setPendingOrder({
+    const next = {
       group,
       ids: arrayMove(
         list.map((r) => r.id),
         from,
         to,
       ),
-    });
+    };
+    setPendingOrder(next);
     try {
       await apiPost("/api/rows/reorder", {
         databaseId: database.pageId,
@@ -142,11 +175,12 @@ export function ListView({ store }: { store: DatabaseStore }) {
         groupKey: group,
         viewId: view.id,
       });
+      // Keep the new order until the rows reflect it (see the effects above).
+      setPendingOrder((cur) => (cur === next ? { ...next, saved: true } : cur));
       await store.reloadRows();
     } catch (e) {
+      setPendingOrder((cur) => (cur === next ? null : cur));
       toast((e as Error).message || "Couldn’t move the item", { tone: "error" });
-    } finally {
-      setPendingOrder(null);
     }
   };
 
@@ -198,7 +232,27 @@ export function ListView({ store }: { store: DatabaseStore }) {
     );
   };
 
-  if (empty)
+  if (empty) {
+    if (store.queryError)
+      return (
+        <div className="px-4 py-6">
+          <ErrorNotice
+            title="This view couldn’t be loaded"
+            detail={store.queryError}
+            onRetry={() => void store.retry()}
+          />
+        </div>
+      );
+    // Filters or a search emptied it: the page-making pitch would be wrong here.
+    if (isFiltered(store))
+      return (
+        <EmptyState
+          compact
+          icon={<Search size={16} />}
+          title="No matches"
+          description="No pages match this view’s filters or search."
+        />
+      );
     return (
       <EmptyState
         compact
@@ -214,6 +268,7 @@ export function ListView({ store }: { store: DatabaseStore }) {
         }
       />
     );
+  }
 
   return (
     <div ref={rootRef} className="relative flex flex-col outline-none" {...selection.rootProps}>

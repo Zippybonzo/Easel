@@ -4,11 +4,13 @@ import { cn } from "@/lib/cn";
 import { fileSrc } from "@/lib/upload";
 import { Button } from "@/ui/button";
 import { EmptyState } from "@/ui/empty-state";
+import { ErrorNotice } from "@/ui/error-boundary";
 import { FadeImage } from "@/ui/fade-image";
 import { gradientCss } from "@/ui/gradients";
-import { LayoutGrid, Plus } from "@/ui/icons";
+import { LayoutGrid, Plus, Search } from "@/ui/icons";
 import { PageIcon } from "@/ui/page-icon";
 import { useCallback, useMemo, useRef, useState } from "react";
+import { activeFilter } from "../../filters";
 import type { DatabaseStore } from "../../store";
 import type { PropertyDTO, RowDTO } from "../../types";
 import { hasCardValue } from "../../ui/cells";
@@ -27,6 +29,14 @@ import {
 } from "../shared";
 
 const HEIGHTS = { small: 120, medium: 180, large: 260 };
+
+/** Whether a filter or a search is narrowing the view (local edits win over the saved filter). */
+function isFiltered(store: DatabaseStore): boolean {
+  return (
+    !!activeFilter(store.localState.filter ?? store.view?.filter) ||
+    !!(store.localState.search ?? "").trim()
+  );
+}
 
 // The first file of a files property's value, if it holds any.
 const firstFile = (value: unknown): string | undefined =>
@@ -229,7 +239,27 @@ export function GalleryView({ store }: { store: DatabaseStore }) {
       </div>,
     );
 
-  if (empty)
+  if (empty) {
+    if (store.queryError)
+      return (
+        <div className="px-4 py-6">
+          <ErrorNotice
+            title="This view couldn’t be loaded"
+            detail={store.queryError}
+            onRetry={() => void store.retry()}
+          />
+        </div>
+      );
+    // Filters or a search emptied it: the page-making pitch would be wrong here.
+    if (isFiltered(store))
+      return (
+        <EmptyState
+          compact
+          icon={<Search size={16} />}
+          title="No matches"
+          description="No pages match this view’s filters or search."
+        />
+      );
     return (
       <EmptyState
         compact
@@ -252,6 +282,7 @@ export function GalleryView({ store }: { store: DatabaseStore }) {
         }
       />
     );
+  }
 
   return root(renderCards(rows, store.loadMore, store.hasMore));
 }

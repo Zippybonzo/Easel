@@ -115,6 +115,10 @@ export function DiscordButton({ href }: { href: string }) {
     <a
       href={href}
       onClick={(event) => {
+        // A modified or non-primary click opens a new tab and leaves this page where it is, so it
+        // must not start (and lock) a sign-in here.
+        if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0)
+          return;
         if (!begin()) event.preventDefault();
       }}
       aria-busy={pending || undefined}

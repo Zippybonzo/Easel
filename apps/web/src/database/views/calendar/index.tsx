@@ -33,6 +33,7 @@ import type { DatabaseStore } from "../../store";
 import { useDatabase } from "../../ui/context";
 import { RowContextMenu } from "../../ui/row-context-menu";
 import { toolbarButtonClass } from "../shared";
+import { wallParts } from "../timeline/dates";
 import { dayNumber, eventSpan, layoutWeek, shiftedDate } from "./spans";
 
 const DAY_MS = 86400000;
@@ -52,8 +53,13 @@ const KEY_DAYS: Record<string, number> = {
 
 const startOfMonth = (d: Date) => new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), 1));
 // Days are UTC midnights (how all-day dates are stored), so today is the viewer's own date
-// written that way, not the UTC date, which is a day off for part of every day.
-const localToday = () => {
+// written that way, not the UTC date, which is a day off for part of every day. It is read in the
+// timezone events are placed in, so the highlight agrees with them; without one, the device's date.
+const localToday = (tz?: string | null) => {
+  if (tz) {
+    const p = wallParts(Date.now(), tz);
+    return new Date(Date.UTC(p.y, p.m, p.d));
+  }
   const now = new Date();
   return new Date(Date.UTC(now.getFullYear(), now.getMonth(), now.getDate()));
 };
@@ -66,7 +72,7 @@ export function CalendarView({ store }: { store: DatabaseStore }) {
   const { workspace } = useWorkspace();
   const { toast } = useToast();
   const tz = useMemo(() => viewerTimezone(), []);
-  const [cursor, setCursor] = useState(localToday);
+  const [cursor, setCursor] = useState(() => localToday(tz));
   const [overflowDay, setOverflowDay] = useState<string | null>(null);
   const hintId = useId();
 
@@ -148,7 +154,7 @@ export function CalendarView({ store }: { store: DatabaseStore }) {
       Math.min(MAX_LANES, Math.max(0, ...layoutWeek(weekDays, rows, spans).map((s) => s.lane + 1))),
     ),
   );
-  const today = dayKey(localToday());
+  const today = dayKey(localToday(tz));
   // A page made on a day opens at once, so it can be named straight away.
   const newOn = async (key: string) => {
     const row = await createRow({ [dateProperty.id]: { start: `${key}T00:00:00.000Z` } });
@@ -214,7 +220,7 @@ export function CalendarView({ store }: { store: DatabaseStore }) {
           <button
             type="button"
             className={toolbarButtonClass}
-            onClick={() => setCursor(localToday())}
+            onClick={() => setCursor(localToday(tz))}
           >
             Today
           </button>
@@ -369,7 +375,7 @@ export function CalendarView({ store }: { store: DatabaseStore }) {
                             type: "item",
                             label: "Go to today",
                             icon: <CalendarDays size={15} />,
-                            onSelect: () => setCursor(localToday()),
+                            onSelect: () => setCursor(localToday(tz)),
                           },
                         ]}
                       >
