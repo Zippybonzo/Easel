@@ -59,6 +59,7 @@ export function ApiTokens() {
       title: `Revoke the token “${token.name}”?`,
       description: "Anything using it stops working right away.",
       confirmLabel: "Revoke token",
+      destructive: true,
     });
     if (!ok) return;
     try {

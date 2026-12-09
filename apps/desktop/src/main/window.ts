@@ -738,8 +738,12 @@ export class MainWindow implements TabHost {
     // Mail's is a fixed width; the workspace's is dragged, and remembered.
     const css =
       this.sidebarKind() === "mail" ? sidebar?.sidebarWidth || 248 : settings().get("sidebarWidth");
-    const wanted = Math.max(Math.round(css * zoom), clusterMinWidth(this.win.isFullScreen()));
-    return Math.max(0, Math.min(wanted, windowWidth - MIN_PAGE_WIDTH));
+    const cluster = clusterMinWidth(this.win.isFullScreen());
+    const wanted = Math.max(Math.round(css * zoom), cluster);
+    // The page's minimum gives way to the cluster's: in a narrow window the sidebar keeps the
+    // bar's buttons inside the divider, and the page takes the rest.
+    const cap = Math.max(windowWidth - MIN_PAGE_WIDTH, cluster);
+    return Math.max(0, Math.min(wanted, cap));
   }
 
   private makeSidebar(path: string): Tab {
@@ -1076,6 +1080,12 @@ export class MainWindow implements TabHost {
 
   state(): ChromeState {
     const active = this.active();
+    // Same floor as sidebarSpace: a docked sidebar is never narrower than the title bar's cluster.
+    const tabSidebarWidth = Math.round(
+      (active?.sidebarWidth ?? 0) * (active?.contents?.getZoomFactor() ?? 1),
+    );
+    const undockedFloor =
+      tabSidebarWidth > 0 ? Math.max(tabSidebarWidth, clusterMinWidth(this.win.isFullScreen())) : 0;
     const unread = this.unread.forWorkspace(active?.workspaceSlug ?? null, active?.id);
     return {
       phase: this.phase,
@@ -1100,9 +1110,7 @@ export class MainWindow implements TabHost {
           }
         : {
             sidebarCollapsed: active?.sidebarCollapsed ?? false,
-            sidebarWidth: Math.round(
-              (active?.sidebarWidth ?? 0) * (active?.contents?.getZoomFactor() ?? 1),
-            ),
+            sidebarWidth: undockedFloor,
             sidebarReady: true,
           }),
       unread: { inbox: unread.inbox, chat: unread.chatMentions },
