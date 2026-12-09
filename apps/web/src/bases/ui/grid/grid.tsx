@@ -120,10 +120,14 @@ export function Grid(props: GridProps) {
   const rowHeight = ROW_HEIGHTS[config.rowHeight ?? "short"];
   const wrap = (config.rowHeight ?? "short") !== "short";
   const scrollRef = useRef<HTMLDivElement>(null);
+  // Ends the cell drag or marquee in progress: its timer and window listeners go with it.
+  const dragStop = useRef<(() => void) | null>(null);
+  useEffect(() => () => dragStop.current?.(), []);
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
   const [active, setActive] = useState<Cell | null>(null);
   const [anchor, setAnchor] = useState<Cell | null>(null);
-  const [editing, setEditing] = useState<{ initial: string | null } | null>(null);
+  /** The open cell edit, and the record it belongs to: that record, not a row index, is the edit's home. */
+  const [editing, setEditing] = useState<{ initial: string | null; recordId: number } | null>(null);
   const [marquee, setMarquee] = useState<{ x0: number; y0: number; x1: number; y1: number } | null>(
     null,
   );
@@ -228,7 +232,20 @@ export function Grid(props: GridProps) {
     };
   }, [active, anchor]);
 
-  const activeRecord = active ? win.at(active.row) : undefined;
+  // An edit follows its record. A remote delete or reorder can move that record to another
+  // index: the row the edit is on follows it, so the typed text stays with the record. Only a
+  // record that is no longer in the loaded window ends the edit.
+  const editIndex = editing ? win.indexOf(editing.recordId) : -1;
+  useEffect(() => {
+    if (!editing) return;
+    if (editIndex < 0) {
+      setEditing(null);
+      return;
+    }
+    setActive((cur) => (cur && cur.row !== editIndex ? { ...cur, row: editIndex } : cur));
+  }, [editing, editIndex]);
+  const activeRow = editing && editIndex >= 0 ? editIndex : (active?.row ?? null);
+  const activeRecord = activeRow !== null ? win.at(activeRow) : undefined;
   /** Pointers and presence are scoped to one table and view. */
   const place = `${tableId}:${props.viewId}`;
   const activeField = active ? fields[active.col] : undefined;
@@ -298,6 +315,15 @@ export function Grid(props: GridProps) {
     [actions],
   );
 
+  /** A typed value goes to the record the edit started on, never to a record that moved into its row. */
+  const commitFromRow = useCallback(
+    (record: RecordDTO, field: BaseField, value: unknown) => {
+      if (editing && record.id !== editing.recordId) return;
+      commit(record, field, value);
+    },
+    [commit, editing],
+  );
+
   const exitEditor = useCallback(
     (how: EditorExit) => {
       setEditing(null);
@@ -335,7 +361,7 @@ export function Grid(props: GridProps) {
       )
         initial = null;
       if (INLINE_TYPES.has(activeField.type) || POPOVER_TYPES.has(activeField.type))
-        setEditing({ initial });
+        setEditing({ initial, recordId: activeRecord.id });
     },
     [canEdit, activeRecord, activeField, commit, props.onPressButton, suggesting, toast],
   );
@@ -497,7 +523,7 @@ export function Grid(props: GridProps) {
       if (pending.typed && first && (INLINE_TYPES.has(first.type) || first.type === "long_text")) {
         // Enter already pressed: the whole value was typed before the record existed.
         if (pending.commit) commit(created[0], first, pending.typed);
-        else setEditing({ initial: pending.typed });
+        else setEditing({ initial: pending.typed, recordId: created[0].id });
       }
     }
   }, [actions, win, props.config.groupBy, props.config.sorts, scrollToCell, fields, commit]);
@@ -731,6 +757,7 @@ export function Grid(props: GridProps) {
     }
     setActive({ row, col });
     setAnchor(null);
+    dragStop.current?.();
     let last = { row, col };
     let lastPoint = { x: e.clientX, y: e.clientY };
     const tick = setInterval(() => {
@@ -745,13 +772,17 @@ export function Grid(props: GridProps) {
     const move = (ev: PointerEvent) => {
       lastPoint = { x: ev.clientX, y: ev.clientY };
     };
-    const up = () => {
+    const stop = () => {
       clearInterval(tick);
       window.removeEventListener("pointermove", move);
-      window.removeEventListener("pointerup", up);
+      window.removeEventListener("pointerup", stop);
+      window.removeEventListener("pointercancel", stop);
+      dragStop.current = null;
     };
     window.addEventListener("pointermove", move);
-    window.addEventListener("pointerup", up);
+    window.addEventListener("pointerup", stop);
+    window.addEventListener("pointercancel", stop);
+    dragStop.current = stop;
   };
 
   /** Rows between two positions, loading any that scrolled past unseen. */
@@ -784,6 +815,7 @@ export function Grid(props: GridProps) {
     };
     const additive = e.metaKey || e.ctrlKey || e.shiftKey;
     const base = additive ? selection : emptySelection();
+    dragStop.current?.();
     const startHit = pointToCell(e.clientX, e.clientY);
     let moved = false;
     let point = { x: e.clientX, y: e.clientY };
@@ -818,10 +850,15 @@ export function Grid(props: GridProps) {
       point = { x: ev.clientX, y: ev.clientY };
       update();
     };
-    const up = () => {
+    const stop = () => {
       clearInterval(tick);
       window.removeEventListener("pointermove", move);
       window.removeEventListener("pointerup", up);
+      window.removeEventListener("pointercancel", up);
+      dragStop.current = null;
+    };
+    const up = () => {
+      stop();
       setMarquee(null);
       if (!moved && startHit.row !== null && startHit.col === -1) {
         // A plain click in the gutter toggles that row; shift-click selects a range.
@@ -839,6 +876,8 @@ export function Grid(props: GridProps) {
     };
     window.addEventListener("pointermove", move);
     window.addEventListener("pointerup", up);
+    window.addEventListener("pointercancel", up);
+    dragStop.current = stop;
   };
 
   const toggleRow = (id: number) => {
@@ -1052,9 +1091,9 @@ export function Grid(props: GridProps) {
                 wrap={wrap}
                 selected={!!record && isSelected(selection, record.id)}
                 color={record ? colorFor(record) : null}
-                activeCol={active?.row === it.index ? active.col : -1}
+                activeCol={activeRow === it.index && active ? active.col : -1}
                 range={inRange ? [range!.c0, range!.c1] : null}
-                editing={active?.row === it.index && editing ? editing : null}
+                editing={activeRow === it.index && editing ? editing : null}
                 peerColor={peerHere[0]?.user.color ?? null}
                 peerCells={peers
                   .filter((p) => record && p.cursor?.cell?.rowId === String(record.id))
@@ -1084,7 +1123,7 @@ export function Grid(props: GridProps) {
                   }
                   setMenu({ x: ev.clientX, y: ev.clientY, row });
                 }}
-                onCommit={commit}
+                onCommit={commitFromRow}
                 onExit={exitEditor}
                 onButton={props.onPressButton}
               />
@@ -1241,7 +1280,7 @@ export function Grid(props: GridProps) {
       props.onOpenRecord(record.id);
       return;
     }
-    setEditing({ initial: null });
+    setEditing({ initial: null, recordId: record.id });
   }
 }
 
@@ -1298,7 +1337,9 @@ const Row = memo(function Row(p: RowProps) {
   const { record, fields, index } = p;
   // A record AI just wrote drops into place (src/database/ai-activity.ts).
   const arriving = useRowArrival(`base:${p.tableId}`, record ? String(record.id) : "");
-  const rowBg = p.selected ? "bg-[rgba(35,131,226,0.07)]" : "group-hover/row:bg-[var(--bg-hover)]";
+  const rowBg = p.selected
+    ? "bg-[color-mix(in_srgb,var(--accent)_7%,transparent)]"
+    : "group-hover/row:bg-[var(--bg-hover)]";
   const cell = (col: number) => {
     const field = fields[col]!;
     const width = p.widths[col]!;
@@ -1323,7 +1364,7 @@ const Row = memo(function Row(p: RowProps) {
           ...(col === 0 ? { position: "sticky", left: GUTTER } : { left: p.lefts[col] }),
           width,
           backgroundImage: inRange
-            ? "linear-gradient(rgba(35,131,226,0.10), rgba(35,131,226,0.10))"
+            ? "linear-gradient(color-mix(in srgb, var(--accent) 10%, transparent), color-mix(in srgb, var(--accent) 10%, transparent))"
             : flash
               ? `linear-gradient(color-mix(in srgb, ${flash} 18%, transparent), color-mix(in srgb, ${flash} 18%, transparent))`
               : undefined,
@@ -1398,7 +1439,9 @@ const Row = memo(function Row(p: RowProps) {
       data-ai-arrive={arriving !== null ? "" : undefined}
       className={cn(
         "group/row easel-row-hover absolute left-0 flex",
-        p.selected ? "bg-[rgba(35,131,226,0.07)]" : "hover:bg-[var(--bg-hover)]",
+        p.selected
+          ? "bg-[color-mix(in_srgb,var(--accent)_7%,transparent)]"
+          : "hover:bg-[var(--bg-hover)]",
       )}
       style={{
         top: p.top,

@@ -13,7 +13,10 @@ import {
   editedRange,
   parseSearchParams,
   searchQueryString,
+  validZone,
 } from "@/ui/search/search-params";
+import { TIMEZONE_COOKIE, TimezoneSync } from "@/ui/search/timezone-sync";
+import { cookies } from "next/headers";
 
 export const metadata = { title: "Search" };
 
@@ -25,7 +28,9 @@ export default async function SearchPage({
   const auth = await requireShellContext();
   const filters = parseSearchParams(await searchParams);
   const searchedAt = new Date();
-  const range = editedRange(filters, searchedAt);
+  // The viewer's zone, as the browser reported it earlier; without one, the server's zone.
+  const zone = validZone((await cookies()).get(TIMEZONE_COOKIE)?.value);
+  const range = editedRange(filters, searchedAt, zone ?? undefined);
   const [result, members, teamspaces, withinTitle] = await Promise.all([
     filters.q.trim() || activeFilterCount(filters)
       ? searchPages({
@@ -62,10 +67,12 @@ export default async function SearchPage({
         meta={null}
       />
       <Screen>
+        <TimezoneSync />
         <SearchResults
           // A new address (quick find's "See all results", Back to an earlier search) starts a
-          // fresh screen; typing here only rewrites the address in place.
-          key={searchQueryString(filters)}
+          // fresh screen; typing here only rewrites the address in place. A new zone brings
+          // fresh results too.
+          key={`${searchQueryString(filters)}|${zone ?? ""}`}
           initialFilters={filters}
           initialHits={result.hits}
           initialNextOffset={result.nextOffset}

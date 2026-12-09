@@ -51,11 +51,17 @@ export function FeedView({ store }: { store: DatabaseStore }) {
     return database.properties.filter((p) => ids.includes(p.id) && p.type !== "title");
   }, [database, view]);
 
+  // Switching between full and compact fetches again; until those arrive, the old previews stay.
+  useEffect(() => {
+    generation.current += 1;
+    requested.current = new Set();
+  }, [full]);
+
   useEffect(() => {
     generation.current += 1;
     requested.current = new Set();
     setPreviews(new Map());
-  }, [full, databaseId]);
+  }, [databaseId]);
 
   const rowKey = rows.map((r) => r.id).join(",");
   useEffect(() => {
@@ -205,7 +211,7 @@ export function FeedView({ store }: { store: DatabaseStore }) {
                 the card so a click anywhere opens the page, and the card draws its focus. */}
             <article
               aria-labelledby={`feed-title-${row.id}`}
-              className="relative rounded-[8px] bg-[var(--bg-primary)] p-4 shadow-[var(--shadow-card)] outline-[var(--accent)] transition-shadow hover:shadow-[var(--shadow-card-hover)] has-[[data-card-open]:focus-visible]:outline-2 has-[[data-card-open]:focus-visible]:outline-offset-2 data-[state=open]:ring-2 data-[state=open]:ring-[var(--accent-ring)]"
+              className="relative rounded-[var(--radius-md)] bg-[var(--bg-primary)] p-4 shadow-[var(--shadow-card)] outline-[var(--accent)] transition-shadow hover:shadow-[var(--shadow-card-hover)] has-[[data-card-open]:focus-visible]:outline-2 has-[[data-card-open]:focus-visible]:outline-offset-2 data-[state=open]:ring-2 data-[state=open]:ring-[var(--accent-ring)]"
             >
               <div className="flex items-center gap-2 text-[13px] text-[var(--text-secondary)]">
                 <Avatar
@@ -234,7 +240,7 @@ export function FeedView({ store }: { store: DatabaseStore }) {
                     id={`feed-title-${row.id}`}
                     data-card-open
                     onClick={() => openRow(row.id)}
-                    className="text-left after:absolute after:inset-0 after:rounded-[8px] after:content-[''] focus-visible:outline-none"
+                    className="text-left after:absolute after:inset-0 after:rounded-[var(--radius-md)] after:content-[''] focus-visible:outline-none"
                   >
                     {row.title || "Untitled"}
                   </button>
@@ -254,18 +260,20 @@ export function FeedView({ store }: { store: DatabaseStore }) {
                 </div>
               ) : null}
               {blocks.length ? (
-                <div className="mt-3 flex flex-col gap-1.5 text-[14px] leading-[1.5] text-[var(--text-primary)] [text-wrap:pretty]">
-                  {blocks.map((text, index) => (
-                    <div
-                      key={`${row.id}:${index}`}
-                      className={cn(
-                        "break-words",
-                        !full && "line-clamp-2 text-[var(--text-secondary)]",
-                      )}
-                    >
-                      {text}
-                    </div>
-                  ))}
+                // Compact clamps the whole preview to two lines, not each block to two.
+                <div
+                  className={cn(
+                    "mt-3 text-[14px] leading-[1.5] text-[var(--text-primary)] [text-wrap:pretty]",
+                    !full && "line-clamp-2 text-[var(--text-secondary)]",
+                  )}
+                >
+                  <div className="flex flex-col gap-1.5">
+                    {blocks.map((text, index) => (
+                      <div key={`${row.id}:${index}`} className="break-words">
+                        {text}
+                      </div>
+                    ))}
+                  </div>
                 </div>
               ) : null}
             </article>

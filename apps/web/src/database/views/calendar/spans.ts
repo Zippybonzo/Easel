@@ -1,10 +1,11 @@
 import type { PropertyDTO, RowDTO } from "../../types";
+import { dayPosition, isAllDay } from "../timeline/dates";
 
 const DAY_MS = 86400000;
 
 export const dayNumber = (iso: string) => Math.floor(new Date(iso).getTime() / DAY_MS);
 
-type DateRangeValue = { start?: string; end?: string | null };
+type DateRangeValue = { start?: string; end?: string | null; hasTime?: boolean };
 
 const readDate = (value: unknown): DateRangeValue | null => {
   if (!value) return null;
@@ -12,19 +13,28 @@ const readDate = (value: unknown): DateRangeValue | null => {
   return value as DateRangeValue;
 };
 
+/**
+ * The day a stored instant falls on. All-day values are UTC midnights, so their UTC day is
+ * the day. A timed value is a moment, so its day is the wall-clock date in the viewer's zone
+ * (`tz`): 23:30 in UTC-5 is that evening, not the next UTC day. Without a zone it is UTC.
+ */
+const dayOf = (value: DateRangeValue, iso: string, tz?: string | null) =>
+  Math.floor(dayPosition(iso, isAllDay(value), tz));
+
 export function eventSpan(
   row: RowDTO,
   dateProperty: PropertyDTO,
   endProperty: PropertyDTO | null,
+  tz?: string | null,
 ): { start: number; end: number } | null {
   const startValue = readDate(row.values[dateProperty.id]);
   if (!startValue?.start) return null;
-  const start = dayNumber(startValue.start);
-  let end = startValue.end ? dayNumber(startValue.end) : start;
+  const start = dayOf(startValue, startValue.start, tz);
+  let end = startValue.end ? dayOf(startValue, startValue.end, tz) : start;
   if (endProperty) {
     const endValue = readDate(row.values[endProperty.id]);
     const raw = endValue?.end ?? endValue?.start;
-    if (raw) end = dayNumber(raw);
+    if (raw && endValue) end = dayOf(endValue, raw, tz);
   }
   return { start, end: Math.max(start, end) };
 }

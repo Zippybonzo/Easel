@@ -231,6 +231,10 @@ button {
   display: flex;
   align-items: stretch;
   min-width: 0;
+  /* When even icon-only tabs don't fit, the strip scrolls sideways (wheel and active-tab follow
+     are in TitleBar.tsx). The scrollbar is hidden; the tabs stay reachable. */
+  overflow-x: auto;
+  scrollbar-width: none;
   /* The first tab's left edge. */
   box-shadow: -1px 0 0 var(--border);
 }
@@ -241,8 +245,10 @@ button {
   display: flex;
   align-items: center;
   gap: 7px;
-  flex: 0 1 220px;
-  min-width: 44px;
+  /* Up to 240px, and keeps 120px while they all fit; past that they shrink (see below). */
+  flex: 0 1 240px;
+  min-width: 120px;
+  max-width: 240px;
   padding: 0 6px 0 12px;
   color: var(--text-2);
   box-shadow: inset -1px 0 var(--border), inset 0 -1px var(--border);
@@ -328,15 +334,39 @@ button {
   color: var(--text);
 }
 
-/* Narrow tabs show just their icon, like pinned tabs. */
-.tab[data-narrow="true"] {
+.tab-list::-webkit-scrollbar {
+  display: none;
+}
+
+/* Tabs shrink in steps (TitleBar.tsx, TabFit). Past "comfy" they go down to 64px, which is the
+   icon, title and close button; the title drops out below NARROW_PX. */
+.tabs:not([data-fit="comfy"]) .tab {
+  min-width: 64px;
+}
+
+/* Last step: inactive tabs are icon-only at 40px. The open tab keeps its close button. */
+.tabs .tab[data-iconic="true"] {
+  min-width: 40px;
   padding: 0;
   justify-content: center;
 }
 
-.tab[data-narrow="true"] .tab-title,
-.tab[data-narrow="true"] .tab-close {
+.tabs .tab[data-iconic="true"] .tab-title,
+.tabs .tab[data-iconic="true"] .tab-close {
   display: none;
+}
+
+/* Inside the tab, so the strip's overflow doesn't clip it. */
+.tab:focus-visible {
+  outline-offset: -2px;
+}
+
+.tab[data-narrow="true"] .tab-title {
+  display: none;
+}
+
+.tab[data-narrow="true"] .tab-close {
+  margin-left: auto;
 }
 
 .tab-new {

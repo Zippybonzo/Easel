@@ -2,8 +2,8 @@
 
 import type { PropertyDTO } from "@/database/types";
 import { inlineToPlain, plainToInline } from "@/lib/rich-text";
-import { uploadFile } from "@/lib/upload";
-import { iconButtonSmClass } from "@/ui/button";
+import { type UploadPhase, uploadFile } from "@/lib/upload";
+import { Button, iconButtonSmClass } from "@/ui/button";
 import { Chip } from "@/ui/chip";
 import { Loader2, Paperclip, X } from "@/ui/icons";
 import { Checkbox, Input, RadioGroup, Select, Slider, Switch, Textarea } from "@/ui/inputs";
@@ -375,8 +375,10 @@ function FileQuestion({
   disabled?: boolean;
 }) {
   const [uploading, setUploading] = useState(false);
+  const [phase, setPhase] = useState<UploadPhase>("preparing");
   const [uploadError, setUploadError] = useState<string | null>(null);
   const [names, setNames] = useState<Record<string, string>>({});
+  const cancelRef = useRef<AbortController | null>(null);
   const ids = (value as string[]) ?? [];
   const maxCount = override?.maxCount ?? 5;
   const maxSize = override?.maxSizeBytes ?? 25 * 1024 * 1024;
@@ -403,17 +405,32 @@ function FileQuestion({
           </span>
         );
       })}
-      {ids.length < maxCount && !disabled ? (
-        <label
-          aria-busy={uploading || undefined}
-          className="easel-hover flex min-h-11 cursor-pointer items-center gap-2 rounded-[6px] border border-dashed border-[var(--border-strong)] px-3 text-[14px] text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] has-focus-visible:border-solid has-focus-visible:border-[var(--accent)] has-focus-visible:shadow-[var(--shadow-focus)]"
+      {uploading ? (
+        <div
+          role="status"
+          aria-busy
+          className="flex min-h-11 items-center gap-2 rounded-[6px] border border-dashed border-[var(--border-strong)] px-3 text-[14px] text-[var(--text-secondary)]"
         >
-          {uploading ? (
-            <Loader2 size={14} className="easel-spin shrink-0" aria-hidden />
-          ) : (
-            <Paperclip size={14} className="shrink-0" aria-hidden />
-          )}
-          {uploading ? "Uploading…" : ids.length ? "Add another file" : "Add a file"}
+          <Loader2 size={14} className="easel-spin shrink-0" aria-hidden />
+          <span className="min-w-0 flex-1">
+            {phase === "uploading" ? "Uploading…" : "Preparing…"}
+          </span>
+          {/* Hashing cannot be interrupted, so Cancel waits until the bytes are moving. */}
+          {phase === "uploading" ? (
+            <Button
+              type="button"
+              variant="subtle"
+              size="sm"
+              onClick={() => cancelRef.current?.abort()}
+            >
+              Cancel
+            </Button>
+          ) : null}
+        </div>
+      ) : ids.length < maxCount && !disabled ? (
+        <label className="easel-hover flex min-h-11 cursor-pointer items-center gap-2 rounded-[6px] border border-dashed border-[var(--border-strong)] px-3 text-[14px] text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] has-focus-visible:border-solid has-focus-visible:border-[var(--accent)] has-focus-visible:shadow-[var(--shadow-focus)]">
+          <Paperclip size={14} className="shrink-0" aria-hidden />
+          {ids.length ? "Add another file" : "Add a file"}
           <span className="ml-auto text-[12px] text-[var(--text-tertiary)]">
             Up to {maxCount} {maxCount === 1 ? "file" : "files"} · {maxMb} MB each
           </span>
@@ -421,7 +438,6 @@ function FileQuestion({
             type="file"
             data-bare
             className="sr-only"
-            disabled={uploading}
             accept={override?.accept?.join(",")}
             onChange={async (e) => {
               const file = e.target.files?.[0];
@@ -432,17 +448,26 @@ function FileQuestion({
                 e.target.value = "";
                 return;
               }
+              const controller = new AbortController();
+              cancelRef.current = controller;
+              setPhase("preparing");
               setUploading(true);
               try {
-                const id = await uploadFile(file);
+                const id = await uploadFile(file, {
+                  signal: controller.signal,
+                  onPhase: setPhase,
+                });
                 setNames((prev) => ({ ...prev, [id]: file.name }));
                 onChange([...ids, id]);
               } catch (err) {
-                setUploadError(
-                  (err as Error).message ||
-                    "The upload failed. Check your connection and try again.",
-                );
+                // A cancelled upload is not an error: the person chose to stop it.
+                if (!controller.signal.aborted)
+                  setUploadError(
+                    (err as Error).message ||
+                      "The upload failed. Check your connection and try again.",
+                  );
               } finally {
+                cancelRef.current = null;
                 setUploading(false);
                 e.target.value = "";
               }

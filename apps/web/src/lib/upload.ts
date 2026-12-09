@@ -1,5 +1,6 @@
 import { apiPost, workspaceHeaders } from "./fetcher";
 
+/** Not cancellable while it runs; uploadFile checks the signal as soon as it returns. */
 export async function hashFile(file: File): Promise<string> {
   const buffer = await file.arrayBuffer();
   const digest = await crypto.subtle.digest("SHA-256", buffer);
@@ -8,11 +9,22 @@ export async function hashFile(file: File): Promise<string> {
 
 export type UploadProgress = (loaded: number, total: number) => void;
 
-export async function uploadFile(
-  file: File,
-  options: { onProgress?: UploadProgress; teamspaceId?: string | null } = {},
-): Promise<string> {
+/** "preparing" while the file is hashed, "uploading" while its bytes are sent. */
+export type UploadPhase = "preparing" | "uploading";
+
+export type UploadOptions = {
+  onProgress?: UploadProgress;
+  teamspaceId?: string | null;
+  /** Aborting cancels the transfer and rejects with an AbortError. */
+  signal?: AbortSignal;
+  onPhase?: (phase: UploadPhase) => void;
+};
+
+export async function uploadFile(file: File, options: UploadOptions = {}): Promise<string> {
+  options.signal?.throwIfAborted();
+  options.onPhase?.("preparing");
   const sha256 = await hashFile(file);
+  options.signal?.throwIfAborted();
   const mime = file.type || "application/octet-stream";
   const presigned = await apiPost<{
     fileId: string;
@@ -29,18 +41,25 @@ export async function uploadFile(
 
   if (presigned.deduped) return presigned.fileId;
 
+  options.signal?.throwIfAborted();
+  options.onPhase?.("uploading");
+  const { onProgress, signal } = options;
   const viaWorker = () =>
     putWithProgress(
       `/api/files/${presigned.fileId}/upload`,
       file,
       { ...workspaceHeaders(), "content-type": mime },
-      options.onProgress,
+      onProgress,
+      signal,
     );
   if (presigned.url) {
     // A bucket with no CORS rule for this origin refuses the direct PUT; the Worker can
-    // still take the file.
-    await putWithProgress(presigned.url, file, presigned.headers ?? {}, options.onProgress).catch(
-      viaWorker,
+    // still take the file. A cancelled or stalled PUT is not retried through the Worker.
+    await putWithProgress(presigned.url, file, presigned.headers ?? {}, onProgress, signal).catch(
+      (err: unknown) => {
+        if (signal?.aborted || isStalled(err)) throw err;
+        return viaWorker();
+      },
     );
   } else {
     await viaWorker();
@@ -51,20 +70,48 @@ export async function uploadFile(
   return presigned.fileId;
 }
 
+/**
+ * A transfer is cut off after this long with no bytes sent. It is an idle limit, not a limit on
+ * the whole transfer, so a large file on a slow line is fine as long as it keeps moving.
+ */
+const STALL_MS = 60_000;
+
+const STALL_MESSAGE = "Upload stalled. Check your connection and try again.";
+const isStalled = (err: unknown) => err instanceof Error && err.message === STALL_MESSAGE;
+
 function putWithProgress(
   url: string,
   file: File,
   headers: Record<string, string>,
   onProgress?: UploadProgress,
+  signal?: AbortSignal,
 ): Promise<void> {
   return new Promise((resolve, reject) => {
+    if (signal?.aborted) return reject(new DOMException("Upload cancelled", "AbortError"));
     const xhr = new XMLHttpRequest();
     xhr.open("PUT", url);
     for (const [k, v] of Object.entries(headers)) xhr.setRequestHeader(k, v);
+    let stalled = false;
+    let stallTimer: ReturnType<typeof setTimeout> | undefined;
+    const armStall = () => {
+      clearTimeout(stallTimer);
+      stallTimer = setTimeout(() => {
+        stalled = true;
+        xhr.abort();
+      }, STALL_MS);
+    };
     xhr.upload.onprogress = (e) => {
+      armStall();
       if (e.lengthComputable) onProgress?.(e.loaded, e.total);
     };
+    const onCancel = () => xhr.abort();
+    const settle = () => {
+      clearTimeout(stallTimer);
+      signal?.removeEventListener("abort", onCancel);
+    };
+    signal?.addEventListener("abort", onCancel, { once: true });
     xhr.onload = () => {
+      settle();
       if (xhr.status < 300) return resolve();
       let message = `Upload failed (${xhr.status})`;
       try {
@@ -72,7 +119,16 @@ function putWithProgress(
       } catch {}
       reject(new Error(message));
     };
-    xhr.onerror = () => reject(new Error("Upload failed"));
+    xhr.onerror = () => {
+      settle();
+      reject(new Error("Upload failed"));
+    };
+    xhr.onabort = () => {
+      settle();
+      if (stalled) return reject(new Error(STALL_MESSAGE));
+      reject(new DOMException("Upload cancelled", "AbortError"));
+    };
+    armStall();
     xhr.send(file);
   });
 }

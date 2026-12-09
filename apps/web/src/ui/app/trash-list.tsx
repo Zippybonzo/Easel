@@ -117,6 +117,7 @@ export function TrashList({
       title: `Delete “${page.title || "Untitled"}” permanently?`,
       description: "This cannot be undone.",
       confirmLabel: "Delete permanently",
+      destructive: true,
     });
     if (!ok || busy.current.has(page.id)) return;
     busy.current.add(page.id);

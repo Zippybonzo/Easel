@@ -12,6 +12,7 @@ import { AtSign, MoreHorizontal, RefreshCw, RotateCcw, Search, UserMinus, Users 
 import { Select } from "@/ui/inputs";
 import { Menu, MenuContent, MenuTrigger } from "@/ui/menu";
 import { EntriesContextMenu, MenuEntries } from "@/ui/menu-entries";
+import { PanelError } from "@/ui/panel-error";
 import { useToast } from "@/ui/toast";
 import { useEffect, useState } from "react";
 import { useWorkspace } from "../providers";
@@ -127,16 +128,20 @@ export function MembersSettings({
   const [syncing, setSyncing] = useState(false);
   const [filter, setFilter] = useState<"active" | "paused">("active");
   const [query, setQuery] = useState("");
+  const [loadError, setLoadError] = useState(false);
+  const [attempt, setAttempt] = useState(0);
 
+  // The list already shown stays up when the refresh fails; the error sits above it with a retry.
   useEffect(() => {
     if (!canManage || initialSeats) return;
+    setLoadError(false);
     apiGet<{ users: any[]; seats?: SeatUsage }>("/api/members?all=1")
       .then((r) => {
         setList(r.users.map(toMember));
         setSeats(r.seats ?? null);
       })
-      .catch(() => {});
-  }, [canManage, initialSeats]);
+      .catch(() => setLoadError(true));
+  }, [canManage, initialSeats, attempt]);
 
   const people = list.filter((m) => m.role !== "guest" && !m.guest);
   const active = people.filter((m) => !m.disabled);
@@ -276,6 +281,12 @@ export function MembersSettings({
           />
         </div>
 
+        {loadError ? (
+          <PanelError
+            title="Couldn’t load everyone. This list may be out of date."
+            onRetry={() => setAttempt((n) => n + 1)}
+          />
+        ) : null}
         <SettingsTable>
           <div data-head className="gap-3">
             <span className="min-w-0 flex-1">Name</span>

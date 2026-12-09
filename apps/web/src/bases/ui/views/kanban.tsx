@@ -8,7 +8,7 @@ import { EmptyState } from "@/ui/empty-state";
 import { Plus } from "@/ui/icons";
 import { Select } from "@/ui/inputs";
 import { useToast } from "@/ui/toast";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import type {
   BaseField,
   BaseTable,
@@ -56,6 +56,14 @@ export function KanbanView({
   const [columns, setColumns] = useState<Column[]>([]);
   const [dragging, setDragging] = useState<number | null>(null);
   const [over, setOver] = useState<string | null | undefined>(undefined);
+  // Moves in flight: the window emits for each optimistic write, so reloads wait for them.
+  const inFlight = useRef(0);
+  // Each load takes a number; only the newest one may set the columns, so a slow response
+  // from an older load cannot overwrite a newer one.
+  const loadSeq = useRef(0);
+  const reloadTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const loaded = useRef(false);
+  const version = useSyncExternalStore(win.subscribe, win.getVersion, win.getVersion);
 
   const keys: (string | null)[] = stack
     ? [null, ...(stack.config.options ?? []).map((o) => o.id)]
@@ -87,9 +95,11 @@ export function KanbanView({
   );
 
   const load = useCallback(async () => {
+    const seq = ++loadSeq.current;
     const results = await Promise.all(
       keys.map((k) => fetchColumn(k, 0).catch(() => ({ records: [], total: 0 }))),
     );
+    if (seq !== loadSeq.current) return;
     setColumns(
       keys.map((k, i) => ({
         key: k,
@@ -100,9 +110,26 @@ export function KanbanView({
     );
   }, [JSON.stringify(keys), fetchColumn]);
 
+  // The first load runs at once; after that, a burst of window changes reloads the columns once
+  // it settles (300 ms of quiet). A move in flight reloads when it finishes instead.
   useEffect(() => {
-    void load();
-  }, [load, win.version === 0 ? 0 : win]);
+    if (!loaded.current) {
+      loaded.current = true;
+      void load();
+      return;
+    }
+    if (reloadTimer.current) clearTimeout(reloadTimer.current);
+    reloadTimer.current = setTimeout(() => {
+      reloadTimer.current = null;
+      if (inFlight.current === 0) void load();
+    }, 300);
+  }, [load, version]);
+  useEffect(
+    () => () => {
+      if (reloadTimer.current) clearTimeout(reloadTimer.current);
+    },
+    [],
+  );
 
   if (!stack)
     return (
@@ -142,7 +169,15 @@ export function KanbanView({
       ),
     );
     win.patch(id, { [stack.id]: to });
-    await actions.setCells([{ id, cells: { [stack.id]: to } }]);
+    inFlight.current++;
+    try {
+      await actions.setCells([{ id, cells: { [stack.id]: to } }]);
+    } finally {
+      inFlight.current--;
+      // Reload once the last move settles, either way: when the save was reverted, the card
+      // goes back to its column. Earlier moves' reloads would only be overtaken by this one.
+      if (inFlight.current === 0) void load();
+    }
   };
 
   return (

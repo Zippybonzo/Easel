@@ -9,6 +9,7 @@ import { Copy, MoreHorizontal, Network, Pencil, Plus, RefreshCw, Trash2 } from "
 import { Checkbox, Input, Switch } from "@/ui/inputs";
 import { Menu, MenuContent, MenuTrigger } from "@/ui/menu";
 import { MenuEntries } from "@/ui/menu-entries";
+import { PanelError } from "@/ui/panel-error";
 import { useToast } from "@/ui/toast";
 import { useEffect, useState } from "react";
 import { CalendarFeedsList } from "../../calendar/feeds-list";
@@ -128,11 +129,17 @@ export function WebhooksManager() {
   const [secret, setSecret] = useState<{ id: string; value: string } | null>(null);
   const [editing, setEditing] = useState<string | null>(null);
   const [testing, setTesting] = useState<string | null>(null);
+  const [loadError, setLoadError] = useState(false);
 
-  useEffect(() => {
+  // A failed first load says so, with a retry; a failed refresh keeps the list already shown.
+  const load = () => {
+    setLoadError(false);
     apiGet<{ webhooks: Webhook[] }>("/api/workspace/webhooks")
       .then((r) => setHooks(r.webhooks))
-      .catch(() => setHooks([]));
+      .catch(() => setLoadError(true));
+  };
+  useEffect(() => {
+    load();
   }, []);
 
   const replace = (hook: Webhook) =>
@@ -282,7 +289,9 @@ export function WebhooksManager() {
         </form>
       ) : null}
 
-      {hooks === null ? (
+      {hooks === null && loadError ? (
+        <PanelError title="Couldn’t load webhooks" onRetry={load} />
+      ) : hooks === null ? (
         <SettingsSkeleton rows={2} table />
       ) : hooks.length ? (
         <div className="flex flex-col">

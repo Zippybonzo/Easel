@@ -1,6 +1,7 @@
 "use client";
 
 import { cn } from "@/lib/cn";
+import { prefersReducedMotion } from "@/lib/motion";
 import { Button } from "@/ui/button";
 import { Chip } from "@/ui/chip";
 import { Check } from "@/ui/icons";
@@ -21,6 +22,58 @@ const asField = (q: PublicFormField): BaseField => ({
   config: q.config,
   position: 0,
 });
+
+/** Shows a stored number rounded to six decimals, so 0.07 * 100 reads as 7 and not 7.000000000000001. */
+const roundDisplay = (n: number) => String(Math.round(n * 1e6) / 1e6);
+
+function displayOf(value: unknown, percent: boolean): string {
+  if (value === null || value === undefined) return "";
+  if (typeof value === "number") return roundDisplay(percent ? value * 100 : value);
+  return String(value);
+}
+
+/** The value the typed text stands for: null when empty, the raw text while it does not parse. */
+function valueOfText(text: string, percent: boolean): unknown {
+  if (text === "") return null;
+  const n = parseNumberText(text);
+  if (n === null) return text;
+  return percent ? n / 100 : n;
+}
+
+/**
+ * A number field that keeps what the person typed. "-", "." and "1." are not numbers yet,
+ * so the text stays as typed and only the stored value falls back to the raw text.
+ */
+function NumericInput({
+  value,
+  percent,
+  onChange,
+  ...rest
+}: {
+  value: unknown;
+  percent: boolean;
+  onChange: (v: unknown) => void;
+} & Omit<React.ComponentProps<typeof Input>, "value" | "onChange">) {
+  const [text, setText] = useState(() => displayOf(value, percent));
+  const [seen, setSeen] = useState(value);
+  // The value changed from outside the field (a reset, a prefill): show it unless the text already means it.
+  if (value !== seen) {
+    setSeen(value);
+    if (valueOfText(text, percent) !== value) setText(displayOf(value, percent));
+  }
+  return (
+    <Input
+      {...rest}
+      inputMode="decimal"
+      value={text}
+      onChange={(e) => {
+        const next = e.target.value;
+        setText(next);
+        onChange(valueOfText(next, percent));
+      }}
+    />
+  );
+}
 
 /** One question with its control; also used to edit a record's field inside an app. */
 export function Question({
@@ -58,10 +111,17 @@ export function Question({
       break;
     case "checkbox":
       control = (
-        <label className="flex min-h-7 w-fit cursor-pointer items-center gap-2 text-[14px]">
-          <Checkbox id={id} checked={value === true} onCheckedChange={(v) => onChange(v)} />
-          Yes
-        </label>
+        <div
+          role="group"
+          aria-labelledby={labelId}
+          aria-describedby={described}
+          aria-invalid={error ? true : undefined}
+        >
+          <label className="flex min-h-7 w-fit cursor-pointer items-center gap-2 text-[14px]">
+            <Checkbox id={id} checked={value === true} onCheckedChange={(v) => onChange(v)} />
+            Yes
+          </label>
+        </div>
       );
       break;
     case "single_select":
@@ -78,7 +138,13 @@ export function Question({
           className="h-9 w-full max-w-[320px] justify-between shadow-[inset_0_0_0_1px_var(--border-strong)]"
         />
       ) : (
-        <div className="flex flex-col gap-1" role="group" aria-labelledby={labelId}>
+        <div
+          className="flex flex-col gap-1"
+          role="group"
+          aria-labelledby={labelId}
+          aria-describedby={described}
+          aria-invalid={error ? true : undefined}
+        >
           {options.map((o) => (
             <button
               key={o.id}
@@ -106,7 +172,13 @@ export function Question({
     case "multi_select": {
       const list = (value as string[]) ?? [];
       control = (
-        <div className="flex flex-wrap gap-1.5" role="group" aria-labelledby={labelId}>
+        <div
+          className="flex flex-wrap gap-1.5"
+          role="group"
+          aria-labelledby={labelId}
+          aria-describedby={described}
+          aria-invalid={error ? true : undefined}
+        >
           {options.map((o) => {
             const on = list.includes(o.id);
             return (
@@ -131,7 +203,13 @@ export function Question({
     case "rating": {
       const max = q.config.max ?? 5;
       control = (
-        <div className="flex flex-wrap gap-1" role="group" aria-labelledby={labelId}>
+        <div
+          className="flex flex-wrap gap-1"
+          role="group"
+          aria-labelledby={labelId}
+          aria-describedby={described}
+          aria-invalid={error ? true : undefined}
+        >
           {Array.from({ length: max }, (_, i) => (
             <button
               key={i}
@@ -178,28 +256,13 @@ export function Question({
     case "currency":
     case "percent":
       control = (
-        <Input
+        <NumericInput
           id={id}
           aria-describedby={described}
           aria-invalid={error ? true : undefined}
-          inputMode="decimal"
-          value={
-            value === null || value === undefined
-              ? ""
-              : String(q.type === "percent" ? Number(value) * 100 : value)
-          }
-          onChange={(e) => {
-            const n = parseNumberText(e.target.value);
-            onChange(
-              e.target.value === ""
-                ? null
-                : n === null
-                  ? e.target.value
-                  : q.type === "percent"
-                    ? n / 100
-                    : n,
-            );
-          }}
+          percent={q.type === "percent"}
+          value={value}
+          onChange={onChange}
           className="h-9 w-[220px] max-w-full tabular-nums"
           placeholder={
             q.type === "currency"
@@ -273,6 +336,27 @@ export function Question({
   );
 }
 
+/** Scrolls a question into view and puts focus on its first control. */
+function focusQuestion(fieldId: string) {
+  requestAnimationFrame(() => {
+    const card = document.getElementById(`q-${fieldId}`);
+    if (!card) return;
+    card.scrollIntoView({ block: "center", behavior: prefersReducedMotion() ? "auto" : "smooth" });
+    card
+      .querySelector<HTMLElement>("input:not([type=hidden]), textarea, button")
+      ?.focus({ preventScroll: true });
+  });
+}
+
+/** A required question with no answer yet (a checkbox counts only when ticked). */
+function isBlank(q: PublicFormField, value: unknown): boolean {
+  if (q.type === "checkbox") return value !== true;
+  if (value === null || value === undefined) return true;
+  if (typeof value === "string") return value.trim() === "";
+  if (Array.isArray(value)) return value.length === 0;
+  return false;
+}
+
 /** Renders a base form; the public page and the builder's preview both use it. */
 export function FormRenderer({
   form,
@@ -334,6 +418,7 @@ export function FormRenderer({
           onClick={() => {
             setDone(null);
             setAnswers({});
+            setErrors({});
           }}
         >
           Submit another response
@@ -346,14 +431,31 @@ export function FormRenderer({
       className={cn("mx-auto w-full max-w-[640px]", embedded ? "pb-5" : "pb-16")}
       onSubmit={async (e) => {
         e.preventDefault();
+        const missing: Record<string, string> = {};
+        for (const q of visible)
+          if (q.required && isBlank(q, answers[q.fieldId]))
+            missing[q.fieldId] = "This question is required";
+        if (Object.keys(missing).length) {
+          setErrors(missing);
+          const first = visible.find((q) => missing[q.fieldId]);
+          if (first) focusQuestion(first.fieldId);
+          return;
+        }
         setBusy(true);
+        let redirecting = false;
         try {
           const res = await onSubmit(answers);
-          if (!res.ok) setErrors(res.errors ?? {});
-          else if (res.redirectUrl && !preview) window.location.assign(res.redirectUrl);
-          else setDone(res.thankYou ?? form.thankYou);
+          if (!res.ok) {
+            const nextErrors = res.errors ?? {};
+            setErrors(nextErrors);
+            const first = visible.find((q) => nextErrors[q.fieldId]);
+            if (first) focusQuestion(first.fieldId);
+          } else if (res.redirectUrl && !preview) {
+            redirecting = true;
+            window.location.assign(res.redirectUrl);
+          } else setDone(res.thankYou ?? form.thankYou);
         } finally {
-          setBusy(false);
+          if (!redirecting) setBusy(false);
         }
       }}
     >
@@ -386,7 +488,7 @@ export function FormRenderer({
           )}
         >
           {visible.map((q) => (
-            <div key={q.fieldId} className="easel-fade-up">
+            <div key={q.fieldId} id={`q-${q.fieldId}`} className="easel-fade-up">
               <Question
                 q={q}
                 value={answers[q.fieldId]}

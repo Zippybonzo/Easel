@@ -66,7 +66,9 @@ export function ConfirmProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const value = useMemo(() => confirm, [confirm]);
+  // Styling defaults to destructive; focus only moves to Cancel when the caller asked for it.
   const destructive = options?.destructive ?? true;
+  const focusCancel = options?.destructive === true;
 
   return (
     <ConfirmContext.Provider value={value}>
@@ -79,11 +81,12 @@ export function ConfirmProvider({ children }: { children: ReactNode }) {
             aria-describedby={options?.description ? undefined : ""}
             className="easel-modal fixed left-1/2 top-1/2 z-[91] w-[calc(100vw-32px)] max-w-[340px] rounded-[12px] bg-[var(--bg-primary)] p-5"
             style={{ boxShadow: "var(--shadow-popover)", translate: "-50% -50%" }}
-            // The confirming button takes focus, so Enter confirms and Escape cancels.
+            // Confirms that pass `destructive: true` focus Cancel, so an Enter pressed on opening
+            // can't delete at once. Others focus the confirming button, so Enter confirms.
             onOpenAutoFocus={(event) => {
               event.preventDefault();
               (event.currentTarget as HTMLElement)
-                .querySelector<HTMLButtonElement>("[data-confirm]")
+                .querySelector<HTMLButtonElement>(focusCancel ? "[data-cancel]" : "[data-confirm]")
                 ?.focus();
             }}
           >
@@ -104,7 +107,12 @@ export function ConfirmProvider({ children }: { children: ReactNode }) {
               >
                 {options?.confirmLabel ?? (destructive ? "Delete" : "Continue")}
               </Button>
-              <Button variant="outline" className="w-full" onClick={() => settle(false)}>
+              <Button
+                data-cancel
+                variant="outline"
+                className="w-full"
+                onClick={() => settle(false)}
+              >
                 {options?.cancelLabel ?? "Cancel"}
               </Button>
             </div>

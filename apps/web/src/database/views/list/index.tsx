@@ -2,8 +2,10 @@
 
 import { cn } from "@/lib/cn";
 import { apiPost } from "@/lib/fetcher";
+import { Button } from "@/ui/button";
 import { EmptyState } from "@/ui/empty-state";
-import { GripVertical, List, Plus } from "@/ui/icons";
+import { ErrorNotice } from "@/ui/error-boundary";
+import { GripVertical, List, Plus, Search } from "@/ui/icons";
 import { PageIcon } from "@/ui/page-icon";
 import { useToast } from "@/ui/toast";
 import {
@@ -20,12 +22,14 @@ import {
 import { restrictToVerticalAxis } from "@dnd-kit/modifiers";
 import {
   SortableContext,
+  arrayMove,
   sortableKeyboardCoordinates,
   useSortable,
   verticalListSortingStrategy,
 } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
-import { type MouseEvent, useCallback, useMemo, useRef, useState } from "react";
+import { type MouseEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { activeFilter } from "../../filters";
 import type { DatabaseStore } from "../../store";
 import type { PropertyDTO, RowDTO } from "../../types";
 import { hasCardValue } from "../../ui/cells";
@@ -40,6 +44,14 @@ import { CardProperty, GroupCount, GroupLabel, NewTitle, newRowClass, rowTitle }
 const reorderInstructions =
   "To reorder, press Space or Enter, move with the up and down arrows, then press Space again to drop, or Escape to put it back.";
 
+/** Whether a filter or a search is narrowing the view (local edits win over the saved filter). */
+function isFiltered(store: DatabaseStore): boolean {
+  return (
+    !!activeFilter(store.localState.filter ?? store.view?.filter) ||
+    !!(store.localState.search ?? "").trim()
+  );
+}
+
 export function ListView({ store }: { store: DatabaseStore }) {
   const { database, view, rows, groups, createRow } = store;
   const { openRow, readOnly, updateValue } = useDatabase();
@@ -51,6 +63,45 @@ export function ListView({ store }: { store: DatabaseStore }) {
   // The row waiting for its name after “New”, typed in place.
   const [naming, setNaming] = useState<string | null>(null);
   const endNaming = useCallback(() => setNaming(null), []);
+  // The order a drop shows at once, kept until the server has saved it (or refused it).
+  const [pendingOrder, setPendingOrder] = useState<{
+    group: string | null;
+    ids: string[];
+    /** The server has saved the order; it ends once the loaded rows show it. */
+    saved?: boolean;
+  } | null>(null);
+  const shownRows = (list: RowDTO[], group: string | null) => {
+    if (!pendingOrder || pendingOrder.group !== group) return list;
+    const byId = new Map(list.map((r) => [r.id, r]));
+    const placed = new Set(pendingOrder.ids);
+    return [
+      ...pendingOrder.ids.flatMap((id) => {
+        const row = byId.get(id);
+        return row ? [row] : [];
+      }),
+      ...list.filter((r) => !placed.has(r.id)),
+    ];
+  };
+  // A saved order ends once the store's rows show it. The store can skip a reload while another
+  // move is in flight (it reloads later), so a timeout keeps a missed reload from pinning the order.
+  const savedOrder = pendingOrder?.saved ? pendingOrder : null;
+  useEffect(() => {
+    if (!savedOrder) return;
+    const timer = setTimeout(
+      () => setPendingOrder((cur) => (cur === savedOrder ? null : cur)),
+      3000,
+    );
+    return () => clearTimeout(timer);
+  }, [savedOrder]);
+  useEffect(() => {
+    if (!savedOrder) return;
+    const loaded = (
+      groups ? (groups.find((g) => g.key === savedOrder.group)?.rows ?? []) : rows
+    ).map((r) => r.id);
+    const shown =
+      loaded.length === savedOrder.ids.length && loaded.every((id, i) => id === savedOrder.ids[i]);
+    if (shown) setPendingOrder((cur) => (cur === savedOrder ? null : cur));
+  }, [savedOrder, rows, groups]);
   const titles = useRef(rows);
   titles.current = groups ? groups.flatMap((g) => g.rows ?? []) : rows;
   const announcements = useMemo<Announcements>(() => {
@@ -78,7 +129,7 @@ export function ListView({ store }: { store: DatabaseStore }) {
     () => (groups ? groups.flatMap((g) => (g.rows ?? []).map((r) => r.id)) : rows.map((r) => r.id)),
     [rows, groups],
   );
-  const empty = !rows.length && !groups && readOnly;
+  const empty = !rows.length && !groups && !store.loading;
   const selection = useViewSelection({
     store,
     rootRef,
@@ -99,75 +150,125 @@ export function ListView({ store }: { store: DatabaseStore }) {
     if (!overId || overId === activeId) return;
 
     const owner = groups?.find((g) => (g.rows ?? []).some((r) => r.id === activeId));
-    const list = groups ? (owner?.rows ?? []) : rows;
+    const group = owner?.key ?? null;
+    const list = shownRows(groups ? (owner?.rows ?? []) : rows, group);
     const from = list.findIndex((r) => r.id === activeId);
     const to = list.findIndex((r) => r.id === overId);
     if (from < 0 || to < 0) return;
 
+    // Show the new order now; on failure the list goes back to the saved order.
+    const next = {
+      group,
+      ids: arrayMove(
+        list.map((r) => r.id),
+        from,
+        to,
+      ),
+    };
+    setPendingOrder(next);
     try {
       await apiPost("/api/rows/reorder", {
         databaseId: database.pageId,
         pageId: activeId,
         beforeId: from < to ? (list[to + 1]?.id ?? null) : overId,
         afterId: from < to ? overId : (list[to - 1]?.id ?? null),
-        groupKey: owner?.key ?? null,
+        groupKey: group,
         viewId: view.id,
       });
+      // Keep the new order until the rows reflect it (see the effects above).
+      setPendingOrder((cur) => (cur === next ? { ...next, saved: true } : cur));
       await store.reloadRows();
     } catch (e) {
+      setPendingOrder((cur) => (cur === next ? null : cur));
       toast((e as Error).message || "Couldn’t move the item", { tone: "error" });
     }
   };
 
-  // Each group sorts on its own, so a row (dragged or carried by the keyboard) stays in its group.
-  const renderRows = (list: RowDTO[]) => (
-    <DndContext
-      sensors={sensors}
-      collisionDetection={closestCenter}
-      modifiers={[restrictToVerticalAxis]}
-      accessibility={{
-        announcements,
-        screenReaderInstructions: { draggable: reorderInstructions },
-      }}
-      onDragEnd={onDragEnd}
-    >
-      <SortableContext
-        items={list.map((r) => r.id)}
-        strategy={verticalListSortingStrategy}
-        disabled={!sortable}
-      >
-        {list.map((row) => (
-          <ListRow
-            key={row.id}
-            row={row}
-            title={rowTitle(row, database.titlePropertyId)}
-            sideProps={sideProps}
-            sortable={sortable}
-            icons={view?.options.pageIcons !== false}
-            selected={selection.selected.has(row.id)}
-            naming={naming === row.id}
-            endNaming={endNaming}
-            onOpen={(e) => {
-              if (!selection.pick(e, row.id)) openRow(row.id);
-            }}
-            getSelection={selection.getSelection}
-            onRowsChanged={selection.onRowsChanged}
-            onChange={(propertyId, value) => updateValue(row.id, propertyId, value)}
-          />
-        ))}
-      </SortableContext>
-    </DndContext>
-  );
+  const newPage = async () => {
+    const row = await createRow();
+    if (row) setNaming(row.id);
+  };
 
-  if (empty)
+  // Each group sorts on its own, so a row (dragged or carried by the keyboard) stays in its group.
+  const renderRows = (base: RowDTO[], group: string | null) => {
+    const list = shownRows(base, group);
+    return (
+      <DndContext
+        sensors={sensors}
+        collisionDetection={closestCenter}
+        modifiers={[restrictToVerticalAxis]}
+        accessibility={{
+          announcements,
+          screenReaderInstructions: { draggable: reorderInstructions },
+        }}
+        onDragEnd={onDragEnd}
+      >
+        <SortableContext
+          items={list.map((r) => r.id)}
+          strategy={verticalListSortingStrategy}
+          disabled={!sortable}
+        >
+          {list.map((row) => (
+            <ListRow
+              key={row.id}
+              row={row}
+              title={rowTitle(row, database.titlePropertyId)}
+              sideProps={sideProps}
+              sortable={sortable}
+              icons={view?.options.pageIcons !== false}
+              selected={selection.selected.has(row.id)}
+              naming={naming === row.id}
+              endNaming={endNaming}
+              onOpen={(e) => {
+                if (!selection.pick(e, row.id)) openRow(row.id);
+              }}
+              getSelection={selection.getSelection}
+              onRowsChanged={selection.onRowsChanged}
+              onChange={(propertyId, value) => updateValue(row.id, propertyId, value)}
+            />
+          ))}
+        </SortableContext>
+      </DndContext>
+    );
+  };
+
+  if (empty) {
+    if (store.queryError)
+      return (
+        <div className="px-4 py-6">
+          <ErrorNotice
+            title="This view couldn’t be loaded"
+            detail={store.queryError}
+            onRetry={() => void store.retry()}
+          />
+        </div>
+      );
+    // Filters or a search emptied it: the page-making pitch would be wrong here.
+    if (isFiltered(store))
+      return (
+        <EmptyState
+          compact
+          icon={<Search size={16} />}
+          title="No matches"
+          description="No pages match this view’s filters or search."
+        />
+      );
     return (
       <EmptyState
         compact
         icon={<List size={16} />}
         title="No pages yet"
         description="Pages added to this database show up here, one per line."
+        action={
+          !readOnly ? (
+            <Button variant="outline" size="sm" onClick={() => void newPage()}>
+              <Plus size={14} aria-hidden /> New page
+            </Button>
+          ) : undefined
+        }
       />
     );
+  }
 
   return (
     <div ref={rootRef} className="relative flex flex-col outline-none" {...selection.rootProps}>
@@ -179,7 +280,7 @@ export function ListView({ store }: { store: DatabaseStore }) {
                 <GroupLabel label={group.label} color={group.color} status={statusGroups} />
                 <GroupCount count={group.count} />
               </div>
-              {renderRows(group.rows ?? [])}
+              {renderRows(group.rows ?? [], group.key)}
               {group.nextCursor ? (
                 <LoadMore
                   onLoad={() => store.loadMoreGroup(group.key)}
@@ -188,7 +289,7 @@ export function ListView({ store }: { store: DatabaseStore }) {
               ) : null}
             </div>
           ))
-        : renderRows(rows)}
+        : renderRows(rows, null)}
       {!groups && store.hasMore ? (
         <LoadMore onLoad={store.loadMore} loading={store.loadingMore} />
       ) : null}
@@ -198,10 +299,7 @@ export function ListView({ store }: { store: DatabaseStore }) {
             type="button"
             // The plus sits under the page icons of the rows above.
             className={cn(newRowClass, "h-8 shrink-0", sortable ? "pl-[26px]" : "pl-[14px]")}
-            onClick={async () => {
-              const row = await createRow();
-              if (row) setNaming(row.id);
-            }}
+            onClick={() => void newPage()}
           >
             <Plus size={14} aria-hidden /> New
           </button>
@@ -294,14 +392,14 @@ function ListRow({
           ) : (
             <span
               className={cn(
-                "min-w-0 flex-1 truncate text-[14px] font-medium",
+                "min-w-[80px] flex-1 truncate text-[14px] font-medium",
                 !title && "text-[var(--text-tertiary)]",
               )}
             >
               {title || "Untitled"}
             </span>
           )}
-          <span className="flex shrink-0 items-center gap-3">
+          <span className="flex min-w-0 shrink items-center gap-3 overflow-hidden">
             {sideProps
               .filter((property) => hasCardValue(property, row.values[property.id]))
               .map((property) => (

@@ -2,12 +2,15 @@
 
 import { cn } from "@/lib/cn";
 import { fileSrc } from "@/lib/upload";
+import { Button } from "@/ui/button";
 import { EmptyState } from "@/ui/empty-state";
+import { ErrorNotice } from "@/ui/error-boundary";
 import { FadeImage } from "@/ui/fade-image";
 import { gradientCss } from "@/ui/gradients";
-import { LayoutGrid, Plus } from "@/ui/icons";
+import { LayoutGrid, Plus, Search } from "@/ui/icons";
 import { PageIcon } from "@/ui/page-icon";
 import { useCallback, useMemo, useRef, useState } from "react";
+import { activeFilter } from "../../filters";
 import type { DatabaseStore } from "../../store";
 import type { PropertyDTO, RowDTO } from "../../types";
 import { hasCardValue } from "../../ui/cells";
@@ -27,6 +30,18 @@ import {
 
 const HEIGHTS = { small: 120, medium: 180, large: 260 };
 
+/** Whether a filter or a search is narrowing the view (local edits win over the saved filter). */
+function isFiltered(store: DatabaseStore): boolean {
+  return (
+    !!activeFilter(store.localState.filter ?? store.view?.filter) ||
+    !!(store.localState.search ?? "").trim()
+  );
+}
+
+// The first file of a files property's value, if it holds any.
+const firstFile = (value: unknown): string | undefined =>
+  Array.isArray(value) ? (value[0] as string | undefined) : undefined;
+
 export function GalleryView({ store }: { store: DatabaseStore }) {
   const { database, view, rows, groups, createRow } = store;
   const { openRow, readOnly, updateValue } = useDatabase();
@@ -44,7 +59,7 @@ export function GalleryView({ store }: { store: DatabaseStore }) {
     () => (groups ? groups.flatMap((g) => (g.rows ?? []).map((r) => r.id)) : rows.map((r) => r.id)),
     [rows, groups],
   );
-  const empty = !rows.length && !groups && readOnly;
+  const empty = !rows.length && !groups && !store.loading;
   const selection = useViewSelection({
     store,
     rootRef,
@@ -73,7 +88,7 @@ export function GalleryView({ store }: { store: DatabaseStore }) {
             preview === "cover"
               ? row.cover?.fileId
               : preview !== "none"
-                ? ((row.values[preview] as string[]) ?? [])[0]
+                ? firstFile(row.values[preview])
                 : undefined;
           const shownProps = cardProps.filter((p) => hasCardValue(p, row.values[p.id]));
           const title = rowTitle(row, database.titlePropertyId);
@@ -99,7 +114,7 @@ export function GalleryView({ store }: { store: DatabaseStore }) {
                   openRow(row.id);
                 }}
                 // The shadow is a class, not an inline style, so hover and the rings can add to it.
-                className="easel-row-in flex cursor-pointer flex-col overflow-hidden rounded-[8px] bg-[var(--bg-primary)] text-left shadow-[var(--shadow-card)] transition-shadow hover:shadow-[var(--shadow-card-hover)] data-[selected]:ring-2 data-[state=open]:ring-2 data-[selected]:ring-[var(--accent-ring)] data-[state=open]:ring-[var(--accent-ring)] has-[input:focus]:shadow-[var(--shadow-focus)]"
+                className="easel-row-in flex cursor-pointer flex-col overflow-hidden rounded-[var(--radius-md)] bg-[var(--bg-primary)] text-left shadow-[var(--shadow-card)] transition-shadow hover:shadow-[var(--shadow-card-hover)] data-[selected]:ring-2 data-[state=open]:ring-2 data-[selected]:ring-[var(--accent-ring)] data-[state=open]:ring-[var(--accent-ring)] has-[input:focus]:shadow-[var(--shadow-focus)]"
                 style={
                   selection.selected.has(row.id)
                     ? { backgroundImage: "linear-gradient(var(--accent-bg), var(--accent-bg))" }
@@ -177,7 +192,7 @@ export function GalleryView({ store }: { store: DatabaseStore }) {
             type="button"
             className={cn(
               newRowClass,
-              "min-h-[120px] justify-center rounded-[8px] border border-dashed border-[var(--border-strong)]",
+              "min-h-[120px] justify-center rounded-[var(--radius-md)] border border-dashed border-[var(--border-strong)]",
             )}
             onClick={async () => {
               // “New” under a group adds to that group.
@@ -224,15 +239,50 @@ export function GalleryView({ store }: { store: DatabaseStore }) {
       </div>,
     );
 
-  if (empty)
+  if (empty) {
+    if (store.queryError)
+      return (
+        <div className="px-4 py-6">
+          <ErrorNotice
+            title="This view couldn’t be loaded"
+            detail={store.queryError}
+            onRetry={() => void store.retry()}
+          />
+        </div>
+      );
+    // Filters or a search emptied it: the page-making pitch would be wrong here.
+    if (isFiltered(store))
+      return (
+        <EmptyState
+          compact
+          icon={<Search size={16} />}
+          title="No matches"
+          description="No pages match this view’s filters or search."
+        />
+      );
     return (
       <EmptyState
         compact
         icon={<LayoutGrid size={16} />}
         title="No cards yet"
         description="Pages added to this database show up here as cards."
+        action={
+          !readOnly ? (
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={async () => {
+                const row = await createRow();
+                if (row) setNaming(row.id);
+              }}
+            >
+              <Plus size={14} aria-hidden /> New page
+            </Button>
+          ) : undefined
+        }
       />
     );
+  }
 
   return root(renderCards(rows, store.loadMore, store.hasMore));
 }

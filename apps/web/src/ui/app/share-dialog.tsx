@@ -24,6 +24,7 @@ import { type ReactNode, useEffect, useId, useMemo, useRef, useState } from "rea
 import { Avatar } from "../avatar";
 import { Button } from "../button";
 import { Dialog, DialogBody, DialogContent } from "../dialog";
+import { ErrorNotice } from "../error-boundary";
 import { Input, Select, Switch } from "../inputs";
 import { EntriesContextMenu } from "../menu-entries";
 import { markOnboardingStep } from "../onboarding/use-onboarding";
@@ -54,6 +55,18 @@ type PendingRequest = {
   guest: boolean;
   requestedAt: string;
 };
+
+const COPY_FAILED = "Couldn’t copy. Select the link and copy it manually";
+
+/** True once the text is on the clipboard. False when the browser has no clipboard or refuses. */
+async function copyText(text: string): Promise<boolean> {
+  try {
+    await navigator.clipboard.writeText(text);
+    return true;
+  } catch {
+    return false;
+  }
+}
 
 const loadRequests = (pageId: string) =>
   apiGet<{ requests: PendingRequest[] }>(`/api/pages/${pageId}/access-requests`)
@@ -161,6 +174,11 @@ export function ShareDialog({
   const searchRef = useRef<HTMLInputElement>(null);
   const listId = useId();
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState(false);
+  const [reloadTick, setReloadTick] = useState(0);
+  const [publishing, setPublishing] = useState(false);
+  // The slug the server last confirmed. Blur only saves a slug that differs from it.
+  const savedSlug = useRef("");
   const [publish, setPublish] = useState<{
     slug: string;
     path: string;
@@ -173,8 +191,12 @@ export function ShareDialog({
     if (!open) return;
     markOnboardingStep("share");
     setLoading(true);
+    setLoadError(false);
     setRecent(readRecentPeople(workspace.id));
-    void pagePeople(pageId).then(setAround);
+    // Ranking only, but a failed read is still shown with a retry rather than passed over.
+    pagePeople(pageId)
+      .then(setAround)
+      .catch(() => setLoadError(true));
     Promise.all([
       apiGet<{
         shares: ShareRow[];
@@ -195,7 +217,8 @@ export function ShareDialog({
         setRestriction(s.restriction ?? null);
         setCommenterSuggestions(s.commenterSuggestions !== false);
         setRequests(r);
-        if (p)
+        if (p) {
+          savedSlug.current = p.slug ?? "";
           setPublish({
             slug: p.slug ?? "",
             path: p.path ?? "",
@@ -203,9 +226,12 @@ export function ShareDialog({
             allowDuplicate: !!p.allowDuplicate,
             published: !!p.published,
           });
+        }
       })
+      // The lists keep whatever they showed before; the error sits above them with a retry.
+      .catch(() => setLoadError(true))
       .finally(() => setLoading(false));
-  }, [open, pageId]);
+  }, [open, pageId, reloadTick]);
 
   // The field only exists once the lists have loaded, so the dialog's own focus lands on a tab:
   // move it to the search field, and Share, type a name, Enter works without the mouse.
@@ -245,7 +271,9 @@ export function ShareDialog({
                 void apiPut(`/api/pages/${pageId}/shares`, {
                   subjectType: "restricted",
                   mode: previous?.inherited ? "off" : (previous?.mode ?? "off"),
-                }).then(reloadShares),
+                })
+                  .then(reloadShares)
+                  .catch(() => toast("Couldn’t undo that change", { tone: "error" })),
             },
           },
         );
@@ -430,8 +458,11 @@ export function ShareDialog({
         <button
           type="button"
           className="easel-hover ml-auto flex h-8 items-center gap-1.5 rounded-[6px] px-2.5 text-[13px] font-medium text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] outline-none focus-visible:shadow-[var(--shadow-focus)]"
-          onClick={() => {
-            navigator.clipboard.writeText(`${location.origin}/${pageId}`);
+          onClick={async () => {
+            if (!(await copyText(`${location.origin}/${pageId}`))) {
+              toast(COPY_FAILED, { tone: "error" });
+              return;
+            }
             flashCopied("link");
             toast("Link copied");
           }}
@@ -683,6 +714,13 @@ export function ShareDialog({
           <div className="mb-2 text-[12px] font-medium text-[var(--text-secondary)]">
             People with access
           </div>
+          {loadError ? (
+            <ErrorNotice
+              compact
+              title="Couldn’t load who has access"
+              onRetry={() => setReloadTick((n) => n + 1)}
+            />
+          ) : null}
           <div className="flex flex-col">
             {shares
               .filter((s) => s.subjectType !== "everyone" && s.subjectType !== "public")
@@ -748,7 +786,7 @@ export function ShareDialog({
                   </div>
                 </EntriesContextMenu>
               ))}
-            {!shares.filter((s) => s.subjectType === "user").length ? (
+            {!loadError && !shares.filter((s) => s.subjectType === "user").length ? (
               <p className="py-2 text-[13px] text-[var(--text-secondary)]">
                 {isPrivate || restriction
                   ? "Not shared with anyone yet."
@@ -769,24 +807,34 @@ export function ShareDialog({
             </div>
             <Switch
               checked={publish.published}
+              disabled={publishing}
               onCheckedChange={async (v) => {
-                if (v) {
-                  const res = await apiPost<{ slug: string; path?: string }>(
-                    `/api/pages/${pageId}/publish`,
-                    {
-                      allowSearchEngines: publish.allowSearchEngines,
-                      allowDuplicate: publish.allowDuplicate,
-                    },
-                  );
-                  setPublish((p) => ({
-                    ...p,
-                    published: true,
-                    slug: res.slug,
-                    path: res.path ?? p.path,
-                  }));
-                } else {
-                  await apiDelete(`/api/pages/${pageId}/publish`);
-                  setPublish((p) => ({ ...p, published: false }));
+                const fallback = v ? "Couldn’t publish this page" : "Couldn’t turn off publishing";
+                setPublishing(true);
+                try {
+                  if (v) {
+                    const res = await apiPost<{ slug: string; path?: string }>(
+                      `/api/pages/${pageId}/publish`,
+                      {
+                        allowSearchEngines: publish.allowSearchEngines,
+                        allowDuplicate: publish.allowDuplicate,
+                      },
+                    );
+                    savedSlug.current = res.slug;
+                    setPublish((p) => ({
+                      ...p,
+                      published: true,
+                      slug: res.slug,
+                      path: res.path ?? p.path,
+                    }));
+                  } else {
+                    await apiDelete(`/api/pages/${pageId}/publish`);
+                    setPublish((p) => ({ ...p, published: false }));
+                  }
+                } catch (e) {
+                  toast(e instanceof ApiError ? e.message : fallback, { tone: "error" });
+                } finally {
+                  setPublishing(false);
                 }
               }}
             />
@@ -804,22 +852,35 @@ export function ShareDialog({
                     value={publish.slug}
                     onChange={(e) => setPublish((p) => ({ ...p, slug: e.target.value }))}
                     onBlur={async () => {
-                      const res = await apiPost<{ slug: string; path?: string }>(
-                        `/api/pages/${pageId}/publish`,
-                        {
-                          slug: publish.slug,
-                          allowSearchEngines: publish.allowSearchEngines,
-                          allowDuplicate: publish.allowDuplicate,
-                        },
-                      );
-                      setPublish((p) => ({ ...p, slug: res.slug, path: res.path ?? p.path }));
+                      if (publish.slug === savedSlug.current) return;
+                      try {
+                        const res = await apiPost<{ slug: string; path?: string }>(
+                          `/api/pages/${pageId}/publish`,
+                          {
+                            slug: publish.slug,
+                            allowSearchEngines: publish.allowSearchEngines,
+                            allowDuplicate: publish.allowDuplicate,
+                          },
+                        );
+                        savedSlug.current = res.slug;
+                        setPublish((p) => ({ ...p, slug: res.slug, path: res.path ?? p.path }));
+                      } catch (e) {
+                        // Put the last saved slug back: the link it names is still the live one.
+                        setPublish((p) => ({ ...p, slug: savedSlug.current }));
+                        toast(e instanceof ApiError ? e.message : "Couldn’t change the link", {
+                          tone: "error",
+                        });
+                      }
                     }}
                   />
                   <Button
                     size="sm"
                     variant="outline"
-                    onClick={() => {
-                      navigator.clipboard.writeText(`${location.origin}${publish.path}`);
+                    onClick={async () => {
+                      if (!(await copyText(`${location.origin}${publish.path}`))) {
+                        toast(COPY_FAILED, { tone: "error" });
+                        return;
+                      }
                       flashCopied("public");
                       toast("Public link copied");
                     }}
@@ -837,12 +898,21 @@ export function ShareDialog({
                   <Switch
                     checked={publish.allowSearchEngines}
                     onCheckedChange={async (v) => {
+                      const previous = publish.allowSearchEngines;
                       setPublish((p) => ({ ...p, allowSearchEngines: v }));
-                      await apiPost(`/api/pages/${pageId}/publish`, {
-                        slug: publish.slug,
-                        allowSearchEngines: v,
-                        allowDuplicate: publish.allowDuplicate,
-                      });
+                      try {
+                        // The saved slug, not an unsaved edit in the field, is what this sends.
+                        await apiPost(`/api/pages/${pageId}/publish`, {
+                          slug: savedSlug.current,
+                          allowSearchEngines: v,
+                          allowDuplicate: publish.allowDuplicate,
+                        });
+                      } catch (e) {
+                        setPublish((p) => ({ ...p, allowSearchEngines: previous }));
+                        toast(e instanceof ApiError ? e.message : "Couldn’t change that setting", {
+                          tone: "error",
+                        });
+                      }
                     }}
                   />
                 </label>
@@ -898,8 +968,12 @@ function GuestInvites({ pageId }: { pageId: string }) {
   }, [pageId]);
 
   const revokeInvite = async (id: string) => {
-    await apiDelete(`/api/pages/${pageId}/invites/${id}`);
-    setInvites((prev) => prev.filter((x) => x.id !== id));
+    try {
+      await apiDelete(`/api/pages/${pageId}/invites/${id}`);
+      setInvites((prev) => prev.filter((x) => x.id !== id));
+    } catch (e) {
+      toast(e instanceof ApiError ? e.message : "Couldn’t revoke that invite", { tone: "error" });
+    }
   };
 
   const create = async () => {
@@ -964,9 +1038,9 @@ function GuestInvites({ pageId }: { pageId: string }) {
               <Button
                 size="xs"
                 variant="outline"
-                onClick={() => {
-                  navigator.clipboard.writeText(link);
-                  toast("Invite link copied. It will not be shown again");
+                onClick={async () => {
+                  if (await copyText(link)) toast("Invite link copied. It will not be shown again");
+                  else toast(COPY_FAILED, { tone: "error" });
                 }}
               >
                 <Copy size={13} /> Copy

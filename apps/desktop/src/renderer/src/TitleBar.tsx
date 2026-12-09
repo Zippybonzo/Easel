@@ -28,35 +28,15 @@ export function TitleBar({ state }: { state: ChromeState }) {
   const inbox = state.unread.inbox + state.unread.chat;
   const docked = !collapsed && state.sidebarWidth > 0;
 
-  // The cluster's own width (traffic lights, buttons, gaps, padding). On a Mac it can be wider
-  // than the sidebar's minimum, and then the divider has to sit after it, not at the sidebar.
-  const clusterRef = useRef<HTMLDivElement | null>(null);
-  const [clusterWidth, setClusterWidth] = useState(0);
-  useLayoutEffect(() => {
-    const cluster = clusterRef.current;
-    if (!cluster) return;
-    // Sum the children, not the cluster, so the minimum we set doesn't feed back into the reading.
-    const style = getComputedStyle(cluster);
-    const children = [...cluster.children] as HTMLElement[];
-    const gaps = (Number.parseFloat(style.columnGap) || 0) * Math.max(0, children.length - 1);
-    const content = children.reduce((sum, child) => sum + child.getBoundingClientRect().width, 0);
-    setClusterWidth(
-      Math.ceil(
-        content +
-          gaps +
-          Number.parseFloat(style.paddingLeft) +
-          Number.parseFloat(style.paddingRight),
-      ),
-    );
-  }, [state.platform, state.fullscreen]);
-
+  // The sidebar's width is already the effective one: the main process never lets it go below the
+  // cluster's own width on a Mac (see sidebarSpace in main/window.ts), so the divider sits at the
+  // same x as the sidebar's view and the tab content.
   return (
     <header className="titlebar" data-platform={state.platform} data-fullscreen={state.fullscreen}>
       <div
-        ref={clusterRef}
         className="titlebar-cluster"
         data-docked={docked}
-        style={{ minWidth: docked ? Math.max(state.sidebarWidth, clusterWidth) : 0 }}
+        style={{ minWidth: docked ? state.sidebarWidth : 0 }}
       >
         {/* A Mac has the app menu for settings and signing out; elsewhere there's no menu bar. */}
         {state.platform === "darwin" ? null : (
@@ -153,17 +133,40 @@ function BarButton({
 
 // ----- Tabs ------------------------------------------------------------------------------
 
-const NARROW_PX = 72;
+/** Under this a tab drops its title and keeps the icon and close button (styles.css). */
+const NARROW_PX = 100;
+/**
+ * How tabs give up room, like Chrome's: they keep up to 240px and 120px while they fit; then they
+ * shrink to 64px (icon, title and close); then inactive tabs drop to 40px, icon only; and if even
+ * that doesn't fit, the strip scrolls.
+ */
+const COMFORT_TAB_PX = 120;
+const FLOOR_TAB_PX = 64;
+const ICON_TAB_PX = 40;
+type TabFit = "comfy" | "tight" | "icons" | "scroll";
 
 function Tabs({ state }: { state: ChromeState }) {
   const send = api();
   const listRef = useRef<HTMLDivElement | null>(null);
   const [drag, setDrag] = useState<{ id: string; dx: number; order: string[] } | null>(null);
   const [narrow, setNarrow] = useState(false);
+  const [fit, setFit] = useState<TabFit>("comfy");
   // The tab the arrow keys have moved to; the Tab key lands on it. Back to the open tab after
   // the open tab changes.
   const [cursor, setCursor] = useState<string | null>(null);
   useEffect(() => setCursor(null), [state.activeTabId]);
+
+  // When the strip scrolls, the open tab is brought into view. Only the strip moves: scrolling
+  // the bar itself would shift the fixed title bar.
+  useEffect(() => {
+    const list = listRef.current;
+    const active = list?.querySelector<HTMLElement>('.tab[data-active="true"]');
+    if (!list || !active) return;
+    const a = active.getBoundingClientRect();
+    const l = list.getBoundingClientRect();
+    if (a.left < l.left) list.scrollLeft -= l.left - a.left;
+    else if (a.right > l.right) list.scrollLeft += a.right - l.right;
+  }, [state.activeTabId, fit]);
 
   const order = drag?.order ?? state.tabs.map((t) => t.id);
   const byId = new Map(state.tabs.map((t) => [t.id, t]));
@@ -188,10 +191,25 @@ function Tabs({ state }: { state: ChromeState }) {
     const measure = () => {
       const first = list.querySelector<HTMLElement>(".tab");
       setNarrow(!!first && first.getBoundingClientRect().width < NARROW_PX);
+      // Do all the tabs fit at their comfortable width, beside the New tab button?
+      const bar = list.parentElement;
+      const add = bar?.querySelector<HTMLElement>(".tab-new");
+      const room = (bar?.clientWidth ?? 0) - (add ? add.offsetWidth + 4 : 0);
+      const count = list.children.length;
+      setFit(
+        count * COMFORT_TAB_PX <= room
+          ? "comfy"
+          : count * FLOOR_TAB_PX <= room
+            ? "tight"
+            : (count - 1) * ICON_TAB_PX + FLOOR_TAB_PX <= room
+              ? "icons"
+              : "scroll",
+      );
     };
     measure();
     const observer = new ResizeObserver(measure);
     observer.observe(list);
+    if (list.parentElement) observer.observe(list.parentElement);
     return () => observer.disconnect();
   }, [state.tabs.length]);
 
@@ -244,14 +262,24 @@ function Tabs({ state }: { state: ChromeState }) {
   };
 
   return (
-    <div className="tabs" role="tablist" aria-label="Tabs">
-      <div className="tab-list" ref={listRef}>
+    <div className="tabs" role="tablist" aria-label="Tabs" data-fit={fit}>
+      <div
+        className="tab-list"
+        ref={listRef}
+        onWheel={(e) => {
+          // A wheel turn over the strip scrolls it sideways when tabs overflow.
+          const list = listRef.current;
+          if (list && !e.deltaX && e.deltaY && list.scrollWidth > list.clientWidth)
+            list.scrollLeft += e.deltaY;
+        }}
+      >
         {tabs.map((tab) => (
           <TabItem
             key={tab.id}
             tab={tab}
             active={tab.id === state.activeTabId}
             narrow={narrow}
+            iconic={(fit === "icons" || fit === "scroll") && tab.id !== state.activeTabId}
             focusable={tab.id === focusable}
             dragX={drag?.id === tab.id ? drag.dx : null}
             onPointerDown={(e) => startDrag(e, tab.id)}
@@ -276,6 +304,7 @@ function TabItem({
   tab,
   active,
   narrow,
+  iconic,
   focusable,
   dragX,
   onPointerDown,
@@ -284,6 +313,7 @@ function TabItem({
   tab: ChromeTab;
   active: boolean;
   narrow: boolean;
+  iconic: boolean;
   focusable: boolean;
   dragX: number | null;
   onPointerDown: (e: React.PointerEvent) => void;
@@ -299,6 +329,7 @@ function TabItem({
       data-id={tab.id}
       data-active={active}
       data-narrow={narrow && !active}
+      data-iconic={iconic}
       data-dragging={dragX !== null}
       title={tab.title}
       style={dragX !== null ? { transform: `translateX(${dragX}px)` } : undefined}

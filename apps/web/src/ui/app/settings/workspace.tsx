@@ -156,11 +156,16 @@ export function WorkspaceSettingsForm({
               disabled={!canManage}
               maxLength={120}
               onBlur={(e) => {
-                const name = e.target.value.trim();
-                if (!name) e.target.value = savedName.current;
+                const input = e.currentTarget;
+                const name = input.value.trim();
+                if (!name) input.value = savedName.current;
                 else if (name !== savedName.current) {
-                  savedName.current = name;
-                  void patch({ name });
+                  // The saved name moves only once the server has taken it; a failure puts the
+                  // last saved name back in the field.
+                  void patch({ name }).then((ok) => {
+                    if (ok) savedName.current = name;
+                    else input.value = savedName.current;
+                  });
                 }
               }}
               onKeyDown={(e) => {

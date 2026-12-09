@@ -86,10 +86,11 @@ export function recordActions(input: {
     }
   }
 
-  async function setCells(changes: CellChange[]) {
+  /** Resolves true when the change stuck (or became a suggestion), false when it was reverted. */
+  async function setCells(changes: CellChange[]): Promise<boolean> {
     if (suggesting()) {
       await keepAsSuggestion(() => suggest!.cells(changes, (id) => win.get(id) ?? undefined));
-      return;
+      return true;
     }
     const before: CellChange[] = changes.map((c) => {
       const record = win.get(c.id);
@@ -98,7 +99,9 @@ export function recordActions(input: {
         cells: Object.fromEntries(Object.keys(c.cells).map((k) => [k, record?.cells[k] ?? null])),
       };
     });
-    if (await writeCells(changes)) undo.push({ kind: "cells", tableId, before, after: changes });
+    const ok = await writeCells(changes);
+    if (ok) undo.push({ kind: "cells", tableId, before, after: changes });
+    return ok;
   }
 
   async function create(rows: Record<string, unknown>[]): Promise<RecordDTO[]> {

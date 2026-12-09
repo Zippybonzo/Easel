@@ -38,6 +38,7 @@ export function TrashedBanner({ pageId, canManage }: { pageId: string; canManage
       title: "Delete this page permanently?",
       description: "This cannot be undone.",
       confirmLabel: "Delete permanently",
+      destructive: true,
     });
     if (!ok) return;
     setBusy(true);

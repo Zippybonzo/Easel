@@ -30,6 +30,31 @@ type Column = {
 };
 
 const CHUNK = 2000;
+
+/** What the server reported across every chunk of an import. */
+type ImportTally = {
+  imported: number;
+  skipped: number;
+  problems: number;
+  firstProblem: string | null;
+};
+
+const emptyTally = (): ImportTally => ({
+  imported: 0,
+  skipped: 0,
+  problems: 0,
+  firstProblem: null,
+});
+
+function summariseImport(t: ImportTally): { message: string; tone: "success" | "warning" } {
+  const rows = `Imported ${t.imported.toLocaleString()} ${t.imported === 1 ? "row" : "rows"}`;
+  if (!t.problems) return { message: rows, tone: "success" };
+  return {
+    message:
+      `${rows}, ${t.problems.toLocaleString()} ${t.problems === 1 ? "value" : "values"} could not be read. ${t.firstProblem ?? ""}`.trim(),
+    tone: "warning",
+  };
+}
 const MAX_FILE = 200 * 1024 * 1024;
 const IMPORTABLE: FieldType[] = [
   "text",
@@ -91,6 +116,11 @@ export function ImportDialog({
   const [tableName, setTableName] = useState("");
   const [busy, setBusy] = useState(false);
   const [progress, setProgress] = useState<{ done: number; total: number } | null>(null);
+  const [failure, setFailure] = useState<{
+    message: string;
+    landed: number;
+    tableId: string | null;
+  } | null>(null);
   const [pasted, setPasted] = useState("");
   const [link, setLink] = useState("");
   const [databases, setDatabases] = useState<{ id: string; title: string }[] | null>(null);
@@ -283,19 +313,25 @@ export function ImportDialog({
     rows: string[][],
     totalSoFar: number,
     grand: number,
+    tally: ImportTally,
   ) => {
     for (let i = 0; i < rows.length; i += CHUNK) {
       const chunk = rows.slice(i, i + CHUNK);
-      const res = await basePost<{ errors: string[] }>(
-        `/api/bases/${baseId}/tables/${targetTable}/import`,
-        {
-          columns: ids,
-          rows: chunk.map((r) => ids.map((_, c) => r[c] ?? "")),
-          keyFieldId: keyField,
-          final: i + CHUNK >= rows.length,
-        },
-      );
-      if (res.errors?.length && i === 0) toast(res.errors[0]!, { tone: "error" });
+      const res = await basePost<{
+        created: number;
+        updated: number;
+        skipped: number;
+        errors: string[];
+      }>(`/api/bases/${baseId}/tables/${targetTable}/import`, {
+        columns: ids,
+        rows: chunk.map((r) => ids.map((_, c) => r[c] ?? "")),
+        keyFieldId: keyField,
+        final: i + CHUNK >= rows.length,
+      });
+      tally.imported += (res.created ?? 0) + (res.updated ?? 0);
+      tally.skipped += res.skipped ?? 0;
+      tally.problems += res.errors?.length ?? 0;
+      tally.firstProblem ??= res.errors?.[0] ?? null;
       setProgress({ done: totalSoFar + Math.min(rows.length, i + CHUNK), total: grand });
     }
   };
@@ -303,8 +339,10 @@ export function ImportDialog({
   const run = async () => {
     if (!sheets || !sheet) return;
     setBusy(true);
+    setFailure(null);
+    const tally = emptyTally();
+    let target: string | null = tableId;
     try {
-      let target = tableId;
       if (mode === "new") {
         const list = allSheets ? sheets : [sheet];
         const grand = list.reduce(
@@ -340,24 +378,34 @@ export function ImportDialog({
               };
             });
           }
+          target = created.tableId;
           const ids = await createFields(created.tableId, cols, created.primaryFieldId);
           const rows = hasHeader ? s.rows.slice(1) : s.rows;
-          await upload(created.tableId, ids, rows, done, grand);
+          await upload(created.tableId, ids, rows, done, grand, tally);
           done += rows.length;
-          target = created.tableId;
           if (remote && syncHours !== null && k === 0) await saveSync(created.tableId, cols, ids);
         }
       } else if (target) {
         const ids = columns.map((c) => (c.include ? c.target : null));
         if (!ids.some(Boolean)) throw new Error("Map at least one column to a field");
-        await upload(target, ids, body, 0, body.length);
+        await upload(target, ids, body, 0, body.length, tally);
         if (remote && syncHours !== null) await saveSync(target, columns, ids);
       }
       await refresh();
-      toast("Import finished");
+      const summary = summariseImport(tally);
+      toast(summary.message, { tone: summary.tone });
       onDone(target);
     } catch (e) {
-      toast((e as Error).message || "The import did not finish", { tone: "error" });
+      // Rows already written stay in the table: say how many, and offer the table rather than resetting.
+      const message = (e as Error).message || "The import did not finish";
+      const landed = tally.imported.toLocaleString();
+      setFailure({ message, landed: tally.imported, tableId: target });
+      toast(
+        `${message} ${tally.imported ? `${landed} rows were imported before it stopped.` : ""}`.trim(),
+        {
+          tone: "error",
+        },
+      );
       setBusy(false);
     }
   };
@@ -764,6 +812,24 @@ export function ImportDialog({
                   <p className="mt-1 text-[12px] tabular-nums text-[var(--text-secondary)]">
                     {progress.done.toLocaleString()} of {progress.total.toLocaleString()} rows
                   </p>
+                </div>
+              ) : null}
+              {failure ? (
+                <div
+                  role="alert"
+                  className="flex flex-wrap items-center gap-2 rounded-[6px] bg-[var(--color-bg-red)] px-3 py-2 text-[13px] [overflow-wrap:anywhere]"
+                >
+                  <span className="min-w-0 flex-1">
+                    {failure.message}
+                    {failure.landed
+                      ? ` ${failure.landed.toLocaleString()} ${failure.landed === 1 ? "row was" : "rows were"} imported before it stopped.`
+                      : null}
+                  </span>
+                  {failure.tableId ? (
+                    <Button variant="subtle" size="sm" onClick={() => onDone(failure.tableId)}>
+                      Open table
+                    </Button>
+                  ) : null}
                 </div>
               ) : null}
             </div>

@@ -4,6 +4,7 @@ import { apiGet } from "@/lib/fetcher";
 import { relativeTime } from "@/lib/time";
 import { ShieldCheck } from "@/ui/icons";
 import { Select, Switch } from "@/ui/inputs";
+import { PanelError } from "@/ui/panel-error";
 import { useEffect, useState } from "react";
 import {
   SettingsEmpty,
@@ -52,13 +53,16 @@ const entriesOf = (data: any): AuditEntry[] => {
 export function SecuritySettings({ canManage }: { canManage: boolean }) {
   const [entries, setEntries] = useState<AuditEntry[] | null>(null);
   const { policy, update } = usePolicy();
+  const [loadError, setLoadError] = useState(false);
+  const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
     if (!canManage) return;
+    setLoadError(false);
     apiGet("/api/workspace/audit")
       .then((data) => setEntries(entriesOf(data)))
-      .catch(() => setEntries([]));
-  }, [canManage]);
+      .catch(() => setLoadError(true));
+  }, [canManage, attempt]);
 
   if (!canManage)
     return <SettingsNote>Only workspace admins can see security settings.</SettingsNote>;
@@ -121,7 +125,12 @@ export function SecuritySettings({ canManage }: { canManage: boolean }) {
         title="Platform access"
         description="Recorded here whenever a platform admin looks at your workspace to help with a problem. Inspection is read-only, time-limited and needs a reason."
       >
-        {entries === null ? (
+        {entries === null && loadError ? (
+          <PanelError
+            title="Couldn’t load platform access"
+            onRetry={() => setAttempt((n) => n + 1)}
+          />
+        ) : entries === null ? (
           <SettingsSkeleton rows={2} table />
         ) : entries.length ? (
           <SettingsTable>

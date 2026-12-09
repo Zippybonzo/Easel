@@ -2,7 +2,7 @@
 
 import { propertyType } from "@/database/properties/registry";
 import type { PropertyDTO } from "@/database/types";
-import { apiPost } from "@/lib/fetcher";
+import { ApiError, apiPost } from "@/lib/fetcher";
 import { prefersReducedMotion } from "@/lib/motion";
 import { inlineToPlain } from "@/lib/rich-text";
 import { Button } from "@/ui/button";
@@ -22,6 +22,7 @@ import {
   resolveNext,
   splitSections,
 } from "./sections";
+import { type TurnstileHandle, TurnstileWidget } from "./turnstile";
 
 export type FormPayload = {
   viewId: string;
@@ -105,6 +106,7 @@ export function FormRuntime({
   const [done, setDone] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
   const [turnstileToken, setTurnstileToken] = useState<string | null>(null);
+  const turnstileRef = useRef<TurnstileHandle | null>(null);
   const [honeypot, setHoneypot] = useState("");
   const [path, setPath] = useState<number[]>([0]);
 
@@ -128,23 +130,6 @@ export function FormRuntime({
   useEffect(() => {
     if (done) doneRef.current?.focus();
   }, [done]);
-
-  useEffect(() => {
-    if (!turnstileSiteKey || preview) return;
-    const script = document.createElement("script");
-    script.src = "https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit";
-    script.async = true;
-    script.onload = () => {
-      (window as any).turnstile?.render("#easel-turnstile", {
-        sitekey: turnstileSiteKey,
-        callback: setTurnstileToken,
-      });
-    };
-    document.head.appendChild(script);
-    return () => {
-      script.remove();
-    };
-  }, [turnstileSiteKey, preview]);
 
   const settings = form.settings ?? {};
 
@@ -242,6 +227,8 @@ export function FormRuntime({
   const send = async () => {
     setSubmitting(true);
     setFailure(null);
+    // Stays busy when a redirect is taken, so the button cannot send a second response.
+    let redirecting = false;
     try {
       await apiPost(`/f/${form.publicToken}/submit`, {
         answers: effectiveAnswers(questions, answers, questionIdsIn(sections, reachable)),
@@ -253,15 +240,28 @@ export function FormRuntime({
         settings.confirmationType === "redirect" && isHttpsUrl(settings.redirectUrl)
           ? settings.redirectUrl
           : null;
-      if (redirect) location.href = redirect;
-      else setDone(true);
+      if (redirect) {
+        redirecting = true;
+        location.href = redirect;
+      } else setDone(true);
     } catch (err) {
-      setFailure(
-        (err as Error).message ||
-          "Your response couldn’t be sent. Check your connection and try again.",
-      );
+      // The server spends the Turnstile token on every attempt, so ask for a fresh challenge.
+      turnstileRef.current?.reset();
+      const serverErrors =
+        err instanceof ApiError
+          ? (err.details as { errors?: Record<string, string> } | undefined)?.errors
+          : undefined;
+      if (serverErrors) {
+        setErrors(serverErrors);
+        const first = questions.find((q) => shown.has(q.id) && serverErrors[q.propertyId]);
+        if (first) revealQuestion(first.id);
+      } else
+        setFailure(
+          (err as Error).message ||
+            "Your response couldn’t be sent. Check your connection and try again.",
+        );
     } finally {
-      setSubmitting(false);
+      if (!redirecting) setSubmitting(false);
     }
   };
 
@@ -456,7 +456,13 @@ export function FormRuntime({
       />
 
       {turnstileSiteKey && !preview && !loggedIn ? (
-        <div id="easel-turnstile" className={atEnd ? undefined : "hidden"} />
+        <TurnstileWidget
+          ref={turnstileRef}
+          id="easel-turnstile"
+          className={atEnd ? undefined : "hidden"}
+          siteKey={turnstileSiteKey}
+          onToken={setTurnstileToken}
+        />
       ) : null}
 
       {failure ? (

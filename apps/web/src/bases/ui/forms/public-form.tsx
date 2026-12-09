@@ -1,11 +1,19 @@
 "use client";
 
+import { type TurnstileHandle, TurnstileWidget } from "@/forms/turnstile";
 import { ApiError, apiPost } from "@/lib/fetcher";
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import type { PublicForm } from "../../forms";
 import type { BaseField } from "../../types";
 import { parseText } from "../../values";
 import { FormRenderer } from "./form-renderer";
+
+type SubmitResult = {
+  ok: boolean;
+  errors?: Record<string, string>;
+  thankYou?: string;
+  redirectUrl?: string | null;
+};
 
 export function PublicBaseForm({
   token,
@@ -21,23 +29,8 @@ export function PublicBaseForm({
   turnstileSiteKey: string | null;
 }) {
   const [turnstile, setTurnstile] = useState<string | null>(null);
+  const turnstileRef = useRef<TurnstileHandle | null>(null);
   const [honeypot, setHoneypot] = useState("");
-  useEffect(() => {
-    if (!turnstileSiteKey) return;
-    const script = document.createElement("script");
-    script.src = "https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit";
-    script.async = true;
-    script.onload = () => {
-      (window as any).turnstile?.render("#easel-base-turnstile", {
-        sitekey: turnstileSiteKey,
-        callback: setTurnstile,
-      });
-    };
-    document.head.appendChild(script);
-    return () => {
-      script.remove();
-    };
-  }, [turnstileSiteKey]);
 
   const initial = useMemo(() => {
     const out: Record<string, unknown> = {};
@@ -58,38 +51,40 @@ export function PublicBaseForm({
     return out;
   }, [form, prefill]);
 
+  // The server spends the token on every attempt, so a failed attempt needs a fresh challenge.
+  const failed = (result: SubmitResult): SubmitResult => {
+    turnstileRef.current?.reset();
+    return result;
+  };
+
   return (
     <main className="easel-page-enter min-h-screen bg-[var(--bg-primary)]">
       <FormRenderer
         form={form}
         initial={initial}
-        onSubmit={async (answers) => {
+        onSubmit={async (answers): Promise<SubmitResult> => {
           try {
-            const res = await apiPost<{
-              ok: boolean;
-              thankYou?: string;
-              redirectUrl?: string | null;
-            }>(`/bf/${token}/submit`, {
+            const res = await apiPost<SubmitResult>(`/bf/${token}/submit`, {
               answers,
               turnstileToken: turnstile,
               website: honeypot || null,
             });
-            return res;
+            return res.ok ? res : failed(res);
           } catch (e) {
             if (
               e instanceof ApiError &&
               (e.details as { errors?: Record<string, string> } | undefined)?.errors
             )
-              return {
+              return failed({
                 ok: false,
                 errors: (e.details as { errors: Record<string, string> }).errors,
-              };
-            return {
+              });
+            return failed({
               ok: false,
               errors: {
                 _form: (e as Error).message || "Your response could not be sent. Try again.",
               },
-            };
+            });
           }
         }}
         footer={
@@ -104,7 +99,15 @@ export function PublicBaseForm({
               onChange={(e) => setHoneypot(e.target.value)}
               className="absolute -left-[9999px] h-px w-px opacity-0"
             />
-            {turnstileSiteKey ? <div id="easel-base-turnstile" className="mt-6" /> : null}
+            {turnstileSiteKey ? (
+              <TurnstileWidget
+                ref={turnstileRef}
+                id="easel-base-turnstile"
+                className="mt-6"
+                siteKey={turnstileSiteKey}
+                onToken={setTurnstile}
+              />
+            ) : null}
           </>
         }
       />

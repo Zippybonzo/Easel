@@ -135,31 +135,79 @@ export function searchQueryString(filters: SearchFilters): string {
   return text ? `?${text}` : "";
 }
 
-/** Local midnight at the start of a `YYYY-MM-DD` day. */
-const startOfDay = (day: string): Date => {
-  const [y, m, d] = day.split("-").map(Number);
-  return new Date(y!, m! - 1, d!);
-};
+/** The IANA zone this runtime runs in: the viewer's in the browser, the server's on the server. */
+export const runtimeZone = (): string => Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
 
-/** The window an "Edited" filter lets through, as ISO instants (null for open ends). */
+/** Accepts an IANA zone name and returns it, or null when the runtime does not know it. */
+export function validZone(zone: string | null | undefined): string | null {
+  if (!zone) return null;
+  try {
+    new Intl.DateTimeFormat("en-US", { timeZone: zone });
+    return zone;
+  } catch {
+    return null;
+  }
+}
+
+/** Milliseconds a zone is ahead of UTC at an instant. */
+function zoneOffset(zone: string, at: number): number {
+  const parts = new Intl.DateTimeFormat("en-US", {
+    timeZone: zone,
+    hourCycle: "h23",
+    year: "numeric",
+    month: "numeric",
+    day: "numeric",
+    hour: "numeric",
+    minute: "numeric",
+    second: "numeric",
+  }).formatToParts(new Date(at));
+  const field = (type: string) => Number(parts.find((p) => p.type === type)?.value);
+  const wallAsUtc = Date.UTC(
+    field("year"),
+    field("month") - 1,
+    field("day"),
+    field("hour") % 24,
+    field("minute"),
+    field("second"),
+  );
+  return wallAsUtc - Math.floor(at / 1000) * 1000;
+}
+
+/** The `YYYY-MM-DD` day a zone is on at an instant. */
+function zoneDay(at: Date, zone: string): string {
+  return new Date(at.getTime() + zoneOffset(zone, at.getTime())).toISOString().slice(0, 10);
+}
+
+/** The instant midnight starts on a `YYYY-MM-DD` day in a zone. */
+function startOfDay(day: string, zone: string): Date {
+  const wall = Date.parse(`${day}T00:00:00Z`);
+  const first = wall - zoneOffset(zone, wall);
+  return new Date(wall - zoneOffset(zone, first));
+}
+
+/** The day after a `YYYY-MM-DD` day. */
+const nextDay = (day: string): string =>
+  new Date(Date.parse(`${day}T00:00:00Z`) + 86_400_000).toISOString().slice(0, 10);
+
+/**
+ * The window an "Edited" filter lets through, as ISO instants (null for open ends). Days are
+ * counted in `zone`, the viewer's zone, so the server's first render and the browser's later
+ * searches agree about where "today" starts.
+ */
 export function editedRange(
   filters: Pick<SearchFilters, "edited" | "from" | "to">,
   now: Date,
+  zone: string = runtimeZone(),
 ): { after: string | null; before: string | null } {
   switch (filters.edited) {
     case "":
       return { after: null, before: null };
-    case "today": {
-      const midnight = new Date(now);
-      midnight.setHours(0, 0, 0, 0);
-      return { after: midnight.toISOString(), before: null };
-    }
+    case "today":
+      return { after: startOfDay(zoneDay(now, zone), zone).toISOString(), before: null };
     case "custom": {
-      const before = filters.to ? startOfDay(filters.to) : null;
-      before?.setDate(before.getDate() + 1);
       return {
-        after: filters.from ? startOfDay(filters.from).toISOString() : null,
-        before: before ? before.toISOString() : null,
+        after: filters.from ? startOfDay(filters.from, zone).toISOString() : null,
+        before: filters.to ? startOfDay(nextDay(filters.to), zone).toISOString() : null,
       };
     }
     default:
@@ -171,8 +219,8 @@ export function editedRange(
 }
 
 /** The earliest edit an "Edited" filter lets through, or null for any time. */
-export function editedAfter(edited: SearchEdited, now: Date): string | null {
-  return editedRange({ edited, from: "", to: "" }, now).after;
+export function editedAfter(edited: SearchEdited, now: Date, zone?: string): string | null {
+  return editedRange({ edited, from: "", to: "" }, now, zone).after;
 }
 
 /** What `/api/search` takes for these filters (the words may be empty when a filter is set). */
