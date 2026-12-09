@@ -23,6 +23,7 @@ import {
 import { Menu, MenuContent, MenuRadioGroup, MenuRadioItem, MenuTrigger } from "@/ui/menu";
 import { PageIcon } from "@/ui/page-icon";
 import { Popover, PopoverContent, PopoverTrigger } from "@/ui/popover";
+import { useToast } from "@/ui/toast";
 import { Tooltip } from "@/ui/tooltip";
 import {
   Fragment,
@@ -134,6 +135,7 @@ export function TimelineView({ store }: { store: DatabaseStore }) {
   const { database, view, rows, groups, updateView, setDateWindow, updateValues } = store;
   const { openRow, readOnly } = useDatabase();
   const { workspace } = useWorkspace();
+  const { toast } = useToast();
   const isMobile = useIsMobile();
   const markerId = useId().replace(/[^a-zA-Z0-9_-]/g, "");
   const barHintId = `${markerId}-bar-hint`;
@@ -730,7 +732,7 @@ export function TimelineView({ store }: { store: DatabaseStore }) {
       if (existing.includes(current.rowId)) return;
       updateValues(target.id, {
         [dependencyProperty.id]: [...existing, current.rowId],
-      }).catch(() => {});
+      }).catch(() => toast("That dependency could not be linked", { tone: "error" }));
       return;
     }
     const span = spans.get(current.rowId);

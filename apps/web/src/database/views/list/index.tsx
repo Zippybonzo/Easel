@@ -125,7 +125,14 @@ export function ListView({ store }: { store: DatabaseStore }) {
     if (from < 0 || to < 0) return;
 
     // Show the new order now; on failure the list goes back to the saved order.
-    setPendingOrder({ group, ids: arrayMove(list.map((r) => r.id), from, to) });
+    setPendingOrder({
+      group,
+      ids: arrayMove(
+        list.map((r) => r.id),
+        from,
+        to,
+      ),
+    });
     try {
       await apiPost("/api/rows/reorder", {
         databaseId: database.pageId,
@@ -152,42 +159,42 @@ export function ListView({ store }: { store: DatabaseStore }) {
   const renderRows = (base: RowDTO[], group: string | null) => {
     const list = shownRows(base, group);
     return (
-    <DndContext
-      sensors={sensors}
-      collisionDetection={closestCenter}
-      modifiers={[restrictToVerticalAxis]}
-      accessibility={{
-        announcements,
-        screenReaderInstructions: { draggable: reorderInstructions },
-      }}
-      onDragEnd={onDragEnd}
-    >
-      <SortableContext
-        items={list.map((r) => r.id)}
-        strategy={verticalListSortingStrategy}
-        disabled={!sortable}
+      <DndContext
+        sensors={sensors}
+        collisionDetection={closestCenter}
+        modifiers={[restrictToVerticalAxis]}
+        accessibility={{
+          announcements,
+          screenReaderInstructions: { draggable: reorderInstructions },
+        }}
+        onDragEnd={onDragEnd}
       >
-        {list.map((row) => (
-          <ListRow
-            key={row.id}
-            row={row}
-            title={rowTitle(row, database.titlePropertyId)}
-            sideProps={sideProps}
-            sortable={sortable}
-            icons={view?.options.pageIcons !== false}
-            selected={selection.selected.has(row.id)}
-            naming={naming === row.id}
-            endNaming={endNaming}
-            onOpen={(e) => {
-              if (!selection.pick(e, row.id)) openRow(row.id);
-            }}
-            getSelection={selection.getSelection}
-            onRowsChanged={selection.onRowsChanged}
-            onChange={(propertyId, value) => updateValue(row.id, propertyId, value)}
-          />
-        ))}
-      </SortableContext>
-    </DndContext>
+        <SortableContext
+          items={list.map((r) => r.id)}
+          strategy={verticalListSortingStrategy}
+          disabled={!sortable}
+        >
+          {list.map((row) => (
+            <ListRow
+              key={row.id}
+              row={row}
+              title={rowTitle(row, database.titlePropertyId)}
+              sideProps={sideProps}
+              sortable={sortable}
+              icons={view?.options.pageIcons !== false}
+              selected={selection.selected.has(row.id)}
+              naming={naming === row.id}
+              endNaming={endNaming}
+              onOpen={(e) => {
+                if (!selection.pick(e, row.id)) openRow(row.id);
+              }}
+              getSelection={selection.getSelection}
+              onRowsChanged={selection.onRowsChanged}
+              onChange={(propertyId, value) => updateValue(row.id, propertyId, value)}
+            />
+          ))}
+        </SortableContext>
+      </DndContext>
     );
   };
 

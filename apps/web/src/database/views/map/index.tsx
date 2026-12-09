@@ -552,24 +552,24 @@ function Pin({
     >
       <span
         // The ring is an outline: the pin's inline shadow would hide a ring utility.
-        className="flex h-[30px] w-[30px] items-center justify-center rounded-full border-2 border-white text-white outline-[var(--accent)] transition-transform duration-[var(--dur-fade)] group-hover:scale-110 group-focus-visible:scale-110 group-focus-visible:outline-2 group-focus-visible:outline-offset-2"
+        className="flex h-[30px] w-[30px] items-center justify-center rounded-full border-2 border-[var(--bg-primary)] text-white outline-[var(--accent)] transition-transform duration-[var(--dur-fade)] group-hover:scale-110 group-focus-visible:scale-110 group-focus-visible:outline-2 group-focus-visible:outline-offset-2"
         style={{
           background: fill,
-          boxShadow: "rgba(15, 15, 15, 0.25) 0 2px 6px",
+          boxShadow: "var(--shadow-card-hover)",
           transform: active ? "scale(1.12)" : undefined,
         }}
       >
         {row?.icon ? (
-          <span className="flex h-[22px] w-[22px] items-center justify-center rounded-full bg-white">
+          <span className="flex h-[22px] w-[22px] items-center justify-center rounded-full bg-[var(--bg-primary)]">
             <PageIcon icon={row.icon} size={13} fallback={false} />
           </span>
         ) : (
-          <span className="h-2 w-2 rounded-full bg-white" />
+          <span className="h-2 w-2 rounded-full bg-[var(--bg-primary)]" />
         )}
       </span>
       <span
         className="-mt-[3px] h-2 w-2 rotate-45"
-        style={{ background: fill, boxShadow: "rgba(15, 15, 15, 0.15) 1px 1px 2px" }}
+        style={{ background: fill, boxShadow: "var(--shadow-card)" }}
       />
     </button>
   );

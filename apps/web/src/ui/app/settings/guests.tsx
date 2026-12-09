@@ -112,10 +112,7 @@ export function GuestsSettings({
         description="Guests only see the pages shared with them. Invite one from the Share menu of any page."
       >
         {list === null && loadError ? (
-          <PanelError
-            title="Couldn’t load guests"
-            onRetry={() => setAttempt((n) => n + 1)}
-          />
+          <PanelError title="Couldn’t load guests" onRetry={() => setAttempt((n) => n + 1)} />
         ) : list === null ? (
           <SettingsSkeleton table />
         ) : list.length ? (

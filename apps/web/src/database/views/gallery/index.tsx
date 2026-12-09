@@ -104,7 +104,7 @@ export function GalleryView({ store }: { store: DatabaseStore }) {
                   openRow(row.id);
                 }}
                 // The shadow is a class, not an inline style, so hover and the rings can add to it.
-                className="easel-row-in flex cursor-pointer flex-col overflow-hidden rounded-[8px] bg-[var(--bg-primary)] text-left shadow-[var(--shadow-card)] transition-shadow hover:shadow-[var(--shadow-card-hover)] data-[selected]:ring-2 data-[state=open]:ring-2 data-[selected]:ring-[var(--accent-ring)] data-[state=open]:ring-[var(--accent-ring)] has-[input:focus]:shadow-[var(--shadow-focus)]"
+                className="easel-row-in flex cursor-pointer flex-col overflow-hidden rounded-[var(--radius-md)] bg-[var(--bg-primary)] text-left shadow-[var(--shadow-card)] transition-shadow hover:shadow-[var(--shadow-card-hover)] data-[selected]:ring-2 data-[state=open]:ring-2 data-[selected]:ring-[var(--accent-ring)] data-[state=open]:ring-[var(--accent-ring)] has-[input:focus]:shadow-[var(--shadow-focus)]"
                 style={
                   selection.selected.has(row.id)
                     ? { backgroundImage: "linear-gradient(var(--accent-bg), var(--accent-bg))" }
@@ -182,7 +182,7 @@ export function GalleryView({ store }: { store: DatabaseStore }) {
             type="button"
             className={cn(
               newRowClass,
-              "min-h-[120px] justify-center rounded-[8px] border border-dashed border-[var(--border-strong)]",
+              "min-h-[120px] justify-center rounded-[var(--radius-md)] border border-dashed border-[var(--border-strong)]",
             )}
             onClick={async () => {
               // “New” under a group adds to that group.

@@ -3,8 +3,8 @@
 import { api, apiGet, apiPut } from "@/lib/fetcher";
 import { relativeTime } from "@/lib/time";
 import { Button } from "@/ui/button";
-import { PanelError } from "@/ui/panel-error";
 import { Input } from "@/ui/inputs";
+import { PanelError } from "@/ui/panel-error";
 import { useToast } from "@/ui/toast";
 import { useEffect, useState } from "react";
 import { SettingsRow, SettingsSkeleton } from "./primitives";

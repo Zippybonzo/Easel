@@ -949,6 +949,10 @@ function HiddenGroups({
   );
 }
 
+// The first file of a files property's value, if it holds any.
+const firstFile = (value: unknown): string | undefined =>
+  Array.isArray(value) ? (value[0] as string | undefined) : undefined;
+
 type CardLook = { preview: string; fitImage: boolean; large: boolean; icons: boolean };
 
 function SortableCard({
@@ -991,7 +995,7 @@ function SortableCard({
         data-marquee-id={row.id}
         data-selected={selected || undefined}
         onClickCapture={(e) => selection.pick(e, row.id)}
-        className="easel-row-in rounded-[6px] data-[selected]:ring-2 data-[state=open]:ring-2 data-[selected]:ring-[var(--accent-ring)] data-[state=open]:ring-[var(--accent-ring)]"
+        className="easel-row-in rounded-[var(--radius-md)] data-[selected]:ring-2 data-[state=open]:ring-2 data-[selected]:ring-[var(--accent-ring)] data-[state=open]:ring-[var(--accent-ring)]"
         style={{
           transform: shift ? `translate3d(0, ${shift}px, 0)` : CSS.Transform.toString(transform),
           transition: shift ? GAP_EASE : transition,
@@ -1043,18 +1047,14 @@ const Card = memo(function Card({
   const title = rowTitle(row, database.titlePropertyId);
   const { preview, fitImage, large, icons } = look;
   const coverFileId =
-    preview !== "none" && preview !== "cover"
-      ? Array.isArray(row.values[preview])
-        ? (row.values[preview][0] as string | undefined)
-        : undefined
-      : row.cover?.fileId;
+    preview !== "none" && preview !== "cover" ? firstFile(row.values[preview]) : row.cover?.fileId;
   const shownProps = cardProps.filter((p) => hasCardValue(p, row.values[p.id]));
 
   return (
     <div
       data-peer-row={row.id}
       className={cn(
-        "cursor-pointer overflow-hidden rounded-[6px] bg-[var(--bg-primary)] transition-shadow has-[input:focus]:shadow-[var(--shadow-focus)]",
+        "cursor-pointer overflow-hidden rounded-[var(--radius-md)] bg-[var(--bg-primary)] transition-shadow has-[input:focus]:shadow-[var(--shadow-focus)]",
         // As classes, not an inline style, so the hover shadow can take over.
         dragging
           ? "easel-lift"

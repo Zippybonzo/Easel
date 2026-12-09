@@ -25,11 +25,11 @@ import {
 import { EntriesContextMenu } from "@/ui/menu-entries";
 import { PageIcon } from "@/ui/page-icon";
 import { Popover, PopoverContent, PopoverTrigger } from "@/ui/popover";
-import { Tooltip } from "@/ui/tooltip";
 import { useToast } from "@/ui/toast";
+import { Tooltip } from "@/ui/tooltip";
 import { useEffect, useId, useMemo, useState } from "react";
-import type { DatabaseStore } from "../../store";
 import { viewerTimezone } from "../../properties/date";
+import type { DatabaseStore } from "../../store";
 import { useDatabase } from "../../ui/context";
 import { RowContextMenu } from "../../ui/row-context-menu";
 import { toolbarButtonClass } from "../shared";
