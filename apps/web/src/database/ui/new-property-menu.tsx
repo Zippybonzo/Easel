@@ -26,6 +26,7 @@ import type { PropertyTypeId } from "../properties/registry.types";
 import type { DatabaseStore } from "../store";
 import type { PropertyDTO } from "../types";
 import { requestAutofillPanel } from "./autofill-request";
+import { requestRename } from "./rename-request";
 import { propertyIcons } from "./layout-meta";
 import { NUMBER_FORMAT_NAMES, type TypeSuggestion, suggestPropertyType } from "./suggest";
 
@@ -100,11 +101,15 @@ export function NewPropertyMenu({
   const create = async ({ type, config }: TypeSuggestion) => {
     if (!database) return;
     try {
-      await apiPost(`/api/databases/${database.pageId}/properties`, {
-        name: typed || propertyRegistry[type].label,
-        type,
-        ...(config ? { config } : {}),
-      });
+      const { property } = await apiPost<{ property: PropertyDTO }>(
+        `/api/databases/${database.pageId}/properties`,
+        {
+          name: typed || propertyRegistry[type].label,
+          type,
+          ...(config ? { config } : {}),
+        },
+      );
+      requestRename(property.id);
       refresh();
     } catch (e) {
       toast((e as Error).message || "Could not add the property", { tone: "error" });
