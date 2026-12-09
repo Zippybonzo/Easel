@@ -9,10 +9,5 @@ export function isComposingKey(e: {
   nativeEvent?: { isComposing?: boolean; keyCode?: number };
 }): boolean {
   const native = e.nativeEvent;
-  return !!(
-    e.isComposing ||
-    native?.isComposing ||
-    e.keyCode === 229 ||
-    native?.keyCode === 229
-  );
+  return !!(e.isComposing || native?.isComposing || e.keyCode === 229 || native?.keyCode === 229);
 }

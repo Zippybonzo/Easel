@@ -35,13 +35,17 @@ import { AddEmojiDialog } from "./add-emoji";
 import { AgentBadge, AuthorAvatar } from "./bits";
 import { EmojiGlyph, MessageBody, emojiLabel } from "./body";
 import { loadCustomEmoji } from "./emoji";
+import { isComposingKey } from "./keys";
 import { toDisplay, toTokens } from "./mentions";
 import { knownPageTitle } from "./page-refs";
 import { useChat } from "./store";
-import { isComposingKey } from "./keys";
 
 /** Messages from one author within this long read as one block, Discord style. */
 const GROUP_MS = 7 * 60_000;
+
+/** What a tap on a message leaves alone: its controls, pickers, and anything an editor owns. */
+const TAP_SKIP =
+  "button, a[href], input, textarea, img, [role='button'], [role='menu'], [role='dialog'], [contenteditable='true'], [data-radix-popper-content-wrapper]";
 
 export function continues(prev: ChatMessage | undefined, m: ChatMessage): boolean {
   if (!prev || prev.kind !== "text" || m.kind !== "text" || m.replyTo) return false;
@@ -100,6 +104,16 @@ export const MessageRow = memo(function MessageRow({
   const [menuOpen, setMenuOpen] = useState(false);
   const [pickerOpen, setPickerOpen] = useState(false);
   const [contextOpen, setContextOpen] = useState(false);
+  // No hover on a touch screen: a tap on the message shows its toolbar, a tap elsewhere hides it.
+  const [tapped, setTapped] = useState(false);
+  useEffect(() => {
+    if (!tapped) return;
+    const elsewhere = (event: PointerEvent) => {
+      if (!document.getElementById(`m-${m.id}`)?.contains(event.target as Node)) setTapped(false);
+    };
+    document.addEventListener("pointerdown", elsewhere);
+    return () => document.removeEventListener("pointerdown", elsewhere);
+  }, [tapped, m.id]);
   const mentionsMe =
     !m.deleted &&
     (m.body.includes(`<@${me}>`) ||
@@ -140,11 +154,20 @@ export const MessageRow = memo(function MessageRow({
             fresh && "is-fresh",
             highlight && "is-highlight",
             mentionsMe && "is-mention",
-            (menuOpen || pickerOpen || contextOpen) && "is-active",
+            (menuOpen || pickerOpen || contextOpen || tapped) && "is-active",
             editing && "is-editing",
             pending && "is-pending",
             failed && "is-failed",
           )}
+          onPointerUp={(event) => {
+            if (event.pointerType !== "touch" || editing) return;
+            const target = event.target as Element;
+            // Only a tap on the message itself: its buttons, links, pickers and selected words keep theirs.
+            if (!event.currentTarget.contains(target)) return;
+            if (target.closest(TAP_SKIP)) return;
+            if (window.getSelection()?.toString()) return;
+            setTapped((on) => !on);
+          }}
           onDoubleClick={(event) => {
             // Double-click a message to answer it. Buttons, links, reactions and the editor
             // keep their own double-click.

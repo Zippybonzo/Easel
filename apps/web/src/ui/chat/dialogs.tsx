@@ -37,8 +37,8 @@ import { useRouter } from "next/navigation";
 import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { AgentBadge, AuthorAvatar, RoomIcon } from "./bits";
 import { openChatDialog } from "./dialog-host";
-import { groupByCategory, useChat } from "./store";
 import { isComposingKey } from "./keys";
+import { groupByCategory, useChat } from "./store";
 
 type Teamspace = { id: string; name: string };
 

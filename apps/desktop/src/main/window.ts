@@ -46,6 +46,19 @@ const SPARE_DELAY_MS = 3000;
 /** Room the page keeps beside the shared sidebar, however wide it's dragged. */
 const MIN_PAGE_WIDTH = 360;
 
+/** Whether a saved window rectangle still overlaps a screen (a monitor may have been unplugged). */
+function onSomeDisplay(rect: { x: number; y: number; width: number; height: number }): boolean {
+  return screen
+    .getAllDisplays()
+    .some(
+      ({ workArea: a }) =>
+        rect.x < a.x + a.width &&
+        rect.x + rect.width > a.x &&
+        rect.y < a.y + a.height &&
+        rect.y + rect.height > a.y,
+    );
+}
+
 /**
  * The window: the chrome (title bar and sign-in screen) as its own page, and below the bar, the
  * shared sidebar's view and beside it the active tab's. Owns the tabs and the sidebar, signs in
@@ -81,13 +94,21 @@ export class MainWindow implements TabHost {
 
   constructor() {
     const saved = settings().get("bounds");
+    // A saved position only counts while it's on a screen that's still there; otherwise the
+    // window centres.
+    const place =
+      saved?.x !== undefined &&
+      saved.y !== undefined &&
+      onSomeDisplay({ x: saved.x, y: saved.y, width: saved.width, height: saved.height })
+        ? { x: saved.x, y: saved.y }
+        : null;
     const work = screen.getPrimaryDisplay().workAreaSize;
     const mac = process.platform === "darwin";
     this.win = new BrowserWindow({
       width: saved?.width ?? Math.min(1440, Math.round(work.width * 0.85)),
       height: saved?.height ?? Math.min(920, Math.round(work.height * 0.85)),
-      x: saved?.x,
-      y: saved?.y,
+      x: place?.x,
+      y: place?.y,
       minWidth: 720,
       minHeight: 480,
       show: false,
@@ -150,6 +171,8 @@ export class MainWindow implements TabHost {
   /**
    * Shows last session's tabs at once (their pictures stand in until each page is ready) and
    * checks the session alongside, rather than making everyone wait on the network first.
+   * A server that doesn't answer like Easel right now (a proxy's error page, a restart) is
+   * treated as unreachable: the tabs stay, and a server that was Easel never signs anyone out.
    */
   async boot(): Promise<void> {
     const server = settings().get("server");
@@ -170,8 +193,9 @@ export class MainWindow implements TabHost {
         this.restoreTabs();
         this.setPhase("app");
       }
-    } else if (who.kind === "unreachable") {
-      // Offline: keep the tabs; each draws "Can't reach" with a retry until the server's back.
+    } else if (who.kind === "unreachable" || who.kind === "not-easel") {
+      // Offline or not answering: keep the tabs; each draws "Can't reach" with a retry until the
+      // server's back.
       if (this.phase !== "app") {
         this.restoreTabs();
         this.setPhase("app");
@@ -314,9 +338,12 @@ export class MainWindow implements TabHost {
   private toLogin() {
     this.user = null;
     this.closeAllTabs();
-    // Someone else may sign in next; they shouldn't get these tabs.
+    // Someone else may sign in next; they shouldn't get these tabs, or the sidebar of the
+    // workspace these were in.
     settings().set("tabs", []);
     settings().set("activeTabId", null);
+    this.sidebarSlug = null;
+    settings().set("sidebarWorkspace", null);
     pruneSnapshots([]);
     void this.spotlight.clear();
     this.setPhase("login");
@@ -505,10 +532,12 @@ export class MainWindow implements TabHost {
 
   back(): void {
     this.step(-1);
+    this.active()?.contents?.focus();
   }
 
   forward(): void {
     this.step(1);
+    this.active()?.contents?.focus();
   }
 
   /**
@@ -525,6 +554,7 @@ export class MainWindow implements TabHost {
   command(command: DesktopCommand): void {
     if (command.type === "toggle-sidebar") {
       this.toggleSidebar();
+      this.active()?.contents?.focus();
       return;
     }
     const tab = this.active();
@@ -1011,7 +1041,7 @@ export class MainWindow implements TabHost {
 
   state(): ChromeState {
     const active = this.active();
-    const unread = this.unread.forWorkspace(active?.workspaceSlug ?? null);
+    const unread = this.unread.forWorkspace(active?.workspaceSlug ?? null, active?.id);
     return {
       phase: this.phase,
       platform: process.platform,

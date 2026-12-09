@@ -7,7 +7,7 @@ import {
   clipboard,
   shell,
 } from "electron";
-import { pathOnServer } from "./urls";
+import { isExternalUrl, pathOnServer } from "./urls";
 
 /**
  * The fallback right-click menu. Easel draws its own menus almost everywhere (blocks, rows,
@@ -42,12 +42,16 @@ export function pageContextMenu(
 
   if (params.linkURL) {
     const path = pathOnServer(params.linkURL, origin);
-    group([
-      path !== null
-        ? { label: "Open link in new tab", click: () => openInTab(path) }
-        : { label: "Open link in browser", click: () => void shell.openExternal(params.linkURL) },
-      { label: "Copy link", click: () => clipboard.writeText(params.linkURL) },
-    ]);
+    const link: MenuItemConstructorOptions[] = [];
+    if (path !== null) link.push({ label: "Open link in new tab", click: () => openInTab(path) });
+    // Only web and mail links go to the system's handlers; anything else isn't offered.
+    else if (isExternalUrl(params.linkURL))
+      link.push({
+        label: "Open link in browser",
+        click: () => void shell.openExternal(params.linkURL),
+      });
+    link.push({ label: "Copy link", click: () => clipboard.writeText(params.linkURL) });
+    group(link);
   }
 
   if (params.mediaType === "image" && params.srcURL) {

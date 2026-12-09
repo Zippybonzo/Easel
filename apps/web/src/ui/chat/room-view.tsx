@@ -160,6 +160,7 @@ export function RoomView({ roomId, focusId }: { roomId: string; focusId?: string
     setOutside([]);
     setTyping({});
     setNewBelow(0);
+    unreadHold.current = null;
     setReadMark(chat.room(roomId)?.lastReadSeq ?? null);
     chat.setActiveRoom(roomId);
     void loadSummary().then((r) => {
@@ -235,6 +236,8 @@ export function RoomView({ roomId, focusId }: { roomId: string; focusId?: string
     const bottom = el.scrollHeight - el.scrollTop - el.clientHeight < NEAR_BOTTOM_PX;
     if (bottom !== atBottomRef.current) setAtBottom(bottom);
     if (bottom) setNewBelow(0);
+    // Scrolling away and back is a fresh read, so a mark-unread hold ends here.
+    if (!bottom) unreadHold.current = null;
     if (el.scrollTop < 240 && hasOlder && !loadingOlder) void loadOlder();
     if (bottom && hasNewerRef.current) void loadNewer();
   };
@@ -277,34 +280,54 @@ export function RoomView({ roomId, focusId }: { roomId: string; focusId?: string
     }
   };
 
-  const jumpToPresent = async () => {
+  const jumpToPresent = useCallback(async () => {
     if (hasNewer) {
       const page = await apiGet<ChatMessagesPage>(`/api/chat/rooms/${roomId}/messages`);
       chat.learn(page);
-      setRows(page.messages);
+      // Messages still being sent stay in view.
+      setRows((prev) =>
+        merge(
+          prev.filter((r) => r.pending || r.failed),
+          page.messages,
+        ),
+      );
       setHasOlder(page.hasOlder);
       setHasNewer(false);
       requestAnimationFrame(() => scrollToBottom());
     } else scrollToBottom(true);
     setNewBelow(0);
-  };
+  }, [roomId, hasNewer, chat.learn, scrollToBottom]);
 
   // ----- Reading ------------------------------------------------------------------------------
   const readTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const sentRead = useRef(0);
+  // Set by "Mark unread": the last message seq at that moment. Reading waits until a newer message
+  // arrives, or you scroll away and back, so the reread that follows the click doesn't undo it.
+  const unreadHold = useRef<{ last: number } | null>(null);
   const markRead = useCallback(() => {
     clearTimeout(readTimer.current);
     readTimer.current = setTimeout(() => {
       if (document.visibilityState !== "visible" || hasNewerRef.current) return;
+      const hold = unreadHold.current;
+      if (hold) {
+        if (lastSeq() <= hold.last) return;
+        unreadHold.current = null;
+      }
       const seq = lastSeq();
       const current = chat.room(roomId);
       if (!current?.joined || seq <= sentRead.current) return;
       if (seq <= current.lastReadSeq && !current.unread && !current.mentions) return;
+      const previous = sentRead.current;
       sentRead.current = seq;
       chat.patchRoom(roomId, { lastReadSeq: seq, unread: 0, mentions: 0 });
-      void apiPost(`/api/chat/rooms/${roomId}/read`, { seq }).catch(() => {});
+      apiPost(`/api/chat/rooms/${roomId}/read`, { seq }).catch(() => {
+        // Not saved: let the next reread try again.
+        if (sentRead.current === seq) sentRead.current = previous;
+      });
     }, 600);
   }, [roomId, lastSeq, chat.room, chat.patchRoom]);
+
+  useEffect(() => () => clearTimeout(readTimer.current), []);
 
   useEffect(() => {
     sentRead.current = 0;
@@ -536,6 +559,15 @@ export function RoomView({ roomId, focusId }: { roomId: string; focusId?: string
               ping: replyPing,
             }
           : null;
+      // Viewing an old window drops live messages, so a new one would land under a gap: go to the
+      // present first.
+      if (!retryId && hasNewerRef.current) {
+        try {
+          await jumpToPresent();
+        } catch {
+          // Sent below regardless; the gap stays until the next reload.
+        }
+      }
       const optimistic: Row = {
         id,
         roomId,
@@ -603,7 +635,18 @@ export function RoomView({ roomId, focusId }: { roomId: string; focusId?: string
         toast(e instanceof ApiError ? e.message : "Couldn’t send that message", { tone: "error" });
       }
     },
-    [roomId, me, replyTo, replyPing, chat, scrollToBottom, toast, waitForAgents, loadSummary],
+    [
+      roomId,
+      me,
+      replyTo,
+      replyPing,
+      chat,
+      scrollToBottom,
+      toast,
+      waitForAgents,
+      loadSummary,
+      jumpToPresent,
+    ],
   );
 
   const actions = useMemo<MessageActions>(
@@ -632,6 +675,7 @@ export function RoomView({ roomId, focusId }: { roomId: string; focusId?: string
         composerRef.current?.focus();
       },
       react: (m, emoji, on) => {
+        const before = rowsRef.current.find((r) => r.id === m.id)?.reactions ?? m.reactions;
         setRows((prev) =>
           prev.map((r) => {
             if (r.id !== m.id) return r;
@@ -663,19 +707,22 @@ export function RoomView({ roomId, focusId }: { roomId: string; focusId?: string
               prev.map((r) => (r.id === m.id ? { ...r, reactions: res.reactions } : r)),
             ),
           )
-          .catch((e) =>
-            toast(e instanceof ApiError ? e.message : "Couldn’t react", { tone: "error" }),
-          );
+          .catch((e) => {
+            setRows((prev) => prev.map((r) => (r.id === m.id ? { ...r, reactions: before } : r)));
+            toast(e instanceof ApiError ? e.message : "Couldn’t react", { tone: "error" });
+          });
       },
       pin: (m, pinned) => {
+        const before = rowsRef.current.find((r) => r.id === m.id)?.pinnedAt ?? m.pinnedAt;
         setRows((prev) =>
           prev.map((r) =>
             r.id === m.id ? { ...r, pinnedAt: pinned ? new Date().toISOString() : null } : r,
           ),
         );
-        apiPost(`/api/chat/rooms/${roomId}/messages/${m.id}/pin`, { pinned }).catch((e) =>
-          toast(e instanceof ApiError ? e.message : "Couldn’t pin that", { tone: "error" }),
-        );
+        apiPost(`/api/chat/rooms/${roomId}/messages/${m.id}/pin`, { pinned }).catch((e) => {
+          setRows((prev) => prev.map((r) => (r.id === m.id ? { ...r, pinnedAt: before } : r)));
+          toast(e instanceof ApiError ? e.message : "Couldn’t pin that", { tone: "error" });
+        });
       },
       remove: async (m) => {
         if (
@@ -685,18 +732,34 @@ export function RoomView({ roomId, focusId }: { roomId: string; focusId?: string
           }))
         )
           return;
+        const before = rowsRef.current.find((r) => r.id === m.id);
         setRows((prev) =>
           prev.map((r) => (r.id === m.id ? { ...r, deleted: true, body: "", reactions: [] } : r)),
         );
-        apiDelete(`/api/chat/rooms/${roomId}/messages/${m.id}`).catch((e) =>
-          toast(e instanceof ApiError ? e.message : "Couldn’t delete that", { tone: "error" }),
-        );
+        apiDelete(`/api/chat/rooms/${roomId}/messages/${m.id}`).catch((e) => {
+          if (before)
+            setRows((prev) =>
+              prev.map((r) =>
+                r.id === m.id
+                  ? {
+                      ...r,
+                      deleted: before.deleted,
+                      body: before.body,
+                      reactions: before.reactions,
+                    }
+                  : r,
+              ),
+            );
+          toast(e instanceof ApiError ? e.message : "Couldn’t delete that", { tone: "error" });
+        });
       },
       markUnread: (m) => {
         const seq = m.seq;
         const current = chat.room(roomId);
         const last = current?.lastSeq ?? lastSeq();
-        sentRead.current = Number.MAX_SAFE_INTEGER;
+        clearTimeout(readTimer.current);
+        unreadHold.current = { last: lastSeq() };
+        sentRead.current = seq - 1;
         chat.patchRoom(roomId, { lastReadSeq: seq - 1, unread: Math.max(1, last - seq + 1) });
         setReadMark(seq - 1);
         void apiPost(`/api/chat/rooms/${roomId}/read`, { seq, unread: true }).catch(() => {});

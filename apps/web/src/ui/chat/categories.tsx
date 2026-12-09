@@ -28,8 +28,8 @@ import {
 } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import { useEffect, useState } from "react";
-import { useChat } from "./store";
 import { isComposingKey } from "./keys";
+import { useChat } from "./store";
 
 /**
  * Arranging the workspace's channel categories (admins): add, rename in place, drag to

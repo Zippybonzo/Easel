@@ -83,6 +83,10 @@ export async function probe(origin: string): Promise<Probe> {
   } catch (error) {
     return { kind: "unreachable", detail: (error as Error).message };
   }
+  // A proxy, a restart or a maintenance page answers with a 5xx (or asks us to back off): the
+  // server is there, just not answering. That is not a stranger, and not a reason to sign out.
+  if (response.status >= 500 || response.status === 408 || response.status === 429)
+    return { kind: "unreachable", detail: `HTTP ${response.status}` };
   const body = (await response.json().catch(() => null)) as {
     user?: { name?: string; avatarUrl?: string | null } | null;
   } | null;
@@ -234,7 +238,15 @@ export async function signOut(origin: string): Promise<void> {
   }).catch(() => {});
   // If the server was unreachable its session is still valid, and the next launch would sign
   // straight back in. Drop the cookies here too, so signing out always signs out.
-  await easelSession()
-    .clearStorageData({ storages: ["cookies"], origin })
+  const session = easelSession();
+  await session.clearStorageData({ storages: ["cookies"], origin }).catch(() => {});
+  // The next account on this machine gets none of this one's local data either: the page's
+  // storage, its databases, caches and service workers for the server, and the HTTP cache.
+  await session
+    .clearStorageData({
+      origin,
+      storages: ["localstorage", "indexdb", "cachestorage", "serviceworkers"],
+    })
     .catch(() => {});
+  await session.clearCache().catch(() => {});
 }

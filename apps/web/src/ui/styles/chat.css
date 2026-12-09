@@ -1703,6 +1703,13 @@ a.easel-chat-mention.is-page:hover {
 .easel-chat-composer.is-dropping {
   box-shadow: inset 0 0 0 2px var(--accent-fill);
 }
+/* Why a send didn't go yet (a picture uploading, too long). Quiet; it clears on the next key. */
+.easel-chat-composer-hint {
+  padding: 4px 14px 0;
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--text-secondary);
+}
 
 /* ---------- Notification prompt -------------------------------------------------------------- */
 

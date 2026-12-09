@@ -2,7 +2,7 @@ import { existsSync, mkdirSync, readdirSync, rmSync, statSync, writeFileSync } f
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { DESKTOP_BRIDGE_VERSION, DESKTOP_USER_AGENT_TOKEN } from "@easel/desktop-bridge";
-import { net, type NativeImage, app, protocol, session } from "electron";
+import { net, type NativeImage, Notification, app, protocol, session, shell } from "electron";
 
 /** Every tab, the spare tab and the sign-in window share one persistent session. */
 export const PARTITION = "persist:easel";
@@ -96,6 +96,18 @@ export function setupSessions(): void {
     callback(allowed.has(permission)),
   );
   ses.setPermissionCheckHandler((_contents, permission) => allowed.has(permission));
+
+  // Downloads save where Electron puts them (no save path is set here). When one finishes, say
+  // so, and a click shows it in its folder.
+  ses.on("will-download", (_event, item) => {
+    item.once("done", (_e, state) => {
+      if (state !== "completed" || !Notification.isSupported()) return;
+      const file = item.getSavePath();
+      const notification = new Notification({ title: `Downloaded ${item.getFilename()}` });
+      notification.on("click", () => shell.showItemInFolder(file));
+      notification.show();
+    });
+  });
 }
 
 /** Opens sockets to the server while the window is still drawing. */
