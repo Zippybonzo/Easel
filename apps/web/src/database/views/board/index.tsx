@@ -1044,7 +1044,9 @@ const Card = memo(function Card({
   const { preview, fitImage, large, icons } = look;
   const coverFileId =
     preview !== "none" && preview !== "cover"
-      ? ((row.values[preview] as string[]) ?? [])[0]
+      ? Array.isArray(row.values[preview])
+        ? (row.values[preview][0] as string | undefined)
+        : undefined
       : row.cover?.fileId;
   const shownProps = cardProps.filter((p) => hasCardValue(p, row.values[p.id]));
 

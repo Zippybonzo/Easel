@@ -2,6 +2,7 @@
 
 import { cn } from "@/lib/cn";
 import { fileSrc } from "@/lib/upload";
+import { Button } from "@/ui/button";
 import { EmptyState } from "@/ui/empty-state";
 import { FadeImage } from "@/ui/fade-image";
 import { gradientCss } from "@/ui/gradients";
@@ -27,6 +28,10 @@ import {
 
 const HEIGHTS = { small: 120, medium: 180, large: 260 };
 
+// The first file of a files property's value, if it holds any.
+const firstFile = (value: unknown): string | undefined =>
+  Array.isArray(value) ? (value[0] as string | undefined) : undefined;
+
 export function GalleryView({ store }: { store: DatabaseStore }) {
   const { database, view, rows, groups, createRow } = store;
   const { openRow, readOnly, updateValue } = useDatabase();
@@ -44,7 +49,7 @@ export function GalleryView({ store }: { store: DatabaseStore }) {
     () => (groups ? groups.flatMap((g) => (g.rows ?? []).map((r) => r.id)) : rows.map((r) => r.id)),
     [rows, groups],
   );
-  const empty = !rows.length && !groups && readOnly;
+  const empty = !rows.length && !groups && !store.loading;
   const selection = useViewSelection({
     store,
     rootRef,
@@ -73,7 +78,7 @@ export function GalleryView({ store }: { store: DatabaseStore }) {
             preview === "cover"
               ? row.cover?.fileId
               : preview !== "none"
-                ? ((row.values[preview] as string[]) ?? [])[0]
+                ? firstFile(row.values[preview])
                 : undefined;
           const shownProps = cardProps.filter((p) => hasCardValue(p, row.values[p.id]));
           const title = rowTitle(row, database.titlePropertyId);
@@ -231,6 +236,20 @@ export function GalleryView({ store }: { store: DatabaseStore }) {
         icon={<LayoutGrid size={16} />}
         title="No cards yet"
         description="Pages added to this database show up here as cards."
+        action={
+          !readOnly ? (
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={async () => {
+                const row = await createRow();
+                if (row) setNaming(row.id);
+              }}
+            >
+              <Plus size={14} aria-hidden /> New page
+            </Button>
+          ) : undefined
+        }
       />
     );
 
