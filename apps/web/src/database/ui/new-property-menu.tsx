@@ -183,6 +183,8 @@ export function NewPropertyMenu({
                   ?.querySelector<HTMLElement>('[role="menuitem"]')
                   ?.focus();
               }
+              // The Enter that confirms an input method's composition is not a pick.
+              if (e.nativeEvent.isComposing || e.keyCode === 229) return;
               if (e.key === "Enter" && target) {
                 e.preventDefault();
                 setOpen(false);

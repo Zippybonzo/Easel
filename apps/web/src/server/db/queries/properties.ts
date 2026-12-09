@@ -972,8 +972,7 @@ export async function upsertSelectOption(input: {
       name: name ?? "",
       color: input.color ?? OPTION_COLORS[existing.length % OPTION_COLORS.length]!,
       // After the highest existing option: deleting one can leave a gap that a count would reuse.
-      sortIndex:
-        input.sortIndex ?? Math.max(0, ...existing.map((o) => o.sortIndex)) + 1024,
+      sortIndex: input.sortIndex ?? Math.max(0, ...existing.map((o) => o.sortIndex)) + 1024,
       group: input.group ?? null,
       createdAt: now,
       updatedAt: now,

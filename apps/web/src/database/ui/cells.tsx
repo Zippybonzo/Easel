@@ -1015,7 +1015,8 @@ function SelectCell({
 }
 
 /** Whole days since the epoch, so two dates compare and subtract by the calendar day. */
-const dayNumber = (p: { y: number; m: number; d: number }) => Date.UTC(p.y, p.m - 1, p.d) / 86_400_000;
+const dayNumber = (p: { y: number; m: number; d: number }) =>
+  Date.UTC(p.y, p.m - 1, p.d) / 86_400_000;
 
 const dayOfIso = (iso: string | null | undefined): Day | null => {
   const parts = partsOf(iso);
@@ -1109,7 +1110,11 @@ function DateCell({ property, value, readOnly, onChange }: CellProps) {
       let end = v?.end;
       if (hasRange && startParts && endParts) {
         const moved = new Date(
-          Date.UTC(endParts.y, endParts.m - 1, endParts.d + dayNumber(parts) - dayNumber(startParts)),
+          Date.UTC(
+            endParts.y,
+            endParts.m - 1,
+            endParts.d + dayNumber(parts) - dayNumber(startParts),
+          ),
         );
         end = isoFrom({
           y: moved.getUTCFullYear(),
@@ -1546,13 +1551,15 @@ function FilesCell({ value, readOnly, onChange }: CellProps) {
               try {
                 // One file failing keeps the others: they are added, the failure is said.
                 const results = await Promise.allSettled(files.map((f) => uploadFile(f)));
-                const uploaded = results.flatMap((r) => (r.status === "fulfilled" ? [r.value] : []));
+                const uploaded = results.flatMap((r) =>
+                  r.status === "fulfilled" ? [r.value] : [],
+                );
                 if (uploaded.length) onChange([...latestIds.current, ...uploaded]);
                 const failed = results.flatMap((r) => (r.status === "rejected" ? [r.reason] : []));
                 if (failed.length)
                   toast(
                     failed.length === files.length
-                      ? ((failed[0] as Error)?.message || "Could not upload the file")
+                      ? (failed[0] as Error)?.message || "Could not upload the file"
                       : `${failed.length} of ${files.length} files could not be uploaded`,
                     { tone: "error" },
                   );
@@ -1583,26 +1590,55 @@ const hostnameOf = (text: string) => {
   }
 };
 
+/**
+ * The href a stored link cell links to, or null when its text should be shown without a link.
+ * Only http(s) for links (a bare "example.com" gets https), mailto: for email, tel: for phone.
+ * A stored "javascript:" or "data:" value is never a link.
+ */
+export function safeHref(text: string, kind: "url" | "email" | "phone"): string | null {
+  const raw = text.trim();
+  if (!raw) return null;
+  if (kind === "email") return /\s/.test(raw) ? null : `mailto:${raw}`;
+  if (kind === "phone") {
+    const digits = raw.replace(/[^\d+*#]/g, "");
+    return digits ? `tel:${digits}` : null;
+  }
+  try {
+    // Without "://" the text is a host, so https is put in front of it and any scheme it
+    // might have typed ("javascript:...") becomes a host that does not parse.
+    const url = new URL(raw.includes("://") ? raw : `https://${raw}`);
+    if (url.protocol !== "http:" && url.protocol !== "https:") return null;
+    if (url.username || url.password) return null;
+    return url.href;
+  } catch {
+    return null;
+  }
+}
+
 function UrlCell({ property, value, readOnly, onChange, variant, wrapAll }: CellProps) {
   const multiline = isMultilineField(property, variant, String(value ?? ""), wrapAll);
   const [draft, setDraft] = useState(String(value ?? ""));
   const [editing, setEditing] = useState(false);
+  const cancel = useRef(false);
   useEffect(() => setDraft(String(value ?? "")), [value]);
 
-  if (!editing && value)
+  if (!editing && value) {
+    const href = safeHref(String(value), "url");
+    const label =
+      property.config?.showFullUrl === false ? hostnameOf(String(value)) : String(value);
+    const labelClass = cn(
+      "underline decoration-[var(--text-quaternary)] underline-offset-2",
+      multiline ? "break-all" : "truncate",
+    );
     return (
       <span className={cn(multiline ? multilineBase : cellBase, "group/url")}>
-        <a
-          href={String(value).startsWith("http") ? String(value) : `https://${value}`}
-          target="_blank"
-          rel="noopener noreferrer"
-          className={cn(
-            "underline decoration-[var(--text-quaternary)] underline-offset-2",
-            multiline ? "break-all" : "truncate",
-          )}
-        >
-          {property.config?.showFullUrl === false ? hostnameOf(String(value)) : String(value)}
-        </a>
+        {href ? (
+          <a href={href} target="_blank" rel="noopener noreferrer" className={labelClass}>
+            {label}
+          </a>
+        ) : (
+          <span className={cn(multiline ? "break-all" : "truncate")}>{label}</span>
+        )}
         {!readOnly ? (
           <button
             type="button"
@@ -1618,6 +1654,7 @@ function UrlCell({ property, value, readOnly, onChange, variant, wrapAll }: Cell
         ) : null}
       </span>
     );
+  }
 
   return (
     <input
@@ -1631,9 +1668,21 @@ function UrlCell({ property, value, readOnly, onChange, variant, wrapAll }: Cell
       onFocus={() => setEditing(true)}
       onBlur={() => {
         setEditing(false);
+        if (cancel.current) {
+          cancel.current = false;
+          return;
+        }
         if (draft !== String(value ?? "")) onChange(draft);
       }}
-      onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
+      onKeyDown={(e) => {
+        if (e.nativeEvent.isComposing || e.keyCode === 229) return;
+        if (e.key === "Enter") e.currentTarget.blur();
+        else if (e.key === "Escape") {
+          cancel.current = true;
+          setDraft(String(value ?? ""));
+          e.currentTarget.blur();
+        }
+      }}
     />
   );
 }
@@ -1880,6 +1929,9 @@ function PlaceCell({ value, readOnly, onChange }: CellProps) {
     { name: string; lat: number; lng: number; address: string }[]
   >([]);
   const [searched, setSearched] = useState(false);
+  const [failed, setFailed] = useState(false);
+  // Each search takes a number: a response for an older query never overwrites a newer one.
+  const searchSeq = useRef(0);
   const place = value as { name: string; lat: number; lng: number; address?: string } | null;
 
   if (readOnly || !onChange)
@@ -1917,14 +1969,27 @@ function PlaceCell({ value, readOnly, onChange }: CellProps) {
           placeholder="Search for a place…"
           value={query}
           onChange={async (e) => {
-            setQuery(e.target.value);
-            if (e.target.value.length > 2) {
+            const text = e.target.value;
+            const seq = ++searchSeq.current;
+            setQuery(text);
+            if (text.length <= 2) {
+              setSearched(false);
+              setFailed(false);
+              return;
+            }
+            try {
               const res = await apiGet<{ places: any[] }>(
-                `/api/places?q=${encodeURIComponent(e.target.value)}`,
-              ).catch(() => ({ places: [] }));
-              setResults(res.places);
-              setSearched(true);
-            } else setSearched(false);
+                `/api/places?q=${encodeURIComponent(text)}`,
+              );
+              if (seq !== searchSeq.current) return;
+              setResults(res.places ?? []);
+              setFailed(false);
+            } catch {
+              if (seq !== searchSeq.current) return;
+              setResults([]);
+              setFailed(true);
+            }
+            setSearched(true);
           }}
         />
         <div className="-mx-1 mt-1.5 max-h-[240px] overflow-y-auto easel-scroll">
@@ -1941,7 +2006,8 @@ function PlaceCell({ value, readOnly, onChange }: CellProps) {
               </span>
             </button>
           ))}
-          {searched && !results.length ? (
+          {failed ? <p className={pickerEmptyClass}>Could not search places. Try again.</p> : null}
+          {searched && !failed && !results.length ? (
             <p className={pickerEmptyClass}>No places match “{query.trim()}”.</p>
           ) : null}
           {!searched && !results.length && !place ? (

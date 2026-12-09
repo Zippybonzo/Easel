@@ -18,7 +18,7 @@ import { formatDateValue } from "../../properties/date";
 import { formatNumber } from "../../properties/number";
 import { QuickAddField, type QuickAddHandle } from "../../quick-add/field";
 import type { PropertyDTO, RowDTO } from "../../types";
-import { PropertyCell, PropertyCellBody } from "../../ui/cells";
+import { PropertyCell, PropertyCellBody, safeHref } from "../../ui/cells";
 import { type DatabaseMember, useDatabase } from "../../ui/context";
 import { RowContextMenu } from "../../ui/row-context-menu";
 import type { RowAction } from "../../ui/row-operations";
@@ -689,14 +689,10 @@ function CellDisplayBody({
     case "phone": {
       const text = String(value ?? "").trim();
       if (!text) return null;
-      const href =
-        property.type === "email"
-          ? `mailto:${text}`
-          : property.type === "phone"
-            ? `tel:${text.replace(/[^\d+*#]/g, "")}`
-            : text.includes("://")
-              ? text
-              : `https://${text}`;
+      const kind = property.type === "email" ? "email" : property.type === "phone" ? "phone" : "url";
+      const href = safeHref(text, kind);
+      // Unsafe links (e.g. a stored javascript: URL) render as plain text, never as a link.
+      if (!href) return <span className={cn("min-w-0 truncate", textClass(wrap))}>{text}</span>;
       return (
         <a
           href={href}
