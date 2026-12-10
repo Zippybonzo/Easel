@@ -2,12 +2,12 @@ import {
   type DesktopCommand,
   type DesktopNotification,
   type DesktopPageState,
+  type DesktopSettings,
   type DesktopUnread,
   WEB_CHANNELS,
 } from "@easel/desktop-bridge";
 import { Menu, type WebContents, ipcMain } from "electron";
 import { CHROME_CHANNELS } from "../shared/ipc";
-import { spotlightSupported } from "./spotlight";
 import { settings } from "./store";
 import type { Tab } from "./tabs";
 import {
@@ -87,6 +87,30 @@ export function registerIpc(main: () => MainWindow | null, actions: { signOut: (
   });
   handle(CHROME_CHANNELS.forgetServer, (w, url) => w.forgetServer(text(url, 2048)));
   handle(CHROME_CHANNELS.clearServer, (w) => w.clearServer());
+  on(CHROME_CHANNELS.switchAccount, (w, id) => w.switchAccount(text(id, 64)));
+  on(CHROME_CHANNELS.addAccount, (w) => w.addAccount());
+  on(CHROME_CHANNELS.cancelAddAccount, (w) => w.cancelAddAccount());
+  on(CHROME_CHANNELS.accountMenu, (w, x, y) => {
+    const accounts = w.accountChoices();
+    Menu.buildFromTemplate([
+      ...accounts.map((a) => ({
+        label: a.expired ? `${a.label} — sign in again` : a.label,
+        type: "radio" as const,
+        checked: a.current,
+        click: () => w.switchAccount(a.id),
+      })),
+      { type: "separator" },
+      { label: "Add Account…", click: () => w.addAccount() },
+      ...(accounts.some((a) => a.current)
+        ? [
+            {
+              label: "Sign Out of This Account",
+              click: () => actions.signOut(),
+            },
+          ]
+        : []),
+    ]).popup({ window: w.win, x: Math.round(count(x)), y: Math.round(count(y)) });
+  });
 
   onChromeOrCard(CHROME_CHANNELS.installUpdate, () => installUpdate());
   onChromeOrCard(CHROME_CHANNELS.downloadUpdate, () => downloadUpdate());
@@ -139,26 +163,40 @@ export function registerIpc(main: () => MainWindow | null, actions: { signOut: (
     ]).popup({ window: w.win });
   });
   on(CHROME_CHANNELS.appMenu, (w, x, y) => {
-    const server = settings().get("server");
+    const server = w.currentServer();
+    const info = w.settingsInfo();
+    const accounts = w.accountChoices();
     Menu.buildFromTemplate([
       ...(server ? [{ label: `Signed in to ${server.host}`, enabled: false }] : []),
+      ...(accounts.length > 1
+        ? [
+            { type: "separator" as const },
+            ...accounts.map((a) => ({
+              label: a.label,
+              type: "radio" as const,
+              checked: a.current,
+              click: () => w.switchAccount(a.id),
+            })),
+          ]
+        : []),
       { type: "separator" },
+      { label: "Add Account…", click: () => w.addAccount() },
       { label: "Settings", click: () => w.command({ type: "settings" }) },
       { label: "Keyboard shortcuts", click: () => w.command({ type: "shortcuts" }) },
       { label: "Check for Updates…", click: () => checkForUpdates() },
       {
         label: "Keep running in the background",
         type: "checkbox",
-        checked: settings().get("runInBackground"),
-        click: (item) => settings().set("runInBackground", item.checked),
+        checked: info.runInBackground,
+        click: (item) => w.applySettings({ runInBackground: item.checked }),
       },
-      ...(spotlightSupported()
+      ...(info.spotlightSupported
         ? [
             {
               label: "Show pages in Spotlight",
               type: "checkbox" as const,
-              checked: settings().get("spotlight"),
-              click: (item: Electron.MenuItem) => w.spotlight.setEnabled(item.checked),
+              checked: info.spotlight,
+              click: (item: Electron.MenuItem) => w.applySettings({ spotlight: item.checked }),
             },
           ]
         : []),
@@ -174,7 +212,7 @@ export function registerIpc(main: () => MainWindow | null, actions: { signOut: (
     const tab = w?.tabFor(sender);
     if (!w || !tab) return null;
     try {
-      if (new URL(sender.getURL()).origin !== w.origin()) return null;
+      if (new URL(sender.getURL()).origin !== w.originOf(tab)) return null;
     } catch {
       return null;
     }
@@ -192,7 +230,10 @@ export function registerIpc(main: () => MainWindow | null, actions: { signOut: (
     else if (state.icon?.kind === "image" && typeof state.icon.url === "string") {
       // A page can send a URL that doesn't parse; it gets no picture rather than an exception.
       try {
-        clean.icon = { kind: "image", url: new URL(state.icon.url, from.w.origin()).toString() };
+        clean.icon = {
+          kind: "image",
+          url: new URL(state.icon.url, from.w.originOf(from.tab)).toString(),
+        };
       } catch {
         clean.icon = null;
       }
@@ -223,7 +264,7 @@ export function registerIpc(main: () => MainWindow | null, actions: { signOut: (
   ipcMain.on(WEB_CHANNELS.notify, (event, n: DesktopNotification) => {
     const from = fromTab(event.sender);
     if (!from || !n) return;
-    from.w.notify({
+    from.w.notify(from.tab, {
       tag: text(n.tag, 200) || "easel",
       title: text(n.title, 200),
       body: text(n.body, 500),
@@ -242,6 +283,43 @@ export function registerIpc(main: () => MainWindow | null, actions: { signOut: (
     const from = fromTab(event.sender);
     const clean = from && cleanCommand(command);
     if (clean) from.w.dispatchFrom(from.tab, clean);
+  });
+
+  // Desktop's own settings and accounts, for the web app's settings window.
+  ipcMain.handle(WEB_CHANNELS.settingsGet, (event) => {
+    const from = fromTab(event.sender);
+    return from?.w.settingsInfo();
+  });
+  ipcMain.handle(WEB_CHANNELS.settingsSet, (event, patch: Partial<DesktopSettings>) => {
+    const from = fromTab(event.sender);
+    if (!from) return undefined;
+    const raw = patch && typeof patch === "object" ? patch : {};
+    const clean: Partial<DesktopSettings> = {};
+    for (const key of [
+      "runInBackground",
+      "launchAtLogin",
+      "spotlight",
+      "unreadBadge",
+      "notifications",
+      "keepAccountsReady",
+    ] as const)
+      if (typeof raw[key] === "boolean") clean[key] = raw[key];
+    if (typeof raw.zoom === "number" && Number.isFinite(raw.zoom)) clean.zoom = raw.zoom;
+    return from.w.applySettings(clean);
+  });
+  ipcMain.on(WEB_CHANNELS.accountSwitch, (event, id: unknown) => {
+    const from = fromTab(event.sender);
+    if (from) from.w.switchAccount(text(id, 64));
+  });
+  ipcMain.on(WEB_CHANNELS.accountAdd, (event) => {
+    if (fromTab(event.sender)) main()?.addAccount();
+  });
+  ipcMain.on(WEB_CHANNELS.accountSignOut, (event, id: unknown) => {
+    const from = fromTab(event.sender);
+    if (from) void from.w.signOutAccount(text(id, 64));
+  });
+  ipcMain.on(WEB_CHANNELS.checkForUpdates, (event) => {
+    if (fromTab(event.sender)) checkForUpdates();
   });
 
   ipcMain.on(WEB_CHANNELS.overlay, (event, open: unknown) => {

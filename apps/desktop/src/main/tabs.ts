@@ -10,7 +10,7 @@ import {
 import { type WebContents, WebContentsView, app, shell } from "electron";
 import type { ChromeTab, Theme } from "../shared/ipc";
 import { pageContextMenu } from "./context-menu";
-import { PARTITION, dropSnapshot, saveSnapshot, snapshotUrl } from "./session";
+import { configureSession, dropSnapshot, saveSnapshot, snapshotUrl } from "./session";
 import { isExternalUrl, isLoginPath, pathOnServer, tabTitle } from "./urls";
 
 export const THEME_BACKGROUND: Record<Theme, string> = {
@@ -27,6 +27,8 @@ export const newTabId = () => `t${Date.now().toString(36)}${(nextId++).toString(
 
 export type TabHost = {
   origin(): string;
+  /** The session this tab's account signs in with (see session.ts). */
+  partition(): string;
   theme(): Theme;
   changed(tab: Tab): void;
   pageState(tab: Tab, state: Partial<DesktopPageState>): void;
@@ -101,9 +103,11 @@ export class Tab {
   wake(): WebContentsView {
     if (this.view) return this.view;
     const origin = this.host.origin();
+    const partition = this.host.partition();
+    configureSession(partition);
     const view = new WebContentsView({
       webPreferences: {
-        partition: PARTITION,
+        partition,
         preload: join(__dirname, "../preload/web.js"),
         sandbox: true,
         contextIsolation: true,

@@ -1,4 +1,5 @@
 import {
+  ArrowLeft,
   ArrowRight,
   AtSign,
   CircleAlert,
@@ -49,6 +50,15 @@ export function Login({ state }: { state: ChromeState }) {
           <div className="login-mark">
             <EaselMark size={30} />
           </div>
+          {state.adding ? (
+            <button
+              type="button"
+              className="btn-link login-back"
+              onClick={() => api().cancelAddAccount()}
+            >
+              <ArrowLeft size={14} /> Back to {state.user?.name || "your account"}
+            </button>
+          ) : null}
           {step.kind === "server" ? (
             <ServerStep
               state={state}
@@ -110,7 +120,7 @@ function ServerStep({
 
   return (
     <div className="step">
-      <h1>Welcome to Easel</h1>
+      <h1>{state.adding ? "Add an account" : "Welcome to Easel"}</h1>
       <p className="login-sub">Enter your workspace’s address, or paste an invite link.</p>
       {error ? <Notice error={error} /> : null}
       <form

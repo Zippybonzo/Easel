@@ -3,7 +3,9 @@ import {
   type DesktopCommand,
   type DesktopPlatform,
   type DesktopRole,
+  type DesktopSettingsInfo,
   type EaselDesktop,
+  type EaselDesktopSettings,
   WEB_CHANNELS,
 } from "@easel/desktop-bridge";
 import { contextBridge, ipcRenderer } from "electron";
@@ -23,6 +25,23 @@ if (origin && location.origin === origin) {
     for (const listener of listeners) listener(command);
   });
 
+  const settingsListeners = new Set<(info: DesktopSettingsInfo) => void>();
+  ipcRenderer.on(WEB_CHANNELS.settingsChanged, (_event, info: DesktopSettingsInfo) => {
+    for (const listener of settingsListeners) listener(info);
+  });
+  const settings: EaselDesktopSettings = {
+    get: () => ipcRenderer.invoke(WEB_CHANNELS.settingsGet),
+    set: (patch) => ipcRenderer.invoke(WEB_CHANNELS.settingsSet, patch),
+    onChange(listener) {
+      settingsListeners.add(listener);
+      return () => settingsListeners.delete(listener);
+    },
+    switchAccount: (id) => ipcRenderer.send(WEB_CHANNELS.accountSwitch, id),
+    addAccount: () => ipcRenderer.send(WEB_CHANNELS.accountAdd),
+    signOutAccount: (id) => ipcRenderer.send(WEB_CHANNELS.accountSignOut, id),
+    checkForUpdates: () => ipcRenderer.send(WEB_CHANNELS.checkForUpdates),
+  };
+
   const bridge: EaselDesktop = {
     bridgeVersion: DESKTOP_BRIDGE_VERSION,
     platform: arg("easel-platform") as DesktopPlatform,
@@ -38,6 +57,7 @@ if (origin && location.origin === origin) {
     openTab: (path, options) => ipcRenderer.send(WEB_CHANNELS.openTab, path, options),
     dispatch: (command) => ipcRenderer.send(WEB_CHANNELS.dispatch, command),
     reportOverlay: (open) => ipcRenderer.send(WEB_CHANNELS.overlay, !!open),
+    settings,
   };
   contextBridge.exposeInMainWorld("easelDesktop", bridge);
 }

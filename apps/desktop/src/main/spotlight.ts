@@ -2,7 +2,7 @@ import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { join } from "node:path";
 import { app } from "electron";
-import { easelSession } from "./session";
+import { sessionFor } from "./session";
 import { type PageHit, type SpotlightItem, spotlightItem } from "./spotlight-items";
 import { settings } from "./store";
 
@@ -60,7 +60,12 @@ export class SpotlightIndex {
   private timer: NodeJS.Timeout | null = null;
   private syncing: Promise<void> | null = null;
   private lastSync = 0;
-  private where: { origin: string; host: string; workspaceName: string | null } | null = null;
+  private where: {
+    origin: string;
+    host: string;
+    partition: string;
+    workspaceName: string | null;
+  } | null = null;
 
   constructor() {
     try {
@@ -74,8 +79,8 @@ export class SpotlightIndex {
   }
 
   /** Signed in to a server: index it now and every few hours. */
-  start(origin: string, host: string): void {
-    this.where = { origin, host, workspaceName: this.where?.workspaceName ?? null };
+  start(origin: string, host: string, partition: string): void {
+    this.where = { origin, host, partition, workspaceName: this.where?.workspaceName ?? null };
     if (!this.on) return;
     void this.sync();
     if (!this.timer) this.timer = setInterval(() => void this.sync(), RESYNC_MS);
@@ -121,7 +126,7 @@ export class SpotlightIndex {
       void this.clear().then(() => {
         this.where = where;
       });
-    } else if (this.where) this.start(this.where.origin, this.where.host);
+    } else if (this.where) this.start(this.where.origin, this.where.host, this.where.partition);
   }
 
   private sync(): Promise<void> {
@@ -142,7 +147,7 @@ export class SpotlightIndex {
         let offset = 0;
         while (items.length < MAX_PAGES) {
           const url = `${where.origin}/api/search?kind=${kind}&sort=edited&limit=${PAGE_SIZE}&offset=${offset}`;
-          const response = await easelSession().fetch(url, {
+          const response = await sessionFor(where.partition).fetch(url, {
             headers: { accept: "application/json" },
             credentials: "include",
           });

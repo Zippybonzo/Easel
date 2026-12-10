@@ -60,10 +60,10 @@ const PERSIST_COALESCE_BYTES = 64 * 1024;
 /**
  * D1 gets a snapshot this long after the last edit, and at least this often while edits
  * keep arriving. Every snapshot rebuilds the block tree, rewrites the page's document
- * row and requeues search indexing, so a steady typist should not pay that every 2s.
+ * row and requeues search indexing, so a steady typist should not pay that every few seconds.
  */
-const SNAPSHOT_DEBOUNCE_MS = 2000;
-const SNAPSHOT_MAX_WAIT_MS = 10_000;
+const SNAPSHOT_DEBOUNCE_MS = 3000;
+const SNAPSHOT_MAX_WAIT_MS = 20_000;
 /** A file reference is a 26-character id; anything shorter cannot carry one. */
 const MIN_CLAIM_BYTES = 26;
 const CLAIMS_PER_JOB = 500;

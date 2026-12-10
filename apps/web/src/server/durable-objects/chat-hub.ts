@@ -8,7 +8,8 @@ import type { EaselEnv } from "../cf";
  * stream is listed in `chat_live`, and a writer reads that list (cached) to decide whether
  * there is anyone to tell at all. Memory only: a tab that reconnects refetches its room list.
  */
-const HEARTBEAT_MS = 25_000;
+// Under the ~100s idle limit proxies enforce, and half as many wakeups as 25s was.
+const HEARTBEAT_MS = 45_000;
 
 type Delivery = { users: string[]; event: unknown };
 

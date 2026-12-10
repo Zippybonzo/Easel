@@ -23,10 +23,10 @@ export class Notifier {
 
   constructor(
     private window: () => BrowserWindow,
-    private open: (path: string) => void,
+    private open: (path: string, accountId?: string) => void,
   ) {}
 
-  show(input: DesktopNotification): void {
+  show(input: DesktopNotification, accountId?: string): void {
     if (!Notification.isSupported()) return;
     const win = this.window();
     if (win.isFocused() && win.isVisible() && !win.isMinimized()) return;
@@ -46,7 +46,7 @@ export class Notifier {
     });
     notification.on("click", () => {
       this.live.delete(input.tag);
-      this.open(path);
+      this.open(path, accountId);
     });
     notification.on("close", () => {
       if (this.live.get(input.tag) === notification) this.live.delete(input.tag);

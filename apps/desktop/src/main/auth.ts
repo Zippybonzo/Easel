@@ -1,6 +1,6 @@
 import { net, BrowserWindow } from "electron";
 import type { ChromeUser, SignInError } from "../shared/ipc";
-import { PARTITION, easelSession } from "./session";
+import { configureSession, wipeSession } from "./session";
 import { isAuthPath, pathOnServer } from "./urls";
 
 /** The server's own messages for each sign-in error code (app/(auth)/login/page.tsx). */
@@ -55,11 +55,16 @@ export type Probe =
   | { kind: "not-easel" }
   | { kind: "unreachable"; detail: string };
 
-async function fetchWithTimeout(url: string, init: RequestInit = {}, ms = 12_000) {
+async function fetchWithTimeout(
+  partition: string,
+  url: string,
+  init: RequestInit = {},
+  ms = 12_000,
+) {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), ms);
   try {
-    return await easelSession().fetch(url, {
+    return await configureSession(partition).fetch(url, {
       ...init,
       signal: controller.signal,
       credentials: "include",
@@ -74,10 +79,10 @@ async function fetchWithTimeout(url: string, init: RequestInit = {}, ms = 12_000
  * to anyone signed in, so one request tells an Easel server from anything else and signed in
  * from signed out.
  */
-export async function probe(origin: string): Promise<Probe> {
+export async function probe(origin: string, partition: string): Promise<Probe> {
   let response: Response;
   try {
-    response = await fetchWithTimeout(`${origin}/api/me`, {
+    response = await fetchWithTimeout(partition, `${origin}/api/me`, {
       headers: { accept: "application/json" },
     });
   } catch (error) {
@@ -104,11 +109,14 @@ export async function probe(origin: string): Promise<Probe> {
  */
 export async function signInWithPassword(
   origin: string,
+  partition: string,
   login: string,
   password: string,
 ): Promise<{ ok: true } | { ok: false; error: SignInError }> {
   const body = new URLSearchParams({ login, password, redirect: "/" }).toString();
-  const answer = await postForm(`${origin}/auth/password`, origin, body).catch(() => null);
+  const answer = await postForm(`${origin}/auth/password`, origin, partition, body).catch(
+    () => null,
+  );
   if (!answer)
     return {
       ok: false,
@@ -122,7 +130,7 @@ export async function signInWithPassword(
     return { ok: false, error: errorFor(code) };
   }
   if (answer.status >= 400) return { ok: false, error: UNKNOWN };
-  const who = await probe(origin);
+  const who = await probe(origin, partition);
   return who.kind === "signed-in" ? { ok: true } : { ok: false, error: UNKNOWN };
 }
 
@@ -134,13 +142,14 @@ export async function signInWithPassword(
 function postForm(
   url: string,
   origin: string,
+  partition: string,
   body: string,
 ): Promise<{ status: number; location: string }> {
   return new Promise((resolve, reject) => {
     const request = net.request({
       url,
       method: "POST",
-      session: easelSession(),
+      session: configureSession(partition),
       useSessionCookies: true,
       redirect: "manual",
     });
@@ -178,6 +187,7 @@ function postForm(
 export function signInInWindow(
   parent: BrowserWindow,
   origin: string,
+  partition: string,
   path: string,
 ): Promise<{ ok: true } | { ok: false; error: SignInError }> {
   return new Promise((resolve) => {
@@ -191,8 +201,9 @@ export function signInInWindow(
       title: "Sign in to Easel",
       autoHideMenuBar: true,
       backgroundColor: "#ffffff",
-      webPreferences: { partition: PARTITION, sandbox: true, contextIsolation: true },
+      webPreferences: { partition, sandbox: true, contextIsolation: true },
     });
+    configureSession(partition);
     let settled = false;
     const finish = (result: { ok: true } | { ok: false; error: SignInError }) => {
       if (settled) return;
@@ -230,23 +241,18 @@ export function signInInWindow(
   });
 }
 
-export async function signOut(origin: string): Promise<void> {
-  await fetchWithTimeout(`${origin}/api/auth/logout`, {
+/**
+ * Ends one account's session on the server (if it answers) and wipes everything it left here.
+ * If the server was unreachable its session is still valid there, so the cookies and local data
+ * go regardless: signing out always signs out.
+ */
+export async function signOut(origin: string, partition: string): Promise<void> {
+  await fetchWithTimeout(partition, `${origin}/api/auth/logout`, {
     method: "POST",
     headers: { origin, "content-type": "application/json" },
     body: "{}",
   }).catch(() => {});
-  // If the server was unreachable its session is still valid, and the next launch would sign
-  // straight back in. Drop the cookies here too, so signing out always signs out.
-  const session = easelSession();
-  await session.clearStorageData({ storages: ["cookies"], origin }).catch(() => {});
-  // The next account on this machine gets none of this one's local data either: the page's
-  // storage, its databases, caches and service workers for the server, and the HTTP cache.
-  await session
-    .clearStorageData({
-      origin,
-      storages: ["localstorage", "indexdb", "cachestorage", "serviceworkers"],
-    })
-    .catch(() => {});
-  await session.clearCache().catch(() => {});
+  // The next account on this machine gets none of this one's local data either: its own session
+  // partition goes whole (cookies, the page's storage, databases, caches, service workers).
+  await wipeSession(partition);
 }

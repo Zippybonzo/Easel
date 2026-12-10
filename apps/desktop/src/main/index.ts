@@ -20,6 +20,7 @@ else app.setAsDefaultProtocolClient("easel");
 
 let main: MainWindow | null = null;
 let tray: Electron.Tray | null = null;
+let rebuildMenu: (() => void) | null = null;
 const pendingLinks: string[] = [];
 
 const linkIn = (argv: readonly string[]) =>
@@ -54,7 +55,8 @@ if (!app.requestSingleInstanceLock()) {
     setupSessions();
     const signOut = () => void main?.signOut();
     registerIpc(() => main, { signOut });
-    Menu.setApplicationMenu(buildMenu(() => main, signOut, checkForUpdates));
+    rebuildMenu = () => Menu.setApplicationMenu(buildMenu(() => main, signOut, checkForUpdates));
+    rebuildMenu();
     openWindow();
     startUpdates({
       parent: () => main?.win ?? null,
@@ -98,6 +100,7 @@ if (!app.requestSingleInstanceLock()) {
 function openWindow() {
   const window = new MainWindow();
   main = window;
+  window.menuStale = () => rebuildMenu?.();
   window.win.webContents.once("did-finish-load", () => {
     void window.boot().then(() => {
       for (const link of pendingLinks.splice(0)) window.openExternalLink(link);

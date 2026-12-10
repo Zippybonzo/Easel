@@ -7,6 +7,7 @@ import { useIsMobile } from "@/lib/use-media-query";
 import { AiMark } from "@/ui/ai";
 import { Avatar } from "@/ui/avatar";
 import {
+  AppWindow,
   Bell,
   ChevronLeft,
   ChevronRight,
@@ -44,6 +45,7 @@ import { type CurrentUser, useWorkspace } from "../providers";
 import { AccountSettings, PreferencesSettings } from "./account";
 import { AiSettings } from "./ai";
 import { ConnectionsSettings } from "./connections";
+import { DesktopSettingsPane, hasDesktopSettings } from "./desktop";
 import { DeveloperSettings } from "./developer";
 import { EmojiSettings } from "./emoji";
 import { GuestsSettings } from "./guests";
@@ -69,6 +71,7 @@ export type TabId =
   | "preferences"
   | "notifications"
   | "sidebar"
+  | "desktop"
   | "workspace"
   | "members"
   | "guests"
@@ -93,6 +96,8 @@ type Tab = {
   description: string;
   keywords: string[];
   roles?: Role[];
+  /** Only inside Easel Desktop (the app's own settings; see desktop.tsx). */
+  desktopOnly?: boolean;
 };
 
 const ADMINS: Role[] = ["owner", "admin"];
@@ -130,6 +135,30 @@ const TABS: Tab[] = [
     icon: <PanelLeft size={16} />,
     description: "Choose what shows in your sidebar.",
     keywords: ["sections", "favorites", "shortcuts", "navigation"],
+  },
+  {
+    id: "desktop",
+    label: "Desktop",
+    group: "Account",
+    icon: <AppWindow size={16} />,
+    description: "How the Easel app behaves on this computer, and the accounts signed in to it.",
+    keywords: [
+      "app",
+      "accounts",
+      "switch account",
+      "multiple accounts",
+      "sign in",
+      "startup",
+      "launch at login",
+      "tray",
+      "background",
+      "badge",
+      "notifications",
+      "zoom",
+      "spotlight",
+      "updates",
+    ],
+    desktopOnly: true,
   },
   {
     id: "workspace",
@@ -316,6 +345,8 @@ const ALIASES: Record<string, TabId> = {
   profile: "account",
   password: "account",
   appearance: "preferences",
+  accounts: "desktop",
+  app: "desktop",
   theme: "preferences",
   general: "workspace",
   people: "members",
@@ -332,10 +363,15 @@ const ALIASES: Record<string, TabId> = {
   "custom-emoji": "emoji",
 };
 
-const tabsFor = (role: Role) => TABS.filter((t) => !t.roles || t.roles.includes(role));
+const tabsFor = (role: Role, inDesktopApp = false) =>
+  TABS.filter((t) => (!t.roles || t.roles.includes(role)) && (!t.desktopOnly || inDesktopApp));
 
-export function resolveSettingsTab(id: string | undefined, role: Role): TabId {
-  const allowed = tabsFor(role);
+export function resolveSettingsTab(
+  id: string | undefined,
+  role: Role,
+  inDesktopApp = false,
+): TabId {
+  const allowed = tabsFor(role, inDesktopApp);
   const wanted = ALIASES[id ?? ""] ?? (id as TabId);
   return allowed.some((t) => t.id === wanted) ? wanted : "account";
 }
@@ -382,9 +418,11 @@ export function SettingsDialog({
   const aiState = useAi();
   // With no provider key, or AI switched off for the whole Easel, nothing AI shows anywhere.
   const aiExists = aiState.reason !== "not_configured" && aiState.reason !== "platform_off";
+  // Desktop's own settings show only inside the app (and only once the page knows it's in one).
+  const inDesktopApp = open && hasDesktopSettings();
   const tabs = useMemo(
-    () => tabsFor(user.role).filter((t) => t.id !== "ai" || aiExists),
-    [user.role, aiExists],
+    () => tabsFor(user.role, inDesktopApp).filter((t) => t.id !== "ai" || aiExists),
+    [user.role, aiExists, inDesktopApp],
   );
   const [tab, setTab] = useState<TabId>(() => resolveSettingsTab(initialTab, user.role));
   const [query, setQuery] = useState("");
@@ -400,9 +438,9 @@ export function SettingsDialog({
 
   useEffect(() => {
     if (!open) return;
-    setTab(resolveSettingsTab(initialTab, user.role));
-    setShowNav(resolveSettingsTab(initialTab, user.role) === "account");
-  }, [open, initialTab, user.role]);
+    setTab(resolveSettingsTab(initialTab, user.role, inDesktopApp));
+    setShowNav(resolveSettingsTab(initialTab, user.role, inDesktopApp) === "account");
+  }, [open, initialTab, user.role, inDesktopApp]);
 
   useEffect(() => {
     if (!open) return;
@@ -532,6 +570,8 @@ export function SettingsDialog({
         );
       case "sidebar":
         return <SidebarSettings />;
+      case "desktop":
+        return <DesktopSettingsPane />;
       case "workspace":
         return data.ws?.workspace ? (
           <WorkspaceSettingsForm

@@ -3,10 +3,17 @@ import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { DESKTOP_BRIDGE_VERSION, DESKTOP_USER_AGENT_TOKEN } from "@easel/desktop-bridge";
 import { net, type NativeImage, Notification, app, protocol, session, shell } from "electron";
+import { LEGACY_PARTITION } from "./store";
 
-/** Every tab, the spare tab and the sign-in window share one persistent session. */
-export const PARTITION = "persist:easel";
-export const easelSession = () => session.fromPartition(PARTITION);
+/**
+ * Each account has a persistent session of its own (cookies, storage, cache), so two accounts,
+ * even on one server, never see each other. All of an account's tabs, its sidebar, its spare tab
+ * and its sign-in window share it. The first account ever signed in keeps the one partition
+ * Easel had before accounts (LEGACY_PARTITION).
+ */
+export const partitionFor = (accountId: string) =>
+  accountId === "main" ? LEGACY_PARTITION : `persist:easel-${accountId}`;
+export const sessionFor = (partition: string) => session.fromPartition(partition);
 
 /** Pictures of tabs, served to the chrome as easel-snapshot://tab/<id>.jpg. */
 export const SNAPSHOT_SCHEME = "easel-snapshot";
@@ -63,7 +70,7 @@ export function pruneSnapshots(keep: readonly string[]): void {
   } catch {}
 }
 
-/** After ready: the snapshot scheme, permissions and the user agent. */
+/** After ready: the snapshot scheme. Each account's session is set up the first time it's used. */
 export function setupSessions(): void {
   protocol.handle(SNAPSHOT_SCHEME, (request) => {
     const name = decodeURIComponent(new URL(request.url).pathname.replace(/^\//, ""));
@@ -71,8 +78,16 @@ export function setupSessions(): void {
     if (!existsSync(file)) return new Response(null, { status: 404 });
     return net.fetch(pathToFileURL(file).toString());
   });
+}
 
-  const ses = easelSession();
+const configured = new Set<string>();
+
+/** The user agent, permissions and downloads for an account's session; once per session. */
+export function configureSession(partition: string): Electron.Session {
+  const ses = sessionFor(partition);
+  if (configured.has(partition)) return ses;
+  configured.add(partition);
+
   // Easel can tell it's inside Desktop; sign-in providers that refuse "Electron" don't see it.
   const agent = ses
     .getUserAgent()
@@ -108,11 +123,20 @@ export function setupSessions(): void {
       notification.show();
     });
   });
+  return ses;
+}
+
+/** Everything an account left on this computer: cookies, storage, caches. */
+export async function wipeSession(partition: string): Promise<void> {
+  const ses = sessionFor(partition);
+  await ses.clearStorageData().catch(() => {});
+  await ses.clearCache().catch(() => {});
+  await ses.clearAuthCache().catch(() => {});
 }
 
 /** Opens sockets to the server while the window is still drawing. */
-export function warmConnection(origin: string): void {
+export function warmConnection(origin: string, partition: string): void {
   try {
-    easelSession().preconnect({ url: origin, numSockets: 4 });
+    configureSession(partition).preconnect({ url: origin, numSockets: 4 });
   } catch {}
 }

@@ -240,6 +240,7 @@ export function RoomView({ roomId, focusId }: { roomId: string; focusId?: string
     if (!bottom) unreadHold.current = null;
     if (el.scrollTop < 240 && hasOlder && !loadingOlder) void loadOlder();
     if (bottom && hasNewerRef.current) void loadNewer();
+    if (loaded) markRead();
   };
 
   const loadOlder = async () => {
@@ -304,28 +305,66 @@ export function RoomView({ roomId, focusId }: { roomId: string; focusId?: string
   // Set by "Mark unread": the last message seq at that moment. Reading waits until a newer message
   // arrives, or you scroll away and back, so the reread that follows the click doesn't undo it.
   const unreadHold = useRef<{ last: number } | null>(null);
-  const markRead = useCallback(() => {
-    clearTimeout(readTimer.current);
-    readTimer.current = setTimeout(() => {
-      if (document.visibilityState !== "visible" || hasNewerRef.current) return;
-      const hold = unreadHold.current;
-      if (hold) {
-        if (lastSeq() <= hold.last) return;
-        unreadHold.current = null;
-      }
-      const seq = lastSeq();
-      const current = chat.room(roomId);
-      if (!current?.joined || seq <= sentRead.current) return;
-      if (seq <= current.lastReadSeq && !current.unread && !current.mentions) return;
-      const previous = sentRead.current;
-      sentRead.current = seq;
-      chat.patchRoom(roomId, { lastReadSeq: seq, unread: 0, mentions: 0 });
-      apiPost(`/api/chat/rooms/${roomId}/read`, { seq }).catch(() => {
-        // Not saved: let the next reread try again.
-        if (sentRead.current === seq) sentRead.current = previous;
-      });
-    }, 600);
-  }, [roomId, lastSeq, chat.room, chat.patchRoom]);
+  /** The newest message whose bottom edge is on screen: what's been read while scrolled up. */
+  const visibleSeq = useCallback(() => {
+    const box = scrollRef.current?.getBoundingClientRect();
+    if (!box) return 0;
+    let seen = 0;
+    for (const m of rowsRef.current) {
+      if (m.pending) continue;
+      const el = document.getElementById(`m-${m.id}`);
+      if (el && el.getBoundingClientRect().bottom <= box.bottom + 4) seen = Math.max(seen, m.seq);
+    }
+    return seen;
+  }, []);
+
+  /**
+   * Tells the server what's been read. Reading counts wherever you are in the room, not only at
+   * the bottom: whatever has scrolled into view is read. `everything` (Esc) marks the whole room.
+   */
+  const markRead = useCallback(
+    (opts: { now?: boolean; everything?: boolean } = {}) => {
+      clearTimeout(readTimer.current);
+      const run = () => {
+        if (document.visibilityState !== "visible") return;
+        const current = chat.room(roomId);
+        if (!current?.joined) return;
+        if (opts.everything) unreadHold.current = null;
+        const hold = unreadHold.current;
+        if (hold) {
+          if (lastSeq() <= hold.last) return;
+          unreadHold.current = null;
+        }
+        const last = opts.everything ? Math.max(current.lastSeq, lastSeq()) : lastSeq();
+        const seq = opts.everything
+          ? last
+          : atBottomRef.current && !hasNewerRef.current
+            ? last
+            : visibleSeq();
+        if (!seq || seq <= sentRead.current) return;
+        if (seq <= current.lastReadSeq && !current.unread && !current.mentions) return;
+        const previous = sentRead.current;
+        sentRead.current = seq;
+        const all = seq >= Math.max(current.lastSeq, last);
+        // Part way down: only what's now behind you stops counting.
+        const readNow = rowsRef.current.filter(
+          (m) => !m.pending && m.seq > current.lastReadSeq && m.seq <= seq && m.authorId !== me,
+        ).length;
+        chat.patchRoom(roomId, {
+          lastReadSeq: Math.max(seq, current.lastReadSeq),
+          unread: all ? 0 : Math.max(0, current.unread - readNow),
+          mentions: all ? 0 : current.mentions,
+        });
+        apiPost(`/api/chat/rooms/${roomId}/read`, { seq }).catch(() => {
+          // Not saved: let the next reread try again.
+          if (sentRead.current === seq) sentRead.current = previous;
+        });
+      };
+      if (opts.now) run();
+      else readTimer.current = setTimeout(run, 600);
+    },
+    [roomId, lastSeq, visibleSeq, me, chat.room, chat.patchRoom],
+  );
 
   useEffect(() => () => clearTimeout(readTimer.current), []);
 
@@ -333,16 +372,33 @@ export function RoomView({ roomId, focusId }: { roomId: string; focusId?: string
     sentRead.current = 0;
   }, [roomId]);
 
+  // Opening a room, new messages while you're at the bottom, or scrolling (onScroll) all read.
   useEffect(() => {
-    if (loaded && atBottom) markRead();
+    if (loaded) markRead();
   }, [loaded, atBottom, lastId, markRead]);
 
   useEffect(() => {
     const onVisible = () => {
-      if (document.visibilityState === "visible" && atBottomRef.current) markRead();
+      if (document.visibilityState === "visible") markRead();
     };
     document.addEventListener("visibilitychange", onVisible);
-    return () => document.removeEventListener("visibilitychange", onVisible);
+    window.addEventListener("focus", onVisible);
+    return () => {
+      document.removeEventListener("visibilitychange", onVisible);
+      window.removeEventListener("focus", onVisible);
+    };
+  }, [markRead]);
+
+  // Esc marks the whole room read, unless something else is using the key (a dialog, a menu,
+  // an open picker) or has already handled it.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Escape" || e.defaultPrevented || e.isComposing) return;
+      if (document.querySelector('[role="dialog"],[role="menu"],[role="listbox"]')) return;
+      markRead({ now: true, everything: true });
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
   }, [markRead]);
 
   // ----- Live ---------------------------------------------------------------------------------

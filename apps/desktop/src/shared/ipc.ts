@@ -30,6 +30,18 @@ export type ServerInfo = {
 
 export type ChromeUser = { name: string; avatarUrl: string | null };
 
+/** One signed-in account, for the title bar's switcher. */
+export type ChromeAccount = {
+  id: string;
+  name: string;
+  avatarUrl: string | null;
+  host: string;
+  /** Unread inbox items and chat mentions in that account (kept live in the background). */
+  unread: number;
+  /** Its session ended; choosing it signs in again. */
+  expired: boolean;
+};
+
 export type ChromeState = {
   phase: "boot" | "login" | "app";
   platform: "darwin" | "win32" | "linux" | (string & {});
@@ -41,6 +53,11 @@ export type ChromeState = {
   server: ServerInfo | null;
   recentServers: ServerInfo[];
   user: ChromeUser | null;
+  /** Every account signed in on this computer, in the order they were added. */
+  accounts: ChromeAccount[];
+  activeAccountId: string | null;
+  /** The sign-in screen is adding another account, so it can go back to the one on screen. */
+  adding: boolean;
   tabs: ChromeTab[];
   activeTabId: string | null;
   canGoBack: boolean;
@@ -88,6 +105,15 @@ export interface ChromeApi {
   forgetServer(url: string): Promise<void>;
   clearServer(): Promise<void>;
 
+  /** Flicks to a signed-in account: its tabs, sidebar and place are exactly as it was left. */
+  switchAccount(id: string): void;
+  /** Shows the sign-in screen to add another account (the one on screen stays signed in). */
+  addAccount(): void;
+  /** Leaves the sign-in screen for the account that was on screen. */
+  cancelAddAccount(): void;
+  /** The account switcher's menu, under the title bar's avatar (anchor in CSS pixels). */
+  accountMenu(x: number, y: number): void;
+
   newTab(): void;
   closeTab(id: string): void;
   activateTab(id: string): void;
@@ -128,6 +154,10 @@ export const CHROME_CHANNELS = {
   join: "easel:chrome:join",
   forgetServer: "easel:chrome:forget-server",
   clearServer: "easel:chrome:clear-server",
+  switchAccount: "easel:chrome:switch-account",
+  addAccount: "easel:chrome:add-account",
+  cancelAddAccount: "easel:chrome:cancel-add-account",
+  accountMenu: "easel:chrome:account-menu",
   newTab: "easel:chrome:new-tab",
   closeTab: "easel:chrome:close-tab",
   activateTab: "easel:chrome:activate-tab",

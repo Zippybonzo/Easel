@@ -101,8 +101,55 @@ export function TitleBar({ state }: { state: ChromeState }) {
       </div>
 
       <Tabs state={state} />
+      <AccountButton state={state} />
       <UpdateSlot state={state} />
     </header>
+  );
+}
+
+/**
+ * Who you're signed in as; one click opens the account switcher (a native menu, since the pages
+ * sit over anything the bar could draw). Other accounts' unread counts show as a dot, so you
+ * know when to flick over.
+ */
+function AccountButton({ state }: { state: ChromeState }) {
+  const me = state.accounts.find((a) => a.id === state.activeAccountId);
+  const others = state.accounts.reduce(
+    (sum, a) => (a.id === state.activeAccountId ? sum : sum + a.unread),
+    0,
+  );
+  const name = me?.name || state.user?.name || "Account";
+  return (
+    <button
+      type="button"
+      className="account-button"
+      aria-label={`Account: ${name}. Switch account`}
+      title={`${name}${me ? ` — ${me.host}` : ""}\nSwitch account  ${mod(state, "⌥1…9")}`}
+      onClick={(e) => {
+        const rect = e.currentTarget.getBoundingClientRect();
+        api().accountMenu(rect.right - 4, rect.bottom + 4);
+      }}
+    >
+      <Avatar name={name} url={me?.avatarUrl ?? state.user?.avatarUrl ?? null} />
+      {state.accounts.length > 1 ? (
+        <span className="account-count">{state.accounts.length}</span>
+      ) : null}
+      {others ? (
+        <span className="account-dot" aria-label={`${others} unread in other accounts`} />
+      ) : null}
+    </button>
+  );
+}
+
+function Avatar({ name, url }: { name: string; url: string | null }) {
+  const [broken, setBroken] = useState(false);
+  useEffect(() => setBroken(false), [url]);
+  if (url && !broken)
+    return <img className="avatar" src={url} alt="" onError={() => setBroken(true)} />;
+  return (
+    <span className="avatar avatar-initial" aria-hidden>
+      {(name.trim()[0] ?? "?").toUpperCase()}
+    </span>
   );
 }
 

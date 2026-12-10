@@ -19,7 +19,7 @@
  */
 
 /** Bumped when a change here needs both sides updated together. */
-export const DESKTOP_BRIDGE_VERSION = 2;
+export const DESKTOP_BRIDGE_VERSION = 3;
 
 /**
  * Desktop adds `EaselBridge/<bridge version>` to its user agent (beside `EaselDesktop/<app
@@ -102,6 +102,67 @@ export type DesktopShell = "sidebar" | "tab" | "full";
 
 export type DesktopTheme = "light" | "dark" | "amoled";
 
+/**
+ * Desktop's own preferences, which the web app's settings window shows in a "Desktop" section
+ * (bridge version 3 and later; check `easelDesktop.settings` before drawing it). They live in
+ * the app, not on the server, so they follow the computer rather than the account.
+ */
+export type DesktopSettings = {
+  /** Keep running in the tray or dock after the window closes, so chat notifications arrive. */
+  runInBackground: boolean;
+  /** Start Easel when you sign in to the computer. */
+  launchAtLogin: boolean;
+  /** Put the workspace's pages in macOS Spotlight. */
+  spotlight: boolean;
+  /** Show unread counts on the dock or taskbar icon. */
+  unreadBadge: boolean;
+  /** Native notifications for chat while Easel isn't in front. */
+  notifications: boolean;
+  /** Keep every signed-in account loaded in the background, so switching is instant. */
+  keepAccountsReady: boolean;
+  /** Page zoom as a Chromium zoom level, -3 to 4 (0 is 100%). */
+  zoom: number;
+};
+
+/** What the Desktop settings section needs beyond the values themselves. */
+export type DesktopSettingsInfo = DesktopSettings & {
+  /** Spotlight needs the macOS addon; hide the switch where it isn't there. */
+  spotlightSupported: boolean;
+  /** Launch at login works on macOS and Windows. */
+  launchAtLoginSupported: boolean;
+  accounts: DesktopAccount[];
+  activeAccountId: string | null;
+};
+
+/** A signed-in account, as the Desktop settings list them. */
+export type DesktopAccount = {
+  id: string;
+  name: string;
+  avatarUrl: string | null;
+  /** The server it's on: easel.example.com */
+  host: string;
+  /** Unread inbox items and chat mentions, for accounts other than the one on screen too. */
+  unread: number;
+  /** The session ended; signing in again replaces it. */
+  expired: boolean;
+};
+
+/** The Desktop settings section's half of the bridge. */
+export interface EaselDesktopSettings {
+  get(): Promise<DesktopSettingsInfo>;
+  /** Changes some settings; answers with all of them as they are now. */
+  set(patch: Partial<DesktopSettings>): Promise<DesktopSettingsInfo>;
+  /** Called when anything above changes (from here, the app's menu or another account's tab). */
+  onChange(listener: (info: DesktopSettingsInfo) => void): () => void;
+  /** Flicks to another signed-in account. */
+  switchAccount(id: string): void;
+  /** Opens the sign-in screen to add another account. */
+  addAccount(): void;
+  /** Signs one account out and forgets it on this computer. */
+  signOutAccount(id: string): void;
+  checkForUpdates(): void;
+}
+
 /** Counts for the dock badge and the inbox button. */
 export type DesktopUnread = {
   /** Unread inbox notifications in the workspace on screen. */
@@ -154,6 +215,8 @@ export interface EaselDesktop {
    * it's closed again.
    */
   reportOverlay(open: boolean): void;
+  /** Desktop's own preferences and accounts. Absent in apps older than bridge version 3. */
+  readonly settings?: EaselDesktopSettings;
 }
 
 declare global {
@@ -171,4 +234,11 @@ export const WEB_CHANNELS = {
   openTab: "easel:web:open-tab",
   dispatch: "easel:web:dispatch",
   overlay: "easel:web:overlay",
+  settingsGet: "easel:web:settings-get",
+  settingsSet: "easel:web:settings-set",
+  settingsChanged: "easel:web:settings-changed",
+  accountSwitch: "easel:web:account-switch",
+  accountAdd: "easel:web:account-add",
+  accountSignOut: "easel:web:account-sign-out",
+  checkForUpdates: "easel:web:check-for-updates",
 } as const;

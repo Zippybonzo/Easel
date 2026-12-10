@@ -1,6 +1,5 @@
 import { Menu, type MenuItemConstructorOptions, app, shell } from "electron";
 import { spotlightSupported } from "./spotlight";
-import { settings } from "./store";
 import type { MainWindow } from "./window";
 
 /**
@@ -14,6 +13,8 @@ export function buildMenu(
   checkUpdates: () => void,
 ): Menu {
   const mac = process.platform === "darwin";
+  const info = main()?.settingsInfo();
+  const accounts = main()?.accountChoices() ?? [];
   const on = (fn: (w: MainWindow) => void) => () => {
     const w = main();
     if (w) fn(w);
@@ -36,22 +37,22 @@ export function buildMenu(
               {
                 label: "Keep Running in the Background",
                 type: "checkbox",
-                checked: settings().get("runInBackground"),
-                click: (item) => settings().set("runInBackground", item.checked),
+                checked: info?.runInBackground ?? true,
+                click: (item) => main()?.applySettings({ runInBackground: item.checked }),
               },
               ...(spotlightSupported()
                 ? [
                     {
                       label: "Show Pages in Spotlight",
                       type: "checkbox" as const,
-                      checked: settings().get("spotlight"),
+                      checked: info?.spotlight ?? true,
                       click: (item: Electron.MenuItem) =>
-                        main()?.spotlight.setEnabled(item.checked),
+                        main()?.applySettings({ spotlight: item.checked }),
                     },
                   ]
                 : []),
               { type: "separator" },
-              { label: "Sign Out", click: signOut },
+              { label: "Sign Out of This Account", click: signOut },
               { type: "separator" },
               { role: "services" },
               { type: "separator" },
@@ -91,7 +92,7 @@ export function buildMenu(
                 registerAccelerator: false,
                 click: on((w) => w.command({ type: "settings" })),
               },
-              { label: "Sign Out", click: signOut },
+              { label: "Sign Out of This Account", click: signOut },
               { type: "separator" },
               { role: "quit" },
             ] satisfies MenuItemConstructorOptions[])),
@@ -145,6 +146,34 @@ export function buildMenu(
                 click: on((w) => w.openDevTools()),
               },
             ] satisfies MenuItemConstructorOptions[])),
+      ],
+    },
+    {
+      label: "Account",
+      submenu: [
+        ...accounts.map(
+          (a, i) =>
+            ({
+              label: a.expired ? `${a.label} — sign in again` : a.label,
+              type: "radio",
+              checked: a.current,
+              accelerator: i < 9 ? `CmdOrCtrl+Alt+${i + 1}` : undefined,
+              click: on((w) => w.switchAccount(a.id)),
+            }) satisfies MenuItemConstructorOptions,
+        ),
+        ...(accounts.length ? [{ type: "separator" } satisfies MenuItemConstructorOptions] : []),
+        {
+          label: "Next Account",
+          accelerator: "CmdOrCtrl+Alt+Right",
+          click: on((w) => w.cycleAccount(1)),
+        },
+        {
+          label: "Previous Account",
+          accelerator: "CmdOrCtrl+Alt+Left",
+          click: on((w) => w.cycleAccount(-1)),
+        },
+        { type: "separator" },
+        { label: "Add Account…", click: on((w) => w.addAccount()) },
       ],
     },
     {

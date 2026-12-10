@@ -4,11 +4,15 @@ import {
   type DesktopCommand,
   type DesktopNotification,
   type DesktopPageState,
+  type DesktopSettings,
+  type DesktopSettingsInfo,
   type DesktopUnread,
+  WEB_CHANNELS,
 } from "@easel/desktop-bridge";
 import { BrowserWindow, type WebContents, app, screen } from "electron";
 import {
   CHROME_CHANNELS,
+  type ChromeAccount,
   type ChromeState,
   type ChromeUser,
   type Result,
@@ -16,13 +20,19 @@ import {
   TITLEBAR_HEIGHT,
   type Theme,
 } from "../shared/ipc";
-import { CANCELLED, probe, signInInWindow, signInWithPassword, signOut } from "./auth";
-import { UnreadLedger } from "./badge";
+import { Account, accountUnread, newAccountId } from "./accounts";
+import {
+  CANCELLED,
+  signOut as endSession,
+  probe,
+  signInInWindow,
+  signInWithPassword,
+} from "./auth";
 import { Notifier } from "./notify";
-import { pruneSnapshots, warmConnection } from "./session";
-import { SpotlightIndex } from "./spotlight";
+import { partitionFor, pruneSnapshots, warmConnection, wipeSession } from "./session";
+import { SpotlightIndex, spotlightSupported } from "./spotlight";
 import { pageIdFromPath } from "./spotlight-items";
-import { settings } from "./store";
+import { type SavedAccount, settings } from "./store";
 import { THEME_BACKGROUND, Tab, type TabHost, newTabId } from "./tabs";
 import { sendToUpdateCard } from "./update-card";
 import { currentJustUpdated, currentUpdate } from "./updater";
@@ -88,32 +98,95 @@ function onSomeDisplay(rect: { x: number; y: number; width: number; height: numb
  * shared sidebar's view and beside it the active tab's. Owns the tabs and the sidebar, signs in
  * and out, and keeps the chrome's state.
  */
-export class MainWindow implements TabHost {
+/** A sign-in in progress: its own session, so abandoning it leaves nothing behind. */
+type Pending = {
+  id: string;
+  partition: string;
+  server: ServerInfo | null;
+  /** An expired account this sign-in replaces. */
+  replaces: string | null;
+};
+
+/** How long after launch other accounts start loading in the background, and the gap between them. */
+const WARM_DELAY_MS = 1500;
+const WARM_GAP_MS = 600;
+
+export class MainWindow {
   readonly win: BrowserWindow;
   private phase: ChromeState["phase"] = "boot";
-  private tabs: Tab[] = [];
-  private activeId: string | null = null;
-  private spare: Tab | null = null;
-  /**
-   * The window's sidebars, shared by every tab (packages/desktop-bridge), each a view of its own:
-   * the workspace's at /w/<slug>/desktop-sidebar, and Mail's at /mail/desktop-sidebar while the
-   * tab on screen is in Mail. Only for servers that draw tabs without one (`shared`).
-   */
-  private workspaceSidebar: Tab | null = null;
-  private mailSidebar: Tab | null = null;
-  private sidebarSlug: string | null = settings().get("sidebarWorkspace");
-  /** Sidebars with something open past their edge (see sidebarOverlayChanged). */
-  private overlaid = new Set<Tab>();
-  private shared = settings().get("sharedSidebar");
-  private spareTimer: NodeJS.Timeout | null = null;
-  private closed: string[] = [];
-  private user: ChromeUser | null = null;
+  /** Every account signed in on this computer; `current` is the one on screen. */
+  private accounts: Account[] = [];
+  private current: Account | null = null;
+  private pending: Pending | null = null;
+  /** An empty stand-in while no account is on screen (the sign-in screen), so state reads are total. */
+  private readonly none = new Account("", "", { url: "", host: "" }, null);
+  private get a(): Account {
+    return this.current ?? this.none;
+  }
+  // The on-screen account's state, under the names the rest of this class has always used.
+  private get tabs() {
+    return this.a.tabs;
+  }
+  private set tabs(value: Tab[]) {
+    this.a.tabs = value;
+  }
+  private get activeId() {
+    return this.a.activeId;
+  }
+  private set activeId(value: string | null) {
+    this.a.activeId = value;
+  }
+  private get spare() {
+    return this.a.spare;
+  }
+  private set spare(value: Tab | null) {
+    this.a.spare = value;
+  }
+  private get workspaceSidebar() {
+    return this.a.workspaceSidebar;
+  }
+  private set workspaceSidebar(value: Tab | null) {
+    this.a.workspaceSidebar = value;
+  }
+  private get mailSidebar() {
+    return this.a.mailSidebar;
+  }
+  private set mailSidebar(value: Tab | null) {
+    this.a.mailSidebar = value;
+  }
+  private get sidebarSlug() {
+    return this.a.sidebarSlug;
+  }
+  private set sidebarSlug(value: string | null) {
+    this.a.sidebarSlug = value;
+  }
+  private get overlaid() {
+    return this.a.overlaid;
+  }
+  private get shared() {
+    return this.a.shared;
+  }
+  private set shared(value: boolean) {
+    this.a.shared = value;
+  }
+  private get closed() {
+    return this.a.closed;
+  }
+  private set closed(value: string[]) {
+    this.a.closed = value;
+  }
+  private get unread() {
+    return this.a.unread;
+  }
+  private hydrated = false;
   private currentTheme: Theme = settings().get("theme");
-  private unread = new UnreadLedger();
   readonly spotlight = new SpotlightIndex();
   private notifier: Notifier;
   private broadcastQueued = false;
   private endingSession = false;
+  private lastSettingsSent = "";
+  /** The app menu lists accounts and settings; it asks to be rebuilt when they change. */
+  menuStale: (() => void) | null = null;
   quitting = false;
 
   constructor() {
@@ -167,7 +240,7 @@ export class MainWindow implements TabHost {
 
     this.notifier = new Notifier(
       () => this.win,
-      (path) => this.openFromNotification(path),
+      (path, accountId) => this.openFromNotification(path, accountId),
     );
 
     this.win.once("ready-to-show", () => this.win.show());
@@ -196,46 +269,132 @@ export class MainWindow implements TabHost {
     else void this.win.loadFile(join(__dirname, "../renderer/index.html"));
   }
 
-  // ----- Booting, signing in and out ------------------------------------------------------
+  // ----- Accounts: booting, signing in, switching, signing out ------------------------------
+
+  /** What an account's tabs ask of the window: its own server and session, then the window's. */
+  private hostFor(account: Account): TabHost {
+    const live = () => account === this.current;
+    return {
+      origin: () => account.server.url,
+      partition: () => account.partition,
+      theme: () => this.currentTheme,
+      changed: (tab) => (live() ? this.changed(tab) : this.backgroundChanged(account)),
+      pageState: (tab, state) => this.pageState(tab, state),
+      openTab: (path, options) => this.openTab(path, options, account),
+      navigateActive: (path) => {
+        if (live()) this.navigateActive(path);
+        else
+          account.tabs
+            .find((t) => t.id === account.activeId)
+            ?.send({ type: "navigate", path: safePath(path) ?? "/" });
+      },
+      sessionMaybeEnded: () => this.sessionMaybeEnded(account),
+    };
+  }
+
+  /** Builds an account (and its tabs, not yet loaded) from what was saved. */
+  private hydrate(saved: SavedAccount): Account {
+    const account = new Account(saved.id, saved.partition, saved.server, saved.user);
+    account.host = this.hostFor(account);
+    account.expired = saved.expired;
+    account.shared = settings().get("sharedSidebar");
+    account.sidebarSlug = saved.sidebarWorkspace;
+    if (!saved.expired) {
+      account.tabs = saved.tabs.map((t) => new Tab(t.id, t.path, account.host, t));
+      if (!account.tabs.length) account.tabs = [new Tab(newTabId(), "/", account.host)];
+      account.activeId = account.tabs.some((t) => t.id === saved.activeTabId)
+        ? saved.activeTabId
+        : account.tabs[0]!.id;
+    }
+    return account;
+  }
 
   /**
    * Shows last session's tabs at once (their pictures stand in until each page is ready) and
    * checks the session alongside, rather than making everyone wait on the network first.
    * A server that doesn't answer like Easel right now (a proxy's error page, a restart) is
-   * treated as unreachable when there are tabs to keep: the tabs stay, and a server that was Easel
-   * never signs anyone out. With no tabs to keep, that answer goes to sign-in.
+   * treated as unreachable: the tabs stay, and a server that was Easel never signs anyone out.
    */
   async boot(): Promise<void> {
-    const server = settings().get("server");
-    if (!server) {
-      this.setPhase("login");
+    this.accounts = settings()
+      .get("accounts")
+      .map((saved) => this.hydrate(saved));
+    this.hydrated = true;
+    pruneSnapshots(this.accounts.flatMap((a) => a.tabs.map((t) => t.id)));
+    const wanted =
+      this.accounts.find((a) => a.id === settings().get("activeAccountId") && !a.expired) ??
+      this.accounts.find((a) => !a.expired) ??
+      null;
+    if (!wanted) {
+      const stale = this.accounts[0];
+      this.beginSignIn(stale ? { server: stale.server, replaces: stale.id } : undefined);
       return;
     }
-    warmConnection(server.url);
-    const savedTabs = settings().get("tabs");
-    if (savedTabs.length) {
-      this.restoreTabs();
-      this.setPhase("app");
-    }
-    const who = await probe(server.url);
-    if (who.kind === "signed-in") {
-      this.user = who.user;
-      if (this.phase !== "app") {
-        this.restoreTabs();
-        this.setPhase("app");
-      }
-    } else if (who.kind === "unreachable" || (who.kind === "not-easel" && savedTabs.length)) {
-      // Offline, or not answering (a proxy or SSO page) with tabs to keep: keep them; each draws
-      // "Can't reach" with a retry until the server's back. With no saved tabs, a not-Easel answer
-      // goes to sign-in as before, rather than an empty app with no user.
-      if (this.phase !== "app") {
-        this.restoreTabs();
-        this.setPhase("app");
-      }
-    } else {
-      this.toLogin();
-    }
+    this.current = wanted;
+    this.useSpotlight(wanted);
+    warmConnection(wanted.server.url, wanted.partition);
+    this.setPhase("app");
+    this.activate(wanted.activeId ?? wanted.tabs[0]!.id);
+    this.accountsChanged();
+    const who = await probe(wanted.server.url, wanted.partition);
+    if (who.kind === "signed-in") this.learnUser(wanted, who.user);
+    else if (who.kind === "signed-out") this.expire(wanted);
+    // Unreachable, or not answering like Easel (a proxy or SSO page): keep everything; each tab
+    // draws "Can't reach" with a retry until the server's back.
     this.queueBroadcast();
+    void this.verifyOthers();
+    this.scheduleWarm();
+  }
+
+  /** Checks the other accounts' sessions and refreshes their names, one after another. */
+  private async verifyOthers(): Promise<void> {
+    for (const account of [...this.accounts]) {
+      if (account === this.current || account.expired) continue;
+      const who = await probe(account.server.url, account.partition);
+      if (!this.accounts.includes(account)) continue;
+      if (who.kind === "signed-in") this.learnUser(account, who.user);
+      else if (who.kind === "signed-out") this.expire(account);
+    }
+  }
+
+  private learnUser(account: Account, user: ChromeUser): void {
+    const same = account.user?.name === user.name && account.user?.avatarUrl === user.avatarUrl;
+    account.user = user;
+    if (same) return;
+    this.saveAccounts();
+    this.accountsChanged();
+  }
+
+  /** Shows the sign-in screen. With other accounts signed in, it can go back to them. */
+  private beginSignIn(opts?: { server?: ServerInfo | null; replaces?: string | null }): void {
+    this.discardPending();
+    const id = newAccountId();
+    this.pending = {
+      id,
+      partition: partitionFor(id),
+      server: opts?.server ?? null,
+      replaces: opts?.replaces ?? null,
+    };
+    this.setPhase("login");
+  }
+
+  private discardPending(): void {
+    const pending = this.pending;
+    this.pending = null;
+    if (pending) void wipeSession(pending.partition);
+  }
+
+  /** The sign-in screen's "Back": return to the account that was on screen. */
+  cancelAddAccount(): void {
+    if (!this.current || !this.pending) return;
+    this.discardPending();
+    this.setPhase("app");
+    this.active()?.contents?.focus();
+  }
+
+  addAccount(): void {
+    this.show();
+    this.beginSignIn();
   }
 
   async checkServer(input: string): Promise<Result<{ server: ServerInfo; invite: string | null }>> {
@@ -248,7 +407,10 @@ export class MainWindow implements TabHost {
           message: "Enter the address you use for Easel in your browser, like easel.example.com.",
         },
       };
-    const who = await probe(parsed.origin);
+    const pending = this.pending;
+    if (!pending) return { ok: false, error: { title: "", message: "" } };
+    const who = await probe(parsed.origin, pending.partition);
+    if (this.pending !== pending) return { ok: false, error: { title: "", message: "" } };
     if (who.kind === "unreachable")
       return {
         ok: false,
@@ -266,67 +428,75 @@ export class MainWindow implements TabHost {
         },
       };
     const server: ServerInfo = { url: parsed.origin, host: parsed.host };
-    this.useServer(server);
-    warmConnection(server.url);
+    pending.server = server;
+    this.rememberServer(server);
+    warmConnection(server.url, pending.partition);
     // Already signed in there (a session from before): straight in.
-    if (who.kind === "signed-in" && !parsed.invite) {
-      this.user = who.user;
-      this.enterApp();
-    }
+    if (who.kind === "signed-in" && !parsed.invite) this.completeSignIn(pending, who.user);
+    else this.queueBroadcast();
     return { ok: true, server, invite: parsed.invite };
   }
 
   async passwordSignIn(login: string, password: string): Promise<Result> {
-    const server = settings().get("server");
-    if (!server) return { ok: false, error: { title: "Choose a server first", message: "" } };
-    const result = await signInWithPassword(server.url, login, password);
-    if (result.ok) await this.afterSignIn(server);
+    const pending = this.pending;
+    if (!pending?.server)
+      return { ok: false, error: { title: "Choose a server first", message: "" } };
+    const result = await signInWithPassword(pending.server.url, pending.partition, login, password);
+    if (result.ok) await this.afterSignIn(pending);
     return result;
   }
 
   async windowSignIn(path: string): Promise<Result> {
-    const server = settings().get("server");
-    if (!server) return { ok: false, error: { title: "Choose a server first", message: "" } };
-    const result = await signInInWindow(this.win, server.url, path);
-    if (result.ok) await this.afterSignIn(server);
+    const pending = this.pending;
+    if (!pending?.server)
+      return { ok: false, error: { title: "Choose a server first", message: "" } };
+    const result = await signInInWindow(this.win, pending.server.url, pending.partition, path);
+    if (result.ok) await this.afterSignIn(pending);
     else if (result.error === CANCELLED) return { ok: false, error: { title: "", message: "" } };
     return result;
   }
 
-  private async afterSignIn(server: ServerInfo) {
-    const who = await probe(server.url);
-    if (who.kind === "signed-in") this.user = who.user;
-    this.enterApp();
+  private async afterSignIn(pending: Pending) {
+    if (!pending.server) return;
+    const who = await probe(pending.server.url, pending.partition);
+    this.completeSignIn(
+      pending,
+      who.kind === "signed-in" ? who.user : { name: "", avatarUrl: null },
+    );
   }
 
-  private enterApp() {
-    if (!this.tabs.length) this.restoreTabs();
-    this.setPhase("app");
-    this.win.focus();
-    const server = settings().get("server");
-    if (server) this.spotlight.start(server.url, server.host);
-    const link = this.pendingLink;
-    this.pendingLink = null;
-    if (link) this.openExternalLink(link);
+  /** The sign-in worked: the new session becomes an account and comes to the front. */
+  private completeSignIn(pending: Pending, user: ChromeUser) {
+    if (this.pending !== pending || !pending.server) return;
+    this.pending = null;
+    const account = new Account(pending.id, pending.partition, pending.server, user);
+    account.host = this.hostFor(account);
+    account.shared = settings().get("sharedSidebar");
+    account.tabs = [new Tab(newTabId(), "/", account.host)];
+    account.activeId = account.tabs[0]!.id;
+    const old = pending.replaces ? this.accounts.findIndex((a) => a.id === pending.replaces) : -1;
+    if (old >= 0) {
+      const gone = this.accounts[old]!;
+      this.closeAllTabsOf(gone);
+      void wipeSession(gone.partition);
+      this.accounts.splice(old, 1, account);
+    } else this.accounts.push(account);
+    this.saveAccounts();
+    this.switchAccount(account.id);
+    this.scheduleWarm();
   }
 
-  private useServer(server: ServerInfo) {
-    const previous = settings().get("server");
-    if (previous && previous.url !== server.url) {
-      // Another server's tabs mean nothing here, and its pages leave Spotlight.
-      this.closeAllTabs();
-      void this.spotlight.clear();
-      settings().set("tabs", []);
-      settings().set("activeTabId", null);
-    }
+  private rememberServer(server: ServerInfo) {
     settings().set("server", server);
-    const recent = [
-      server,
-      ...settings()
-        .get("recentServers")
-        .filter((s) => s.url !== server.url),
-    ];
-    settings().set("recentServers", recent.slice(0, 5));
+    settings().set(
+      "recentServers",
+      [
+        server,
+        ...settings()
+          .get("recentServers")
+          .filter((s) => s.url !== server.url),
+      ].slice(0, 5),
+    );
     this.queueBroadcast();
   }
 
@@ -337,48 +507,273 @@ export class MainWindow implements TabHost {
         .get("recentServers")
         .filter((s) => s.url !== url),
     );
-    if (settings().get("server")?.url === url) settings().set("server", null);
+    if (this.pending?.server?.url === url) this.pending.server = null;
     this.queueBroadcast();
   }
 
   /** Back to choosing a server (the sign-in screen's "Use another server"). */
   clearServer() {
-    settings().set("server", null);
+    if (this.pending) this.pending.server = null;
     this.queueBroadcast();
   }
 
-  async signOut(): Promise<void> {
-    const server = settings().get("server");
-    if (server) await signOut(server.url);
-    this.toLogin();
+  accountIds(): string[] {
+    return this.accounts.map((a) => a.id);
   }
 
-  /** A tab landed on /login: if the server agrees we're signed out, go back to sign-in. */
-  sessionMaybeEnded(): void {
-    const server = settings().get("server");
-    if (!server || this.endingSession) return;
+  /**
+   * Flicks to another account. Its views are already loaded (see warm), so this only changes
+   * which ones are visible: no page loads, nothing to wait for.
+   */
+  switchAccount(id: string): void {
+    const next = this.accounts.find((a) => a.id === id);
+    if (!next) return;
+    this.show();
+    if (next.expired) {
+      this.beginSignIn({ server: next.server, replaces: next.id });
+      return;
+    }
+    if (this.pending) this.discardPending();
+    const previous = this.current;
+    if (previous === next && this.phase === "app") return;
+    if (previous && previous !== next) {
+      void this.active()?.capture();
+      this.hideAccount(previous);
+      // A spare is a loaded page nobody is using; it's only kept for the account on screen.
+      this.dropSpare(previous);
+    }
+    this.current = next;
+    settings().set("activeAccountId", next.id);
+    this.endingSession = false;
+    if (!next.tabs.length) {
+      next.tabs = [new Tab(newTabId(), "/", next.host)];
+      next.activeId = next.tabs[0]!.id;
+    }
+    this.setPhase("app");
+    this.activate(
+      next.tabs.some((t) => t.id === next.activeId) ? next.activeId! : next.tabs[0]!.id,
+    );
+    this.useSpotlight(next);
+    this.accountsChanged();
+    const link = this.pendingLink;
+    this.pendingLink = null;
+    if (link) this.openExternalLink(link);
+  }
+
+  /** The nth account (⌘⌥1…9) or the next / previous one (⌘⌥→ and ⌘⌥←). */
+  switchAccountAt(index: number): void {
+    const account = this.accounts[index];
+    if (account) this.switchAccount(account.id);
+  }
+
+  cycleAccount(step: 1 | -1): void {
+    if (this.accounts.length < 2) return;
+    const index = this.accounts.findIndex((a) => a === this.current);
+    for (let i = 1; i <= this.accounts.length; i++) {
+      const next =
+        this.accounts[(index + step * i + this.accounts.length * 2) % this.accounts.length]!;
+      if (!next.expired) {
+        this.switchAccount(next.id);
+        return;
+      }
+    }
+  }
+
+  private hideAccount(account: Account) {
+    for (const tab of account.allTabs()) tab.view?.setVisible(false);
+  }
+
+  private dropSpare(account: Account) {
+    if (account.spareTimer) clearTimeout(account.spareTimer);
+    account.spareTimer = null;
+    if (!account.spare) return;
+    this.detach(account.spare);
+    account.spare.destroy();
+    account.spare = null;
+  }
+
+  private useSpotlight(account: Account) {
+    void this.spotlight.clear().then(() => {
+      if (account === this.current)
+        this.spotlight.start(account.server.url, account.server.host, account.partition);
+    });
+  }
+
+  /** The account on screen, signed out. */
+  async signOut(): Promise<void> {
+    if (this.current) await this.signOutAccount(this.current.id);
+  }
+
+  /** Signs one account out: it leaves at once, and its session is ended and wiped after. */
+  async signOutAccount(id: string): Promise<void> {
+    const account = this.accounts.find((a) => a.id === id);
+    if (!account) return;
+    const wasCurrent = account === this.current;
+    this.closeAllTabsOf(account);
+    this.accounts = this.accounts.filter((a) => a !== account);
+    pruneSnapshots(this.accounts.flatMap((a) => a.tabs.map((t) => t.id)));
+    this.refreshBadge();
+    if (wasCurrent) {
+      this.current = null;
+      const next = this.accounts.find((a) => !a.expired);
+      if (next) this.switchAccount(next.id);
+      else {
+        void this.spotlight.clear();
+        settings().set("activeAccountId", null);
+        this.beginSignIn();
+      }
+    }
+    this.saveAccounts();
+    this.accountsChanged();
+    await endSession(account.server.url, account.partition);
+  }
+
+  /** A tab landed on /login: if the server agrees we're signed out, that account has ended. */
+  private sessionMaybeEnded(account: Account): void {
+    if (this.endingSession || account.expired) return;
     this.endingSession = true;
-    void probe(server.url)
+    void probe(account.server.url, account.partition)
       .then((who) => {
-        if (who.kind === "signed-out") this.toLogin();
+        if (who.kind === "signed-out" && this.accounts.includes(account)) this.expire(account);
       })
       .finally(() => {
         this.endingSession = false;
       });
   }
 
-  private toLogin() {
-    this.user = null;
-    this.closeAllTabs();
-    // Someone else may sign in next; they shouldn't get these tabs, or the sidebar of the
-    // workspace these were in.
-    settings().set("tabs", []);
-    settings().set("activeTabId", null);
-    this.sidebarSlug = null;
-    settings().set("sidebarWorkspace", null);
-    pruneSnapshots([]);
-    void this.spotlight.clear();
-    this.setPhase("login");
+  /** The session ended (signed out elsewhere, password changed): the account stays listed, to sign in again. */
+  private expire(account: Account): void {
+    if (account.expired) return;
+    const wasCurrent = account === this.current;
+    this.closeAllTabsOf(account);
+    account.expired = true;
+    void wipeSession(account.partition);
+    this.refreshBadge();
+    if (wasCurrent) {
+      this.current = null;
+      const next = this.accounts.find((a) => !a.expired);
+      if (next) this.switchAccount(next.id);
+      else {
+        void this.spotlight.clear();
+        this.beginSignIn({ server: account.server, replaces: account.id });
+      }
+    }
+    this.saveAccounts();
+    this.accountsChanged();
+  }
+
+  /**
+   * Loads the other accounts' pages in the background (hidden, and throttled by Chromium), so a
+   * flick to one is instant and their unread counts and notifications stay live.
+   */
+  private scheduleWarm(): void {
+    if (!settings().get("keepAccountsReady")) return;
+    let delay = WARM_DELAY_MS;
+    for (const account of this.accounts) {
+      if (account === this.current || account.expired) continue;
+      setTimeout(() => this.warm(account), delay);
+      delay += WARM_GAP_MS;
+    }
+  }
+
+  private warm(account: Account): void {
+    if (!this.accounts.includes(account) || account === this.current || account.expired) return;
+    if (!settings().get("keepAccountsReady")) return;
+    const tab = account.tabs.find((t) => t.id === account.activeId) ?? account.tabs[0];
+    if (!tab) return;
+    tab.wake();
+    this.attach(tab);
+    if (
+      account.shared &&
+      !account.workspaceSidebar &&
+      account.sidebarSlug &&
+      !/^\/mail/.test(tab.path)
+    )
+      account.workspaceSidebar = this.makeSidebar(
+        `/w/${encodeURIComponent(account.sidebarSlug)}/${DESKTOP_SIDEBAR_SEGMENT}`,
+        account,
+      );
+    this.layout();
+  }
+
+  /** The setting changed: load the other accounts now, or let them go. */
+  keepAccountsReady(on: boolean): void {
+    settings().set("keepAccountsReady", on);
+    if (on) this.scheduleWarm();
+    else
+      for (const account of this.accounts) {
+        if (account === this.current) continue;
+        for (const tab of account.allTabs()) {
+          this.detach(tab);
+          tab.sleep();
+        }
+        account.workspaceSidebar = null;
+        account.mailSidebar = null;
+        account.overlaid.clear();
+        account.spare = null;
+      }
+    this.settingsChanged();
+  }
+
+  /** Everything the title bar, the app menu and the settings page list about accounts changed. */
+  private accountsChanged(): void {
+    this.queueBroadcast();
+    this.menuStale?.();
+  }
+
+  private accountList(): ChromeAccount[] {
+    return this.accounts.map((a) => ({
+      id: a.id,
+      name: a.user?.name || a.server.host,
+      avatarUrl: a.user?.avatarUrl ?? null,
+      host: a.server.host,
+      unread: accountUnread(a),
+      expired: a.expired,
+    }));
+  }
+
+  /** For the app menu and tray: who's signed in, and who's on screen. */
+  accountChoices(): { id: string; label: string; current: boolean; expired: boolean }[] {
+    return this.accountList().map((a) => ({
+      id: a.id,
+      label: `${a.name} — ${a.host}${a.unread ? ` (${a.unread})` : ""}`,
+      current: a.id === this.current?.id,
+      expired: a.expired,
+    }));
+  }
+
+  currentServer(): ServerInfo | null {
+    return this.pending?.server ?? this.current?.server ?? null;
+  }
+
+  private saveAccounts(): void {
+    if (!this.hydrated) return;
+    settings().set(
+      "accounts",
+      this.accounts.map((a) => ({
+        id: a.id,
+        partition: a.partition,
+        server: a.server,
+        user: a.user,
+        expired: a.expired,
+        tabs: a.tabs.map((t) => ({ id: t.id, path: t.path, title: t.title, icon: t.icon })),
+        activeTabId: a.activeId,
+        sidebarWorkspace: a.sidebarSlug,
+      })),
+    );
+    settings().set("activeAccountId", this.current?.id ?? null);
+  }
+
+  /** A tab in an account that isn't on screen changed: remember it, and let the switcher know. */
+  private backgroundChanged(account: Account): void {
+    void account;
+    this.persistTabsSoon();
+    this.queueBroadcast();
+  }
+
+  private refreshBadge(): void {
+    const total = this.accounts.reduce((sum, a) => sum + accountUnread(a), 0);
+    this.notifier.setBadge(settings().get("unreadBadge") ? total : 0);
   }
 
   private setPhase(phase: ChromeState["phase"]) {
@@ -394,7 +789,17 @@ export class MainWindow implements TabHost {
   // ----- Tabs -------------------------------------------------------------------------------
 
   origin(): string {
-    return settings().get("server")?.url ?? "";
+    return this.a.server.url;
+  }
+
+  /** The origin a tab's own account signs in to (a page reporting in may be in the background). */
+  originOf(tab: Tab): string {
+    return (this.accountOf(tab) ?? this.a).server.url;
+  }
+
+  /** Which account a view belongs to. */
+  private accountOf(tab: Tab): Account | null {
+    return this.accounts.find((a) => a.owns(tab)) ?? null;
   }
 
   theme(): Theme {
@@ -405,20 +810,22 @@ export class MainWindow implements TabHost {
     return this.tabs.find((t) => t.id === this.activeId) ?? null;
   }
 
-  private restoreTabs() {
-    const saved = settings().get("tabs");
-    if (!this.tabs.length) {
-      this.tabs = saved.map((s) => new Tab(s.id, s.path, this, s));
-      if (!this.tabs.length) this.tabs = [new Tab(newTabId(), "/", this)];
-      pruneSnapshots(this.tabs.map((t) => t.id));
-    }
-    const wanted = settings().get("activeTabId");
-    this.activate(this.tabs.some((t) => t.id === wanted) ? wanted! : this.tabs[0]!.id);
-  }
-
-  openTab(path: string, options: { background?: boolean; after?: Tab } = {}): void {
+  openTab(
+    path: string,
+    options: { background?: boolean; after?: Tab } = {},
+    account: Account = this.a,
+  ): void {
     const safe = safePath(path) ?? "/";
-    const tab = this.takeSpare(safe) ?? new Tab(newTabId(), safe, this);
+    if (account !== this.a) {
+      // An account that isn't on screen opened a link: the tab waits there, unloaded.
+      const tab = new Tab(newTabId(), safe, account.host);
+      const at = options.after ? account.tabs.indexOf(options.after) : -1;
+      account.tabs.splice(at === -1 ? account.tabs.length : at + 1, 0, tab);
+      this.saveAccounts();
+      this.queueBroadcast();
+      return;
+    }
+    const tab = this.takeSpare(safe) ?? new Tab(newTabId(), safe, this.a.host);
     // Opened from the sidebar: beside the tab on screen.
     const after = options.after && this.isSidebar(options.after) ? this.active() : options.after;
     const anchor = after ? this.tabs.indexOf(after) : this.tabs.length - 1;
@@ -627,18 +1034,31 @@ export class MainWindow implements TabHost {
   zoom(step: 1 | -1 | 0): void {
     const level = step === 0 ? 0 : Math.max(-3, Math.min(4, settings().get("zoom") + step));
     settings().set("zoom", level);
-    for (const tab of this.tabs) tab.contents?.setZoomLevel(level);
-    for (const sidebar of this.sidebars()) sidebar.contents?.setZoomLevel(level);
+    for (const account of this.accounts)
+      for (const tab of account.allTabs()) tab.contents?.setZoomLevel(level);
     this.layout();
     this.queueBroadcast();
+    this.settingsChanged();
+  }
+
+  setZoomLevel(level: number): void {
+    this.zoomTo(Math.max(-3, Math.min(4, Math.round(level))));
+  }
+
+  private zoomTo(level: number): void {
+    settings().set("zoom", level);
+    for (const account of this.accounts)
+      for (const tab of account.allTabs()) tab.contents?.setZoomLevel(level);
+    this.layout();
+    this.queueBroadcast();
+    this.settingsChanged();
   }
 
   /** Finds the tab for a webContents (a page reporting in through the bridge). */
   tabFor(contents: WebContents): Tab | null {
-    if (this.spare?.contents === contents) return this.spare;
-    const sidebar = this.sidebars().find((s) => s.contents === contents);
-    if (sidebar) return sidebar;
-    return this.tabs.find((t) => t.contents === contents) ?? null;
+    for (const account of this.accounts)
+      for (const tab of account.allTabs()) if (tab.contents === contents) return tab;
+    return null;
   }
 
   private attach(tab: Tab) {
@@ -654,19 +1074,19 @@ export class MainWindow implements TabHost {
       this.win.contentView.removeChildView(tab.view);
   }
 
-  private closeAllTabs() {
-    for (const tab of this.tabs) {
+  private closeAllTabsOf(account: Account) {
+    for (const tab of account.allTabs()) {
       this.detach(tab);
       tab.destroy();
     }
-    if (this.spare) {
-      this.detach(this.spare);
-      this.spare.destroy();
-      this.spare = null;
-    }
-    this.dropSidebar();
-    this.tabs = [];
-    this.activeId = null;
+    if (account.spareTimer) clearTimeout(account.spareTimer);
+    account.spareTimer = null;
+    account.tabs = [];
+    account.activeId = null;
+    account.spare = null;
+    account.workspaceSidebar = null;
+    account.mailSidebar = null;
+    account.overlaid.clear();
   }
 
   /**
@@ -676,13 +1096,29 @@ export class MainWindow implements TabHost {
   private layout() {
     const [width, height] = this.win.getContentSize();
     const below = Math.max(0, height - TITLEBAR_HEIGHT);
-    const side = this.sidebarSpace(width);
+    for (const account of this.accounts) this.layoutAccount(account, width, below);
+    if (this.current && !this.accounts.includes(this.current))
+      this.layoutAccount(this.current, width, below);
+  }
+
+  /**
+   * One account's views. Only the account on screen shows anything; the others keep their views
+   * at the same size, hidden, so a flick to them doesn't reflow the page.
+   */
+  private layoutAccount(account: Account, width: number, below: number) {
+    const onScreen = account === this.current;
+    const side = this.sidebarSpace(width, account, !onScreen);
     const bounds = { x: side, y: TITLEBAR_HEIGHT, width: Math.max(0, width - side), height: below };
-    const current = this.sidebar;
-    const overlay = !!current && this.overlaid.has(current);
-    for (const sidebar of this.sidebars()) {
+    const shown = this.sidebarOf(account);
+    const overlay = !!shown && account.overlaid.has(shown);
+    for (const sidebar of account.sidebars()) {
       if (!sidebar.view) continue;
-      const show = sidebar === current && this.phase === "app" && side > 0 && this.sidebarLive();
+      const show =
+        onScreen &&
+        sidebar === shown &&
+        this.phase === "app" &&
+        side > 0 &&
+        this.sidebarLiveOf(account);
       // Over the whole window while something in it needs the room; see-through past its edge.
       sidebar.view.setBounds({
         x: 0,
@@ -693,39 +1129,49 @@ export class MainWindow implements TabHost {
       sidebar.view.setVisible(show);
       if (show && overlay) this.win.contentView.addChildView(sidebar.view);
     }
-    for (const tab of this.tabs) {
+    for (const tab of account.tabs) {
       if (!tab.view) continue;
       tab.view.setBounds(bounds);
-      const show = this.phase === "app" && tab.id === this.activeId && tab.ready && !tab.failed;
+      const show =
+        onScreen && this.phase === "app" && tab.id === account.activeId && tab.ready && !tab.failed;
       tab.view.setVisible(show);
     }
-    this.spare?.view?.setBounds(bounds);
+    account.spare?.view?.setBounds(bounds);
   }
 
   // ----- The shared sidebar -----------------------------------------------------------------
 
-  /** Which sidebar goes with the tab on screen: Mail's in Mail, else the workspace's. */
-  private sidebarKind(): "workspace" | "mail" {
-    return /^\/mail(?:[/?#]|$)/.test(this.active()?.path ?? "") ? "mail" : "workspace";
+  /** Which sidebar goes with an account's tab on screen: Mail's in Mail, else the workspace's. */
+  private sidebarKind(account: Account = this.a): "workspace" | "mail" {
+    const tab = account.tabs.find((t) => t.id === account.activeId);
+    return /^\/mail(?:[/?#]|$)/.test(tab?.path ?? "") ? "mail" : "workspace";
+  }
+
+  private sidebarOf(account: Account): Tab | null {
+    return this.sidebarKind(account) === "mail" ? account.mailSidebar : account.workspaceSidebar;
   }
 
   /** The sidebar beside the tab on screen. */
   private get sidebar(): Tab | null {
-    return this.sidebarKind() === "mail" ? this.mailSidebar : this.workspaceSidebar;
+    return this.sidebarOf(this.a);
   }
 
   private sidebars(): Tab[] {
-    return [this.workspaceSidebar, this.mailSidebar].filter((s): s is Tab => !!s);
+    return this.a.sidebars();
   }
 
   private isSidebar(tab: Tab): boolean {
-    return tab === this.workspaceSidebar || tab === this.mailSidebar;
+    return tab === this.a.workspaceSidebar || tab === this.a.mailSidebar;
   }
 
   /** The sidebar has drawn itself and can be shown. */
-  private sidebarLive(): boolean {
-    const sidebar = this.sidebar;
+  private sidebarLiveOf(account: Account): boolean {
+    const sidebar = this.sidebarOf(account);
     return !!sidebar?.ready && sidebar.shell === "sidebar" && !sidebar.failed;
+  }
+
+  private sidebarLive(): boolean {
+    return this.sidebarLiveOf(this.a);
   }
 
   /**
@@ -733,13 +1179,20 @@ export class MainWindow implements TabHost {
    * narrower than the title bar's cluster on a Mac, so the sidebar's view, the bar's divider and
    * the tab content all start at the same x. The page's own width is kept as it was dragged.
    */
-  private sidebarSpace(windowWidth: number): number {
-    if (!this.shared || this.phase !== "app" || settings().get("sidebarCollapsed")) return 0;
-    const sidebar = this.sidebar;
+  private sidebarSpace(windowWidth: number, account: Account = this.a, assumeApp = false): number {
+    if (
+      !account.shared ||
+      (!assumeApp && this.phase !== "app") ||
+      settings().get("sidebarCollapsed")
+    )
+      return 0;
+    const sidebar = this.sidebarOf(account);
     const zoom = sidebar?.contents?.getZoomFactor() ?? 1;
     // Mail's is a fixed width; the workspace's is dragged, and remembered.
     const css =
-      this.sidebarKind() === "mail" ? sidebar?.sidebarWidth || 248 : settings().get("sidebarWidth");
+      this.sidebarKind(account) === "mail"
+        ? sidebar?.sidebarWidth || 248
+        : settings().get("sidebarWidth");
     const cluster = clusterMinWidth(this.win.isFullScreen());
     const wanted = Math.max(Math.round(css * zoom), cluster);
     // The page's minimum gives way to the cluster's: in a narrow window the sidebar keeps the
@@ -748,8 +1201,8 @@ export class MainWindow implements TabHost {
     return Math.max(0, Math.min(wanted, cap));
   }
 
-  private makeSidebar(path: string): Tab {
-    const sidebar = new Tab(`sidebar-${newTabId()}`, path, this, undefined, "sidebar");
+  private makeSidebar(path: string, account: Account = this.a): Tab {
+    const sidebar = new Tab(`sidebar-${newTabId()}`, path, account.host, undefined, "sidebar");
     sidebar.wake();
     this.attach(sidebar);
     sidebar.view?.setVisible(false);
@@ -776,7 +1229,7 @@ export class MainWindow implements TabHost {
       }
       if (slug !== this.sidebarSlug) {
         this.sidebarSlug = slug;
-        settings().set("sidebarWorkspace", slug);
+        this.saveAccounts();
       }
     }
     this.tellSidebarWhere();
@@ -826,6 +1279,12 @@ export class MainWindow implements TabHost {
 
   /** The sidebar has a menu, dialog or panel open, or is being dragged wider. */
   sidebarOverlayChanged(tab: Tab, open: boolean): void {
+    const account = this.accountOf(tab);
+    if (account && account !== this.current) {
+      if (open) account.overlaid.add(tab);
+      else account.overlaid.delete(tab);
+      return;
+    }
     if (!this.isSidebar(tab) || open === this.overlaid.has(tab)) return;
     if (open) this.overlaid.add(tab);
     else this.overlaid.delete(tab);
@@ -849,6 +1308,14 @@ export class MainWindow implements TabHost {
    * across to the other side.
    */
   dispatchFrom(from: Tab, command: DesktopCommand): void {
+    const account = this.accountOf(from);
+    if (account && account !== this.current) {
+      // An account in the background still keeps its own sidebar and tabs in step.
+      if (command.type !== "event" || command.activeOnly) return;
+      const side = account.sidebars().includes(from);
+      for (const view of side ? account.tabs : account.sidebars()) view.send(command);
+      return;
+    }
     const fromSidebar = this.isSidebar(from);
     switch (command.type) {
       case "toggle-sidebar":
@@ -891,11 +1358,13 @@ export class MainWindow implements TabHost {
   // ----- The spare tab ----------------------------------------------------------------------
 
   private scheduleSpare() {
-    if (this.spareTimer) clearTimeout(this.spareTimer);
-    this.spareTimer = setTimeout(() => {
-      this.spareTimer = null;
-      if (this.spare || this.phase !== "app" || !this.origin()) return;
-      const spare = new Tab(newTabId(), "/", this);
+    const account = this.a;
+    if (!this.current) return;
+    if (account.spareTimer) clearTimeout(account.spareTimer);
+    account.spareTimer = setTimeout(() => {
+      account.spareTimer = null;
+      if (account !== this.current || this.spare || this.phase !== "app" || !this.origin()) return;
+      const spare = new Tab(newTabId(), "/", account.host);
       spare.wake();
       this.attach(spare);
       spare.view?.setVisible(false);
@@ -941,6 +1410,16 @@ export class MainWindow implements TabHost {
   }
 
   pageState(tab: Tab, state: Partial<DesktopPageState>): void {
+    const account = this.accountOf(tab);
+    if (account && account !== this.current) {
+      // An account in the background: keep what it says (its workspace, title, which shell).
+      tab.applyPage(state);
+      if (!account.sidebars().includes(tab) && tab.shell) account.shared = tab.shell === "tab";
+      if (!account.sidebars().includes(tab) && tab.id === account.activeId && state.workspaceSlug)
+        account.sidebarSlug ??= state.workspaceSlug;
+      this.persistTabsSoon();
+      return;
+    }
     if (this.isSidebar(tab)) {
       const firstWord = !tab.bridged;
       tab.applyPage(state);
@@ -975,24 +1454,43 @@ export class MainWindow implements TabHost {
         symbolColor: BAR_SYMBOLS[theme],
         height: TITLEBAR_HEIGHT,
       });
-    for (const tab of [...this.tabs, ...(this.spare ? [this.spare] : [])])
-      tab.view?.setBackgroundColor(THEME_BACKGROUND[theme]);
+    for (const account of this.accounts)
+      for (const tab of [...account.tabs, ...(account.spare ? [account.spare] : [])])
+        tab.view?.setBackgroundColor(THEME_BACKGROUND[theme]);
     this.queueBroadcast();
   }
 
   reportUnread(tab: Tab, unread: DesktopUnread): void {
-    this.unread.report(tab.id, tab.workspaceSlug, unread);
-    this.notifier.setBadge(this.unread.badge());
-    this.queueBroadcast();
+    const account = this.accountOf(tab) ?? this.a;
+    account.unread.report(tab.id, tab.workspaceSlug, unread);
+    this.refreshBadge();
+    this.accountsChanged();
   }
 
-  notify(notification: DesktopNotification): void {
-    this.notifier.show(notification);
+  /** A native notification; a click brings the account it came from to the front. */
+  notify(tab: Tab, notification: DesktopNotification): void {
+    if (!settings().get("notifications")) return;
+    const account = this.accountOf(tab);
+    if (!account) return;
+    // Accounts are told apart in the gate and in the tray: the same DM tag can exist in both.
+    const multiple = this.accounts.length > 1;
+    this.notifier.show(
+      {
+        ...notification,
+        tag: `${account.id}:${notification.tag}`,
+        title:
+          multiple && account.user
+            ? `${notification.title} · ${account.server.host}`
+            : notification.title,
+      },
+      account.id,
+    );
   }
 
   /** A notification was clicked: the tab already there, else the active tab goes there. */
-  private openFromNotification(path: string) {
+  private openFromNotification(path: string, accountId?: string) {
     this.show();
+    if (accountId && accountId !== this.current?.id) this.switchAccount(accountId);
     const existing = this.tabs.find((t) => t.path === path);
     if (existing) {
       this.activate(existing.id);
@@ -1011,6 +1509,11 @@ export class MainWindow implements TabHost {
   /** A link from outside: Raycast, Shortcuts, a notification, the browser. See parseDeepLink. */
   openExternalLink(link: string): void {
     this.show();
+    // A link on one of the other accounts' servers opens in that account.
+    const linked = /^https?:/i.test(link)
+      ? this.accounts.find((a) => !a.expired && link.startsWith(a.server.url))
+      : undefined;
+    if (linked && linked !== this.current && this.phase === "app") this.switchAccount(linked.id);
     const target = parseDeepLink(link, this.origin());
     if (target.kind === "show") return;
     // Not signed in yet: it happens once we are.
@@ -1051,12 +1554,7 @@ export class MainWindow implements TabHost {
   }
 
   private persistTabs() {
-    if (this.phase !== "app") return;
-    settings().set(
-      "tabs",
-      this.tabs.map((t) => ({ id: t.id, path: t.path, title: t.title, icon: t.icon })),
-    );
-    settings().set("activeTabId", this.activeId);
+    this.saveAccounts();
   }
 
   private saveBounds() {
@@ -1070,7 +1568,7 @@ export class MainWindow implements TabHost {
 
   /** Before quitting: a last picture of the tab on screen, and everything saved. */
   async prepareToQuit(): Promise<void> {
-    this.persistTabs();
+    this.saveAccounts();
     await Promise.race([
       this.active()?.capture() ?? Promise.resolve(),
       new Promise((resolve) => setTimeout(resolve, 600)),
@@ -1096,9 +1594,12 @@ export class MainWindow implements TabHost {
       fullscreen: this.win.isFullScreen(),
       focused: this.win.isFocused(),
       theme: this.currentTheme,
-      server: settings().get("server"),
+      server: this.currentServer(),
       recentServers: settings().get("recentServers"),
-      user: this.user,
+      user: this.current?.user ?? null,
+      accounts: this.accountList(),
+      activeAccountId: this.current?.id ?? null,
+      adding: !!this.current && !!this.pending,
       tabs: this.tabs.map((t) => t.toChrome()),
       activeTabId: this.activeId,
       canGoBack: active?.canGoBack ?? false,
@@ -1130,8 +1631,63 @@ export class MainWindow implements TabHost {
       const state = this.state();
       this.win.webContents.send(CHROME_CHANNELS.state, state);
       sendToUpdateCard(state);
+      this.pushSettings();
       const active = this.active();
       this.win.setTitle(this.phase === "app" && active ? `${active.title} – Easel` : "Easel");
     });
+  }
+
+  // ----- Desktop's own settings, for the web app's settings window --------------------------
+
+  settingsInfo(): DesktopSettingsInfo {
+    const launchAtLoginSupported = app.isPackaged && process.platform !== "linux";
+    return {
+      runInBackground: settings().get("runInBackground"),
+      launchAtLogin: launchAtLoginSupported ? app.getLoginItemSettings().openAtLogin : false,
+      spotlight: settings().get("spotlight"),
+      unreadBadge: settings().get("unreadBadge"),
+      notifications: settings().get("notifications"),
+      keepAccountsReady: settings().get("keepAccountsReady"),
+      zoom: settings().get("zoom"),
+      spotlightSupported: spotlightSupported(),
+      launchAtLoginSupported,
+      accounts: this.accountList(),
+      activeAccountId: this.current?.id ?? null,
+    };
+  }
+
+  applySettings(patch: Partial<DesktopSettings>): DesktopSettingsInfo {
+    if (typeof patch.runInBackground === "boolean")
+      settings().set("runInBackground", patch.runInBackground);
+    if (typeof patch.launchAtLogin === "boolean" && app.isPackaged && process.platform !== "linux")
+      app.setLoginItemSettings({ openAtLogin: patch.launchAtLogin });
+    if (typeof patch.spotlight === "boolean") this.spotlight.setEnabled(patch.spotlight);
+    if (typeof patch.unreadBadge === "boolean") {
+      settings().set("unreadBadge", patch.unreadBadge);
+      this.refreshBadge();
+    }
+    if (typeof patch.notifications === "boolean")
+      settings().set("notifications", patch.notifications);
+    if (typeof patch.keepAccountsReady === "boolean")
+      this.keepAccountsReady(patch.keepAccountsReady);
+    if (typeof patch.zoom === "number" && Number.isFinite(patch.zoom))
+      this.setZoomLevel(patch.zoom);
+    this.settingsChanged();
+    return this.settingsInfo();
+  }
+
+  /** Something the Desktop settings show changed: the menu and every open settings page follow. */
+  private settingsChanged(): void {
+    this.menuStale?.();
+    this.pushSettings();
+  }
+
+  private pushSettings(): void {
+    const info = this.settingsInfo();
+    const sent = JSON.stringify(info);
+    if (sent === this.lastSettingsSent) return;
+    this.lastSettingsSent = sent;
+    for (const account of this.accounts)
+      for (const tab of account.tabs) tab.contents?.send(WEB_CHANNELS.settingsChanged, info);
   }
 }
