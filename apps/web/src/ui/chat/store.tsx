@@ -41,7 +41,7 @@ const loadDnd = (): Promise<void> => {
  * rooms this person is in, with unread counts, and a directory of people and agents.
  *
  * Unread counts stay fresh without polling: while presence shows someone else online in the
- * workspace, one SSE stream (`/api/chat/stream`, the workspace's `ChatHub` object) says when a
+ * workspace, one hibernatable WebSocket (`/ws/chat-unread`, the workspace's `ChatHub` object) says when a
  * room has something new. Alone in the workspace there is nobody to write, so there is no
  * stream at all. A browser that can't hold sockets has no presence either, so it refreshes the
  * list when the tab comes back into view and once a minute while it's visible.
@@ -88,6 +88,8 @@ export const useChat = (): ChatStore => {
 export const useOptionalChat = () => useContext(Ctx);
 
 const SSE_LINGER_MS = 20_000;
+/** The runtime answers this itself; it keeps proxies from closing an idle socket. */
+const STREAM_PING_MS = 30_000;
 /** Fired for the room on screen when the unread stream says it has something new. */
 export const CHAT_NEWS_EVENT = "easel:chat-news";
 const BLOCKED_REFRESH_MS = 60_000;
@@ -249,6 +251,8 @@ export function ChatProvider({ children }: { children: React.ReactNode }) {
     [presence, user.id],
   );
   const [streamWanted, setStreamWanted] = useState(false);
+  const blockedRef = useRef(false);
+  blockedRef.current = wsBlocked();
   useEffect(() => {
     if (othersOnline) {
       setStreamWanted(true);
@@ -304,23 +308,57 @@ export function ChatProvider({ children }: { children: React.ReactNode }) {
     });
   };
 
+  // A hibernatable WebSocket (chat-hub.ts): kept alive with a bare "ping" the runtime answers
+  // itself, so an idle stream costs the Durable Object nothing.
   useEffect(() => {
-    if (!enabled || !streamWanted || typeof EventSource === "undefined") return;
-    const source = new EventSource(`/api/chat/stream?ws=${encodeURIComponent(workspace.id)}`);
+    if (!enabled || !streamWanted || typeof WebSocket === "undefined" || blockedRef.current) return;
+    let closed = false;
+    let retry = 0;
     let opened = false;
-    source.onopen = () => {
-      // A reconnect may have missed news: look again.
-      if (opened) void refresh();
-      opened = true;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let ping: ReturnType<typeof setInterval> | undefined;
+    let socket: WebSocket | null = null;
+
+    const connect = () => {
+      if (closed) return;
+      const protocol = location.protocol === "https:" ? "wss:" : "ws:";
+      const current = new WebSocket(
+        `${protocol}//${location.host}/ws/chat-unread?ws=${encodeURIComponent(workspace.id)}`,
+      );
+      socket = current;
+      current.onopen = () => {
+        retry = 0;
+        // A reconnect may have missed news: look again.
+        if (opened) void refresh();
+        opened = true;
+        clearInterval(ping);
+        ping = setInterval(
+          () => current.readyState === WebSocket.OPEN && current.send("ping"),
+          STREAM_PING_MS,
+        );
+      };
+      current.onmessage = (message) => {
+        if (message.data === "pong") return;
+        try {
+          onHub.current(JSON.parse(message.data as string) as ChatHubEvent);
+        } catch {}
+      };
+      current.onclose = () => {
+        clearInterval(ping);
+        if (closed) return;
+        timer = setTimeout(connect, Math.min(30_000, 1_000 * 2 ** retry++));
+      };
     };
-    source.onmessage = (message) => {
-      try {
-        onHub.current(JSON.parse(message.data) as ChatHubEvent);
-      } catch {}
-    };
+
     // The list may have moved while there was no stream.
     void refresh();
-    return () => source.close();
+    connect();
+    return () => {
+      closed = true;
+      clearTimeout(timer);
+      clearInterval(ping);
+      socket?.close();
+    };
   }, [enabled, streamWanted, workspace.id, refresh]);
 
   // Without sockets there is no presence and so no stream: look again on focus, and now and

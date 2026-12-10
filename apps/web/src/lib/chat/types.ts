@@ -111,7 +111,7 @@ export type ChatSearchHit = {
 
 /**
  * Live events. Over a room's socket (`ChatRoom` object) everything about the room; over the
- * workspace's unread stream (`ChatHub`, SSE) only "something new in room X" for its members.
+ * workspace's unread stream (`ChatHub`, WebSocket) only "something new in room X" for its members.
  */
 export type ChatRoomEvent =
   | ({ t: "message"; message: ChatMessage } & Partial<ChatDirectory>)

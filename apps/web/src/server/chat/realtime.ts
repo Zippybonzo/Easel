@@ -11,7 +11,7 @@ import { all } from "../db/client";
  *   in the same room (workspace presence says so), and it records itself in `room_occupancy`
  *   (`chat:<roomId>`) while it has sockets. A write reads that row through a short isolate cache
  *   and publishes only when it is there, so a room with one reader never wakes anything.
- * - The workspace's `ChatHub` object holds the unread streams (SSE). Browsers only open one when
+ * - The workspace's `ChatHub` object holds the unread streams (hibernatable WebSockets). Browsers only open one when
  *   presence shows at least one other person online, and the hub records each member with a
  *   stream in `chat_live`. A write tells only members in that list, and nobody at all when fewer
  *   than two people are live.
@@ -135,22 +135,6 @@ export async function kickFromRoom(roomId: string, userIds: string[]): Promise<v
   } catch (e) {
     console.error("chat room kick failed", roomId, (e as Error)?.message);
   }
-}
-
-/** Opens a member's unread stream (the SSE response). Null when the hub isn't deployed. */
-export function openUnreadStream(
-  workspaceId: string,
-  userId: string,
-  signal: AbortSignal,
-): Promise<Response> | null {
-  const stub = chatHubStub(workspaceId);
-  if (!stub) return null;
-  return stub.fetch(
-    new Request(`https://chat-hub/stream?ws=${workspaceId}`, {
-      signal,
-      headers: { "x-easel-user": userId },
-    }),
-  );
 }
 
 /** Runs after the response, so a slow relay never holds up a send. */

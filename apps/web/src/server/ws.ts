@@ -3,7 +3,7 @@ import { SESSION_COOKIE } from "./auth/constants";
 import { type SessionUser, readSession, toSessionUser } from "./auth/session";
 import { type EaselEnv, env, runWithEnv } from "./cf";
 import { admitChatRoom } from "./chat/access";
-import { chatRoomStub } from "./chat/realtime";
+import { chatHubStub, chatRoomStub } from "./chat/realtime";
 import { admitRoom } from "./collab/rooms";
 import { db, first } from "./db/client";
 import { workspaceOfPage } from "./db/queries/lookup";
@@ -113,6 +113,19 @@ async function upgrade(request: Request): Promise<Response> {
     const home = await mailHome(user.id);
     const socket = home ? openMailSocket(home.workspaceId, user.id, headers) : null;
     return socket ?? new Response("Not found", { status: 404 });
+  }
+
+  if (url.pathname === "/ws/chat-unread") {
+    // Easel Chat's unread stream for a member: "something new in a room" (chat-hub.ts).
+    if (!user) return new Response("Unauthorized", { status: 401 });
+    const workspaceId = url.searchParams.get("ws") ?? "";
+    const access = await activeRoleIn(user, workspaceId);
+    if (!access || access.role === "guest") return new Response("Not found", { status: 404 });
+    headers.set("x-easel-user", user.id);
+    const stub = chatHubStub(workspaceId);
+    return stub
+      ? stub.fetch(`https://chat-hub/ws?ws=${encodeURIComponent(workspaceId)}`, { headers })
+      : new Response("Not found", { status: 404 });
   }
 
   if (url.pathname.startsWith("/ws/chat/")) {

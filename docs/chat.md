@@ -143,7 +143,7 @@ hibernating WebSockets.
 
 **Unreads: `ChatHub` Durable Object** (`src/server/durable-objects/chat-hub.ts`), one per workspace.
 
-- One SSE stream per browser (`/api/chat/stream`), opened only while presence shows **at least
+- One hibernatable WebSocket per browser (`/ws/chat-unread`), opened only while presence shows **at least
   one other person online in the workspace**. Alone, there's nobody to write to you, so there's
   no stream at all.
 - The hub keeps `chat_live` (who has a stream). A write tells only the room's members who are in
@@ -290,7 +290,6 @@ All under `/api/chat`, all workspace-scoped (`requireChat`, `src/server/chat/con
 | `search`                                        | GET `q, scope, kind, room, from, after, before, sort, limit, offset` |
 | `browse`, `agents`, `people`                    | GET                |
 | `gifs`, `gifs/media`                            | GET                |
-| `stream`                                        | GET (SSE)          |
 
 The room socket is `/ws/chat/<roomId>` in the Worker (`src/server/ws.ts`), checked with
 `admitChatRoom` before it reaches the object.

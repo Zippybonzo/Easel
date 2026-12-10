@@ -2,100 +2,105 @@ import { DurableObject } from "cloudflare:workers";
 import type { EaselEnv } from "../cf";
 
 /**
- * One object per workspace (`ws:<workspaceId>`) that holds members' unread streams as
- * server-sent events. A browser opens one only while presence shows somebody else online in
- * the workspace, so a workspace with one person in it never wakes this. Each member with a
- * stream is listed in `chat_live`, and a writer reads that list (cached) to decide whether
- * there is anyone to tell at all. Memory only: a tab that reconnects refetches its room list.
+ * One object per workspace (`ws:<workspaceId>`) that holds members' unread streams. A browser
+ * opens one only while presence shows somebody else online in the workspace, so a workspace
+ * with one person in it never wakes this. Each member with a socket is listed in `chat_live`,
+ * and a writer reads that list (cached) to decide whether there is anyone to tell at all.
+ *
+ * Built to be asleep almost all the time, like `MailStream`: tabs connect with hibernatable
+ * WebSockets and keep them open with a bare "ping" the runtime answers itself, so an idle stream
+ * costs no duration. There are no timers, alarms or open response streams here, so once a handler
+ * returns the object can hibernate; who is connected lives in each socket's attachment, which
+ * survives it. A tab that reconnects refetches its room list.
  */
-// Under the ~100s idle limit proxies enforce, and half as many wakeups as 25s was.
-const HEARTBEAT_MS = 45_000;
-
+type Attachment = { userId: string; workspaceId: string };
 type Delivery = { users: string[]; event: unknown };
 
 export class ChatHub extends DurableObject<EaselEnv> {
-  private streams = new Map<WritableStreamDefaultWriter<Uint8Array>, string>();
-  private beat: ReturnType<typeof setInterval> | null = null;
-  private encoder = new TextEncoder();
-  private workspaceId: string | null = null;
+  constructor(ctx: DurableObjectState, env: EaselEnv) {
+    super(ctx, env);
+    // Keepalives are answered by the runtime, so open tabs never wake a hibernating object.
+    this.ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair("ping", "pong"));
+  }
 
   override async fetch(request: Request): Promise<Response> {
     const url = new URL(request.url);
     if (url.pathname === "/publish" && request.method === "POST") {
       const { deliveries } = (await request.json()) as { deliveries?: Delivery[] };
       const workspaceId = url.searchParams.get("ws");
+      const sockets = this.members();
       let delivered = 0;
       const missing = new Set<string>();
       for (const d of deliveries ?? []) {
-        const frame = this.encoder.encode(`data: ${JSON.stringify(d.event)}\n\n`);
+        const frame = JSON.stringify(d.event);
         const users = new Set(d.users);
-        for (const [writer, userId] of this.streams)
-          if (users.has(userId)) {
-            writer.write(frame).catch(() => this.drop(writer));
-            delivered++;
-          }
-        for (const id of users) if (!this.online(id)) missing.add(id);
+        for (const [socket, a] of sockets)
+          if (users.has(a.userId))
+            try {
+              socket.send(frame);
+              delivered++;
+            } catch {}
+        for (const id of users)
+          if (![...sockets.values()].some((a) => a.userId === id)) missing.add(id);
       }
-      // Rows for streams this object no longer holds (it was restarted): clear them.
+      // Rows for members this object holds no socket for (it was restarted, or a socket went
+      // away without a close): clear them.
       if (missing.size && workspaceId) await this.clearLive(workspaceId, [...missing]);
       return Response.json({ delivered });
     }
 
-    if (url.pathname !== "/stream") return new Response("Not found", { status: 404 });
-    // Only the Worker gets here, after checking membership (app/api/chat/stream).
+    if (request.headers.get("upgrade") !== "websocket")
+      return new Response("Expected WebSocket", { status: 426 });
+    // Only the Worker gets here, after checking membership (src/server/ws.ts).
     const userId = request.headers.get("x-easel-user") ?? "";
     const workspaceId = url.searchParams.get("ws") ?? "";
     if (!userId || !workspaceId) return new Response("Bad request", { status: 400 });
-    this.workspaceId = workspaceId;
 
-    const { readable, writable } = new TransformStream<Uint8Array, Uint8Array>();
-    const writer = writable.getWriter();
-    const firstForUser = !this.online(userId);
-    this.streams.set(writer, userId);
-    request.signal.addEventListener("abort", () => this.drop(writer));
-    writer
-      .write(this.encoder.encode("retry: 5000\n: connected\n\n"))
-      .catch(() => this.drop(writer));
-    this.beat ??= setInterval(() => this.heartbeat(), HEARTBEAT_MS);
-    if (firstForUser)
-      await this.env.DB.prepare(
-        "INSERT OR REPLACE INTO chat_live (workspace_id, user_id, since) VALUES (?, ?, ?)",
-      )
-        .bind(workspaceId, userId, new Date().toISOString())
-        .run()
-        .catch((e: unknown) => console.error("chat_live could not be recorded", e));
-
-    return new Response(readable, {
-      headers: {
-        "content-type": "text/event-stream; charset=utf-8",
-        "cache-control": "no-cache, no-transform",
-        "x-accel-buffering": "no",
-      },
-    });
+    const firstForUser = ![...this.members().values()].some((a) => a.userId === userId);
+    const pair = new WebSocketPair();
+    const [client, server] = [pair[0], pair[1]];
+    this.ctx.acceptWebSocket(server);
+    server.serializeAttachment({ userId, workspaceId } satisfies Attachment);
+    if (firstForUser) await this.markLive(workspaceId, userId);
+    return new Response(null, { status: 101, webSocket: client });
   }
 
-  private online(userId: string): boolean {
-    for (const id of this.streams.values()) if (id === userId) return true;
-    return false;
+  // Tabs only ever send "ping", which the auto-response answers without calling this.
+  override async webSocketMessage(): Promise<void> {}
+
+  override async webSocketClose(ws: WebSocket): Promise<void> {
+    await this.left(ws);
   }
 
-  private drop(writer: WritableStreamDefaultWriter<Uint8Array>): void {
-    const userId = this.streams.get(writer);
-    if (userId === undefined) return;
-    this.streams.delete(writer);
-    writer.close().catch(() => {});
-    if (!this.streams.size && this.beat) {
-      clearInterval(this.beat);
-      this.beat = null;
+  override async webSocketError(ws: WebSocket): Promise<void> {
+    await this.left(ws);
+  }
+
+  private members(exclude?: WebSocket): Map<WebSocket, Attachment> {
+    const out = new Map<WebSocket, Attachment>();
+    for (const socket of this.ctx.getWebSockets()) {
+      if (socket === exclude) continue;
+      const a = socket.deserializeAttachment() as Attachment | null;
+      if (a?.userId) out.set(socket, a);
     }
-    if (!this.online(userId) && this.workspaceId)
-      this.ctx.waitUntil(this.clearLive(this.workspaceId, [userId]));
+    return out;
   }
 
-  private heartbeat(): void {
-    const bytes = this.encoder.encode(": ♥\n\n");
-    for (const writer of [...this.streams.keys()])
-      writer.write(bytes).catch(() => this.drop(writer));
+  /** The member's last socket closed: they are no longer live. */
+  private async left(ws: WebSocket): Promise<void> {
+    const a = ws.deserializeAttachment() as Attachment | null;
+    if (!a?.userId) return;
+    const stillHere = [...this.members(ws).values()].some((m) => m.userId === a.userId);
+    if (!stillHere) await this.clearLive(a.workspaceId, [a.userId]);
+  }
+
+  private async markLive(workspaceId: string, userId: string): Promise<void> {
+    await this.env.DB.prepare(
+      "INSERT OR REPLACE INTO chat_live (workspace_id, user_id, since) VALUES (?, ?, ?)",
+    )
+      .bind(workspaceId, userId, new Date().toISOString())
+      .run()
+      .catch((e: unknown) => console.error("chat_live could not be recorded", e));
   }
 
   private async clearLive(workspaceId: string, userIds: string[]): Promise<void> {

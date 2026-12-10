@@ -1269,7 +1269,7 @@ describe("PageDocument snapshot debounce", () => {
       expect(i.dirty).toBe(true);
       expect(await state.storage.getAlarm()).not.toBeNull();
       i.lastEditAt = Date.now();
-      i.dirtySince = Date.now() - 11_000;
+      i.dirtySince = Date.now() - 21_000;
     });
     expect(await runDurableObjectAlarm(stubFor(pageId))).toBe(true);
     expect((await documentRow(pageId))?.plain_text).toContain("typed once");

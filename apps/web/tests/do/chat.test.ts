@@ -112,22 +112,14 @@ describe("ChatRoom", () => {
 const hub = (ws: string) => env.CHAT_HUB.get(env.CHAT_HUB.idFromName(`ws:${ws}`));
 
 async function stream(ws: string, userId: string) {
-  const controller = new AbortController();
-  const res = await hub(ws).fetch(`https://chat-hub/stream?ws=${ws}`, {
-    headers: { "x-easel-user": userId },
-    signal: controller.signal,
+  const res = await hub(ws).fetch(`https://chat-hub/ws?ws=${ws}`, {
+    headers: { upgrade: "websocket", "x-easel-user": userId },
   });
-  const reader = res.body!.getReader();
-  const decoder = new TextDecoder();
-  let text = "";
-  void (async () => {
-    for (;;) {
-      const { value, done } = await reader.read().catch(() => ({ value: undefined, done: true }));
-      if (done) return;
-      text += decoder.decode(value);
-    }
-  })();
-  return { res, read: () => text, close: () => controller.abort() };
+  const socket = res.webSocket!;
+  socket.accept();
+  const inbox: Record<string, unknown>[] = [];
+  socket.addEventListener("message", (e: MessageEvent) => inbox.push(JSON.parse(e.data as string)));
+  return { res, inbox, close: () => socket.close(1000) };
 }
 
 const live = async (ws: string) =>
@@ -141,17 +133,38 @@ describe("ChatHub", () => {
   it("sends each person only their own unread news, and lists who is live", async () => {
     const mine = await stream("w1", "u1");
     const theirs = await stream("w1", "u2");
-    expect(mine.res.headers.get("content-type")).toContain("text/event-stream");
+    expect(mine.res.status).toBe(101);
     await until(async () => (await live("w1")).length === 2);
     const res = await hub("w1").fetch("https://chat-hub/publish?ws=w1", {
       method: "POST",
       body: JSON.stringify({ deliveries: [{ users: ["u1"], event: { roomId: "r", seq: 3 } }] }),
     });
     expect(await res.json()).toEqual({ delivered: 1 });
-    await until(() => mine.read().includes('"seq":3'));
-    expect(theirs.read()).not.toContain('"seq":3');
+    await until(() => mine.inbox.some((m) => m.seq === 3));
+    expect(theirs.inbox).toEqual([]);
     mine.close();
+    await until(async () => (await live("w1")).join() === "u2");
     theirs.close();
+    await until(async () => (await live("w1")).length === 0);
+  });
+
+  it("keeps a member live until their last socket closes", async () => {
+    const one = await stream("w3", "u1");
+    const two = await stream("w3", "u1");
+    await until(async () => (await live("w3")).length === 1);
+    one.close();
+    await new Promise((r) => setTimeout(r, 100));
+    expect(await live("w3")).toEqual(["u1"]);
+    two.close();
+    await until(async () => (await live("w3")).length === 0);
+  });
+
+  it("refuses a plain request and an upgrade without a person", async () => {
+    expect((await hub("w4").fetch("https://chat-hub/ws?ws=w4")).status).toBe(426);
+    const res = await hub("w4").fetch("https://chat-hub/ws?ws=w4", {
+      headers: { upgrade: "websocket" },
+    });
+    expect(res.status).toBe(400);
   });
 
   it("clears live rows for people it no longer holds a stream for", async () => {
