@@ -2,6 +2,7 @@ import handler from "../.open-next/worker.js";
 import { type EaselEnv, runWithEnv } from "../src/server/cf";
 import { handleCollab, isCollabRoute } from "../src/server/collab/http-sync";
 import { runScheduled } from "../src/server/cron";
+import { handleDesktop, isDesktopRoute } from "../src/server/desktop/http";
 import { AgentRun as AgentRunDO } from "../src/server/durable-objects/agent-run";
 import { ChatHub as ChatHubDO } from "../src/server/durable-objects/chat-hub";
 import { ChatRoom as ChatRoomDO } from "../src/server/durable-objects/chat-room";
@@ -19,6 +20,8 @@ function serve(request: Request, env: EaselEnv, ctx: ExecutionContext): Promise<
   if (isWebSocketRoute(url)) return handleWebSocket(request, env, ctx);
   // The HTTP fallback for collaboration (and its socket probe), kept out of Next.js.
   if (isCollabRoute(url)) return handleCollab(request, env, ctx);
+  // Easel Desktop's installers and update feed, streamed from R2 without Next.js.
+  if (isDesktopRoute(url)) return handleDesktop(request, env);
   return handler.fetch(request as never, env as never, ctx) as Promise<Response>;
 }
 

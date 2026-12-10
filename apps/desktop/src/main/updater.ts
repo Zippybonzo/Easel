@@ -1,29 +1,34 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { feedNotesFor } from "@easel/desktop-bridge/releases";
 import { net, type BrowserWindow, type MessageBoxOptions, app, dialog, shell } from "electron";
 import { autoUpdater } from "electron-updater";
 import type { UpdateState } from "../shared/ipc";
 import { settings } from "./store";
 import {
-  LATEST_RELEASE_API,
-  RELEASES_URL,
+  RELEASE_SERVER,
   UPDATE_CHECK_EVERY_MS,
   UPDATE_FIRST_CHECK_MS,
   type UpdateMode,
+  downloadPageUrl,
+  feedUrl,
   isNewer,
-  releaseNotesFrom,
+  releaseFeedUrl,
   releasePageUrl,
+  releaseServer,
   unsignedMacFrom,
   updateMode,
 } from "./update-mode";
 
 /**
- * Automatic updates from the latest GitHub release (electron-builder's generic provider, see
- * electron-builder.yml). Checks shortly after launch, every few hours, and on "Check for
- * Updates…". Errors are logged; only a check the person asked for says anything about them.
+ * Automatic updates from Easel's release server (update-mode.ts RELEASE_SERVER), whose Worker
+ * serves electron-builder's generic feed out of R2. Checks shortly after launch, every few
+ * hours, and on "Check for Updates…". Errors are logged; only a check the person asked for says
+ * anything about them.
  *
- * The title bar hears about progress (throttled), the release's notes (fetched from GitHub, and
- * empty when that fails), and once after an update, that the app has just been updated.
+ * The title bar hears about progress (throttled), the release's notes (from the server's
+ * /desktop/release.json, and empty when that fails), and once after an update, that the app
+ * has just been updated.
  */
 
 type Hooks = {
@@ -39,6 +44,7 @@ const NOTES_TIMEOUT_MS = 5000;
 
 let hooks: Hooks | null = null;
 let mode: UpdateMode = "off";
+let server = RELEASE_SERVER;
 let state: UpdateState = { kind: "idle" };
 let justUpdated: { version: string } | null = null;
 let lastProgressAt = 0;
@@ -97,6 +103,15 @@ export function startUpdates(next: Hooks): void {
   });
   if (mode === "off") return;
 
+  server = releaseServer(process.env);
+  // Set here rather than read from the packaged app-update.yml, so the server is decided in one
+  // place. One range per request: the Worker streams single ranges straight out of R2, and
+  // electron-updater's differential download falls back to a full one if ranges ever fail.
+  autoUpdater.setFeedURL({
+    provider: "generic",
+    url: feedUrl(server),
+    useMultipleRangeRequest: false,
+  });
   autoUpdater.logger = console;
   autoUpdater.autoDownload = mode === "install";
   autoUpdater.autoInstallOnAppQuit = mode === "install";
@@ -112,12 +127,12 @@ export function startUpdates(next: Hooks): void {
           type: "info",
           message: `Easel ${version} is available`,
           detail:
-            "This build can't install updates itself. Download the new version from the release page.",
+            "This build can't install updates itself. Download the new version from Easel's download page.",
           buttons: ["Download", "Later"],
           defaultId: 0,
           cancelId: 1,
         }).then((response) => {
-          if (response === 0) void shell.openExternal(releasePageUrl(version) ?? RELEASES_URL);
+          if (response === 0) void shell.openExternal(downloadPageUrl(server));
         });
       }
       return;
@@ -238,15 +253,15 @@ export function installUpdate(): void {
   }
 }
 
-/** "Download" for builds that can't install updates themselves: the release page. */
+/** "Download" for builds that can't install updates themselves: Easel's download page. */
 export function downloadUpdate(): void {
   if (mode !== "notify" || state.kind !== "available") return;
-  void shell.openExternal(releasePageUrl(state.version) ?? RELEASES_URL);
+  void shell.openExternal(downloadPageUrl(server));
 }
 
-/** The release page for a version the title bar was given (validated; anything else is ignored). */
+/** What's new in a version the title bar was given (validated; anything else is ignored). */
 export function openRelease(version: string): void {
-  const url = releasePageUrl(version);
+  const url = releasePageUrl(server, version);
   if (url) void shell.openExternal(url);
 }
 
@@ -264,12 +279,12 @@ async function loadNotes(version: string): Promise<void> {
 
 async function fetchNotes(version: string): Promise<string[]> {
   try {
-    const response = await net.fetch(LATEST_RELEASE_API, {
-      headers: { accept: "application/vnd.github+json", "user-agent": "Easel-Desktop" },
+    const response = await net.fetch(releaseFeedUrl(server), {
+      headers: { accept: "application/json" },
       signal: AbortSignal.timeout(NOTES_TIMEOUT_MS),
     });
     if (!response.ok) return [];
-    return releaseNotesFrom(await response.json(), version);
+    return feedNotesFor(await response.json(), version);
   } catch {
     return [];
   }

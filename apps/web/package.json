@@ -28,7 +28,8 @@
     "ai:mock": "tsx scripts/mock-openrouter.ts",
     "docs:api": "tsx scripts/build-openapi.ts",
     "admin:set-password": "tsx scripts/set-password.ts",
-    "user:add": "tsx scripts/add-user.ts"
+    "user:add": "tsx scripts/add-user.ts",
+    "desktop:publish": "tsx scripts/publish-desktop-release.ts"
   },
   "dependencies": {
     "@blocknote/code-block": "0.39.2",

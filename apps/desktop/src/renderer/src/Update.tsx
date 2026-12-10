@@ -6,7 +6,7 @@ import { api } from "./state";
  * Everything the title bar says about updates, and the update card that opens from it:
  *
  * - downloading: a quiet circle with a sparkle and a thin progress ring. No words.
- * - ready (or available, on builds that download from the release page): a pill with a single
+ * - ready (or available, on builds that download from the download page): a pill with a single
  *   shimmer as it arrives. Clicking it opens the card: what's new, and Restart now or Later.
  * - just updated: "Updated to <version>" for a few seconds after the first launch of a new
  *   version. Hovering keeps it; clicking opens the release notes.

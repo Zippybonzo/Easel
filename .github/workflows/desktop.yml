@@ -2,9 +2,12 @@ name: Desktop app
 
 # Builds Easel Desktop for macOS, Windows and Linux. It runs only when the desktop app, the
 # bridge it shares with the web app, or this file changes (a tag push always runs). Every run
-# uploads the installers, their update metadata and blockmaps as workflow artifacts; pushing a
+# uploads the installers, their update metadata and blockmaps as workflow artifacts. Pushing a
 # `desktop-v*` tag (say desktop-v0.2.0, matching apps/desktop/package.json's version) also
-# publishes them as a GitHub release, which installed copies update from.
+# publishes them: as a GitHub release (which copies from 0.1.0 still update from), then to
+# Easel's servers, R2 behind the Worker, which the download page and newer copies use
+# (apps/web/src/server/desktop). That step needs the production environment's
+# CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID, the same ones the web deploy uses.
 #
 # Signing is optional and switches on when the secrets exist:
 #   macOS:   CSC_LINK + CSC_KEY_PASSWORD (Developer ID .p12, base64), and for notarising
@@ -148,3 +151,52 @@ jobs:
           name: Easel Desktop ${{ github.ref_name }}
           generate_release_notes: true
           files: dist/**/*
+
+  publish:
+    name: Publish to Easel's servers
+    if: startsWith(github.ref, 'refs/tags/desktop-v')
+    needs: release
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment:
+      name: production
+    permissions:
+      contents: read
+    env:
+      ELECTRON_SKIP_BINARY_DOWNLOAD: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Install
+        run: pnpm install --frozen-lockfile --filter @easel/web...
+
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+
+      # The notes GitHub generated for the release, shown on the download page and in the
+      # app's update card.
+      - name: Release notes
+        run: gh api "repos/${{ github.repository }}/releases/tags/${{ github.ref_name }}" --jq .body > notes.md
+        env:
+          GH_TOKEN: ${{ github.token }}
+
+      - name: Upload to R2
+        shell: bash
+        run: |
+          FLAGS=()
+          # Without a Developer ID certificate the Mac builds were signed ad hoc, so the
+          # download page explains macOS's "Open Anyway".
+          if [ "$HAS_MAC_CERT" != "true" ]; then FLAGS+=(--unsigned-mac); fi
+          pnpm desktop:publish --dir "$GITHUB_WORKSPACE/dist" --notes "$GITHUB_WORKSPACE/notes.md" \
+            --version "${GITHUB_REF_NAME#desktop-v}" "${FLAGS[@]}"
+        env:
+          HAS_MAC_CERT: ${{ secrets.CSC_LINK != '' }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}

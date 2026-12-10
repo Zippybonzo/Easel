@@ -326,6 +326,7 @@ const NAV = [
   { href: "#mail", label: "Mail" },
   { href: "#ai", label: "AI" },
   { href: "#self-hosting", label: "Self-hosting" },
+  { href: "/download", label: "Download" },
 ];
 
 /** A colour's tint and ink for an icon's square. Purple is AI's alone, so it is spelled "ai". */

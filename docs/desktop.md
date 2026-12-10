@@ -150,8 +150,9 @@ Installers land in `apps/desktop/release/<version>/`: DMG and ZIP (arm64, x64) o
 
 `.github/workflows/desktop.yml` builds all three on GitHub's runners whenever the desktop app
 changes and uploads them as artifacts. Push a tag named `desktop-v<version>` (matching
-`apps/desktop/package.json`) to publish them as a GitHub release. Builds are unsigned unless
-these secrets exist:
+`apps/desktop/package.json`) to publish them: first as a GitHub release, then to Easel's servers
+(see [Downloads and the release server](#downloads-and-the-release-server)). Builds are unsigned
+unless these secrets exist:
 
 | Secret | For |
 |---|---|
@@ -164,10 +165,42 @@ signature at all, and calls it "damaged"). macOS still doesn't know who made the
 time you open one, choose **Open Anyway** under System Settings → Privacy & Security, or clear the
 download flag with `xattr -dr com.apple.quarantine /Applications/Easel.app`.
 
+### Downloads and the release server
+
+Releases live on Easel's own servers, not GitHub. The Worker serves them out of R2
+(`apps/web/src/server/desktop`), before Next.js, so the big files stream straight from the
+bucket:
+
+| Path | What it is |
+|---|---|
+| `/download` | The download page. It picks the build for the computer you're on (Apple silicon or Intel, Arm or x64), redraws the window in its drawing to match, and walks you through the install once the download starts |
+| `/desktop/release.json` | The newest release: version, notes and every installer with its size and SHA-256 |
+| `/desktop/update/<file>` | electron-updater's feed (`latest*.yml`), blockmaps, installers and update zips. Single byte ranges are honoured, so updates download only what changed |
+| `/desktop/latest/<target>` | A redirect to the newest installer: `mac`, `mac-x64`, `windows`, `windows-arm64`, `linux`, `linux-arm64`, `linux-deb`, `linux-deb-arm64` |
+
+In R2 (the `FILES` bucket), `desktop/files/` holds every file ever published (their names carry
+the version, so they never change, and older blockmaps stay for differential updates),
+`desktop/latest/` holds the newest feed and `release.json`, and `desktop/releases/<version>/`
+keeps each release's `release.json`.
+
+The release job runs `pnpm desktop:publish --dir <folder> --notes <notes.md>`
+(`apps/web/scripts/publish-desktop-release.ts`). It checks every file the feed names is there,
+uploads the files, then the feed and `release.json` last, so a release goes live in one step. It
+needs the production environment's `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`. You can run
+it by hand with wrangler logged in (`--dir` is relative to `apps/web`, so pass an absolute path;
+`--dry-run` lists what it would upload, `--local` writes to the local bucket for `pnpm dev`).
+
+A self-hosted server with no release in its own bucket sends `/desktop/…` and its download page to
+Easel's release server instead (`DESKTOP_RELEASE_SERVER`, `https://easel.zippee.me` by default;
+`off` for none), so `/download` works everywhere. `next dev` doesn't run the Worker, so locally
+the page renders but its links 404.
+
 ### Updates
 
-The app updates itself from the newest GitHub release (`src/main/updater.ts`, using
-`electron-updater`). It checks 10 seconds after launch, every four hours, and when you choose
+The app updates itself from Easel's release server (`src/main/updater.ts`, using
+`electron-updater`'s generic provider pointed at `https://easel.zippee.me/desktop/update`). It
+always uses that server, whichever Easel you sign in to, so a server you only use can never hand
+you a different app. It checks 10 seconds after launch, every four hours, and when you choose
 **Check for Updates…** (the Easel menu on a Mac, Help on the other platforms, or the ☰ menu
 on Windows and Linux).
 
@@ -178,17 +211,19 @@ on Windows and Linux).
 - **macOS, signed with a Developer ID:** the same as Windows (Squirrel.Mac installs the update).
 - **macOS, ad-hoc signed (no `CSC_LINK`):** Squirrel.Mac can't install into an app that isn't
   signed by a Developer ID, so the app doesn't download anything. The title bar shows **Update
-  available · Download**, which opens the release page. CI marks these builds with
-  `easelUnsignedMac` in `package.json` (`-c.extraMetadata.easelUnsignedMac=true`).
+  available · Download**, which opens the download page. CI marks these builds with
+  `easelUnsignedMac` in `package.json` (`-c.extraMetadata.easelUnsignedMac=true`), and tells the
+  download page (`--unsigned-mac`) so it explains **Open Anyway**.
 
-Errors such as no connection, or no release published yet, are logged and not shown, except for a
-check you asked for. Updates are never checked in `pnpm dev:desktop`. Set `EASEL_DISABLE_UPDATES=1`
-to turn them off.
+The update card's notes come from `/desktop/release.json`. Errors such as no connection, or no
+release published yet, are logged and not shown, except for a check you asked for. Updates are
+never checked in `pnpm dev:desktop`. Set `EASEL_DISABLE_UPDATES=1` to turn them off, or
+`EASEL_UPDATE_SERVER=https://…` (or `http://localhost:…`) to update from another server.
 
-The feed is `publish: generic` pointing at `…/releases/latest/download`, so GitHub serves the
-`latest*.yml` and blockmap files from the newest release. Installed copies only update to releases
-published with them, so the first updatable build is the next one after 0.1.0.
+`RELEASE_SERVER` in `src/main/update-mode.ts` and `publish.url` in `electron-builder.yml` name the
+server; keep them in step. Copies of 0.1.0 still read GitHub's `releases/latest/download`, which is
+why the release job keeps publishing GitHub releases: they update once from there, and from Easel's
+servers after that.
 
 To release: bump `version` in `apps/desktop/package.json`, merge, and push a tag
-`desktop-v<version>` matching it. The release job publishes every installer and its update
-metadata.
+`desktop-v<version>` matching it.

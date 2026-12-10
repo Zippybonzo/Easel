@@ -4,7 +4,7 @@
  * - `off`: no checks (development builds, or EASEL_DISABLE_UPDATES=1).
  * - `notify`: check, but don't download. Used for macOS builds that aren't Developer ID signed:
  *   Squirrel.Mac can only install into a properly signed app, so the user downloads from the
- *   release page instead.
+ *   download page instead.
  * - `install`: check, download in the background, and install on restart or quit.
  */
 export type UpdateMode = "off" | "notify" | "install";
@@ -35,20 +35,44 @@ export function unsignedMacFrom(pkg: unknown): boolean {
   return flag === true || flag === "true";
 }
 
-/** Where people download a release by hand: GitHub's latest release, whatever its tag. */
-export const RELEASES_URL = "https://github.com/Zippybonzo/Easel/releases/latest";
+/**
+ * Easel's release server: the Worker that serves every installer, the update feed and the
+ * download page (apps/web/src/server/desktop). The app always updates from here, whichever
+ * server you sign in to, so a server you only use can never hand you a different app.
+ * electron-builder.yml's `publish.url` names the same place, for the metadata it writes.
+ */
+export const RELEASE_SERVER = "https://easel.zippee.me";
 export const UPDATE_FIRST_CHECK_MS = 10_000;
 export const UPDATE_CHECK_EVERY_MS = 4 * 60 * 60 * 1000;
 
-/** The release page for one version: the desktop builds are tagged desktop-v<version>. */
-export function releasePageUrl(version: string): string | null {
-  return isVersion(version)
-    ? `https://github.com/Zippybonzo/Easel/releases/tag/desktop-v${version}`
-    : null;
+/**
+ * The release server to use: RELEASE_SERVER, or EASEL_UPDATE_SERVER when it's an https origin
+ * (or http on localhost, for trying a release against `pnpm dev`). Anything else is ignored.
+ */
+export function releaseServer(env: Partial<Record<string, string>>): string {
+  const raw = env.EASEL_UPDATE_SERVER?.trim();
+  if (!raw) return RELEASE_SERVER;
+  try {
+    const url = new URL(raw);
+    const local = url.hostname === "localhost" || url.hostname === "127.0.0.1";
+    if (url.protocol === "https:" || (url.protocol === "http:" && local)) return url.origin;
+  } catch {}
+  return RELEASE_SERVER;
 }
 
-/** GitHub's "latest release" API, for the notes shown on the update card. */
-export const LATEST_RELEASE_API = "https://api.github.com/repos/Zippybonzo/Easel/releases/latest";
+/** electron-updater's generic feed: latest*.yml, blockmaps and the installers themselves. */
+export const feedUrl = (server: string) => `${server}/desktop/update`;
+
+/** The newest release's description, for the notes on the update card. */
+export const releaseFeedUrl = (server: string) => `${server}/desktop/release.json`;
+
+/** Where people download a release by hand. */
+export const downloadPageUrl = (server: string) => `${server}/download`;
+
+/** What's new in `version`: the download page's notes (validated; anything else is null). */
+export function releasePageUrl(server: string, version: string): string | null {
+  return isVersion(version) ? `${downloadPageUrl(server)}#whats-new` : null;
+}
 
 const VERSION = /^v?(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z.-]+))?(?:\+[0-9A-Za-z.-]+)?$/;
 
@@ -74,72 +98,4 @@ export function isNewer(a: string, b: string): boolean {
   if (!pre) return true;
   if (!other) return false;
   return pre > other;
-}
-
-const MAX_NOTES = 4;
-const MAX_NOTE_CHARS = 90;
-
-/**
- * A release body (GitHub-flavoured markdown) as at most four short plain-text lines: the list
- * items if it has any, otherwise its first lines. Headings, images, rules and link targets go.
- */
-export function notesFrom(body: string): string[] {
-  const text = body
-    .replace(/\r\n?/g, "\n")
-    .replace(/<!--[\s\S]*?-->/g, "")
-    .replace(/<[^>]+>/g, "");
-  const lines = text.split("\n").map((line) => line.trim());
-  const isHeading = (line: string) => /^#{1,6}\s/.test(line) || /^(?:[-*_]\s*){3,}$/.test(line);
-  const item = /^(?:[-*+]|\d+[.)])\s+(.*)$/;
-
-  const items = lines.flatMap((line) => {
-    const match = item.exec(line);
-    return match ? [match[1]!] : [];
-  });
-  const source = items.length
-    ? items
-    : lines.filter((line) => line && !isHeading(line) && !line.startsWith(">"));
-
-  const out: string[] = [];
-  for (const raw of source) {
-    const clean = plainLine(raw);
-    if (!clean || /^full changelog\b/i.test(clean) || out.includes(clean)) continue;
-    out.push(clean.length > MAX_NOTE_CHARS ? `${clean.slice(0, cutAt(clean))}…` : clean);
-    if (out.length === MAX_NOTES) break;
-  }
-  return out;
-}
-
-function plainLine(line: string): string {
-  return line
-    .replace(/!\[[^\]]*\]\([^)]*\)/g, "")
-    .replace(/\[([^\]]*)\]\([^)]*\)/g, "$1")
-    .replace(/<?https?:\/\/\S+>?/g, "")
-    .replace(/\[[ xX]\]\s*/, "")
-    .replace(/`([^`]*)`/g, "$1")
-    .replace(/(\*\*|__)(.*?)\1/g, "$2")
-    .replace(/(^|\s)[*_]([^*_\s][^*_]*)[*_](?=\s|$|[.,;:!?)])/g, "$1$2")
-    .replace(/\s+/g, " ")
-    .replace(/\s+([.,;:!?])/g, "$1")
-    .trim();
-}
-
-/** Where to cut a note to fit: the last word boundary before the limit, or the limit itself. */
-function cutAt(text: string): number {
-  const limit = MAX_NOTE_CHARS - 1;
-  const space = text.lastIndexOf(" ", limit);
-  return space > MAX_NOTE_CHARS / 2 ? space : limit;
-}
-
-/**
- * The notes from GitHub's "latest release" JSON, or none when it's a different release than the
- * update's version (the latest release isn't always this desktop build).
- */
-export function releaseNotesFrom(json: unknown, version: string): string[] {
-  if (!json || typeof json !== "object") return [];
-  const { tag_name: tag, body } = json as { tag_name?: unknown; body?: unknown };
-  if (typeof tag !== "string" || typeof body !== "string") return [];
-  const tagVersion = tag.replace(/^desktop-/, "").replace(/^v/, "");
-  if (tagVersion !== version) return [];
-  return notesFrom(body);
 }

@@ -102,7 +102,7 @@ export interface ChromeApi {
   appMenu(x: number, y: number): void;
   /** Restarts into a downloaded update. */
   installUpdate(): void;
-  /** Opens the release page, for builds that can't install updates themselves. */
+  /** Opens Easel's download page, for builds that can't install updates themselves. */
   downloadUpdate(): void;
   /** Opens the update card under the title bar's update pill (anchor in CSS pixels). */
   openUpdateCard(anchor: UpdateCardAnchor): void;

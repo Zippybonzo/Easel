@@ -20,6 +20,7 @@ export const AlignCenter = /* @__PURE__ */ icon("AlignCenter", ph.TextAlignCente
 export const AlignLeft = /* @__PURE__ */ icon("AlignLeft", ph.TextAlignLeft_regular, "line");
 export const AlignRight = /* @__PURE__ */ icon("AlignRight", ph.TextAlignRight_regular, "line");
 export const AppWindow = /* @__PURE__ */ icon("AppWindow", ph.AppWindow_regular, "line");
+export const AppleLogo = /* @__PURE__ */ icon("AppleLogo", ph.AppleLogo_fill);
 export const ArrowDown = /* @__PURE__ */ icon("ArrowDown", ph.ArrowDown_regular, "line");
 export const ArrowDownUp = /* @__PURE__ */ icon("ArrowDownUp", ph.ArrowsDownUp_regular, "line");
 export const ArrowDownWideNarrow = /* @__PURE__ */ icon(
@@ -181,6 +182,7 @@ export const ListCollapse = /* @__PURE__ */ icon("ListCollapse", custom.toggleLi
 export const ListFilter = /* @__PURE__ */ icon("ListFilter", ph.FunnelSimple_regular, "line");
 export const ListOrdered = /* @__PURE__ */ icon("ListOrdered", ph.ListNumbers_regular, "line");
 export const ListTree = /* @__PURE__ */ icon("ListTree", ph.TreeView_regular, "line");
+export const LinuxLogo = /* @__PURE__ */ icon("LinuxLogo", ph.LinuxLogo_fill);
 export const Loader2 = /* @__PURE__ */ icon("Loader2", ph.CircleNotch_bold, "bold", {
   exact: true,
 });
@@ -307,6 +309,7 @@ export const Users = /* @__PURE__ */ icon("Users", ph.Users_regular, "line");
 export const Video = /* @__PURE__ */ icon("Video", ph.Video_regular, "line");
 export const Wand2 = /* @__PURE__ */ icon("Wand2", ph.MagicWand_regular, "line");
 export const WifiOff = /* @__PURE__ */ icon("WifiOff", ph.WifiSlash_regular, "line");
+export const WindowsLogo = /* @__PURE__ */ icon("WindowsLogo", ph.WindowsLogo_fill);
 export const Workflow = /* @__PURE__ */ icon("Workflow", ph.FlowArrow_regular, "line");
 export const WrapText = /* @__PURE__ */ icon("WrapText", custom.wrapText);
 export const X = /* @__PURE__ */ icon("X", ph.X_regular, "line");

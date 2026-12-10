@@ -29,6 +29,7 @@
     "docs:api": "pnpm --filter @easel/web docs:api",
     "admin:set-password": "pnpm --filter @easel/web admin:set-password",
     "user:add": "pnpm --filter @easel/web user:add",
+    "desktop:publish": "pnpm --filter @easel/web desktop:publish",
     "web": "pnpm --filter @easel/web",
     "prepare": "husky"
   },

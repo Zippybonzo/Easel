@@ -84,6 +84,12 @@ export type EaselEnv = {
       }[];
     }): Promise<{ messageId: string }>;
   };
+  /**
+   * Where Easel Desktop's download page and update feed send people when this server has no
+   * desktop release of its own in R2 (src/server/desktop). Easel's release server by default;
+   * "off" for none.
+   */
+  DESKTOP_RELEASE_SERVER?: string;
   /** "1" logs per-request D1/KV/DO counts; see src/server/perf-log.ts. */
   EASEL_PERF_LOG?: string;
 };

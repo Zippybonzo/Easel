@@ -1,10 +1,13 @@
+import { feedNotesFor, notesFrom } from "@easel/desktop-bridge/releases";
 import { describe, expect, it } from "vitest";
 import {
+  RELEASE_SERVER,
+  downloadPageUrl,
+  feedUrl,
   isNewer,
   isVersion,
-  notesFrom,
-  releaseNotesFrom,
   releasePageUrl,
+  releaseServer,
 } from "../src/main/update-mode";
 
 describe("isNewer", () => {
@@ -30,13 +33,36 @@ describe("isNewer", () => {
 });
 
 describe("isVersion and releasePageUrl", () => {
-  it("builds the desktop release page for a plain version only", () => {
+  it("points at the download page's notes for a plain version only", () => {
     expect(isVersion("0.3.1")).toBe(true);
-    expect(releasePageUrl("0.3.1")).toBe(
-      "https://github.com/Zippybonzo/Easel/releases/tag/desktop-v0.3.1",
+    expect(releasePageUrl(RELEASE_SERVER, "0.3.1")).toBe(
+      "https://easel.zippee.me/download#whats-new",
     );
-    expect(releasePageUrl("0.3.1/../../x")).toBeNull();
-    expect(releasePageUrl("https://evil.example")).toBeNull();
+    expect(releasePageUrl(RELEASE_SERVER, "0.3.1/../../x")).toBeNull();
+    expect(releasePageUrl(RELEASE_SERVER, "https://evil.example")).toBeNull();
+  });
+});
+
+describe("releaseServer", () => {
+  it("is Easel's release server unless EASEL_UPDATE_SERVER names another https origin", () => {
+    expect(releaseServer({})).toBe(RELEASE_SERVER);
+    expect(releaseServer({ EASEL_UPDATE_SERVER: "https://easel.example.com/some/path" })).toBe(
+      "https://easel.example.com",
+    );
+    expect(releaseServer({ EASEL_UPDATE_SERVER: "http://localhost:3000" })).toBe(
+      "http://localhost:3000",
+    );
+  });
+
+  it("ignores plain http off localhost, other schemes and junk", () => {
+    expect(releaseServer({ EASEL_UPDATE_SERVER: "http://easel.example.com" })).toBe(RELEASE_SERVER);
+    expect(releaseServer({ EASEL_UPDATE_SERVER: "file:///tmp/feed" })).toBe(RELEASE_SERVER);
+    expect(releaseServer({ EASEL_UPDATE_SERVER: "not a url" })).toBe(RELEASE_SERVER);
+  });
+
+  it("builds the feed and download page under the server", () => {
+    expect(feedUrl(RELEASE_SERVER)).toBe("https://easel.zippee.me/desktop/update");
+    expect(downloadPageUrl(RELEASE_SERVER)).toBe("https://easel.zippee.me/download");
   });
 });
 
@@ -98,17 +124,22 @@ describe("notesFrom", () => {
   });
 });
 
-describe("releaseNotesFrom", () => {
-  const release = { tag_name: "desktop-v0.4.0", body: "- Faster\n- Smaller" };
+describe("feedNotesFor", () => {
+  const feed = { version: "0.4.0", notes: "- Faster\n- Smaller", downloads: [] };
 
   it("reads the notes of the release for this version", () => {
-    expect(releaseNotesFrom(release, "0.4.0")).toEqual(["Faster", "Smaller"]);
-    expect(releaseNotesFrom({ tag_name: "v0.4.0", body: "- A" }, "0.4.0")).toEqual(["A"]);
+    expect(feedNotesFor(feed, "0.4.0")).toEqual(["Faster", "Smaller"]);
+    expect(feedNotesFor({ version: "v0.4.0", notes: "- A" }, "0.4.0")).toEqual(["A"]);
+  });
+
+  it("drops the author and pull request GitHub's generated notes end each item with", () => {
+    const notes = "* Desktop updates by @someone in https://github.com/o/r/pull/31";
+    expect(feedNotesFor({ version: "0.4.0", notes }, "0.4.0")).toEqual(["Desktop updates"]);
   });
 
   it("gives nothing for another release or a bad shape", () => {
-    expect(releaseNotesFrom(release, "0.5.0")).toEqual([]);
-    expect(releaseNotesFrom(null, "0.4.0")).toEqual([]);
-    expect(releaseNotesFrom({ tag_name: "desktop-v0.4.0" }, "0.4.0")).toEqual([]);
+    expect(feedNotesFor(feed, "0.5.0")).toEqual([]);
+    expect(feedNotesFor(null, "0.4.0")).toEqual([]);
+    expect(feedNotesFor({ version: "0.4.0" }, "0.4.0")).toEqual([]);
   });
 });
