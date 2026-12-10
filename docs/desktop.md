@@ -221,9 +221,8 @@ never checked in `pnpm dev:desktop`. Set `EASEL_DISABLE_UPDATES=1` to turn them 
 `EASEL_UPDATE_SERVER=https://…` (or `http://localhost:…`) to update from another server.
 
 `RELEASE_SERVER` in `src/main/update-mode.ts` and `publish.url` in `electron-builder.yml` name the
-server; keep them in step. Copies of 0.1.0 still read GitHub's `releases/latest/download`, which is
-why the release job keeps publishing GitHub releases: they update once from there, and from Easel's
-servers after that.
+server; keep them in step. Every release is also published as a GitHub release, as an archive;
+installed copies never read it.
 
 To release: bump `version` in `apps/desktop/package.json`, merge, and push a tag
 `desktop-v<version>` matching it.
