@@ -1,0 +1,241 @@
+/* Connect your agent: Easel Desktop's extension. Everything is scoped under .ca- so none of it
+   leaks into the product, and it is the only stylesheet the feature adds. */
+
+.ca-hero {
+  position: relative;
+  overflow: hidden;
+  padding: 22px 20px 18px;
+  border-bottom: 1px solid var(--border);
+  background: radial-gradient(
+      120% 140% at 0% 0%,
+      color-mix(in srgb, #8b5cf6 22%, transparent),
+      transparent 55%
+    ),
+    radial-gradient(
+      110% 130% at 100% 0%,
+      color-mix(in srgb, #38bdf8 20%, transparent),
+      transparent 55%
+    ), var(--bg-primary);
+}
+.ca-stars {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background-image: radial-gradient(1.2px 1.2px at 12% 30%, var(--text-tertiary), transparent),
+    radial-gradient(1px 1px at 38% 70%, var(--text-tertiary), transparent),
+    radial-gradient(1.4px 1.4px at 64% 22%, var(--text-tertiary), transparent),
+    radial-gradient(1px 1px at 86% 62%, var(--text-tertiary), transparent),
+    radial-gradient(1.2px 1.2px at 92% 18%, var(--text-tertiary), transparent);
+  opacity: 0.5;
+  animation: ca-twinkle 4.5s ease-in-out infinite;
+}
+@keyframes ca-twinkle {
+  50% {
+    opacity: 0.15;
+  }
+}
+
+/* Easel on the left, the agent on the right, and a spark that travels between them. */
+.ca-link {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 0;
+  margin-bottom: 14px;
+}
+.ca-node {
+  display: flex;
+  height: 40px;
+  width: 40px;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  border-radius: 12px;
+  border: 1px solid var(--border-strong);
+  background: var(--bg-primary);
+  box-shadow: 0 6px 18px -8px rgb(0 0 0 / 0.35);
+}
+.ca-wire {
+  position: relative;
+  height: 2px;
+  width: 72px;
+  flex: none;
+  overflow: hidden;
+  border-radius: 2px;
+  background: linear-gradient(90deg, var(--border-strong), var(--border-strong));
+}
+.ca-wire::after {
+  content: "";
+  position: absolute;
+  inset: 0 auto 0 -40%;
+  width: 40%;
+  background: linear-gradient(90deg, transparent, #a78bfa, #38bdf8, transparent);
+  animation: ca-spark 2.4s var(--ease-out, ease-out) infinite;
+}
+.ca-linked .ca-wire {
+  background: linear-gradient(90deg, #8b5cf6, #38bdf8);
+}
+.ca-linked .ca-wire::after {
+  animation: none;
+  opacity: 0;
+}
+.ca-linked .ca-node:last-child {
+  border-color: color-mix(in srgb, #38bdf8 70%, transparent);
+  box-shadow: 0 0 0 4px color-mix(in srgb, #38bdf8 18%, transparent), 0 6px 18px -8px
+    rgb(0 0 0 / 0.35);
+}
+@keyframes ca-spark {
+  to {
+    inset-inline-start: 110%;
+  }
+}
+.ca-eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 12px;
+  font-weight: 500;
+  letter-spacing: 0.02em;
+  color: var(--text-secondary);
+}
+.ca-title {
+  background: linear-gradient(100deg, var(--text-primary) 30%, #8b5cf6 70%, #38bdf8);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+/* The agent picker. */
+.ca-picker {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(104px, 1fr));
+  gap: 8px;
+}
+.ca-chip {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 1px;
+  padding: 9px 11px;
+  text-align: left;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: var(--bg-primary);
+  transition: border-color 140ms ease, background-color 140ms ease, transform 140ms ease;
+}
+.ca-chip:hover {
+  background: var(--bg-hover);
+}
+.ca-chip[aria-checked="true"] {
+  border-color: color-mix(in srgb, #8b5cf6 65%, transparent);
+  background: color-mix(in srgb, #8b5cf6 9%, var(--bg-primary));
+  box-shadow: 0 0 0 3px color-mix(in srgb, #8b5cf6 14%, transparent);
+}
+
+/* Numbered steps joined by a thread. */
+.ca-steps {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+.ca-step {
+  position: relative;
+  display: grid;
+  grid-template-columns: 24px 1fr;
+  gap: 12px;
+}
+.ca-step:not(:last-child)::before {
+  content: "";
+  position: absolute;
+  left: 11px;
+  top: 28px;
+  bottom: -16px;
+  width: 1px;
+  background: var(--border);
+}
+.ca-num {
+  display: flex;
+  height: 24px;
+  width: 24px;
+  align-items: center;
+  justify-content: center;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  border: 1px solid var(--border-strong);
+  color: var(--text-secondary);
+  background: var(--bg-primary);
+  transition: all 200ms ease;
+}
+.ca-done .ca-num {
+  border-color: transparent;
+  color: #fff;
+  background: linear-gradient(135deg, #8b5cf6, #38bdf8);
+}
+
+/* The code block. */
+.ca-code {
+  position: relative;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: var(--bg-secondary);
+}
+.ca-code pre {
+  margin: 0;
+  overflow-x: auto;
+  padding: 12px 14px;
+  font-family: var(--font-mono, ui-monospace, monospace);
+  font-size: 12px;
+  line-height: 1.6;
+  white-space: pre;
+}
+.ca-code-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 6px 0 14px;
+  font-size: 11px;
+  color: var(--text-tertiary);
+}
+.ca-secret {
+  filter: blur(5px);
+  transition: filter 180ms ease;
+  user-select: none;
+}
+.ca-code:hover .ca-secret,
+.ca-code:focus-within .ca-secret,
+.ca-secret[data-shown="true"] {
+  filter: none;
+  user-select: text;
+}
+
+.ca-rise {
+  animation: ca-rise 320ms var(--ease-out, ease-out) both;
+}
+@keyframes ca-rise {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+.ca-pulse {
+  animation: ca-pulse 1.4s ease-in-out infinite;
+}
+@keyframes ca-pulse {
+  50% {
+    opacity: 0.45;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ca-stars,
+  .ca-wire::after,
+  .ca-pulse,
+  .ca-rise {
+    animation: none;
+  }
+}

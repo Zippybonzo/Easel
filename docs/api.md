@@ -246,6 +246,10 @@ checked against the token owner's permissions and the workspace's AI permissions
 without the `write` scope gets the read-only tools. Nothing here runs a model, so the server
 itself costs no tokens; changes made through it are listed in Settings → AI → Activity.
 
+In Easel Desktop, the workspace menu's **Connect your agent** walks through it: pick Claude Code,
+Claude Desktop, Codex, Cursor or Grok, create a personal key, paste the ready-made config and test
+the connection. The key is shown once and is listed (and revocable) in Settings → Developer.
+
 The server is stateless: every call is one request, there is no session and no server-sent
 stream (`GET` answers 405, which the transport allows).
 

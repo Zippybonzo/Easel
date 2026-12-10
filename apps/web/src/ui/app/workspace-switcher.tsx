@@ -25,6 +25,7 @@ import {
   Search,
   Settings,
   ShieldCheck,
+  Sparkles,
   Sun,
   Trash2,
   UserPlus,
@@ -60,6 +61,7 @@ import {
 import { WorkspaceIcon } from "../onboarding/workspace-icon";
 import { Skeleton } from "../skeleton";
 import { useToast } from "../toast";
+import { ConnectAgentDialog } from "./connect-agent/connect-agent";
 import { useLinkActions } from "./page-actions";
 import { type Theme, useTheme, useWorkspace } from "./providers";
 import { openShortcutsHelp } from "./shortcuts-help";
@@ -230,6 +232,7 @@ export function AccountMenu({
   const status = useTenancyStatus();
   const [details, setDetails] = useState<MyRequest | null>(null);
   const [filter, setFilter] = useState("");
+  const [connectOpen, setConnectOpen] = useState(false);
   useTenancySignals(status, setDetails);
   const pendingRequests = status?.requests.filter((r) => r.status === "pending") ?? [];
   const reviewCount = status?.platformAdmin ? (status.pendingReview ?? 0) : 0;
@@ -519,8 +522,25 @@ export function AccountMenu({
           <MenuItem icon={<LogOut size={15} />} onSelect={() => void logOut()}>
             {others.length ? "Log out of this account" : "Log out"}
           </MenuItem>
+          {app && !guest ? (
+            <>
+              <MenuSeparator />
+              <MenuItem
+                icon={<Sparkles size={15} style={{ color: "#8b5cf6" }} />}
+                onSelect={() => setConnectOpen(true)}
+              >
+                <span className="flex flex-col leading-4">
+                  <span>Connect your agent</span>
+                  <span className="text-[11px] font-normal text-[var(--text-tertiary)]">
+                    Claude, Codex, Cursor and more
+                  </span>
+                </span>
+              </MenuItem>
+            </>
+          ) : null}
         </MenuContent>
       </Menu>
+      {app ? <ConnectAgentDialog open={connectOpen} onOpenChange={setConnectOpen} /> : null}
       <RequestWorkspaceHost />
       <RequestDetailsDialog request={details} onOpenChange={(o) => !o && setDetails(null)} />
     </>
