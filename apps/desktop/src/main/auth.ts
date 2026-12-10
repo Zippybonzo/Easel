@@ -1,5 +1,6 @@
 import { net, BrowserWindow } from "electron";
 import type { ChromeUser, SignInError } from "../shared/ipc";
+import { type MeResponse, userFromMe } from "./me";
 import { configureSession, wipeSession } from "./session";
 import { isAuthPath, pathOnServer } from "./urls";
 
@@ -92,15 +93,27 @@ export async function probe(origin: string, partition: string): Promise<Probe> {
   // server is there, just not answering. That is not a stranger, and not a reason to sign out.
   if (response.status >= 500 || response.status === 408 || response.status === 429)
     return { kind: "unreachable", detail: `HTTP ${response.status}` };
-  const body = (await response.json().catch(() => null)) as {
-    user?: { name?: string; avatarUrl?: string | null } | null;
-  } | null;
+  const body = (await response.json().catch(() => null)) as MeResponse | null;
   if (!body || !("user" in body)) return { kind: "not-easel" };
   if (!body.user) return { kind: "signed-out" };
-  return {
-    kind: "signed-in",
-    user: { name: body.user.name ?? "", avatarUrl: body.user.avatarUrl ?? null },
-  };
+  return { kind: "signed-in", user: userFromMe(body) };
+}
+
+/**
+ * An image on the account's server, fetched with its session, as a data: URL the web's pages
+ * can draw (they're signed in as someone else, or to another server). Small pictures only.
+ */
+export async function pictureDataUrl(partition: string, url: string): Promise<string | null> {
+  try {
+    const response = await fetchWithTimeout(partition, url, {}, 8_000);
+    const type = response.headers.get("content-type") ?? "";
+    if (!response.ok || !/^image\/(png|jpeg|gif|webp|avif)\b/.test(type)) return null;
+    const bytes = Buffer.from(await response.arrayBuffer());
+    if (bytes.length > 256 * 1024) return null;
+    return `data:${type.split(";")[0]};base64,${bytes.toString("base64")}`;
+  } catch {
+    return null;
+  }
 }
 
 /**

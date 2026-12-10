@@ -68,6 +68,17 @@ export function safePath(path: unknown): string | null {
   return path;
 }
 
+/** The workspace a `/w/<slug>…` path is in, decoded; null for any other path. */
+export function workspaceOfPath(path: string): string | null {
+  const raw = /^\/w\/([^/?#]+)/.exec(path)?.[1];
+  if (!raw) return null;
+  try {
+    return decodeURIComponent(raw);
+  } catch {
+    return null;
+  }
+}
+
 export type DeepLink =
   | { kind: "open"; path: string }
   | { kind: "new-page" }

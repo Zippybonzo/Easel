@@ -2,7 +2,12 @@
  * What the window's own renderer (the title bar and the sign-in screen, "the chrome") and the
  * main process say to each other. The pages inside tabs talk through `@easel/desktop-bridge`.
  */
-import type { DesktopCommand, DesktopTabIcon, DesktopTheme } from "@easel/desktop-bridge";
+import type {
+  DesktopAccount,
+  DesktopCommand,
+  DesktopTabIcon,
+  DesktopTheme,
+} from "@easel/desktop-bridge";
 
 export type Theme = DesktopTheme;
 
@@ -28,19 +33,24 @@ export type ServerInfo = {
   host: string;
 };
 
-export type ChromeUser = { name: string; avatarUrl: string | null };
-
-/** One signed-in account, for the title bar's switcher. */
-export type ChromeAccount = {
-  id: string;
+export type ChromeUser = {
   name: string;
   avatarUrl: string | null;
-  host: string;
-  /** Unread inbox items and chat mentions in that account (kept live in the background). */
-  unread: number;
-  /** Its session ended; choosing it signs in again. */
-  expired: boolean;
+  email?: string | null;
+  /** The workspaces it can open, as /api/me last listed them (for the web's workspace menu). */
+  workspaces?: AccountWorkspace[];
 };
+
+/** A workspace as /api/me lists it: its picture is a file on that server, or a Discord URL. */
+export type AccountWorkspace = {
+  slug: string;
+  name: string;
+  iconFileId: string | null;
+  guildIcon: string | null;
+};
+
+/** One signed-in account, for the title bar's switcher and the web's workspace menu. */
+export type ChromeAccount = DesktopAccount;
 
 export type ChromeState = {
   phase: "boot" | "login" | "app";
@@ -56,6 +66,8 @@ export type ChromeState = {
   /** Every account signed in on this computer, in the order they were added. */
   accounts: ChromeAccount[];
   activeAccountId: string | null;
+  /** The page's sidebar lists the accounts itself, so the title bar leaves its switcher out. */
+  accountsInSidebar: boolean;
   /** The sign-in screen is adding another account, so it can go back to the one on screen. */
   adding: boolean;
   tabs: ChromeTab[];

@@ -101,7 +101,8 @@ export function TitleBar({ state }: { state: ChromeState }) {
       </div>
 
       <Tabs state={state} />
-      <AccountButton state={state} />
+      {/* The sidebar's workspace menu lists the accounts, where the server's new enough. */}
+      {state.accountsInSidebar ? null : <AccountButton state={state} />}
       <UpdateSlot state={state} />
     </header>
   );

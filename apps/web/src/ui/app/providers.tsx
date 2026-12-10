@@ -20,6 +20,7 @@ import { ConfirmProvider } from "../confirm";
 import { ToastProvider } from "../toast";
 import { TooltipProvider } from "../tooltip";
 import { FormatProvider } from "./format-provider";
+import { workspaceShown } from "./workspace-switch";
 
 export type CurrentUser = {
   id: string;
@@ -227,6 +228,9 @@ export function WorkspaceProvider({
     setApiWorkspace(workspace.id);
     document.cookie = `easel_ws=${workspace.id}; path=/; max-age=31536000; samesite=lax${location.protocol === "https:" ? "; secure" : ""}`;
   }, [workspace.id]);
+
+  // A switch to this workspace (workspace-switch.ts) has landed.
+  useEffect(() => workspaceShown(workspace.slug), [workspace.slug]);
 
   useEffect(() => {
     setWorkspace(workspace);

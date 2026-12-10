@@ -247,6 +247,7 @@ export function registerIpc(main: () => MainWindow | null, actions: { signOut: (
     if (typeof state.workspaceName === "string")
       clean.workspaceName = text(state.workspaceName, 128);
     if (typeof state.shell === "string" && SHELLS.has(state.shell)) clean.shell = state.shell;
+    if (typeof state.accountSwitcher === "boolean") clean.accountSwitcher = state.accountSwitcher;
     from.w.pageState(from.tab, clean);
     if (typeof state.theme === "string" && THEMES.has(state.theme)) from.w.setTheme(state.theme);
   });
@@ -310,6 +311,16 @@ export function registerIpc(main: () => MainWindow | null, actions: { signOut: (
   ipcMain.on(WEB_CHANNELS.accountSwitch, (event, id: unknown) => {
     const from = fromTab(event.sender);
     if (from) from.w.switchAccount(text(id, 64));
+  });
+  ipcMain.on(WEB_CHANNELS.accountOpen, (event, id: unknown, path: unknown) => {
+    const from = fromTab(event.sender);
+    const target = text(path, 2048);
+    if (from && target.startsWith("/") && !target.startsWith("//"))
+      from.w.openAccount(text(id, 64), target);
+  });
+  ipcMain.on(WEB_CHANNELS.accountsRefresh, (event) => {
+    const from = fromTab(event.sender);
+    if (from) from.w.refreshAccounts();
   });
   ipcMain.on(WEB_CHANNELS.accountAdd, (event) => {
     if (fromTab(event.sender)) main()?.addAccount();

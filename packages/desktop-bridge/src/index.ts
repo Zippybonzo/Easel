@@ -96,6 +96,12 @@ export type DesktopPageState = {
    * whole web shell with its own sidebar (a server from before the shared sidebar).
    */
   shell: DesktopShell;
+  /**
+   * The sidebar's workspace menu lists every signed-in account and its workspaces (Notion's
+   * way), so the title bar needn't carry an account switcher of its own. Servers from before
+   * that never say so, and keep the title bar's.
+   */
+  accountSwitcher: boolean;
 };
 
 export type DesktopShell = "sidebar" | "tab" | "full";
@@ -134,17 +140,37 @@ export type DesktopSettingsInfo = DesktopSettings & {
   activeAccountId: string | null;
 };
 
-/** A signed-in account, as the Desktop settings list them. */
+/** A signed-in account, as the Desktop settings and the workspace menu list them. */
 export type DesktopAccount = {
   id: string;
   name: string;
+  /**
+   * A picture the page can draw as it is: a data: URL when the image lives on the account's own
+   * server (its session isn't the page's), else an https: URL.
+   */
   avatarUrl: string | null;
+  /** The address it signed in with, when the server says. Absent in older builds of the app. */
+  email?: string | null;
   /** The server it's on: easel.example.com */
   host: string;
   /** Unread inbox items and chat mentions, for accounts other than the one on screen too. */
   unread: number;
   /** The session ended; signing in again replaces it. */
   expired: boolean;
+  /**
+   * The workspaces it can open, in the server's order, as of the last time Desktop asked (at
+   * launch and whenever the workspace menu opens). Absent in older builds of the app, and until the
+   * first answer.
+   */
+  workspaces?: DesktopAccountWorkspace[];
+};
+
+/** One of an account's workspaces, for the workspace menu. */
+export type DesktopAccountWorkspace = {
+  slug: string;
+  name: string;
+  /** Its picture, drawable as it is (see DesktopAccount.avatarUrl), or null for its initial. */
+  icon: string | null;
 };
 
 /** The Desktop settings section's half of the bridge. */
@@ -156,6 +182,13 @@ export interface EaselDesktopSettings {
   onChange(listener: (info: DesktopSettingsInfo) => void): () => void;
   /** Flicks to another signed-in account. */
   switchAccount(id: string): void;
+  /**
+   * Flicks to an account (any, the one on screen included) and shows a path of its server in
+   * the tab on screen: a workspace from the workspace menu. Absent in older builds of the app.
+   */
+  openAccount?(id: string, path: string): void;
+  /** Asks for fresh account details (names, workspaces); they arrive through onChange. */
+  refreshAccounts?(): void;
   /** Opens the sign-in screen to add another account. */
   addAccount(): void;
   /** Signs one account out and forgets it on this computer. */
@@ -238,6 +271,8 @@ export const WEB_CHANNELS = {
   settingsSet: "easel:web:settings-set",
   settingsChanged: "easel:web:settings-changed",
   accountSwitch: "easel:web:account-switch",
+  accountOpen: "easel:web:account-open",
+  accountsRefresh: "easel:web:accounts-refresh",
   accountAdd: "easel:web:account-add",
   accountSignOut: "easel:web:account-sign-out",
   checkForUpdates: "easel:web:check-for-updates",

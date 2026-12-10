@@ -365,6 +365,17 @@
 }
 
 /*
+ * A workspace switch in flight (src/ui/app/workspace-switch.ts): the old workspace's sidebar
+ * and page step back until the new one's arrive, so the two are never read as one.
+ */
+html[data-workspace-switch] aside.easel-sidebar,
+html[data-workspace-switch] #easel-main {
+  opacity: 0.55;
+  pointer-events: none;
+  transition: opacity var(--dur-fade) linear;
+}
+
+/*
  * The pending page over the one you are leaving (PendingOverlay in shell.tsx) appears at once,
  * and hands over to what arrives beneath it (which is fading in) with a short crossfade.
  * Linear, so the two together hold steady instead of dipping towards a blank page.

@@ -2,6 +2,7 @@
 
 import { clearOfflineDocs } from "@/editor/collab/offline-store";
 import { cn } from "@/lib/cn";
+import { desktop } from "@/lib/desktop";
 import { apiGet, apiPost } from "@/lib/fetcher";
 import { formatCombo, isMac } from "@/lib/keyboard";
 import { type SwitcherWorkspace, pausedNote, roleLabel } from "@/lib/membership-labels";
@@ -29,8 +30,9 @@ import {
   UserPlus,
   Users,
 } from "@/ui/icons";
+import type { DesktopAccount, DesktopSettingsInfo } from "@easel/desktop-bridge";
 import { useRouter } from "next/navigation";
-import { type ReactElement, useEffect, useRef, useState } from "react";
+import { type ReactElement, type ReactNode, useEffect, useRef, useState } from "react";
 import { Avatar } from "../avatar";
 import { ContextMenu, ContextMenuContent, ContextMenuTrigger } from "../context-menu";
 import {
@@ -61,6 +63,7 @@ import { useToast } from "../toast";
 import { useLinkActions } from "./page-actions";
 import { type Theme, useTheme, useWorkspace } from "./providers";
 import { openShortcutsHelp } from "./shortcuts-help";
+import { prefetchWorkspace, switchWorkspace } from "./workspace-switch";
 
 export { WorkspaceIcon };
 
@@ -68,6 +71,15 @@ const openSettingsTab = (tab = "") =>
   window.dispatchEvent(new CustomEvent("easel:open-settings", { detail: tab }));
 
 async function logOut() {
+  const app = desktop()?.settings;
+  if (app) {
+    // Easel Desktop ends the session and forgets the account, then shows the next one.
+    const info = await app.get().catch(() => null);
+    if (info?.activeAccountId) {
+      app.signOutAccount(info.activeAccountId);
+      return;
+    }
+  }
   try {
     // This browser stops getting pushes for whoever is signing out.
     await forgetPushHere();
@@ -138,7 +150,51 @@ function useMemberCount(active: boolean, workspaceId: string) {
   return count;
 }
 
-const switchTo = (w: SwitcherWorkspace) => window.location.assign(workspacePath(w.slug));
+/**
+ * Easel Desktop's signed-in accounts, for the menu's sections (null on the web, and in apps
+ * from before Desktop settings). Asks the app for fresh names and workspaces each time the
+ * menu opens; they arrive while it's open.
+ */
+function useDesktopAccounts(open: boolean): DesktopSettingsInfo | null {
+  const app = desktop()?.settings;
+  const [info, setInfo] = useState<DesktopSettingsInfo | null>(null);
+  useEffect(() => {
+    if (!app) return;
+    let live = true;
+    void app.get().then((next) => live && setInfo(next));
+    const off = app.onChange((next) => setInfo(next));
+    return () => {
+      live = false;
+      off();
+    };
+  }, [app]);
+  useEffect(() => {
+    if (open) app?.refreshAccounts?.();
+  }, [open, app]);
+  return info;
+}
+
+/**
+ * What ⌘⌥1…9 open, in order. On the web: this account's workspaces. In Easel Desktop (one
+ * that lists workspaces): every account's, in the app's order, an account it can't list yet
+ * counting as one; the app's menu holds the shortcuts there. In an app too old for that, the
+ * shortcuts flick between accounts, so workspaces show none.
+ */
+function shortcutSlots(
+  list: SwitcherWorkspace[] | null,
+  accounts: DesktopSettingsInfo | null,
+): ((accountId: string | null, slug: string | null) => number) | null {
+  if (!desktop()) {
+    return (_accountId, slug) => (list ?? []).findIndex((w) => w.slug === slug);
+  }
+  if (!accounts || !desktop()?.settings?.openAccount) return null;
+  const slots: string[] = [];
+  for (const a of accounts.accounts) {
+    if (a.expired || !a.workspaces?.length) slots.push(`${a.id}:`);
+    else for (const w of a.workspaces) slots.push(`${a.id}:${w.slug}`);
+  }
+  return (accountId, slug) => slots.indexOf(`${accountId}:${slug ?? ""}`);
+}
 
 /**
  * The compact account row at the top of the sidebar: workspace and avatar on one line, opening
@@ -155,9 +211,21 @@ export function AccountMenu({
   const { user, workspace } = useWorkspace();
   const { preference, setTheme } = useTheme();
   const router = useRouter();
+  const routerRef = useRef(router);
+  routerRef.current = router;
   const [open, setOpen] = useState(false);
   const { list, failed, retry } = useWorkspaceList(open);
   const members = useMemberCount(open, workspace.id);
+  const accounts = useDesktopAccounts(open);
+  const app = desktop()?.settings;
+  const others = accounts?.accounts.filter((a) => a.id !== accounts.activeAccountId) ?? [];
+  const me = accounts?.accounts.find((a) => a.id === accounts.activeAccountId) ?? null;
+  const slot = shortcutSlots(list, accounts);
+  const shortcutFor = (accountId: string | null, slug: string | null) => {
+    const n = slot && !mobile ? slot(accountId, slug) : -1;
+    return n >= 0 && n < 9 ? switchCombo(n + 1) : null;
+  };
+  const switchTo = (w: SwitcherWorkspace) => switchWorkspace(router, w.slug);
   const guest = user.role === "guest";
   const status = useTenancyStatus();
   const [details, setDetails] = useState<MyRequest | null>(null);
@@ -174,6 +242,8 @@ export function AccountMenu({
       : list;
 
   useEffect(() => {
+    // In Easel Desktop the app's menu holds these (across every account).
+    if (desktop()) return;
     const onKey = (e: KeyboardEvent) => {
       const modDown = isMac ? e.metaKey : e.ctrlKey;
       if (!modDown || !e.altKey || e.shiftKey) return;
@@ -182,7 +252,8 @@ export function AccountMenu({
       const target = (workspacesCache ?? [])[Number(n) - 1];
       if (!target) return;
       e.preventDefault();
-      if (target.id !== workspace.id && !pausedNote(target)) switchTo(target);
+      if (target.id !== workspace.id && !pausedNote(target))
+        switchWorkspace(routerRef.current, target.slug);
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
@@ -320,15 +391,13 @@ export function AccountMenu({
             </MenuItem>
           ) : null}
           <MenuSeparator />
-          <div className="flex min-h-[30px] items-center gap-2 px-2">
-            {/* A 20px picture centred in the items' 16px icon column, so the words line up. */}
-            <span className="flex w-4 shrink-0 items-center justify-center">
-              <Avatar name={user.name} src={user.avatarUrl} userId={user.id} size={20} />
-            </span>
-            <div className="min-w-0 flex-1 truncate text-[12px] font-medium text-[var(--text-tertiary)]">
-              {user.email || `@${user.username}`}
-            </div>
-          </div>
+          <AccountHeading
+            name={user.name}
+            avatarUrl={user.avatarUrl}
+            userId={user.id}
+            label={user.email || `@${user.username}`}
+            host={others.length && me ? me.host : null}
+          />
           {list === null ? (
             failed ? (
               <MenuItem icon={<RefreshCw size={15} />} onSelect={retry}>
@@ -377,7 +446,6 @@ export function AccountMenu({
                   </div>
                 ) : null}
                 {(shown ?? []).map((w) => {
-                  const i = list.indexOf(w);
                   const current = w.id === workspace.id;
                   const note = pausedNote(w);
                   return (
@@ -394,23 +462,18 @@ export function AccountMenu({
                         />
                       }
                       description={note || undefined}
+                      onPointerEnter={() => {
+                        if (!current && !note) prefetchWorkspace(router, w.slug);
+                      }}
                       onSelect={() => {
                         if (!current) switchTo(w);
                       }}
                     >
-                      <span className="flex items-center gap-2">
-                        <span className="min-w-0 flex-1 truncate">{w.name}</span>
-                        {current ? (
-                          <Check size={14} className="shrink-0 text-[var(--text-secondary)]" />
-                        ) : i < 9 && !mobile ? (
-                          <span
-                            suppressHydrationWarning
-                            className="shrink-0 text-[12px] tabular-nums text-[var(--text-tertiary)]"
-                          >
-                            {formatCombo(switchCombo(i + 1))}
-                          </span>
-                        ) : null}
-                      </span>
+                      <WorkspaceRowLabel
+                        name={w.name}
+                        current={current}
+                        shortcut={shortcutFor(accounts?.activeAccountId ?? null, w.slug)}
+                      />
                     </MenuItem>
                   );
                 })}
@@ -437,9 +500,24 @@ export function AccountMenu({
           <MenuItem icon={<Plus size={15} />} onSelect={openRequestWorkspace}>
             <span className="text-[var(--text-secondary)]">Request a workspace</span>
           </MenuItem>
+          {app
+            ? others.map((a) => (
+                <OtherAccount
+                  key={a.id}
+                  account={a}
+                  mobile={mobile}
+                  shortcutFor={(slug) => shortcutFor(a.id, slug)}
+                />
+              ))
+            : null}
           <MenuSeparator />
+          {app ? (
+            <MenuItem icon={<UserPlus size={15} />} onSelect={() => app.addAccount()}>
+              Add another account
+            </MenuItem>
+          ) : null}
           <MenuItem icon={<LogOut size={15} />} onSelect={() => void logOut()}>
-            Log out
+            {others.length ? "Log out of this account" : "Log out"}
           </MenuItem>
         </MenuContent>
       </Menu>
@@ -447,6 +525,161 @@ export function AccountMenu({
       <RequestDetailsDialog request={details} onOpenChange={(o) => !o && setDetails(null)} />
     </>
   );
+}
+
+/** A workspace row's words: its name, then a tick for the one you're in or its shortcut. */
+function WorkspaceRowLabel({
+  name,
+  current,
+  shortcut,
+}: {
+  name: string;
+  current: boolean;
+  shortcut: string | null;
+}) {
+  return (
+    <span className="flex items-center gap-2">
+      <span className="min-w-0 flex-1 truncate">{name}</span>
+      {current ? (
+        <Check size={14} className="shrink-0 text-[var(--text-secondary)]" />
+      ) : shortcut ? (
+        <span
+          suppressHydrationWarning
+          className="shrink-0 text-[12px] tabular-nums text-[var(--text-tertiary)]"
+        >
+          {formatCombo(shortcut)}
+        </span>
+      ) : null}
+    </span>
+  );
+}
+
+/** Whose workspaces follow: their picture, their address, and the server when it matters. */
+function AccountHeading({
+  name,
+  avatarUrl,
+  userId,
+  label,
+  host,
+  badge,
+}: {
+  name: string;
+  avatarUrl: string | null;
+  userId?: string;
+  label: string;
+  host?: string | null;
+  badge?: ReactNode;
+}) {
+  return (
+    <div className="flex min-h-[30px] items-center gap-2 px-2">
+      {/* A 20px picture centred in the items' 16px icon column, so the words line up. */}
+      <span className="flex w-4 shrink-0 items-center justify-center">
+        <Avatar name={name} src={avatarUrl} userId={userId} size={20} />
+      </span>
+      <div className="min-w-0 flex-1 truncate text-[12px] font-medium text-[var(--text-tertiary)]">
+        {label}
+        {host ? <span className="font-normal"> · {host}</span> : null}
+      </div>
+      {badge}
+    </div>
+  );
+}
+
+/**
+ * Another account signed in to Easel Desktop, as Notion lists them: its address, then its
+ * workspaces, each a click from being on screen. Its pages are kept loaded in the background,
+ * so the switch shows them at once. One whose session ended offers to sign in again; an app too
+ * old to list workspaces offers the account itself.
+ */
+function OtherAccount({
+  account: a,
+  mobile,
+  shortcutFor,
+}: {
+  account: DesktopAccount;
+  mobile: boolean;
+  shortcutFor: (slug: string | null) => string | null;
+}) {
+  const app = desktop()?.settings;
+  if (!app) return null;
+  const host = (() => {
+    try {
+      return new URL(window.location.href).host === a.host ? null : a.host;
+    } catch {
+      return a.host;
+    }
+  })();
+  const unread = a.unread ? (
+    <span className="flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-[var(--accent-bg)] px-1.5 text-[12px] font-medium tabular-nums text-[var(--accent)]">
+      {a.unread > 99 ? "99+" : a.unread}
+      <span className="sr-only"> unread</span>
+    </span>
+  ) : null;
+  const open = (slug: string) =>
+    app.openAccount ? app.openAccount(a.id, workspacePath(slug)) : app.switchAccount(a.id);
+  return (
+    <>
+      <MenuSeparator />
+      <AccountHeading
+        name={a.name}
+        avatarUrl={a.avatarUrl}
+        userId={a.id}
+        label={a.email || a.name}
+        host={host}
+        badge={unread}
+      />
+      {a.expired ? (
+        <MenuItem
+          icon={<RefreshCw size={15} />}
+          description="Signed out on this computer"
+          onSelect={() => app.switchAccount(a.id)}
+        >
+          Sign in again
+        </MenuItem>
+      ) : a.workspaces?.length ? (
+        a.workspaces.map((w) => (
+          <MenuItem
+            key={w.slug}
+            icon={<WorkspacePicture name={w.name} src={w.icon} />}
+            onSelect={() => open(w.slug)}
+          >
+            <WorkspaceRowLabel
+              name={w.name}
+              current={false}
+              shortcut={mobile ? null : shortcutFor(w.slug)}
+            />
+          </MenuItem>
+        ))
+      ) : (
+        <MenuItem icon={<ArrowLeftRight size={15} />} onSelect={() => app.switchAccount(a.id)}>
+          <WorkspaceRowLabel
+            name={a.workspaces ? "Open this account" : "Switch to this account"}
+            current={false}
+            shortcut={mobile ? null : shortcutFor(null)}
+          />
+        </MenuItem>
+      )}
+    </>
+  );
+}
+
+/**
+ * Another account's workspace picture: the app hands it over ready to draw (that account's
+ * files aren't this page's to fetch), or there's none and the initial stands in.
+ */
+function WorkspacePicture({ name, src }: { name: string; src: string | null }) {
+  const [broken, setBroken] = useState(false);
+  if (src && !broken)
+    return (
+      <img
+        src={src}
+        alt=""
+        onError={() => setBroken(true)}
+        style={{ width: 20, height: 20, borderRadius: 5 }}
+        className="shrink-0 object-cover"
+      />
+    );
+  return <WorkspaceIcon name={name} iconFileId={null} size={20} />;
 }
 
 const seenNotices = new Set<string>();
@@ -487,7 +720,7 @@ function useTenancySignals(
         toast(`Your workspace ${name} is ready`, {
           tone: "success",
           duration: 10_000,
-          action: { label: "Open", onClick: () => window.location.assign(workspacePath(slug)) },
+          action: { label: "Open", onClick: () => switchWorkspace(router, slug) },
         });
       } else if (n.kind === "workspace_declined") {
         const request = status.requests.find((r) => r.id === payload.requestId);
@@ -520,6 +753,7 @@ export function WorkspaceContextMenu({ children }: { children: ReactElement }) {
 function WorkspaceMenuBody() {
   const { user, workspace } = useWorkspace();
   const links = useLinkActions();
+  const router = useRouter();
   const { list, failed, retry } = useWorkspaceList(true);
 
   const others = (list ?? []).filter((w) => w.id !== workspace.id);
@@ -562,7 +796,7 @@ function WorkspaceMenuBody() {
               />
             ),
             disabled: !!pausedNote(w),
-            onSelect: () => window.location.assign(workspacePath(w.slug)),
+            onSelect: () => switchWorkspace(router, w.slug),
           }),
         ),
         !others.length &&

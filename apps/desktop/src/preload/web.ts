@@ -37,6 +37,8 @@ if (origin && location.origin === origin) {
       return () => settingsListeners.delete(listener);
     },
     switchAccount: (id) => ipcRenderer.send(WEB_CHANNELS.accountSwitch, id),
+    openAccount: (id, path) => ipcRenderer.send(WEB_CHANNELS.accountOpen, id, path),
+    refreshAccounts: () => ipcRenderer.send(WEB_CHANNELS.accountsRefresh),
     addAccount: () => ipcRenderer.send(WEB_CHANNELS.accountAdd),
     signOutAccount: (id) => ipcRenderer.send(WEB_CHANNELS.accountSignOut, id),
     checkForUpdates: () => ipcRenderer.send(WEB_CHANNELS.checkForUpdates),

@@ -24,6 +24,7 @@ import { Account, accountUnread, newAccountId } from "./accounts";
 import {
   CANCELLED,
   signOut as endSession,
+  pictureDataUrl,
   probe,
   signInInWindow,
   signInWithPassword,
@@ -36,7 +37,14 @@ import { type SavedAccount, settings } from "./store";
 import { THEME_BACKGROUND, Tab, type TabHost, newTabId } from "./tabs";
 import { sendToUpdateCard } from "./update-card";
 import { currentJustUpdated, currentUpdate } from "./updater";
-import { moveId, neighbourAfterClose, parseDeepLink, parseServerInput, safePath } from "./urls";
+import {
+  moveId,
+  neighbourAfterClose,
+  parseDeepLink,
+  parseServerInput,
+  safePath,
+  workspaceOfPath,
+} from "./urls";
 
 /** The title bar's own colour, per theme: Notion's warm grey, a step off the page. */
 const BAR_BACKGROUND: Record<Theme, string> = {
@@ -110,6 +118,12 @@ type Pending = {
 /** How long after launch other accounts start loading in the background, and the gap between them. */
 const WARM_DELAY_MS = 1500;
 const WARM_GAP_MS = 600;
+/** Workspace sidebars kept loaded, hidden, beside the one on screen (per account). */
+const MAX_PARKED_SIDEBARS = 2;
+/** How long an account's names and workspaces are trusted before the menu asks again. */
+const ACCOUNT_FRESH_MS = 30_000;
+
+const sidebarPath = (slug: string) => `/w/${encodeURIComponent(slug)}/${DESKTOP_SIDEBAR_SEGMENT}`;
 
 export class MainWindow {
   readonly win: BrowserWindow;
@@ -358,7 +372,8 @@ export class MainWindow {
   }
 
   private learnUser(account: Account, user: ChromeUser): void {
-    const same = account.user?.name === user.name && account.user?.avatarUrl === user.avatarUrl;
+    account.checkedAt = Date.now();
+    const same = JSON.stringify(account.user) === JSON.stringify(user);
     account.user = user;
     if (same) return;
     this.saveAccounts();
@@ -560,12 +575,7 @@ export class MainWindow {
     if (link) this.openExternalLink(link);
   }
 
-  /** The nth account (⌘⌥1…9) or the next / previous one (⌘⌥→ and ⌘⌥←). */
-  switchAccountAt(index: number): void {
-    const account = this.accounts[index];
-    if (account) this.switchAccount(account.id);
-  }
-
+  /** The next or previous account (⌘⌥→ and ⌘⌥←); ⌘⌥1…9 are workspaces (see menu.ts). */
   cycleAccount(step: 1 | -1): void {
     if (this.accounts.length < 2) return;
     const index = this.accounts.findIndex((a) => a === this.current);
@@ -689,10 +699,7 @@ export class MainWindow {
       account.sidebarSlug &&
       !/^\/mail/.test(tab.path)
     )
-      account.workspaceSidebar = this.makeSidebar(
-        `/w/${encodeURIComponent(account.sidebarSlug)}/${DESKTOP_SIDEBAR_SEGMENT}`,
-        account,
-      );
+      account.workspaceSidebar = this.makeSidebar(sidebarPath(account.sidebarSlug), account);
     this.layout();
   }
 
@@ -709,6 +716,7 @@ export class MainWindow {
         }
         account.workspaceSidebar = null;
         account.mailSidebar = null;
+        account.parkedSidebars.clear();
         account.overlaid.clear();
         account.spare = null;
       }
@@ -725,11 +733,116 @@ export class MainWindow {
     return this.accounts.map((a) => ({
       id: a.id,
       name: a.user?.name || a.server.host,
-      avatarUrl: a.user?.avatarUrl ?? null,
+      avatarUrl: a.expired ? null : this.picture(a, a.user?.avatarUrl ?? null),
+      email: a.user?.email ?? null,
       host: a.server.host,
       unread: accountUnread(a),
       expired: a.expired,
+      ...(a.user?.workspaces && !a.expired
+        ? {
+            workspaces: a.user.workspaces.map((w) => ({
+              slug: w.slug,
+              name: w.name,
+              icon: this.picture(
+                a,
+                w.iconFileId
+                  ? `/api/files/${encodeURIComponent(w.iconFileId)}?v=thumb`
+                  : w.guildIcon,
+              ),
+            })),
+          }
+        : {}),
     }));
+  }
+
+  /**
+   * A picture for an account, drawable on any page: one on its own server is fetched with its
+   * session (once, in the background; the menu shows an initial until then), one elsewhere
+   * (Discord's CDN) is passed on as it is.
+   */
+  private picture(account: Account, src: string | null): string | null {
+    if (!src) return null;
+    let url: URL;
+    try {
+      url = new URL(src, account.server.url);
+    } catch {
+      return null;
+    }
+    if (url.origin !== account.server.url) return url.protocol === "https:" ? url.toString() : null;
+    const key = url.toString();
+    const known = account.pictures.get(key);
+    if (known !== undefined) return known;
+    account.pictures.set(key, null);
+    void pictureDataUrl(account.partition, key).then((data) => {
+      if (!data || !this.accounts.includes(account)) return;
+      account.pictures.set(key, data);
+      this.accountsChanged();
+    });
+    return null;
+  }
+
+  /**
+   * The workspace menu opened: accounts not asked about lately are asked again (names,
+   * pictures, workspaces), in the background; what changes reaches the menu as it arrives.
+   */
+  refreshAccounts(): void {
+    const now = Date.now();
+    for (const account of this.accounts) {
+      if (account.expired || now - account.checkedAt < ACCOUNT_FRESH_MS) continue;
+      account.checkedAt = now;
+      void probe(account.server.url, account.partition).then((who) => {
+        if (!this.accounts.includes(account) || who.kind !== "signed-in") return;
+        this.learnUser(account, who.user);
+      });
+    }
+  }
+
+  /**
+   * The workspace menu's choice: that account on screen, showing that path (a workspace). A tab
+   * already in that workspace is left where it is; Notion does the same.
+   */
+  openAccount(id: string, path: string): void {
+    const account = this.accounts.find((a) => a.id === id);
+    const safe = safePath(path);
+    if (!account || !safe) return;
+    if (account !== this.current || this.phase !== "app") this.switchAccount(id);
+    if (account !== this.current || account.expired) return;
+    const tab = this.active();
+    if (!tab) return;
+    const slug = workspaceOfPath(safe);
+    if (slug && slug === tab.workspaceSlug) {
+      tab.contents?.focus();
+      return;
+    }
+    // A page that's up switches itself (no reload); one still loading starts over there.
+    if (tab.bridged) this.navigateActive(safe);
+    else tab.load(safe);
+  }
+
+  /**
+   * The app menu's list: each account, and under it the workspaces it can open. ⌘⌥1…9 count
+   * through them in this order, as the workspace menu in the sidebar does.
+   */
+  workspaceChoices(): {
+    id: string;
+    label: string;
+    current: boolean;
+    expired: boolean;
+    workspaces: { slug: string; name: string; current: boolean }[];
+  }[] {
+    const here = this.active()?.workspaceSlug ?? this.sidebarSlug;
+    return this.accountChoices().map((a) => {
+      const account = this.accounts.find((x) => x.id === a.id);
+      const workspaces = a.expired ? [] : (account?.user?.workspaces ?? []);
+      return {
+        ...a,
+        workspaces: workspaces.map((w) => ({
+          slug: w.slug,
+          name: w.name,
+          current: a.current && w.slug === here,
+        })),
+      };
+    });
   }
 
   /** For the app menu and tray: who's signed in, and who's on screen. */
@@ -1086,6 +1199,7 @@ export class MainWindow {
     account.spare = null;
     account.workspaceSidebar = null;
     account.mailSidebar = null;
+    account.parkedSidebars.clear();
     account.overlaid.clear();
   }
 
@@ -1161,7 +1275,7 @@ export class MainWindow {
   }
 
   private isSidebar(tab: Tab): boolean {
-    return tab === this.a.workspaceSidebar || tab === this.a.mailSidebar;
+    return this.a.sidebars().includes(tab);
   }
 
   /** The sidebar has drawn itself and can be shown. */
@@ -1221,18 +1335,56 @@ export class MainWindow {
     } else {
       const slug = this.active()?.workspaceSlug ?? this.sidebarSlug;
       if (!slug) return;
-      const path = `/w/${encodeURIComponent(slug)}/${DESKTOP_SIDEBAR_SEGMENT}`;
-      if (!this.workspaceSidebar) this.workspaceSidebar = this.makeSidebar(path);
-      else if (slug !== this.sidebarSlug) {
-        this.workspaceSidebar.load(path);
-        this.workspaceSidebar.toldPath = null;
-      }
+      if (!this.workspaceSidebar)
+        this.workspaceSidebar = this.parked(slug) ?? this.makeSidebar(sidebarPath(slug));
+      else if (slug !== this.sidebarSlug) this.swapSidebar(slug);
       if (slug !== this.sidebarSlug) {
         this.sidebarSlug = slug;
         this.saveAccounts();
+        // The app menu ticks the workspace on screen.
+        this.menuStale?.();
       }
     }
     this.tellSidebarWhere();
+  }
+
+  /**
+   * Another workspace's sidebar takes the place of the one showing, which is parked (loaded,
+   * hidden) for a quick way back. Switching between a few workspaces then never waits on a page
+   * load; past MAX_PARKED_SIDEBARS the longest unused is let go.
+   */
+  private swapSidebar(slug: string) {
+    const account = this.a;
+    const leaving = account.workspaceSidebar;
+    if (leaving && account.sidebarSlug && leaving.bridged && !leaving.failed) {
+      account.overlaid.delete(leaving);
+      leaving.view?.setVisible(false);
+      account.parkedSidebars.delete(account.sidebarSlug);
+      account.parkedSidebars.set(account.sidebarSlug, leaving);
+      account.workspaceSidebar = null;
+    } else if (leaving) {
+      // Never drew (or broke): not worth keeping.
+      account.workspaceSidebar = null;
+      account.overlaid.delete(leaving);
+      this.detach(leaving);
+      leaving.destroy();
+    }
+    account.workspaceSidebar = this.parked(slug) ?? this.makeSidebar(sidebarPath(slug));
+    while (account.parkedSidebars.size > MAX_PARKED_SIDEBARS) {
+      const [oldest, tab] = account.parkedSidebars.entries().next().value as [string, Tab];
+      account.parkedSidebars.delete(oldest);
+      this.detach(tab);
+      tab.destroy();
+    }
+  }
+
+  /** A parked sidebar for this workspace, taken out of the parking (to be shown). */
+  private parked(slug: string, account: Account = this.a): Tab | null {
+    const tab = account.parkedSidebars.get(slug) ?? null;
+    if (!tab) return null;
+    account.parkedSidebars.delete(slug);
+    tab.toldPath = null;
+    return tab;
   }
 
   /** The sidebar highlights what the tab on screen shows. */
@@ -1251,6 +1403,7 @@ export class MainWindow {
     }
     this.workspaceSidebar = null;
     this.mailSidebar = null;
+    this.a.parkedSidebars.clear();
     this.overlaid.clear();
   }
 
@@ -1599,6 +1752,7 @@ export class MainWindow {
       user: this.current?.user ?? null,
       accounts: this.accountList(),
       activeAccountId: this.current?.id ?? null,
+      accountsInSidebar: this.shared && this.sidebars().some((s) => s.accountSwitcher),
       adding: !!this.current && !!this.pending,
       tabs: this.tabs.map((t) => t.toChrome()),
       activeTabId: this.activeId,
@@ -1687,7 +1841,9 @@ export class MainWindow {
     const sent = JSON.stringify(info);
     if (sent === this.lastSettingsSent) return;
     this.lastSettingsSent = sent;
+    // The tabs' settings windows, and the sidebars' workspace menus.
     for (const account of this.accounts)
-      for (const tab of account.tabs) tab.contents?.send(WEB_CHANNELS.settingsChanged, info);
+      for (const tab of [...account.tabs, ...account.sidebars()])
+        tab.contents?.send(WEB_CHANNELS.settingsChanged, info);
   }
 }

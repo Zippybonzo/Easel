@@ -14,7 +14,7 @@ export function buildMenu(
 ): Menu {
   const mac = process.platform === "darwin";
   const info = main()?.settingsInfo();
-  const accounts = main()?.accountChoices() ?? [];
+  const choices = main()?.workspaceChoices() ?? [];
   const on = (fn: (w: MainWindow) => void) => () => {
     const w = main();
     if (w) fn(w);
@@ -151,17 +151,8 @@ export function buildMenu(
     {
       label: "Account",
       submenu: [
-        ...accounts.map(
-          (a, i) =>
-            ({
-              label: a.expired ? `${a.label} — sign in again` : a.label,
-              type: "radio",
-              checked: a.current,
-              accelerator: i < 9 ? `CmdOrCtrl+Alt+${i + 1}` : undefined,
-              click: on((w) => w.switchAccount(a.id)),
-            }) satisfies MenuItemConstructorOptions,
-        ),
-        ...(accounts.length ? [{ type: "separator" } satisfies MenuItemConstructorOptions] : []),
+        ...accountItems(choices, on),
+        ...(choices.length ? [{ type: "separator" } satisfies MenuItemConstructorOptions] : []),
         {
           label: "Next Account",
           accelerator: "CmdOrCtrl+Alt+Right",
@@ -244,4 +235,40 @@ export function buildMenu(
     },
   ];
   return Menu.buildFromTemplate(template);
+}
+
+/**
+ * Each account and, under it, its workspaces, as the sidebar's workspace menu lists them.
+ * ⌘⌥1…9 count through the workspaces across every account (an account whose workspaces aren't
+ * known yet, or whose session ended, counts as one).
+ */
+function accountItems(
+  choices: ReturnType<MainWindow["workspaceChoices"]>,
+  on: (fn: (w: MainWindow) => void) => () => void,
+): MenuItemConstructorOptions[] {
+  const items: MenuItemConstructorOptions[] = [];
+  let n = 0;
+  const accelerator = () => (n < 9 ? `CmdOrCtrl+Alt+${++n}` : undefined);
+  for (const a of choices) {
+    if (!a.workspaces.length) {
+      items.push({
+        label: a.expired ? `${a.label} — sign in again` : a.label,
+        type: "radio",
+        checked: a.current,
+        accelerator: accelerator(),
+        click: on((w) => w.switchAccount(a.id)),
+      });
+      continue;
+    }
+    if (choices.length > 1) items.push({ label: a.label, enabled: false });
+    for (const ws of a.workspaces)
+      items.push({
+        label: ws.name,
+        type: "radio",
+        checked: ws.current,
+        accelerator: accelerator(),
+        click: on((w) => w.openAccount(a.id, `/w/${encodeURIComponent(ws.slug)}`)),
+      });
+  }
+  return items;
 }

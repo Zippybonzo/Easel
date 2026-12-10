@@ -149,9 +149,13 @@ Installers land in `apps/desktop/release/<version>/`: DMG and ZIP (arm64, x64) o
 (x64, arm64) on Windows, AppImage and .deb on Linux.
 
 `.github/workflows/desktop.yml` builds all three on GitHub's runners whenever the desktop app
-changes and uploads them as artifacts. Push a tag named `desktop-v<version>` (matching
-`apps/desktop/package.json`) to publish them: first as a GitHub release, then to Easel's servers
-(see [Downloads and the release server](#downloads-and-the-release-server)). Builds are unsigned
+changes and uploads them as artifacts. A push to `main` that changes the app also publishes it
+(a tag named `desktop-v<version>` does the same for that exact version): first as a GitHub
+release, which the workflow tags itself, then to Easel's servers (see
+[Downloads and the release server](#downloads-and-the-release-server)). A push to `main` builds
+`apps/desktop/package.json`'s version if that hasn't been released yet, and otherwise the next
+patch after the newest release, so every installed app updates to it on its own. Apps only
+install a version higher than their own, so a released version is never rebuilt in place. Builds are unsigned
 unless these secrets exist:
 
 | Secret | For |
@@ -224,5 +228,5 @@ never checked in `pnpm dev:desktop`. Set `EASEL_DISABLE_UPDATES=1` to turn them 
 server; keep them in step. Every release is also published as a GitHub release, as an archive;
 installed copies never read it.
 
-To release: bump `version` in `apps/desktop/package.json`, merge, and push a tag
-`desktop-v<version>` matching it.
+To release: merge to `main`. Patch versions count up on their own; for a minor or major release,
+bump `version` in `apps/desktop/package.json` in the same change.

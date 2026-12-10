@@ -57,7 +57,11 @@ export function DesktopSettingsPane() {
     >
       <SettingsSection
         title="Accounts"
-        description="Stay signed in to several accounts at once. Flick between them from the avatar in the title bar, or with Ctrl/⌘+Alt+1–9."
+        description={
+          bridge.openAccount
+            ? "Stay signed in to several accounts at once. Each one’s workspaces are listed in the workspace menu at the top of the sidebar, and Ctrl/⌘+Alt+1–9 opens them in that order."
+            : "Stay signed in to several accounts at once. Flick between them from the avatar in the title bar, or with Ctrl/⌘+Alt+1–9."
+        }
         actions={
           <Button size="sm" variant="outline" onClick={() => bridge.addAccount()}>
             Add account

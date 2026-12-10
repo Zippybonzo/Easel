@@ -68,6 +68,8 @@ export class Tab {
   toldPath: string | null = null;
   /** What the page drew (see DesktopShell), once it has said. */
   shell: DesktopShell | null = null;
+  /** A sidebar whose workspace menu lists the accounts (see DesktopPageState.accountSwitcher). */
+  accountSwitcher = false;
   private readyTimer: NodeJS.Timeout | null = null;
 
   constructor(
@@ -198,6 +200,7 @@ export class Tab {
     if (typeof state.sidebarWidth === "number") this.sidebarWidth = state.sidebarWidth;
     if (state.workspaceSlug !== undefined) this.workspaceSlug = state.workspaceSlug;
     if (state.shell) this.shell = state.shell;
+    if (typeof state.accountSwitcher === "boolean") this.accountSwitcher = state.accountSwitcher;
     this.markReady();
     this.host.changed(this);
   }

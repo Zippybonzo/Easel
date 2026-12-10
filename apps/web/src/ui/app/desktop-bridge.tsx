@@ -2,6 +2,7 @@
 
 import { desktop } from "@/lib/desktop";
 import { pageTitleText } from "@/lib/page-title";
+import { parseWorkspacePath } from "@/lib/paths";
 import type { DesktopCommand, DesktopTabIcon, DesktopTheme } from "@easel/desktop-bridge";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef } from "react";
@@ -11,6 +12,7 @@ import { useWorkspace } from "./providers";
 import { DESKTOP_INBOX_EVENT } from "./shell-events";
 import { CREATE_PAGE_EVENT } from "./sidebar";
 import type { PageMeta } from "./topbar";
+import { switchWorkspace } from "./workspace-switch";
 
 /**
  * Easel Desktop's side of the shell (see packages/desktop-bridge). Inside the desktop app the
@@ -34,6 +36,8 @@ export function useDesktopBridge(input: {
   const chat = useOptionalChat();
   const latest = useRef(input);
   latest.current = input;
+  const here = useRef(workspace.slug);
+  here.current = workspace.slug;
 
   const mode = input.mode;
   const sidebarView = mode === "sidebar";
@@ -60,6 +64,14 @@ export function useDesktopBridge(input: {
           return now.openShortcuts();
         case "navigate":
           if (!command.path.startsWith("/") || command.path.startsWith("//")) return;
+          {
+            // Another workspace (its menu in the sidebar, the app menu's ⌘⌥n): switched in place.
+            const target = parseWorkspacePath(command.path.split(/[?#]/)[0] ?? "");
+            if (target && target.slug !== here.current) {
+              switchWorkspace(router, target.slug, target.sub);
+              return;
+            }
+          }
           // From the sidebar: its row knew the page, so draw it pending while it loads.
           if (command.intent) announceFromSidebar(command.intent);
           router.push(command.path);
@@ -82,6 +94,8 @@ export function useDesktopBridge(input: {
       workspaceSlug: workspace.slug,
       workspaceName: workspace.name,
       shell: sidebarView ? "sidebar" : mode === "tab" ? "tab" : "full",
+      // The workspace menu lists every signed-in account (workspace-switcher.tsx).
+      ...(sidebarView ? { accountSwitcher: true } : {}),
     });
   }, [title, iconKey, input.sidebarCollapsed, workspace.slug, workspace.name, mode, sidebarView]);
 
