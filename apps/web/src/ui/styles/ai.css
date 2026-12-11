@@ -1300,6 +1300,163 @@ button.ai-block-prompt:hover {
   font-size: 13px;
 }
 
+/*
+ * The page's AI bar (src/editor/ai/dock.tsx): a small mark resting at the foot of the page,
+ * centred on its column, that widens on hover and opens into a prompt with a row of starters.
+ */
+.ai-dock {
+  position: fixed;
+  z-index: 30;
+  bottom: calc(var(--safe-bottom, 0px) + 16px);
+  display: flex;
+  justify-content: center;
+  transform: translateX(-50%);
+  pointer-events: none;
+}
+.ai-dock > * {
+  pointer-events: auto;
+}
+.ai-dock[data-hidden] {
+  visibility: hidden;
+}
+.ai-dock-pill {
+  display: inline-flex;
+  height: 30px;
+  align-items: center;
+  padding: 0 11px;
+  border-radius: 999px;
+  background: var(--bg-primary);
+  box-shadow: var(--shadow-popover);
+  color: var(--text-secondary);
+  font-size: 13px;
+  font-weight: 500;
+  white-space: nowrap;
+  outline: none;
+  cursor: pointer;
+  animation: ai-rise 180ms var(--ease-out) backwards;
+  transition: box-shadow var(--dur-fade) var(--ease-out), color var(--dur-hover) var(--ease-out),
+    transform var(--dur-press) var(--ease-out);
+}
+.ai-dock-pill-label {
+  max-width: 0;
+  overflow: hidden;
+  opacity: 0;
+  transition: max-width 200ms var(--ease-out), opacity 160ms var(--ease-out), margin 200ms
+    var(--ease-out);
+}
+.ai-dock-pill:hover,
+.ai-dock-pill:focus-visible {
+  box-shadow: var(--ai-glow);
+  color: var(--ai-text);
+}
+.ai-dock-pill:hover .ai-dock-pill-label,
+.ai-dock-pill:focus-visible .ai-dock-pill-label {
+  max-width: 140px;
+  margin-left: 7px;
+  opacity: 1;
+}
+.ai-dock-panel {
+  display: flex;
+  width: 100%;
+  flex-direction: column;
+  gap: 8px;
+  animation: ai-dock-open 180ms var(--ease-out) backwards;
+  transform-origin: bottom center;
+}
+@keyframes ai-dock-open {
+  from {
+    opacity: 0;
+    transform: translateY(6px) scale(0.97);
+  }
+}
+/* One row: centred when it fits, scrolling sideways (no bar) when it doesn't. The padding gives
+   the chips' shadows room inside the scroller, which would otherwise clip them. */
+.ai-dock-chips {
+  display: flex;
+  justify-content: safe center;
+  gap: 6px;
+  margin: -6px;
+  padding: 6px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.ai-dock-chips::-webkit-scrollbar {
+  display: none;
+}
+.ai-dock-chip {
+  display: inline-flex;
+  flex: none;
+  height: 28px;
+  align-items: center;
+  gap: 6px;
+  padding: 0 11px;
+  border-radius: 999px;
+  background: var(--bg-primary);
+  box-shadow: var(--shadow-popover);
+  color: var(--text-secondary);
+  font-size: 13px;
+  font-weight: 500;
+  white-space: nowrap;
+  outline: none;
+  transition: background-color var(--dur-hover) var(--ease-out), color var(--dur-hover)
+    var(--ease-out), transform var(--dur-press) var(--ease-out);
+}
+.ai-dock-chip:hover,
+.ai-dock-chip[data-active] {
+  background: var(--ai-bg-strong);
+  color: var(--ai-text);
+}
+.ai-dock-chip:focus-visible {
+  box-shadow: var(--shadow-focus);
+}
+.ai-dock-pill:not(:disabled):active,
+.ai-dock-chip:active {
+  transform: scale(0.97);
+}
+/* A capsule while it is one line; a soft card as it grows. */
+.ai-dock-prompt {
+  width: 100%;
+  max-width: 640px;
+  align-self: center;
+  border-radius: 21px;
+}
+.ai-dock-context {
+  display: inline-flex;
+  height: 22px;
+  align-items: center;
+  gap: 4px;
+  padding: 0 4px 0 8px;
+  border-radius: 6px;
+  background: var(--ai-bg);
+  color: var(--ai-text);
+  font-size: 12px;
+  font-weight: 500;
+}
+.ai-dock-context-clear {
+  display: flex;
+  width: 16px;
+  height: 16px;
+  align-items: center;
+  justify-content: center;
+  border-radius: 4px;
+}
+.ai-dock-context-clear:hover {
+  background: var(--ai-bg-strong);
+}
+/* On a phone the bar would sit under the keyboard and beside the agent's launcher; Space, the
+   slash menu and Ask AI on a selection are there instead. */
+@media (max-width: 768px) {
+  .ai-dock {
+    display: none;
+  }
+}
+/* Printing a page leaves it out. */
+@media print {
+  .ai-dock {
+    display: none;
+  }
+}
+
 /* An AI panel is open in the page: the selection's formatting toolbar steps aside. */
 [data-ai-session] .bn-toolbar {
   display: none !important;

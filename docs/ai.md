@@ -189,7 +189,7 @@ One credit is a tenth of a cent, so $1 is 1,000 credits and a free model costs n
 | Sub-agents, agent-to-agent messages, check-ins, messages to people | each agent's settings | Custom agents |
 | Embedded agents | `/agent` in a page | Custom agents |
 | Connected tools: MCP servers and HTTP tools | AI hub → Connected tools | Connected tools |
-| Writing tools: improve, fix, shorten, lengthen, tone, translate, reformat, summarise, action items, draft | select text → Ask AI; Space on an empty line; the slash menu | Writing tools |
+| Writing tools: improve, fix, shorten, lengthen, tone, translate, reformat, summarise, action items, draft | select text → Ask AI; Space on an empty line; the slash menu; the AI bar at the foot of a page | Writing tools |
 | Summarise changes: what changed between two versions of a page | page history | Writing tools |
 | Summarise thread: what a comment thread raised, decided and left open | a thread of four or more comments | Writing tools |
 | Describe a query: PromQL for a Grafana chart, checked against Grafana before it is shown | each query of a Grafana block | Writing tools |
@@ -304,6 +304,19 @@ something is written, the same list offers what to do with it: Replace selection
 writing (the next part follows what is there, which stays put), make it shorter, longer or
 simpler, change its tone, translate it, try again, or discard it. Typing instead reworks the
 result with that instruction.
+
+The AI bar (`src/editor/ai/dock.tsx`) is the same tools from the foot of the page, as in Google
+Docs: a small mark centred under the page's column that widens to "Ask AI to write" on hover and
+opens into a prompt with a row of starters (keep writing, summarise, action items, meeting notes,
+email, and More for the full menu). With text selected it works on the selection (shown as a chip
+that can be dropped) and offers improve, fix, shorter and summarise instead. Otherwise it writes at
+the caret if the person has been in the page, or at the end of the page if not. Sending hands the
+request to the inline writing panel at that spot, so what comes back is pending and kept or
+discarded exactly as above; the bar folds away while it is open. It calls the same
+`/api/ai/write` endpoint and nothing else: it reads the page and writes text, with no search,
+no other pages and no tools. It shows only on a page's own body (not a row peek), only where the
+person can use the writing tools and edit, and not on narrow screens, where Space and the slash
+menu do the same.
 
 ### Custom agents
 

@@ -121,7 +121,7 @@ const PROVIDER_FAILURE = "The AI model didn’t answer. Try again in a moment.";
 
 const RECENT_KEY = "easel:ai-recent-prompts";
 const RECENT_MAX = 3;
-type RecentKind = "selection" | "caret";
+export type RecentKind = "selection" | "caret";
 
 function loadRecent(kind: RecentKind): string[] {
   try {
@@ -135,7 +135,7 @@ function loadRecent(kind: RecentKind): string[] {
   }
 }
 
-function rememberRecent(kind: RecentKind, prompt: string) {
+export function rememberRecent(kind: RecentKind, prompt: string) {
   const value = prompt.trim();
   if (value.length < 3 || value.length > 300) return;
   try {

@@ -10,6 +10,7 @@ import { liveView } from "../live-view";
 import { appendMarkdown } from "./apply";
 import { type AiTarget, caretTarget, selectionTarget } from "./context";
 import { type AiOpenRequest, aiController } from "./controller";
+import { AiDock } from "./dock";
 import { ImagePanel } from "./image-panel";
 import { PendingOrphans } from "./orphans";
 import { aiSessionOf, setAiSession } from "./plugin";
@@ -55,10 +56,13 @@ export function AiLayer({
   editor,
   pageId,
   readOnly,
+  dock = false,
 }: {
   editor: any;
   pageId: string;
   readOnly: boolean;
+  /** The AI bar at the foot of the page: only for a page's own body, not a peek or a dialog. */
+  dock?: boolean;
 }) {
   const ai = useAi();
   const { awareness } = useEaselEditorContext();
@@ -291,6 +295,7 @@ export function AiLayer({
             session.host,
           )
         : null}
+      {dock && writing ? <AiDock editor={editor} hidden={!!session} /> : null}
       <SuggestionsLayer editor={editor} pageId={pageId} readOnly={readOnly} />
       <PendingOrphans editor={editor} awareness={awareness ?? null} readOnly={readOnly} />
     </>

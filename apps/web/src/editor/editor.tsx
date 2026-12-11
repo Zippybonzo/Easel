@@ -229,6 +229,8 @@ type PageEditorProps = {
   onShown?: () => void;
   /** When and by whom the page was last edited, as the server knows it. */
   edited?: { at: string | null; by: string | null };
+  /** Show the AI bar at the foot of the page (a page's own body, not a peek or dialog). */
+  aiDock?: boolean;
 };
 
 function EditorSkeleton({
@@ -513,6 +515,7 @@ function CollaborativeEditor({
   smallText = false,
   teamspaceId = null,
   onReady,
+  aiDock = false,
   provider,
   threadStore,
   status,
@@ -1278,7 +1281,12 @@ function CollaborativeEditor({
                       </FormattingToolbar>
                     )}
                   />
-                  <AiLayer editor={editor} pageId={pageId} readOnly={readOnly} />
+                  <AiLayer
+                    editor={editor}
+                    pageId={pageId}
+                    readOnly={readOnly}
+                    dock={!!aiDock && status !== "disconnected"}
+                  />
                   <SuggestLayer
                     editor={editor}
                     pageId={pageId}

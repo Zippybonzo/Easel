@@ -341,6 +341,7 @@ const PageBody = memo(function PageBody({
                   teamspaceId={page.teamspaceId}
                   onShown={onEditorReady}
                   edited={{ at: page.lastEditedAt ?? null, by: page.lastEditedBy ?? null }}
+                  aiDock
                 />
               </RevealOnReady>
             </div>
