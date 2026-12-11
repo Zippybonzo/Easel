@@ -132,6 +132,13 @@ export function EmptyPageStarter({ pageId, title = "" }: { pageId: string; title
   const liveTitle = useLiveTitle(pageId, title).trim();
   const ai = useAi();
 
+  // The page's AI bar rests in the same corner; it stays out of the row's way (see ai.css).
+  useEffect(() => {
+    const root = document.documentElement;
+    root.setAttribute("data-empty-starter", "");
+    return () => root.removeAttribute("data-empty-starter");
+  }, []);
+
   const convert = async (layout: DatabaseLayout) => {
     if (busy) return;
     setBusy(layout);

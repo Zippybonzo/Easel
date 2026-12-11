@@ -1319,6 +1319,10 @@ button.ai-block-prompt:hover {
 .ai-dock[data-hidden] {
   visibility: hidden;
 }
+/* An empty page shows its own "Get started with" row down here (empty-starter.tsx). */
+:root[data-empty-starter] .ai-dock {
+  display: none;
+}
 .ai-dock-pill {
   display: inline-flex;
   height: 30px;
