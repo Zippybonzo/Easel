@@ -93,7 +93,7 @@ export function DockFrame({
   open: boolean;
   hidden: boolean;
   rootRef: RefObject<HTMLDivElement | null>;
-  /** The closed bar's hint, and its accessible name. */
+  /** The closed bar's accessible name (it shows only the mark). */
   idle: string;
   onExpand: () => void;
   /** The open panel's contents. */
@@ -134,7 +134,6 @@ export function DockFrame({
           onClick={onExpand}
         >
           <AiMark size={16} />
-          <span className="ai-dock-pill-label">{idle}</span>
         </button>
       )}
     </div>,

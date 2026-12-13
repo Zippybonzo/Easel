@@ -1329,6 +1329,7 @@ button.ai-block-prompt:hover {
   width: 100%;
   height: 34px;
   align-items: center;
+  justify-content: center;
   padding: 0 11px;
   border-radius: 999px;
   background: var(--bg-primary);
@@ -1342,12 +1343,6 @@ button.ai-block-prompt:hover {
   animation: ai-rise 180ms var(--ease-out) backwards;
   transition: box-shadow var(--dur-fade) var(--ease-out), color var(--dur-hover) var(--ease-out),
     transform var(--dur-press) var(--ease-out);
-}
-.ai-dock-pill-label {
-  overflow: hidden;
-  margin-left: 8px;
-  color: var(--text-tertiary);
-  text-overflow: ellipsis;
 }
 .ai-dock-pill:hover,
 .ai-dock-pill:focus-visible {

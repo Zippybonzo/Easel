@@ -306,7 +306,7 @@ simpler, change its tone, translate it, try again, or discard it. Typing instead
 result with that instruction.
 
 The AI bar (`src/editor/ai/dock.tsx`) is the same tools from the foot of the page, as in Google
-Docs: a wide capsule centred under the page's column that opens into a prompt with a row of
+Docs: an empty wide capsule (just the AI mark) centred under the page's column that opens into a prompt with a row of
 starters (keep writing, summarise, action items, meeting notes, email, and More for the full
 menu). With text selected it works on the selection (shown as a chip that can be dropped) and
 offers improve, fix, shorter and summarise instead. Otherwise it writes at the caret if the person
