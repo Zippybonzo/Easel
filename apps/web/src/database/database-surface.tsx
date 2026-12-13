@@ -808,6 +808,7 @@ export function DatabaseSurface({
       <div
         className="easel-db-surface flex w-full flex-col"
         data-database-surface=""
+        data-database-page={ownerBlockId == null ? databaseId : undefined}
         onPointerOver={warmRowPeek}
         onFocus={warmRowPeek}
       >

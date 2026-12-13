@@ -1,6 +1,5 @@
 "use client";
 
-import { cn } from "@/lib/cn";
 import { scrollBehavior } from "@/lib/motion";
 import { AiMark, AiPromptBox, type AiPromptBoxHandle } from "@/ui/ai";
 import {
@@ -15,8 +14,7 @@ import {
   Wand2,
   X,
 } from "@/ui/icons";
-import { type ReactNode, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { createPortal } from "react-dom";
+import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
 import { liveView } from "../live-view";
 import { SHAPE_LABELS, type Shape } from "./actions";
 import {
@@ -29,6 +27,7 @@ import {
   textBefore,
 } from "./context";
 import { type RunSpec, aiController } from "./controller";
+import { DockFrame, useDockPlace } from "./dock-frame";
 import { rememberRecent } from "./writing-panel";
 
 /**
@@ -92,7 +91,6 @@ export function AiDock({ editor, hidden }: { editor: any; hidden: boolean }) {
   const [query, setQuery] = useState("");
   const [shape, setShape] = useState<Shape | undefined>();
   const [spot, setSpot] = useState<Spot | null>(null);
-  const [place, setPlace] = useState<{ left: number; width: number } | null>(null);
   const prompt = useRef<AiPromptBoxHandle>(null);
   const root = useRef<HTMLDivElement>(null);
   /** The person has put the caret in the page, so "here" means something. */
@@ -110,47 +108,9 @@ export function AiDock({ editor, hidden }: { editor: any; hidden: boolean }) {
   }, [editor]);
 
   // Sit centred under the page's column, following it as sidebars and panels open and close.
-  useLayoutEffect(() => {
-    let frame = 0;
-    let observer: ResizeObserver | null = null;
-    const measure = () => {
-      const el = liveView(editor)?.dom.closest<HTMLElement>(".easel-editor");
-      if (!el) return;
-      const rect = el.getBoundingClientRect();
-      if (!rect.width) return;
-      setPlace((prev) => {
-        const next = {
-          left: Math.round(rect.left + rect.width / 2),
-          width: Math.round(rect.width),
-        };
-        return prev && prev.left === next.left && prev.width === next.width ? prev : next;
-      });
-    };
-    const attach = () => {
-      const el = liveView(editor)?.dom.closest<HTMLElement>(".easel-editor");
-      if (!el) {
-        frame = requestAnimationFrame(attach);
-        return;
-      }
-      measure();
-      observer = new ResizeObserver(measure);
-      // The column moves when anything around it resizes (a sidebar, the agent panel), not
-      // only when it does, so its ancestors are watched too.
-      for (
-        let node: HTMLElement | null = el;
-        node && node !== document.body;
-        node = node.parentElement
-      )
-        observer.observe(node);
-    };
-    attach();
-    window.addEventListener("resize", measure);
-    return () => {
-      cancelAnimationFrame(frame);
-      observer?.disconnect();
-      window.removeEventListener("resize", measure);
-    };
-  }, [editor]);
+  const place = useDockPlace(
+    useCallback(() => liveView(editor)?.dom.closest<HTMLElement>(".easel-editor") ?? null, [editor]),
+  );
 
   const caretSpot = useCallback((): Spot | null => {
     const fromCaret = touched.current ? caretTarget(editor) : null;
@@ -314,8 +274,6 @@ export function AiDock({ editor, hidden }: { editor: any; hidden: boolean }) {
 
   if (!place || typeof document === "undefined") return null;
 
-  // The starters may run a little wider than the prompt (capped in CSS) before they scroll.
-  const width = Math.max(280, Math.min(720, place.width - 32));
   const placeholder =
     spot?.kind === "selection"
       ? "Tell AI how to change the selected text…"
@@ -323,25 +281,15 @@ export function AiDock({ editor, hidden }: { editor: any; hidden: boolean }) {
         ? "Ask AI to write something from this page…"
         : "Ask AI to write anything…";
 
-  return createPortal(
-    <div
-      ref={root}
-      className="ai-dock"
-      data-state={open ? "open" : "closed"}
-      data-hidden={hidden || undefined}
-      aria-hidden={hidden || undefined}
-      style={{ left: place.left, width: open ? width : undefined }}
+  return (
+    <DockFrame
+      place={place}
+      open={open}
+      hidden={hidden}
+      rootRef={root}
+      idle="Ask AI…"
+      onExpand={expand}
     >
-      {open ? (
-        <div
-          className="ai-dock-panel"
-          role="dialog"
-          aria-label="Write with AI"
-          onMouseDown={(event) => {
-            // Presses on the chips keep focus in the prompt.
-            if (!(event.target as Element).closest("textarea")) event.preventDefault();
-          }}
-        >
           {chips.length ? (
             <div className="ai-dock-chips">
               {chips.map((chip) => (
@@ -400,21 +348,6 @@ export function AiDock({ editor, hidden }: { editor: any; hidden: boolean }) {
               ) : undefined
             }
           />
-        </div>
-      ) : (
-        <button
-          type="button"
-          className={cn("ai-dock-pill easel-press")}
-          aria-label="Ask AI to write"
-          tabIndex={hidden ? -1 : undefined}
-          onMouseDown={(event) => event.preventDefault()}
-          onClick={expand}
-        >
-          <AiMark size={16} />
-          <span className="ai-dock-pill-label">Ask AI to write</span>
-        </button>
-      )}
-    </div>,
-    document.body,
+    </DockFrame>
   );
 }

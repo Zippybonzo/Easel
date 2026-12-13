@@ -2,6 +2,7 @@
 
 import { seedDatabase } from "@/database/seed";
 import type { DatabaseDTO, RowDTO } from "@/database/types";
+import { DatabaseAiBar } from "@/database/ui/ai-bar";
 import { oneLine, splitTitlePaste } from "@/editor/paste-lines";
 import { cn } from "@/lib/cn";
 import { coverImageUrl } from "@/lib/cover-url";
@@ -388,6 +389,7 @@ const PageBody = memo(function PageBody({
               ownerBlockId={null}
             />
           </ErrorBoundary>
+          {canEdit && !page.locked && !page.wiki ? <DatabaseAiBar databaseId={page.id} /> : null}
         </div>
       ) : null}
     </>

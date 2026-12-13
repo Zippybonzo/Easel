@@ -229,7 +229,7 @@ type PageEditorProps = {
   onShown?: () => void;
   /** When and by whom the page was last edited, as the server knows it. */
   edited?: { at: string | null; by: string | null };
-  /** Show the AI bar at the foot of the page (a page's own body, not a peek or dialog). */
+  /** Show the AI bar at the foot of the page (a page's own body, or a row's in its peek). */
   aiDock?: boolean;
 };
 

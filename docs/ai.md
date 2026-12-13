@@ -306,17 +306,23 @@ simpler, change its tone, translate it, try again, or discard it. Typing instead
 result with that instruction.
 
 The AI bar (`src/editor/ai/dock.tsx`) is the same tools from the foot of the page, as in Google
-Docs: a small mark centred under the page's column that widens to "Ask AI to write" on hover and
-opens into a prompt with a row of starters (keep writing, summarise, action items, meeting notes,
-email, and More for the full menu). With text selected it works on the selection (shown as a chip
-that can be dropped) and offers improve, fix, shorter and summarise instead. Otherwise it writes at
-the caret if the person has been in the page, or at the end of the page if not. Sending hands the
-request to the inline writing panel at that spot, so what comes back is pending and kept or
-discarded exactly as above; the bar folds away while it is open. It calls the same
-`/api/ai/write` endpoint and nothing else: it reads the page and writes text, with no search,
-no other pages and no tools. It shows only on a page's own body (not a row peek), only where the
-person can use the writing tools and edit, and not on narrow screens, where Space and the slash
-menu do the same.
+Docs: a wide capsule centred under the page's column that opens into a prompt with a row of
+starters (keep writing, summarise, action items, meeting notes, email, and More for the full
+menu). With text selected it works on the selection (shown as a chip that can be dropped) and
+offers improve, fix, shorter and summarise instead. Otherwise it writes at the caret if the person
+has been in the page, or at the end of the page if not. Sending hands the request to the inline
+writing panel at that spot, so what comes back is pending and kept or discarded exactly as above;
+the bar folds away while it is open. It calls the same `/api/ai/write` endpoint and nothing else:
+it reads the page and writes text, with no search, no other pages and no tools. It shows on a
+page's own body and on a row's page in its peek (a side peek or the centred dialog, where it sits
+inside that surface so the dialog's focus trap doesn't lock it out), only where the person can use
+the writing tools and edit, and not on narrow screens, where Space and the slash menu do the same.
+
+A database page has the same bar (`src/database/ui/ai-bar.tsx`, sharing `dock-frame.tsx`), but what
+is typed describes a change to the database (add rows, update rows, add a property, filter, tidy
+up). Sending hands it to Easel Agent with the database as the page it is about, and the agent makes
+the change with its row, property and view tools. It needs the agent and edit access, and isn't
+shown on a wiki or a locked database.
 
 ### Custom agents
 

@@ -1316,12 +1316,18 @@ button.ai-block-prompt:hover {
 .ai-dock > * {
   pointer-events: auto;
 }
+/* Inside a row's peek or dialog: placed in that surface, not over the viewport. */
+.ai-dock[data-hosted] {
+  position: absolute;
+  z-index: 5;
+}
 .ai-dock[data-hidden] {
   visibility: hidden;
 }
 .ai-dock-pill {
-  display: inline-flex;
-  height: 30px;
+  display: flex;
+  width: 100%;
+  height: 34px;
   align-items: center;
   padding: 0 11px;
   border-radius: 999px;
@@ -1338,22 +1344,15 @@ button.ai-block-prompt:hover {
     transform var(--dur-press) var(--ease-out);
 }
 .ai-dock-pill-label {
-  max-width: 0;
   overflow: hidden;
-  opacity: 0;
-  transition: max-width 200ms var(--ease-out), opacity 160ms var(--ease-out), margin 200ms
-    var(--ease-out);
+  margin-left: 8px;
+  color: var(--text-tertiary);
+  text-overflow: ellipsis;
 }
 .ai-dock-pill:hover,
 .ai-dock-pill:focus-visible {
   box-shadow: var(--ai-glow);
   color: var(--ai-text);
-}
-.ai-dock-pill:hover .ai-dock-pill-label,
-.ai-dock-pill:focus-visible .ai-dock-pill-label {
-  max-width: 140px;
-  margin-left: 7px;
-  opacity: 1;
 }
 .ai-dock-panel {
   display: flex;

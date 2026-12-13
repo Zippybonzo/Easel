@@ -347,6 +347,7 @@ export function RowPeek({
                       user={currentUser}
                       initialContent={document}
                       editable
+                      aiDock
                     />
                   ) : (
                     <ReadOnlyEditor content={document} />
