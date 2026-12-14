@@ -1,4 +1,6 @@
 import { decideLegacyRedirect, landingLoginHref } from "@/lib/paths";
+import { listPlans } from "@/server/plans";
+import { tenancyEnabled } from "@/server/tenancy/flags";
 import { Landing } from "@/ui/marketing/landing";
 import { currentSlug } from "@app/(redirects)/legacy";
 import type { Metadata } from "next";
@@ -48,5 +50,7 @@ export default async function HomePage({
   const decision = decideLegacyRedirect({ signedIn, slug, pathname: "/" });
   if (decision.kind !== "landing") redirect(decision.location);
   const { redirect: back } = await searchParams;
-  return <Landing signInHref={landingLoginHref(safeBack(back))} />;
+  // The plans come from the same table the app enforces. A self-hosted install has nothing to sell.
+  const plans = tenancyEnabled() ? await listPlans().catch(() => []) : [];
+  return <Landing signInHref={landingLoginHref(safeBack(back))} plans={plans} />;
 }

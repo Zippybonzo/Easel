@@ -1,3 +1,4 @@
+import type { PlanDto } from "@/server/plans/catalog";
 import {
   ArrowRight,
   Bell,
@@ -40,6 +41,7 @@ import { HeroIllustration } from "./illustrations/hero";
 import { MailIllustration } from "./illustrations/mail";
 import { PagesIllustration } from "./illustrations/pages";
 import { SelfHostIllustration } from "./illustrations/self-host";
+import { Pricing } from "./pricing";
 import { LandingMotion } from "./reveal";
 import { SketchDefs } from "./sketch";
 
@@ -326,6 +328,7 @@ const NAV = [
   { href: "#mail", label: "Mail" },
   { href: "#ai", label: "AI" },
   { href: "#self-hosting", label: "Self-hosting" },
+  { href: "#pricing", label: "Pricing" },
   { href: "/download", label: "Download" },
 ];
 
@@ -466,7 +469,7 @@ function Tiles({
   );
 }
 
-export function Landing({ signInHref }: { signInHref: string }) {
+export function Landing({ signInHref, plans = [] }: { signInHref: string; plans?: PlanDto[] }) {
   return (
     <div id={ROOT_ID} className="mk">
       <SketchDefs />
@@ -591,6 +594,8 @@ export function Landing({ signInHref }: { signInHref: string }) {
             </ul>
           </div>
         </section>
+
+        {plans.length ? <Pricing plans={plans} signInHref={signInHref} /> : null}
 
         <section className="mk-band" aria-labelledby="mk-extras-title">
           <h2 id="mk-extras-title" className="mk-h2 mk-center" data-reveal>
