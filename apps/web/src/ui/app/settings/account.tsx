@@ -6,21 +6,14 @@ import { Button } from "@/ui/button";
 import { clearChatDrafts } from "@/ui/chat/drafts-storage";
 import { forgetPushHere } from "@/ui/chat/notifications";
 import { useConfirm } from "@/ui/confirm";
-import { Select } from "@/ui/inputs";
 import { useToast } from "@/ui/toast";
 import { useState } from "react";
-import { type Theme, useTheme, useWorkspace } from "../providers";
+import { useWorkspace } from "../providers";
 import { ProfilePicture } from "./avatar-picker";
 import { DateTimeSettings } from "./date-time";
 import { PasswordSettings } from "./password";
 import { SettingsRow, SettingsSection } from "./primitives";
-
-const SWATCHES: Record<Theme, string> = {
-  light: "#ffffff",
-  dark: "#191919",
-  amoled: "#000000",
-  system: "linear-gradient(135deg, #ffffff 50%, #191919 50%)",
-};
+import { ThemePicker } from "./theme-picker";
 
 const ROLE_LABEL: Record<string, string> = {
   owner: "Workspace owner",
@@ -28,20 +21,6 @@ const ROLE_LABEL: Record<string, string> = {
   member: "Member",
   guest: "Guest",
 };
-
-/** A fixed-colour chip, so each option previews its own theme whichever one is active. */
-function ThemeOption({ theme, children }: { theme: Theme; children: React.ReactNode }) {
-  return (
-    <span className="flex items-center gap-2">
-      <span
-        aria-hidden
-        className="h-3.5 w-3.5 shrink-0 rounded-full shadow-[inset_0_0_0_1px_rgba(128,128,128,0.5)]"
-        style={{ background: SWATCHES[theme] }}
-      />
-      {children}
-    </span>
-  );
-}
 
 export function AccountSettings({
   user,
@@ -146,43 +125,15 @@ export function AccountSettings({
 }
 
 export function PreferencesSettings() {
-  const { preference, setTheme } = useTheme();
   return (
     <>
-      <PreferencesAppearance preference={preference} setTheme={setTheme} />
+      <SettingsSection
+        title="Appearance"
+        description="Match your device, pick a theme, or make your own. Themes are saved on this device."
+      >
+        <ThemePicker />
+      </SettingsSection>
       <DateTimeSettings />
     </>
-  );
-}
-
-function PreferencesAppearance({
-  preference,
-  setTheme,
-}: {
-  preference: Theme;
-  setTheme: (theme: Theme) => void;
-}) {
-  return (
-    <SettingsSection title="Appearance">
-      <SettingsRow
-        label="Theme"
-        description="Match your device, or pick one. AMOLED uses true black for OLED screens."
-        control={
-          <Select
-            value={preference}
-            onValueChange={(v) => setTheme(v as Theme)}
-            options={[
-              {
-                value: "system",
-                label: <ThemeOption theme="system">Use system setting</ThemeOption>,
-              },
-              { value: "light", label: <ThemeOption theme="light">Light</ThemeOption> },
-              { value: "dark", label: <ThemeOption theme="dark">Dark</ThemeOption> },
-              { value: "amoled", label: <ThemeOption theme="amoled">AMOLED</ThemeOption> },
-            ]}
-          />
-        }
-      />
-    </SettingsSection>
   );
 }

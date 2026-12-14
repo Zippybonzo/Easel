@@ -2,7 +2,8 @@
 
 import { cn } from "@/lib/cn";
 import type { InboxItem } from "@/lib/inbox";
-import { Check, Mail, MailOpen, X } from "@/ui/icons";
+import { christmasActive } from "@/lib/themes";
+import { Check, Mail, MailOpen, Sparkles, X } from "@/ui/icons";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
@@ -20,11 +21,13 @@ import { refreshTenancyStatus } from "../onboarding/tenancy-status";
 import { WorkspaceIcon } from "../onboarding/workspace-icon";
 import { useToast } from "../toast";
 import { Tooltip } from "../tooltip";
+import { useTheme } from "./providers";
 
 export const PLATFORM_KINDS = new Set([
   "workspace_request",
   "workspace_approved",
   "workspace_declined",
+  "theme_promo",
 ]);
 
 type RequestState = {
@@ -75,6 +78,8 @@ export function PlatformInboxRow({
   onAnswered: () => void;
 }) {
   const payload = payloadOf(item);
+  const { preference, setTheme } = useTheme();
+  const { toast } = useToast();
   const name = text(payload.name) || "a workspace";
   const unread = !item.read_at;
   const toggleRead = unread ? onMarkRead : onMarkUnread;
@@ -112,6 +117,21 @@ export function PlatformInboxRow({
       ws && ws.status !== "active"
         ? `It has been ${ws.status} since.`
         : `/w/${ws?.slug ?? text(payload.slug)}${payload.automatic ? " · approved automatically" : ""}`;
+  } else if (item.kind === "theme_promo") {
+    icon = (
+      <span
+        aria-hidden
+        className="flex h-[26px] w-[26px] shrink-0 items-center justify-center rounded-full bg-[var(--accent-bg)] text-[var(--accent-text)]"
+      >
+        <Sparkles size={14} />
+      </span>
+    );
+    line = (
+      <span className="font-medium text-[var(--text-primary)]">
+        {text(payload.title) || "Try the Christmas theme"}
+      </span>
+    );
+    detail = text(payload.body) || "A snowy, evergreen look for the season.";
   } else {
     icon = (
       <span
@@ -131,6 +151,15 @@ export function PlatformInboxRow({
   }
 
   const external = item.kind !== "workspace_request";
+  const tryTheme = () => {
+    if (unread) onMarkRead?.(item);
+    if (!christmasActive()) {
+      toast("The Christmas theme has ended");
+      return;
+    }
+    if (preference !== "christmas") setTheme("christmas");
+    toast("Christmas theme on. Change it any time in Settings.");
+  };
   const rowClass =
     "easel-hover flex gap-2.5 rounded-[6px] px-2 py-2.5 hover:bg-[var(--bg-hover)] active:bg-[var(--bg-active)]";
   const body = (
@@ -167,7 +196,11 @@ export function PlatformInboxRow({
 
   return (
     <div className="group relative">
-      {external ? (
+      {item.kind === "theme_promo" ? (
+        <button type="button" onClick={tryTheme} className={cn(rowClass, "w-full text-left")}>
+          {body}
+        </button>
+      ) : external ? (
         // Another workspace (or /welcome) is a different app shell, so it loads in full.
         <a href={href} onClick={(event) => onOpen(item, event)} className={rowClass}>
           {body}
@@ -206,6 +239,17 @@ export function PlatformInboxRow({
             }}
           >
             Open workspace
+          </Button>
+        </div>
+      ) : item.kind === "theme_promo" ? (
+        <div className="flex items-center gap-1 pb-2 pl-[44px] pr-2">
+          <Button
+            size="xs"
+            variant="primary"
+            className="px-2 [@media(pointer:coarse)]:h-9"
+            onClick={tryTheme}
+          >
+            {preference === "christmas" ? "Theme is on" : "Try it"}
           </Button>
         </div>
       ) : null}

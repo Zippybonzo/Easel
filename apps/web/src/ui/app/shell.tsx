@@ -8,6 +8,7 @@ import { isSettingsPath, settingsTabFromPath, workspacePath } from "@/lib/paths"
 import { readStorage, writeStorage } from "@/lib/storage";
 import { useIsMobile } from "@/lib/use-media-query";
 import type { SidebarTree } from "@/server/db/queries/sidebar";
+import { useOptionalChat } from "@/ui/chat/store";
 import { X } from "@/ui/icons";
 import dynamic from "next/dynamic";
 import { usePathname, useRouter } from "next/navigation";
@@ -52,6 +53,7 @@ import {
 import { CLOSE_SETTINGS_EVENT } from "./shell-events";
 import { OPEN_SHORTCUTS_EVENT, ShortcutsHelp } from "./shortcuts-help";
 import { CREATE_PAGE_EVENT, REVEAL_EVENT, Sidebar } from "./sidebar";
+import { useTabBadge } from "./tab-badge";
 import { type BreadcrumbEntry, type PageMeta, Topbar } from "./topbar";
 
 const RightPanel = dynamic(() => import("./panels").then((m) => m.RightPanel), {
@@ -544,6 +546,11 @@ export function Shell({
       window.dispatchEvent(new CustomEvent("easel:open-settings", { detail: tab ?? "account" })),
     openShortcuts: () => setShortcutsOpen(true),
   });
+
+  // Browser tabs show the same count Desktop puts on the dock: inbox plus chat mentions.
+  const tabChat = useOptionalChat();
+  const { unreadCount: tabInbox } = useWorkspace();
+  useTabBadge(sidebarView ? 0 : tabInbox + (tabChat?.totals.mentions ?? 0));
 
   // While a page is on its way in, the bar already sits the way it will over that page: clear
   // over its cover, solid over a plain one (the pending page draws the cover's space).

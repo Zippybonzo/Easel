@@ -1,3 +1,4 @@
+import { BOT_AGENT, BOT_AGENT_ID } from "@/lib/chat/automations";
 import type { ChatAgent, ChatPerson } from "@/lib/chat/types";
 import { all } from "../db/client";
 import { chunked, placeholders } from "../db/in-list";
@@ -50,7 +51,8 @@ export async function agentsById(
   const unique = [...new Set(ids)].filter(Boolean);
   const out: Record<string, ChatAgent> = {};
   if (unique.includes("easel")) out.easel = EASEL_AGENT;
-  const custom = unique.filter((id) => id !== "easel");
+  if (unique.includes(BOT_AGENT_ID)) out[BOT_AGENT_ID] = { ...BOT_AGENT };
+  const custom = unique.filter((id) => id !== "easel" && id !== BOT_AGENT_ID);
   for (const part of chunked(custom)) {
     const rows = await all<{ id: string; name: string; icon: string | null }>(
       `SELECT id, name, icon FROM ai_agents WHERE workspace_id = ? AND id IN (${placeholders(part)})`,

@@ -1,5 +1,6 @@
 "use client";
 
+import { BOT_AGENT, BOT_AGENT_ID } from "@/lib/chat/automations";
 import { roomLabel } from "@/lib/chat/format";
 import type {
   ChatAgent,
@@ -124,7 +125,9 @@ export function ChatProvider({ children }: { children: React.ReactNode }) {
   const [activeRoom, setActiveRoomState] = useState<string | null>(null);
   const activeRef = useRef<string | null>(null);
   const [people, setPeople] = useState<Record<string, ChatPerson>>({});
-  const [agents, setAgents] = useState<Record<string, ChatAgent>>({});
+  const [agents, setAgents] = useState<Record<string, ChatAgent>>({
+    [BOT_AGENT_ID]: { ...BOT_AGENT },
+  });
   const peopleList = useRef<Promise<ChatPerson[]> | null>(null);
   const roomsRef = useRef<ChatRoomSummary[] | null>(null);
   roomsRef.current = rooms;

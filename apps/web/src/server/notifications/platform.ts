@@ -1,4 +1,5 @@
 import { newId } from "@/lib/ids";
+import { CHRISTMAS_ENDS_ISO } from "@/lib/themes";
 import { nowIso } from "@/lib/time";
 import { hasDiscordAccount, sendDiscordDm } from "../auth/discord";
 import { env, waitUntil } from "../cf";
@@ -17,6 +18,7 @@ export const PLATFORM_KINDS: readonly PlatformNotificationKind[] = [
   "workspace_request",
   "workspace_approved",
   "workspace_declined",
+  "theme_promo",
 ];
 
 export type WorkspaceRequestPayload = {
@@ -43,10 +45,14 @@ export type WorkspaceDeclinedPayload = {
   note: string;
 };
 
+/** The seasonal theme notice: points at the theme picker, and goes when the theme ends. */
+export type ThemePromoPayload = { theme: "christmas"; title: string; body: string };
+
 type Input =
   | { kind: "workspace_request"; payload: WorkspaceRequestPayload }
   | { kind: "workspace_approved"; payload: WorkspaceApprovedPayload }
-  | { kind: "workspace_declined"; payload: WorkspaceDeclinedPayload };
+  | { kind: "workspace_declined"; payload: WorkspaceDeclinedPayload }
+  | { kind: "theme_promo"; payload: ThemePromoPayload };
 
 /** Every platform admin's user id: the environment list (once they have signed in) and the table. */
 export async function platformAdminUserIds(): Promise<string[]> {
@@ -173,8 +179,9 @@ export async function listPlatformNotifications(
             u.username, u.global_name, u.avatar_url
      FROM platform_notifications n LEFT JOIN users u ON u.id = n.actor_id
      WHERE n.user_id = ? ${options.unreadOnly ? "AND n.read_at IS NULL" : ""}
+       AND (n.kind != 'theme_promo' OR ? < ?)
      ORDER BY n.created_at DESC, n.id DESC LIMIT ?`,
-    [userId, options.limit ?? 50],
+    [userId, nowIso(), CHRISTMAS_ENDS_ISO, options.limit ?? 50],
   );
   const requestIds = new Set<string>();
   const workspaceIds = new Set<string>();
@@ -240,8 +247,9 @@ export async function listPlatformNotifications(
 
 export async function platformUnreadCount(userId: string): Promise<number> {
   const row = await first<{ n: number }>(
-    "SELECT COUNT(*) AS n FROM platform_notifications WHERE user_id = ? AND read_at IS NULL",
-    [userId],
+    `SELECT COUNT(*) AS n FROM platform_notifications
+     WHERE user_id = ? AND read_at IS NULL AND (kind != 'theme_promo' OR ? < ?)`,
+    [userId, nowIso(), CHRISTMAS_ENDS_ISO],
   );
   return row?.n ?? 0;
 }

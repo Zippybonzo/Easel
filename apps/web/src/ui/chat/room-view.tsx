@@ -1,5 +1,6 @@
 "use client";
 
+import type { ChatWhisper } from "@/lib/chat/automations";
 import { dayLabel, roomLabel } from "@/lib/chat/format";
 import type {
   ChatMessage,
@@ -28,6 +29,7 @@ import {
   Sparkles,
   UserPlus,
   Users,
+  Zap,
 } from "@/ui/icons";
 import { StatusLine } from "@/ui/profile/bits";
 import { ProfileTrigger } from "@/ui/profile/profile-card";
@@ -43,6 +45,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { AutomationsDialog } from "./automations-dialog";
 import { BackgroundDialog, ChatBackdrop } from "./backdrop";
 import { AuthorAvatar, RoomIcon, TypingDots } from "./bits";
 import { Composer, type ComposerHandle } from "./composer";
@@ -53,6 +56,7 @@ import { knownPageTitle } from "./page-refs";
 import { type PanelKind, RoomPanel } from "./panels";
 import { type LiveMode, useRoomLive } from "./realtime";
 import { CHAT_NEWS_EVENT, useChat } from "./store";
+import { WhisperRow } from "./whisper";
 
 /** A new key restarts the backdrop's fade when someone picks a different one. */
 const backdropKey = (bg: NonNullable<ChatRoomSummary["background"]>) =>
@@ -105,9 +109,12 @@ export function RoomView({ roomId, focusId }: { roomId: string; focusId?: string
   // People a message just named who aren't in the room (so weren't told), until handled.
   const [outside, setOutside] = useState<string[]>([]);
   const [panel, setPanel] = useState<PanelKind | null>(null);
-  const [dialog, setDialog] = useState<"settings" | "people" | "agents" | "background" | null>(
-    null,
-  );
+  const [dialog, setDialog] = useState<
+    "settings" | "people" | "agents" | "automations" | "background" | null
+  >(null);
+  // Private answers from automations, shown in the timeline to this person only.
+  const [whispers, setWhispers] = useState<ChatWhisper[]>([]);
+  const freshWhispers = useRef(new Set<string>());
   const [atBottom, setAtBottom] = useState(true);
   const [newBelow, setNewBelow] = useState(0);
   const scrollRef = useRef<HTMLDivElement | null>(null);
@@ -167,6 +174,7 @@ export function RoomView({ roomId, focusId }: { roomId: string; focusId?: string
     setPanel(null);
     setThinking({});
     setActivity({});
+    setWhispers([]);
     setOutside([]);
     setTyping({});
     setNewBelow(0);
@@ -187,6 +195,7 @@ export function RoomView({ roomId, focusId }: { roomId: string; focusId?: string
         if (!live) return;
         chat.learn(page);
         setRows(page.messages);
+        setWhispers((page as ChatMessagesPage & { whispers?: ChatWhisper[] }).whispers ?? []);
         setHasOlder(page.hasOlder);
         setHasNewer(page.hasNewer);
         setLoaded(true);
@@ -561,32 +570,82 @@ export function RoomView({ roomId, focusId }: { roomId: string; focusId?: string
   // it every couple of seconds until it comes (or two minutes pass).
   // The socket can close while an agent works (the other person left), so the mode is read at
   // each tick rather than once.
-  const waitForAgents = useCallback(() => {
-    const started = Date.now();
-    awaitingAgents.current = started;
-    const tick = () => {
-      if (awaitingAgents.current !== started || Date.now() - started > AGENT_WAIT_MS) {
-        if (awaitingAgents.current === started) setThinking({});
-        return;
-      }
-      if (modeRef.current !== "socket") {
-        catchUp();
-        // Without a socket nobody says what the agent is up to; ask.
-        apiGet<{ thinking: ChatThinking[] }>(`/api/chat/rooms/${roomId}/thinking`)
-          .then((res) => {
-            if (awaitingAgents.current !== started) return;
-            setActivity(
-              Object.fromEntries(
-                res.thinking.filter((t) => t.activity).map((t) => [t.agentId, t.activity!]),
-              ),
-            );
-          })
-          .catch(() => {});
-      }
+  const whispersRef = useRef<ChatWhisper[]>([]);
+  whispersRef.current = whispers;
+  /** Adds answers only this person sees; true if any were new. */
+  const takeWhispers = useCallback((incoming: ChatWhisper[]) => {
+    const have = new Set(whispersRef.current.map((w) => w.id));
+    const added = incoming.filter((w) => !have.has(w.id));
+    if (!added.length) return false;
+    for (const w of added) freshWhispers.current.add(w.id);
+    setWhispers((prev) =>
+      [...prev, ...added.filter((w) => !prev.some((p) => p.id === w.id))].sort((x, y) =>
+        x.createdAt.localeCompare(y.createdAt),
+      ),
+    );
+    return true;
+  }, []);
+
+  const dismissWhisper = useCallback(
+    (id: string) => {
+      setWhispers((prev) => prev.filter((w) => w.id !== id));
+      void apiDelete(`/api/chat/rooms/${roomId}/whispers?id=${id}`).catch(() => {});
+    },
+    [roomId],
+  );
+
+  // `privately`: the answer is for this person alone, so no socket will carry it; ask for it.
+  const waitForAgents = useCallback(
+    (privately = false) => {
+      const started = Date.now();
+      awaitingAgents.current = started;
+      const stop = () => {
+        if (awaitingAgents.current === started) awaitingAgents.current = 0;
+        setThinking({});
+        setActivity({});
+      };
+      const tick = () => {
+        if (awaitingAgents.current !== started || Date.now() - started > AGENT_WAIT_MS) {
+          if (awaitingAgents.current === started) setThinking({});
+          return;
+        }
+        if (privately) {
+          apiGet<{ whispers: ChatWhisper[] }>(`/api/chat/rooms/${roomId}/whispers`)
+            .then((res) => {
+              if (awaitingAgents.current !== started) return;
+              if (takeWhispers(res.whispers)) {
+                stop();
+                requestAnimationFrame(() => scrollToBottom(true));
+              }
+            })
+            .catch(() => {});
+        } else if (modeRef.current !== "socket") {
+          catchUp();
+          // Without a socket nobody says what the agent is up to; ask.
+          apiGet<{ thinking: ChatThinking[] }>(`/api/chat/rooms/${roomId}/thinking`)
+            .then((res) => {
+              if (awaitingAgents.current !== started) return;
+              setActivity(
+                Object.fromEntries(
+                  res.thinking.filter((t) => t.activity).map((t) => [t.agentId, t.activity!]),
+                ),
+              );
+              // The bot gave up without answering (its run is cleared when it finishes).
+              if (Date.now() - started > 6000 && !res.thinking.some((t) => t.agentId === "bot"))
+                setThinking((prev) => {
+                  if (!("bot" in prev)) return prev;
+                  const { bot: _gone, ...rest } = prev;
+                  return rest;
+                });
+            })
+            .catch(() => {});
+        }
+        setTimeout(tick, 2500);
+      };
       setTimeout(tick, 2500);
-    };
-    setTimeout(tick, 2500);
-  }, [catchUp, roomId]);
+    },
+    [catchUp, roomId, takeWhispers, scrollToBottom],
+  );
 
   // Opened (or reloaded) while an agent was still working on a reply: show it thinking, and
   // watch for the answer as if this person had just asked.
@@ -654,6 +713,8 @@ export function RoomView({ roomId, focusId }: { roomId: string; focusId?: string
         const res = await apiPost<{
           message: ChatMessage;
           woken: string[];
+          whispers?: ChatWhisper[];
+          privateWait?: boolean;
           notInRoom?: string[];
           people: ChatMessagesPage["people"];
           agents: ChatMessagesPage["agents"];
@@ -684,12 +745,16 @@ export function RoomView({ roomId, focusId }: { roomId: string; focusId?: string
         sentRead.current = res.message.seq;
         if (current && !current.joined) void loadSummary();
         setOutside(res.notInRoom ?? []);
+        if (res.whispers?.length) {
+          takeWhispers(res.whispers);
+          requestAnimationFrame(() => scrollToBottom(true));
+        }
         if (res.woken.length) {
           setThinking((prev) => ({
             ...prev,
             ...Object.fromEntries(res.woken.map((a) => [a, res.message.id])),
           }));
-          waitForAgents();
+          waitForAgents(!!res.privateWait && res.woken.every((a) => a === "bot"));
         }
       } catch (e) {
         setRows((prev) => prev.map((r) => (r.id === id ? { ...r, failed: true } : r)));
@@ -705,6 +770,7 @@ export function RoomView({ roomId, focusId }: { roomId: string; focusId?: string
       scrollToBottom,
       toast,
       waitForAgents,
+      takeWhispers,
       loadSummary,
       jumpToPresent,
     ],
@@ -908,6 +974,23 @@ export function RoomView({ roomId, focusId }: { roomId: string; focusId?: string
     if (room) document.title = `${title} · Easel Chat`;
   }, [room, title]);
 
+  // Where each private answer sits: after the last message at or before its place in the room.
+  const whispersAfter = useMemo(() => {
+    const map = new Map<string, ChatWhisper[]>();
+    if (!whispers.length) return map;
+    const settled = rows.filter((r) => !r.pending);
+    for (const w of whispers) {
+      let at: Row | undefined;
+      for (const r of settled) if (r.seq <= w.afterSeq) at = r;
+      // Before the loaded window, or after it while an older window is open: not on screen.
+      if (!at) {
+        if (hasOlder || !settled.length) continue;
+        at = settled[0];
+      } else if (hasNewer && at === settled.at(-1) && w.afterSeq > at.seq) continue;
+      map.set(at!.id, [...(map.get(at!.id) ?? []), w]);
+    }
+    return map;
+  }, [whispers, rows, hasOlder, hasNewer]);
   if (missing)
     return (
       <>
@@ -1057,6 +1140,11 @@ export function RoomView({ roomId, focusId }: { roomId: string; focusId?: string
                   </span>
                 </Tooltip>
               ) : null}
+              {room?.joined || room?.kind === "channel" ? (
+                <HeaderButton label="Automations" onClick={() => setDialog("automations")}>
+                  <Zap size={16} />
+                </HeaderButton>
+              ) : null}
               {room && room.kind !== "dm" ? (
                 <HeaderButton
                   label="Agents"
@@ -1184,7 +1272,12 @@ export function RoomView({ roomId, focusId }: { roomId: string; focusId?: string
                           ) : null}
                           <MessageRow
                             message={m}
-                            grouped={!newDay && !firstNew && continues(prev, m)}
+                            grouped={
+                              !newDay &&
+                              !firstNew &&
+                              !(prev && whispersAfter.has(prev.id)) &&
+                              continues(prev, m)
+                            }
                             me={me}
                             canPost={canPost}
                             canModerate={canModerate}
@@ -1196,6 +1289,15 @@ export function RoomView({ roomId, focusId }: { roomId: string; focusId?: string
                             actions={actions}
                             onRetry={m.failed ? () => void send(m.body, m.id) : undefined}
                           />
+                          {(whispersAfter.get(m.id) ?? []).map((w) => (
+                            <WhisperRow
+                              key={w.id}
+                              whisper={w}
+                              me={me}
+                              fresh={freshWhispers.current.has(w.id)}
+                              onDismiss={dismissWhisper}
+                            />
+                          ))}
                         </Fragment>
                       );
                     })}
@@ -1361,6 +1463,11 @@ export function RoomView({ roomId, focusId }: { roomId: string; focusId?: string
               onChanged={(background) => setRoom((r) => (r ? { ...r, background } : r))}
             />
           ) : null}
+          <AutomationsDialog
+            open={dialog === "automations"}
+            onOpenChange={(o) => setDialog(o ? "automations" : null)}
+            room={room}
+          />
           <AgentsDialog
             open={dialog === "agents"}
             onOpenChange={(o) => setDialog(o ? "agents" : null)}

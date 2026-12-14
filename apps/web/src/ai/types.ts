@@ -68,6 +68,7 @@ export const AI_USAGE_KINDS = [
   "qa",
   "research",
   "helper",
+  "chat_bot",
   "api",
 ] as const;
 export type AiUsageKind = (typeof AI_USAGE_KINDS)[number];
@@ -82,6 +83,7 @@ export const AI_USAGE_KIND_LABELS: Record<AiUsageKind, string> = {
   qa: "Ask in search",
   research: "Research",
   helper: "Helpers",
+  chat_bot: "Chat automations",
   api: "API",
 };
 
