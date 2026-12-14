@@ -4,6 +4,7 @@ import {
   ICON_TOKEN,
   IMAGE_TOKEN,
   MENTION_TOKEN,
+  STICKER_TOKEN,
   plainBody,
 } from "./format";
 import { CHAT_BODY_MAX, type ChatMessage } from "./types";
@@ -127,6 +128,7 @@ export function readableText(body: string): string {
       .replace(MENTION_TOKEN, " ")
       .replace(IMAGE_TOKEN, " ")
       .replace(GIF_TOKEN, " ")
+      .replace(STICKER_TOKEN, " ")
       .replace(ICON_TOKEN, " ")
       .replace(CUSTOM_EMOJI_TOKEN, " "),
   );

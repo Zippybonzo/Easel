@@ -345,7 +345,8 @@ export async function releaseMedia(workspaceId: string, fileId: string): Promise
           + (SELECT COUNT(*) FROM file_refs WHERE file_id = ?1)
           + (SELECT COUNT(*) FROM chat_files WHERE file_id = ?1)
           + (SELECT COUNT(*) FROM workspace WHERE icon_file_id = ?1)
-          + (SELECT COUNT(*) FROM workspace_emoji WHERE file_id = ?1) AS n`,
+          + (SELECT COUNT(*) FROM workspace_emoji WHERE file_id = ?1)
+          + (SELECT COUNT(*) FROM workspace_stickers WHERE file_id = ?1) AS n`,
     [fileId],
   ).catch(() => ({ n: 1 }));
   if (used && used.n > 0) return;

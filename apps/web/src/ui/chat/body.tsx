@@ -9,6 +9,7 @@ import {
   isJumbo,
   splitGifs,
   splitImages,
+  splitStickers,
 } from "@/lib/chat/format";
 import { cn } from "@/lib/cn";
 import { fileSrc } from "@/lib/upload";
@@ -44,9 +45,10 @@ export const MessageBody = memo(function MessageBody({
   me: string;
   className?: string;
 }) {
-  const { text, gifs, images } = useMemo(() => {
-    const { text: rest, images } = splitImages(body);
-    return { ...splitGifs(rest), images };
+  const { text, gifs, images, sticker } = useMemo(() => {
+    const { text: unstuck, sticker } = splitStickers(body);
+    const { text: rest, images } = splitImages(unstuck);
+    return { ...splitGifs(rest), images, sticker };
   }, [body]);
   const words = !text.trim() ? null : isJumbo(text) ? (
     <div className={cn("easel-chat-jumbo select-text", className)}>
@@ -57,10 +59,11 @@ export const MessageBody = memo(function MessageBody({
   );
   // The server already drops GIFs from other hosts; checking again costs nothing.
   const shown = gifs.filter((g) => gifHostAllowed(g.url));
-  if (!shown.length && !images.length) return words;
+  if (!shown.length && !images.length && !sticker) return words;
   return (
     <>
       {words}
+      {sticker ? <ChatSticker fileId={sticker} /> : null}
       {images.length ? (
         <div className={cn("easel-chat-images", images.length > 1 && "is-many")}>
           {images.map((image, i) => (
@@ -78,6 +81,24 @@ export const MessageBody = memo(function MessageBody({
     </>
   );
 });
+
+/** A sticker: the workspace's own picture, big and on its own, like Discord's. */
+function ChatSticker({ fileId }: { fileId: string }) {
+  const [failed, setFailed] = useState(false);
+  if (failed) return <div className="easel-chat-sticker is-gone">Sticker unavailable</div>;
+  return (
+    <div className="easel-chat-sticker">
+      <img
+        src={fileSrc(fileId)}
+        alt="Sticker"
+        loading="lazy"
+        decoding="async"
+        draggable={false}
+        onError={() => setFailed(true)}
+      />
+    </div>
+  );
+}
 
 /**
  * An uploaded image: its space is held from the token's size, shown from a smaller variant

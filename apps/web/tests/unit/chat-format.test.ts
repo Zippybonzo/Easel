@@ -149,3 +149,14 @@ describe("composer mentions", () => {
     expect(activeTrigger("a :b", 4)).toBeNull();
   });
 });
+
+describe("stickers", () => {
+  it("keeps only the first known sticker and words the rest", async () => {
+    const { settleStickers, splitStickers, plainBody } = await import("@/lib/chat/format");
+    const body = "hi <sticker:file_aaaa> <sticker:file_bbbb> <sticker:file_zzzz>";
+    const kept = settleStickers(body, new Set(["file_aaaa", "file_bbbb"]));
+    expect(kept).toBe("hi <sticker:file_aaaa> Sticker Sticker");
+    expect(splitStickers(kept)).toEqual({ text: "hi  Sticker Sticker", sticker: "file_aaaa" });
+    expect(plainBody("<sticker:file_aaaa>").trim()).toBe("Sticker");
+  });
+});

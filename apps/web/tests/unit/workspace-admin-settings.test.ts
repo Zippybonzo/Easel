@@ -25,6 +25,8 @@ const webhookRoute = await import("@app/api/workspace/webhooks/[webhookId]/route
 const webhookTest = await import("@app/api/workspace/webhooks/[webhookId]/test/route");
 const emojiRoute = await import("@app/api/workspace/emoji/route");
 const emojiItem = await import("@app/api/workspace/emoji/[emojiId]/route");
+const stickerRoute = await import("@app/api/workspace/stickers/route");
+const stickerItem = await import("@app/api/workspace/stickers/[stickerId]/route");
 const linksRoute = await import("@app/api/workspace/join-links/route");
 const { pageByWorkspaceSlug, publishPage } = await import("@/server/db/queries/shares");
 const { resolvePagePermission } = await import("@/server/permissions");
@@ -373,5 +375,40 @@ describe("custom emoji", () => {
     });
     expect(del.status).toBe(200);
     expect(await rows(env, "SELECT * FROM workspace_emoji")).toEqual([]);
+  });
+
+  it("lets members add stickers, keeps names and pictures unique, and clears them on delete", async () => {
+    await seedImage("f-wave", "alice");
+    await seedImage("f-pdf2", "alice", "application/pdf");
+    signIn("gus");
+    expect(
+      (await call(stickerRoute.POST, { body: { name: "Wave", fileId: "f-wave" } })).status,
+    ).toBe(403);
+    signIn("alice");
+    expect(
+      (await call(stickerRoute.POST, { body: { name: "Doc", fileId: "f-pdf2" } })).status,
+    ).toBe(400);
+    expect((await call(stickerRoute.POST, { body: { name: "?", fileId: "f-wave" } })).status).toBe(
+      400,
+    );
+    const made = await call(stickerRoute.POST, {
+      body: { name: "  Big  Wave ", fileId: "f-wave" },
+    });
+    expect(made.status).toBe(201);
+    expect(made.body.sticker.name).toBe("Big Wave");
+    expect(
+      (await call(stickerRoute.POST, { body: { name: "big wave", fileId: "f-wave" } })).status,
+    ).toBe(409);
+    signIn("gus");
+    expect((await call(stickerRoute.GET)).body.stickers.map((x: any) => x.name)).toEqual([
+      "Big Wave",
+    ]);
+    signIn("adam");
+    const del = await call(stickerItem.DELETE, {
+      method: "DELETE",
+      params: { stickerId: made.body.sticker.id },
+    });
+    expect(del.status).toBe(200);
+    expect(await rows(env, "SELECT * FROM workspace_stickers")).toEqual([]);
   });
 });

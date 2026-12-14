@@ -1,5 +1,11 @@
 import type { AiStreamEvent } from "@/ai/types";
-import { type BodyMentions, IMAGE_TOKEN, MENTION_TOKEN, plainBody } from "@/lib/chat/format";
+import {
+  type BodyMentions,
+  IMAGE_TOKEN,
+  MENTION_TOKEN,
+  STICKER_TOKEN,
+  plainBody,
+} from "@/lib/chat/format";
 import { CHAT_BODY_MAX, type ChatAgent } from "@/lib/chat/types";
 import { AppError, badRequest, forbidden, notFound } from "@/lib/errors";
 import { nowIso } from "@/lib/time";
@@ -325,7 +331,8 @@ function agentBody(
     .replace(MENTION_TOKEN, (token, kind: string) =>
       kind === "@page:" ? token : kind === "#" ? "#channel" : "@someone",
     )
-    .replace(IMAGE_TOKEN, "Image");
+    .replace(IMAGE_TOKEN, "Image")
+    .replace(STICKER_TOKEN, "Sticker");
   const lines: string[] = [];
   const made = notes.made.filter((id) => !body.includes(`<@page:${id}>`)).slice(0, 5);
   if (made.length) lines.push(`-# Made ${made.map((id) => `<@page:${id}>`).join(" · ")}`);

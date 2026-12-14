@@ -20,6 +20,7 @@ const panes = {
   connections: (await import("@/ui/app/settings/connections")).ConnectionsSettings,
   developer: (await import("@/ui/app/settings/developer")).DeveloperSettings,
   emoji: (await import("@/ui/app/settings/emoji")).EmojiSettings,
+  stickers: (await import("@/ui/app/settings/stickers")).StickerSettings,
   identity: (await import("@/ui/app/settings/identity")).IdentitySettings,
   publicPages: (await import("@/ui/app/settings/public-pages")).PublicPagesSettings,
   security: (await import("@/ui/app/settings/security")).SecuritySettings,
@@ -71,6 +72,7 @@ describe("settings panes", () => {
       P(panes.connections, { canManage: true }),
       P(panes.developer, { canManage: true }),
       P(panes.emoji),
+      P(panes.stickers),
       P(panes.identity, {
         workspace: { slug: "easel", discordGuildId: "1", discordGuildName: "Art club" },
         mappings: [{ discordRoleId: "9", workspaceRole: "member", label: "Artists" }],
