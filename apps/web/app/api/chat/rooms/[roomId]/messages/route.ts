@@ -1,4 +1,5 @@
 import { json, parseBody, parseQuery, route } from "@/server/api/handler";
+import { listWhispers } from "@/server/chat/automations";
 import { requireChat } from "@/server/chat/context";
 import { listMessages, postMessage } from "@/server/chat/messages";
 import { z } from "zod";
@@ -17,7 +18,13 @@ export const GET = route(async (request, { params }) => {
   const { roomId } = await params;
   const ctx = await requireChat();
   const opts = parseQuery(request, page);
-  return json(await listMessages(ctx, roomId, opts), { headers: { "cache-control": "no-store" } });
+  const result = await listMessages(ctx, roomId, opts);
+  // Opening a room also brings the private answers automations have given this person lately.
+  const opening = opts.before === undefined && opts.after === undefined && !opts.around;
+  const whispers = opening ? await listWhispers(ctx, roomId) : undefined;
+  return json(whispers ? { ...result, whispers } : result, {
+    headers: { "cache-control": "no-store" },
+  });
 });
 
 export const POST = route(async (request, { params }) => {

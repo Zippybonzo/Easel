@@ -63,6 +63,10 @@ export async function handleJob(job: Job): Promise<void> {
       const { handleChatAgentJob } = await import("../chat/agents");
       return handleChatAgentJob(job);
     }
+    case "chat_automation": {
+      const { handleChatAutomationJob } = await import("../chat/automations");
+      return handleChatAutomationJob(job);
+    }
     case "sync_file_refs":
       return handleSyncFileRefs(job);
     case "maybe_version":

@@ -1740,3 +1740,157 @@ a.easel-chat-mention.is-page:hover {
   background: var(--accent-bg);
   color: var(--accent-text);
 }
+
+/* Private answers from automations: a tinted strip so it never reads as something everyone saw. */
+.easel-chat-whisper {
+  position: relative;
+  display: flex;
+  gap: 12px;
+  padding: 8px 20px 8px 16px;
+  margin: 6px 0;
+  background: var(--accent-bg);
+  box-shadow: inset 2px 0 0 var(--accent);
+}
+.easel-chat-whisper.is-fresh {
+  animation: easel-chat-rise 260ms var(--ease-spatial) both;
+}
+.easel-chat-whisper-note {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  margin-top: 4px;
+  font-size: 12px;
+  color: var(--text-tertiary);
+}
+.easel-chat-whisper-note button {
+  color: var(--text-secondary);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.easel-chat-whisper-note button:hover {
+  color: var(--text-primary);
+}
+.easel-chat-whisper-x {
+  position: absolute;
+  top: 6px;
+  right: 10px;
+  display: inline-flex;
+  padding: 3px;
+  border-radius: 6px;
+  color: var(--text-tertiary);
+  opacity: 0;
+  transition: opacity var(--dur-fade) var(--ease-out), background var(--dur-fade) var(--ease-out);
+}
+.easel-chat-whisper:hover .easel-chat-whisper-x,
+.easel-chat-whisper-x:focus-visible {
+  opacity: 1;
+}
+.easel-chat-whisper-x:hover {
+  background: var(--bg-hover);
+  color: var(--text-primary);
+}
+@media (hover: none) {
+  .easel-chat-whisper-x {
+    opacity: 1;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .easel-chat-whisper.is-fresh {
+    animation: none;
+  }
+}
+
+/* Automations dialog */
+.easel-chat-auto-note {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  font-size: 13px;
+  background: var(--accent-bg);
+  color: var(--accent-text);
+}
+.easel-chat-auto-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  transition: opacity var(--dur-fade) var(--ease-out), border-color var(--dur-fade) var(--ease-out);
+}
+.easel-chat-auto-row:hover {
+  border-color: var(--border-strong);
+}
+.easel-chat-auto-row.is-off {
+  opacity: 0.6;
+}
+.easel-chat-auto-kw {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 1px 7px;
+  border-radius: 999px;
+  font-size: 12px;
+  background: var(--accent-bg);
+  color: var(--accent-text);
+}
+.easel-chat-auto-kw.is-edit button {
+  display: inline-flex;
+  padding: 1px;
+  border-radius: 999px;
+  opacity: 0.7;
+}
+.easel-chat-auto-kw.is-edit button:hover {
+  opacity: 1;
+  background: var(--accent-bg-hover);
+}
+.easel-chat-auto-kwbox {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px;
+  min-height: 34px;
+  padding: 4px 8px;
+  border: 1px solid var(--border-strong);
+  border-radius: 6px;
+  background: var(--bg-primary);
+}
+.easel-chat-auto-kwbox:focus-within {
+  border-color: var(--accent);
+}
+.easel-chat-auto-kwbox input {
+  flex: 1;
+  min-width: 90px;
+  height: 24px;
+  font-size: 14px;
+  background: transparent;
+  outline: none;
+}
+.easel-chat-auto-seg {
+  display: inline-flex;
+  padding: 2px;
+  gap: 2px;
+  border-radius: 8px;
+  background: var(--bg-hover);
+}
+.easel-chat-auto-segbtn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 12px;
+  border-radius: 6px;
+  font-size: 13px;
+  color: var(--text-secondary);
+  transition: background var(--dur-fade) var(--ease-out), color var(--dur-fade) var(--ease-out);
+}
+.easel-chat-auto-segbtn.is-on {
+  background: var(--bg-primary);
+  color: var(--text-primary);
+  box-shadow: var(--shadow-sm, 0 1px 2px rgba(0, 0, 0, 0.12));
+}
+.easel-chat-auto-segbtn:disabled {
+  opacity: 0.4;
+}

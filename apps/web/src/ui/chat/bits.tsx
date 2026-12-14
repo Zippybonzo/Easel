@@ -1,10 +1,11 @@
 "use client";
 
+import { BOT_AGENT_ID } from "@/lib/chat/automations";
 import type { ChatAgent, ChatPerson, ChatRoomSummary } from "@/lib/chat/types";
 import { cn } from "@/lib/cn";
 import { AgentAvatar, EaselAgentFace } from "@/ui/ai/agent-avatar";
 import { Avatar } from "@/ui/avatar";
-import { Hash, Lock } from "@/ui/icons";
+import { Hash, Lock, Zap } from "@/ui/icons";
 
 /** A room's mark: `#` (or a lock) for channels, faces for DMs and groups. */
 export function RoomIcon({
@@ -78,6 +79,16 @@ export function AuthorAvatar({
   size?: number;
   working?: boolean;
 }) {
+  if (agent?.id === BOT_AGENT_ID)
+    return (
+      <span
+        className="inline-flex shrink-0 items-center justify-center rounded-full bg-[var(--accent-bg)] text-[var(--accent-text)]"
+        style={{ width: size, height: size }}
+        aria-hidden
+      >
+        <Zap size={Math.round(size * 0.5)} />
+      </span>
+    );
   if (agent)
     return agent.id === "easel" ? (
       <span
@@ -99,10 +110,10 @@ export function AuthorAvatar({
   );
 }
 
-export function AgentBadge() {
+export function AgentBadge({ label = "Agent" }: { label?: string }) {
   return (
     <span className="rounded-[4px] bg-[var(--accent-bg)] px-1 py-px text-[10px] font-semibold uppercase tracking-[0.04em] text-[var(--accent-text)]">
-      Agent
+      {label}
     </span>
   );
 }

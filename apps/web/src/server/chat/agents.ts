@@ -244,7 +244,7 @@ const clip = (text: string, max: number) =>
   text.length > max ? `${text.slice(0, max - 1).trimEnd()}…` : text;
 
 /** The room so far, oldest first, as plain lines with who wrote each. */
-async function roomContext(room: RoomRow, upToSeq: number): Promise<string> {
+export async function roomContext(room: RoomRow, upToSeq: number): Promise<string> {
   const rows = await all<{
     author_id: string;
     agent_id: string | null;

@@ -179,3 +179,50 @@ export const chatLive = sqliteTable(
   },
   (t) => [primaryKey({ columns: [t.workspaceId, t.userId] })],
 );
+
+/** Keyword rules that answer in a conversation (src/server/chat/automations.ts). */
+export const chatAutomations = sqliteTable(
+  "chat_automations",
+  {
+    id: text("id").primaryKey(),
+    workspaceId: text("workspace_id").notNull(),
+    /** The one room it watches; null watches every channel. */
+    roomId: text("room_id"),
+    name: text("name").notNull(),
+    enabled: integer("enabled").notNull().default(1),
+    keywordsJson: text("keywords_json").notNull(),
+    matchMode: text("match_mode").notNull().default("word"),
+    replyMode: text("reply_mode").notNull().default("text"),
+    visibility: text("visibility").notNull().default("public"),
+    replyText: text("reply_text").notNull().default(""),
+    aiPrompt: text("ai_prompt").notNull().default(""),
+    cooldownSeconds: integer("cooldown_seconds").notNull().default(60),
+    runCount: integer("run_count").notNull().default(0),
+    lastRunAt: text("last_run_at"),
+    lastError: text("last_error"),
+    createdBy: text("created_by").notNull(),
+    createdAt: text("created_at").notNull(),
+    updatedAt: text("updated_at").notNull(),
+  },
+  (t) => [
+    index("chat_automations_ws_idx").on(t.workspaceId, t.enabled),
+    index("chat_automations_room_idx").on(t.roomId),
+  ],
+);
+
+/** Private answers from automations: shown only to their asker, not messages. */
+export const chatWhispers = sqliteTable(
+  "chat_whispers",
+  {
+    id: text("id").primaryKey(),
+    workspaceId: text("workspace_id").notNull(),
+    roomId: text("room_id").notNull(),
+    userId: text("user_id").notNull(),
+    automationId: text("automation_id"),
+    afterSeq: integer("after_seq").notNull(),
+    replyToId: text("reply_to_id"),
+    body: text("body").notNull(),
+    createdAt: text("created_at").notNull(),
+  },
+  (t) => [index("chat_whispers_room_user_idx").on(t.roomId, t.userId, t.createdAt)],
+);
