@@ -1,6 +1,7 @@
 "use client";
 
 import type { ChatDirectory, ChatMessage, ChatPerson, ChatRoomSummary } from "@/lib/chat/types";
+import { CLOCK_LABELS, CLOCK_PRESET_IDS, type ClockPreset, DEFAULT_CLOCK } from "@/lib/chess/clock";
 import type { ChessGamePayload } from "@/lib/chess/types";
 import { cn } from "@/lib/cn";
 import { ApiError, apiGet, apiPost } from "@/lib/fetcher";
@@ -34,6 +35,7 @@ export function ChessStartDialog({
   const [opponent, setOpponent] = useState(ANYONE);
   const [color, setColor] = useState<Color>("random");
   const [rated, setRated] = useState(true);
+  const [clock, setClock] = useState<ClockPreset>(DEFAULT_CLOCK);
   const [busy, setBusy] = useState(false);
   const [people, setPeople] = useState<ChatPerson[]>([]);
   const dm = room.kind === "dm";
@@ -44,6 +46,7 @@ export function ChessStartDialog({
     setOpponent(ANYONE);
     setColor("random");
     setRated(true);
+    setClock(DEFAULT_CLOCK);
     if (dm) return;
     let live = true;
     apiGet<{ members: ChatPerson[] }>(`/api/chat/rooms/${room.id}/members`)
@@ -63,6 +66,7 @@ export function ChessStartDialog({
           opponentId: dm ? (other?.id ?? null) : opponent === ANYONE ? null : opponent,
           color,
           rated,
+          clock,
         },
       );
       chat.learn(res);
@@ -120,6 +124,23 @@ export function ChessStartDialog({
               ))}
             </div>
           </div>
+          <label className="flex flex-col gap-1.5">
+            <span className="text-[13px] font-medium">Time</span>
+            <Select
+              className="shadow-[inset_0_0_0_1px_var(--border)]"
+              value={clock}
+              onValueChange={(v) => setClock(v as ClockPreset)}
+              options={CLOCK_PRESET_IDS.map((id) => ({ value: id, label: CLOCK_LABELS[id] }))}
+              aria-label="Time control"
+            />
+            <span className="text-[12.5px] text-[var(--text-tertiary)]">
+              {clock === "none"
+                ? "No clock. A game nobody moves in for two weeks is called off."
+                : clock.endsWith("d")
+                  ? "Everyone gets this long for each move, so you can play whenever you like. You’ll get a nudge on your turn."
+                  : "Each side has this much time in total, and the clock only runs on their turn."}
+            </span>
+          </label>
           <label className="flex items-center justify-between gap-4">
             <span className="flex flex-col">
               <span className="text-[13px] font-medium">Rated</span>

@@ -1,3 +1,4 @@
+import { CLOCK_PRESET_IDS } from "@/lib/chess/clock";
 import { json, parseBody, route } from "@/server/api/handler";
 import { createChallenge } from "@/server/chat/activities/chess";
 import { requireChat } from "@/server/chat/context";
@@ -13,6 +14,7 @@ export const POST = route(async (request, { params }) => {
       opponentId: z.string().min(1).max(64).nullish(),
       color: z.enum(["white", "black", "random"]).optional(),
       rated: z.boolean().optional(),
+      clock: z.enum(CLOCK_PRESET_IDS).optional(),
     }),
   );
   return json(await createChallenge(ctx, roomId, body), {

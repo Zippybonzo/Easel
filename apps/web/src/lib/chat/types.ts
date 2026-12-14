@@ -156,7 +156,16 @@ export type ChatHubEvent =
       from?: string;
       preview?: string;
     }
-  | { t: "rooms" };
+  | { t: "rooms" }
+  /** It is this member's move in a chess game: a toast, and a desktop notification if away. */
+  | {
+      t: "turn";
+      roomId: string;
+      gameId: string;
+      messageId: string | null;
+      from: string;
+      san: string | null;
+    };
 
 export const CHAT_BODY_MAX = 4000;
 export const CHAT_GROUP_MAX = 10;

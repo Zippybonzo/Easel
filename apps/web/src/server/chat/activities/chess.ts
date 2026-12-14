@@ -1,10 +1,20 @@
 import { activityToken } from "@/lib/activities/registry";
+import {
+  CLOCK_PRESETS,
+  type ClockPreset,
+  type ClockState,
+  afterMove,
+  canMate,
+  flagged,
+  startClock,
+} from "@/lib/chess/clock";
 import { ratingChanges } from "@/lib/chess/elo";
 import { lastMoveOf, outcomeOf, play, replay, turnOfPly } from "@/lib/chess/rules";
 import {
   ABANDON_AFTER_MS,
   CHALLENGE_TTL_MS,
   type ChessAction,
+  type ChessClock,
   type ChessColor,
   type ChessGame,
   type ChessGamePayload,
@@ -12,6 +22,8 @@ import {
   type ChessReason,
   type ChessResult,
   type ChessStanding,
+  type ChessTurn,
+  type ChessTurns,
   MAX_ACTIVE_GAMES,
   MAX_OPEN_CHALLENGES,
   PROVISIONAL_GAMES,
@@ -22,11 +34,12 @@ import {
 import { badRequest, conflict, forbidden, notFound } from "@/lib/errors";
 import { newId, shortToken } from "@/lib/ids";
 import { nowIso } from "@/lib/time";
+import type { SessionUser } from "../../auth/session";
 import { all, first, raw } from "../../db/client";
-import { type ChatCtx, type RoomAccess, type RoomRow, requireRoom } from "../access";
+import { type ChatCtx, type RoomAccess, type RoomRow, loadRoom, requireRoom } from "../access";
 import { activeWorkspaceMembers, peopleById } from "../directory";
 import { fanOut, hydrate, insertMessage, roomMemberIds } from "../messages";
-import { later, publishToRoom } from "../realtime";
+import { later, liveMembers, publishToRoom, publishTurn } from "../realtime";
 
 /**
  * Chess, the first of chat's activities (src/lib/activities/registry.ts). A game is a row in
@@ -67,6 +80,13 @@ export type GameRow = {
   white_delta: number | null;
   black_delta: number | null;
   rating_token: string | null;
+  clock_kind: ChessClock["kind"] | null;
+  clock_base_ms: number | null;
+  clock_inc_ms: number | null;
+  white_ms: number | null;
+  black_ms: number | null;
+  turn_started_at: number | null;
+  deadline_at: number | null;
   created_at: string;
   started_at: string | null;
   last_move_at: string | null;
@@ -74,12 +94,26 @@ export type GameRow = {
 };
 
 const COLUMNS =
-  "id, workspace_id, room_id, message_id, challenger_id, opponent_id, challenger_color, rated, status, white_id, black_id, fen, moves, ply, rev, draw_offer_by, result, reason, white_rating, black_rating, white_delta, black_delta, rating_token, created_at, started_at, last_move_at, finished_at";
+  "id, workspace_id, room_id, message_id, challenger_id, opponent_id, challenger_color, rated, status, white_id, black_id, fen, moves, ply, rev, draw_offer_by, result, reason, white_rating, black_rating, white_delta, black_delta, rating_token, clock_kind, clock_base_ms, clock_inc_ms, white_ms, black_ms, turn_started_at, deadline_at, created_at, started_at, last_move_at, finished_at";
 
 export const movesOf = (row: Pick<GameRow, "moves">): string[] =>
   row.moves ? row.moves.split(" ") : [];
 
-export function toGame(row: GameRow): ChessGame {
+export const clockOf = (
+  row: Pick<GameRow, "clock_kind" | "clock_base_ms" | "clock_inc_ms">,
+): ChessClock | null =>
+  row.clock_kind && row.clock_base_ms !== null
+    ? { kind: row.clock_kind, baseMs: row.clock_base_ms, incMs: row.clock_inc_ms ?? 0 }
+    : null;
+
+const stateOf = (row: GameRow): ClockState => ({
+  whiteMs: row.white_ms,
+  blackMs: row.black_ms,
+  turnStartedAt: row.turn_started_at,
+  deadlineAt: row.deadline_at,
+});
+
+export function toGame(row: GameRow, now = Date.now()): ChessGame {
   return {
     id: row.id,
     roomId: row.room_id,
@@ -102,6 +136,11 @@ export function toGame(row: GameRow): ChessGame {
     blackRating: row.black_rating,
     whiteDelta: row.white_delta,
     blackDelta: row.black_delta,
+    clock: clockOf(row),
+    whiteMs: row.white_ms,
+    blackMs: row.black_ms,
+    deadlineAt: row.status === "active" ? row.deadline_at : null,
+    serverNow: now,
     createdAt: row.created_at,
     startedAt: row.started_at,
     lastMoveAt: row.last_move_at,
@@ -138,7 +177,9 @@ const isPlayer = (row: GameRow, userId: string) =>
 // ---------------------------------------------------------------------------------------------
 // Time: challenges lapse and long-forgotten games end, lazily, whenever someone looks.
 
-async function settleStale(row: GameRow, now = Date.now()): Promise<GameRow> {
+type Actor = Pick<ChatCtx, "workspaceId"> & { user: Pick<SessionUser, "id"> };
+
+async function settleStale(row: GameRow, actor?: Actor, now = Date.now()): Promise<GameRow> {
   if (row.status === "pending" && now - Date.parse(row.created_at) > CHALLENGE_TTL_MS) {
     const ok = await guarded(
       "UPDATE chess_games SET status = 'expired', rev = rev + 1, finished_at = ? WHERE id = ? AND rev = ? AND status = 'pending'",
@@ -150,8 +191,39 @@ async function settleStale(row: GameRow, now = Date.now()): Promise<GameRow> {
       return fresh;
     }
   }
+  // A clocked game whose side to move has run out of time is over, whoever notices first.
+  if (row.status === "active" && row.deadline_at !== null && flagged(stateOf(row), now)) {
+    const room = await loadRoom(row.workspace_id, row.room_id);
+    const toMove = turnOfPly(row.ply);
+    const winner: ChessColor = toMove === "white" ? "black" : "white";
+    // Nothing was played yet: no result to rate. Otherwise the side still on the clock loses,
+    // unless the other side could never have mated (FIDE: that is a draw).
+    const [result, reason]: [ChessResult | null, ChessReason] =
+      row.ply < 2
+        ? [null, "aborted"]
+        : !canMate(row.fen, winner)
+          ? ["1/2-1/2", "timeout"]
+          : [winner === "white" ? "1-0" : "0-1", "timeout"];
+    if (room) {
+      const ctx = {
+        user: { id: actor?.user.id ?? row.white_id ?? row.challenger_id },
+        workspaceId: actor?.workspaceId ?? row.workspace_id,
+        role: "member",
+      } as ChatCtx;
+      try {
+        await finish(ctx, room, row, result, reason, async () => {
+          throw new Error("raced");
+        });
+      } catch {
+        // Somebody else settled it first; read what they left.
+      }
+      const fresh = await loadGame(row.room_id, row.id);
+      if (fresh) return fresh;
+    }
+  }
   if (
     row.status === "active" &&
+    row.deadline_at === null &&
     now - Date.parse(row.last_move_at ?? row.started_at ?? row.created_at) > ABANDON_AFTER_MS
   ) {
     const ok = await guarded(
@@ -167,12 +239,69 @@ async function settleStale(row: GameRow, now = Date.now()): Promise<GameRow> {
   return row;
 }
 
+/**
+ * The ten-minute sweep: settles clocked games that ran out of time with nobody looking, so a
+ * result (and its rating change) doesn't wait for someone to open the room.
+ */
+export async function sweepFlaggedGames(now = Date.now()): Promise<number> {
+  const rows = await all<GameRow>(
+    `SELECT ${COLUMNS} FROM chess_games WHERE status = 'active' AND deadline_at IS NOT NULL AND deadline_at <= ? ORDER BY deadline_at LIMIT 50`,
+    [now],
+  );
+  let settled = 0;
+  for (const row of rows) {
+    try {
+      const fresh = await settleStale(row, undefined, now);
+      if (fresh.status !== "active") settled++;
+    } catch (e) {
+      console.error("chess sweep failed", (e as Error)?.message);
+    }
+  }
+  return settled;
+}
+
 /** Tells everyone connected to the room that the game changed. Free when nobody is. */
 function announce(row: GameRow): void {
   later(
     (async () => {
       const p = await payload(row);
       await publishToRoom(row.room_id, { t: "chess", game: p.game, people: p.people });
+    })(),
+  );
+}
+
+/**
+ * "Your move": a hub event for the opponent if Easel is open for them (a toast, and a desktop
+ * notification if it is in another tab), a web push if it is not. Nothing for the player who
+ * just moved, and nothing when the game is over.
+ */
+function notifyTurn(row: GameRow, actorId: string): void {
+  if (row.status !== "active") return;
+  const toMove = turnOfPly(row.ply) === "white" ? row.white_id : row.black_id;
+  if (!toMove || toMove === actorId) return;
+  later(
+    (async () => {
+      const san = movesOf(row).at(-1) ?? null;
+      const from = (await peopleById([actorId]))[actorId]?.name ?? "Your opponent";
+      const live = await liveMembers(row.workspace_id);
+      await publishTurn(row.workspace_id, toMove, {
+        t: "turn",
+        roomId: row.room_id,
+        gameId: row.id,
+        messageId: row.message_id,
+        from,
+        san,
+      });
+      const { pushChatMessage } = await import("../../push");
+      await pushChatMessage({
+        workspaceId: row.workspace_id,
+        roomId: row.room_id,
+        messageId: row.message_id ?? row.id,
+        users: [toMove],
+        live,
+        title: san ? `${from} played ${san}` : `${from} accepted your challenge`,
+        body: "It’s your move in chess",
+      });
     })(),
   );
 }
@@ -185,6 +314,8 @@ export type NewChallenge = {
   opponentId?: string | null;
   color?: ChessColor | "random";
   rated?: boolean;
+  /** A time control, by preset id (src/lib/chess/clock.ts). Default: no clock. */
+  clock?: ClockPreset;
 };
 
 export async function createChallenge(ctx: ChatCtx, roomId: string, input: NewChallenge) {
@@ -223,12 +354,15 @@ export async function createChallenge(ctx: ChatCtx, roomId: string, input: NewCh
 
   const color: ChessColor | "random" =
     input.color === "white" || input.color === "black" ? input.color : "random";
+  const preset = input.clock ?? "none";
+  if (!Object.hasOwn(CLOCK_PRESETS, preset)) throw badRequest("That isn’t a time control");
+  const clock: ChessClock | null = CLOCK_PRESETS[preset];
   const gameId = newId();
   const now = nowIso();
   await raw()
     .prepare(
-      `INSERT INTO chess_games (id, workspace_id, room_id, challenger_id, opponent_id, challenger_color, rated, status, fen, created_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, 'pending', ?, ?)`,
+      `INSERT INTO chess_games (id, workspace_id, room_id, challenger_id, opponent_id, challenger_color, rated, status, fen, clock_kind, clock_base_ms, clock_inc_ms, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, 'pending', ?, ?, ?, ?, ?)`,
     )
     .bind(
       gameId,
@@ -239,6 +373,9 @@ export async function createChallenge(ctx: ChatCtx, roomId: string, input: NewCh
       color,
       input.rated === false ? 0 : 1,
       START_FEN,
+      clock?.kind ?? null,
+      clock?.baseMs ?? null,
+      clock?.incMs ?? null,
       now,
     )
     .run();
@@ -289,7 +426,7 @@ export async function getGame(
   await requireRoom(ctx, roomId);
   let row = await loadGame(roomId, gameId);
   if (!row) throw notFound("That game isn’t here");
-  row = await settleStale(row);
+  row = await settleStale(row, ctx);
   if (haveRev !== undefined && haveRev === row.rev) return { unchanged: true, rev: row.rev };
   return payload(row);
 }
@@ -306,7 +443,7 @@ export async function actOnGame(
   const { room, access } = await requireRoom(ctx, roomId);
   let row = await loadGame(room.id, gameId);
   if (!row) throw notFound("That game isn’t here");
-  row = await settleStale(row);
+  row = await settleStale(row, ctx);
   const me = ctx.user.id;
 
   const stale = async (): Promise<never> => {
@@ -330,7 +467,8 @@ export async function actOnGame(
   }
 
   // Everything else is for the two players of a game under way.
-  if (row.status !== "active") throw conflict("That game isn’t being played");
+  if (row.status !== "active")
+    throw Object.assign(conflict("That game isn’t being played"), { details: await payload(row) });
   if (!isPlayer(row, me)) throw forbidden("You’re watching this one");
   if (!access.post) throw forbidden("You can’t play in this conversation");
 
@@ -418,9 +556,10 @@ async function accept(
   const blackId = challengerWhite ? me : row.challenger_id;
   const ratings = await ratingsOf(ctx.workspaceId, [whiteId, blackId]);
   const now = nowIso();
+  const clock = startClock(clockOf(row), Date.now());
   const ok = await guarded(
     `UPDATE chess_games SET status = 'active', opponent_id = ?, white_id = ?, black_id = ?, white_rating = ?, black_rating = ?,
-       started_at = ?, last_move_at = ?, rev = rev + 1
+       started_at = ?, last_move_at = ?, white_ms = ?, black_ms = ?, turn_started_at = ?, deadline_at = ?, rev = rev + 1
      WHERE id = ? AND rev = ? AND status = 'pending'`,
     [
       me,
@@ -430,6 +569,10 @@ async function accept(
       ratings.get(blackId)?.rating ?? START_RATING,
       now,
       now,
+      clock.whiteMs,
+      clock.blackMs,
+      clock.turnStartedAt,
+      clock.deadlineAt,
       row.id,
       row.rev,
     ],
@@ -437,6 +580,7 @@ async function accept(
   if (!ok) return stale();
   const fresh = (await loadGame(row.room_id, row.id))!;
   announce(fresh);
+  notifyTurn(fresh, me);
   return payload(fresh);
 }
 
@@ -456,19 +600,37 @@ async function move(
   const played = play(movesOf(row), input);
   if (!played.ok) throw badRequest(played.error);
   const moves = [...movesOf(row), played.san];
+  const clock = clockOf(row);
+  const nowMs = Date.now();
+  // Moving after the flag fell is too late: the game is over on time (settleStale has already
+  // had its say for anything that fell before this request began, so this is a near miss).
+  if (clock && flagged(stateOf(row), nowMs)) return stale();
   if (played.outcome.over)
     return finish(ctx, room, row, played.outcome.result, played.outcome.reason, stale, {
       moves,
       fen: played.chess.fen(),
     });
   const now = nowIso();
+  const next = clock ? afterMove(clock, stateOf(row), turn, nowMs) : null;
   const ok = await guarded(
-    "UPDATE chess_games SET fen = ?, moves = ?, ply = ?, draw_offer_by = NULL, last_move_at = ?, rev = rev + 1 WHERE id = ? AND rev = ? AND status = 'active'",
-    [played.chess.fen(), moves.join(" "), moves.length, now, row.id, row.rev],
+    "UPDATE chess_games SET fen = ?, moves = ?, ply = ?, draw_offer_by = NULL, last_move_at = ?, white_ms = ?, black_ms = ?, turn_started_at = ?, deadline_at = ?, rev = rev + 1 WHERE id = ? AND rev = ? AND status = 'active'",
+    [
+      played.chess.fen(),
+      moves.join(" "),
+      moves.length,
+      now,
+      next?.whiteMs ?? null,
+      next?.blackMs ?? null,
+      next?.turnStartedAt ?? null,
+      next?.deadlineAt ?? null,
+      row.id,
+      row.rev,
+    ],
   );
   if (!ok) return stale();
   const fresh = (await loadGame(row.room_id, row.id))!;
   announce(fresh);
+  notifyTurn(fresh, me);
   return payload(fresh);
 }
 
@@ -524,7 +686,7 @@ export async function finish(
     db
       .prepare(
         `UPDATE chess_games SET status = 'finished', result = ?, reason = ?, fen = ?, moves = ?, ply = ?,
-           draw_offer_by = NULL, white_delta = ?, black_delta = ?, rating_token = ?,
+           draw_offer_by = NULL, deadline_at = NULL, white_delta = ?, black_delta = ?, rating_token = ?,
            last_move_at = ?, finished_at = ?, rev = rev + 1
          WHERE id = ? AND rev = ? AND status = 'active'`,
       )
@@ -592,6 +754,7 @@ const REASON_WORDS: Record<ChessReason, string> = {
   repetition: "by repetition",
   "fifty-move": "by the fifty-move rule",
   agreement: "by agreement",
+  timeout: "on time",
   aborted: "",
   abandoned: "",
 };
@@ -631,6 +794,53 @@ async function resultLine(ctx: ChatCtx, room: RoomRow, row: GameRow): Promise<vo
   } catch (e) {
     console.error("chess result line failed", (e as Error)?.message);
   }
+}
+
+// ---------------------------------------------------------------------------------------------
+// Your games under way
+
+/** The games this person is playing, and whose move each is, for the "Your move" list and badge. */
+export async function myGames(ctx: ChatCtx): Promise<ChessTurns> {
+  const now = Date.now();
+  let rows = await all<GameRow>(
+    `SELECT ${COLUMNS} FROM chess_games
+      WHERE workspace_id = ? AND status = 'active' AND (white_id = ? OR black_id = ?)
+      ORDER BY COALESCE(deadline_at, 9007199254740991), last_move_at DESC LIMIT ?`,
+    [ctx.workspaceId, ctx.user.id, ctx.user.id, MAX_ACTIVE_GAMES],
+  );
+  // Settle what has run out of time, so it isn't listed as still to play.
+  rows = (await Promise.all(rows.map((r) => settleStale(r, ctx, now)))).filter(
+    (r) => r.status === "active",
+  );
+  // A room this person can no longer read isn't theirs to see.
+  const seen = new Set<string>();
+  const visible: GameRow[] = [];
+  for (const r of rows) {
+    try {
+      if (!seen.has(r.room_id)) {
+        await requireRoom(ctx, r.room_id);
+        seen.add(r.room_id);
+      }
+      visible.push(r);
+    } catch {
+      // not visible
+    }
+  }
+  const games: ChessTurn[] = visible.map((r) => {
+    const mine = r.white_id === ctx.user.id ? "white" : "black";
+    return {
+      gameId: r.id,
+      roomId: r.room_id,
+      messageId: r.message_id,
+      opponentId: (mine === "white" ? r.black_id : r.white_id) ?? "",
+      yourMove: turnOfPly(r.ply) === mine,
+      deadlineAt: r.deadline_at,
+      clock: clockOf(r),
+      serverNow: now,
+    };
+  });
+  const people = await peopleById(games.map((g) => g.opponentId));
+  return { games, people };
 }
 
 // ---------------------------------------------------------------------------------------------

@@ -265,6 +265,8 @@ export async function runScheduled(cron: string): Promise<void> {
     await (await import("../mail/sync")).queueDueSyncs();
     // Scheduled mail whose queue message went missing still goes out (within ten minutes).
     await (await import("../mail/schedule")).sweepScheduledSends();
+    // Chess games whose clock ran out with nobody looking end (and rate) now.
+    await (await import("../chat/activities/chess")).sweepFlaggedGames();
   } else if (cron === "0 3 * * *") await runDailyCron();
   else await runHourlyCron();
 }

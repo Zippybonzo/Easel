@@ -13,6 +13,7 @@ import { apiGet } from "@/lib/fetcher";
 import { workspacePath } from "@/lib/paths";
 import { onWsHealth, wsBlocked } from "@/lib/ws-health";
 import { usePresence, useWorkspace } from "@/ui/app/providers";
+import { useToast } from "@/ui/toast";
 import { useRouter } from "next/navigation";
 import {
   createContext,
@@ -118,6 +119,7 @@ export function ChatProvider({ children }: { children: React.ReactNode }) {
   const enabled = user.role !== "guest" && workspace.chat !== false;
   const presence = usePresence();
   const router = useRouter();
+  const { toast } = useToast();
   const [rooms, setRooms] = useState<ChatRoomSummary[] | null>(null);
   const [categories, setCategories] = useState<ChatCategory[]>([]);
   const [canManageCategories, setCanManageCategories] = useState(false);
@@ -286,6 +288,34 @@ export function ChatProvider({ children }: { children: React.ReactNode }) {
   onHub.current = (event) => {
     if (event.t === "rooms") {
       void refresh();
+      return;
+    }
+    if (event.t === "turn") {
+      // It is your move in a game of chess: refresh the list, and say so unless you are looking at it.
+      window.dispatchEvent(new CustomEvent("easel:chess-turn"));
+      const here = activeRef.current === event.roomId && document.visibilityState === "visible";
+      if (here) return;
+      const words = event.san
+        ? `${event.from} played ${event.san}`
+        : `${event.from} is ready to play`;
+      if (lookingAtEasel())
+        toast(`Your move: ${words}`, {
+          action: {
+            label: "Open",
+            onClick: () => router.push(href(event.roomId, event.messageId ?? undefined)),
+          },
+        });
+      else
+        void loadDnd().then(() => {
+          if (dndActive()) return;
+          notifyChat({
+            roomId: event.roomId,
+            title: "Your move in chess",
+            body: words,
+            url: href(event.roomId, event.messageId ?? undefined),
+            onOpen: () => router.push(href(event.roomId, event.messageId ?? undefined)),
+          });
+        });
       return;
     }
     const known = roomsRef.current?.find((r) => r.id === event.roomId);
