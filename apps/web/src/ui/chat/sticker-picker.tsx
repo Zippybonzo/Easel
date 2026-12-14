@@ -67,7 +67,10 @@ export function StickerPicker({
         align="end"
         side="top"
         className="w-[336px] p-0"
-        style={{ height: 380, overflow: "hidden" }}
+        style={{
+          height: stickers && stickers.length === 0 && !failed ? undefined : 380,
+          overflow: "hidden",
+        }}
       >
         <div className="flex h-full flex-col">
           {stickers && stickers.length > 6 ? (
@@ -120,7 +123,19 @@ export function StickerPicker({
                 ) : (
                   <>
                     <p className="font-medium text-[var(--text-primary)]">No stickers yet</p>
-                    <p>Add some in Settings → Stickers and everyone can send them.</p>
+                    <p>Add some and everyone in the workspace can send them.</p>
+                    <button
+                      type="button"
+                      className="easel-status-chip mt-1"
+                      onClick={() => {
+                        setOpen(false);
+                        window.dispatchEvent(
+                          new CustomEvent("easel:open-settings", { detail: "stickers" }),
+                        );
+                      }}
+                    >
+                      Add stickers
+                    </button>
                   </>
                 )}
               </div>

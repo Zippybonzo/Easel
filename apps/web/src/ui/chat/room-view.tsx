@@ -253,6 +253,25 @@ export function RoomView({ roomId, focusId }: { roomId: string; focusId?: string
     if (atBottomRef.current) scrollToBottom(false);
   }, [lastId, loaded, scrollToBottom]);
 
+  // Things that finish loading below the last message (a chess board, a picture) make the list
+  // taller after it was scrolled; if you were at the bottom, stay there.
+  const contentRef = useRef<HTMLDivElement | null>(null);
+  useEffect(() => {
+    const content = contentRef.current;
+    if (!loaded || !content || typeof ResizeObserver === "undefined") return;
+    let height = content.offsetHeight;
+    const observer = new ResizeObserver(() => {
+      const next = content.offsetHeight;
+      const grew = next > height;
+      height = next;
+      if (grew && atBottomRef.current && !firstScroll.current && !hasNewerRef.current) {
+        scrollToBottom(false);
+      }
+    });
+    observer.observe(content);
+    return () => observer.disconnect();
+  }, [loaded, scrollToBottom]);
+
   const onScroll = () => {
     const el = scrollRef.current;
     if (!el) return;
@@ -1274,7 +1293,7 @@ export function RoomView({ roomId, focusId }: { roomId: string; focusId?: string
               onScroll={onScroll}
               className="easel-chat-scroll easel-scroll h-full overflow-y-auto"
             >
-              <div className="flex min-h-full flex-col justify-end pb-3">
+              <div ref={contentRef} className="flex min-h-full flex-col justify-end pb-3">
                 {!loaded ? (
                   <HistorySkeleton />
                 ) : (
