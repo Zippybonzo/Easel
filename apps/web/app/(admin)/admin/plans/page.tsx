@@ -13,7 +13,7 @@ const STATUSES = ["pending", "approved", "declined", "withdrawn"] as const;
 export default async function PlansPage({
   searchParams,
 }: { searchParams: Promise<{ tab?: string; status?: string }> }) {
-  await adminOrNotFound();
+  await adminOrNotFound("plans.read");
   const { tab, status: rawStatus } = await searchParams;
   const requests = tab === "requests";
   const status = STATUSES.find((s) => s === rawStatus) ?? "pending";

@@ -4,9 +4,14 @@ import { api } from "@/lib/fetcher";
 import { Button } from "@/ui/button";
 import { Switch } from "@/ui/inputs";
 import { useState } from "react";
+import { useAdminCan } from "./access";
 import { ConfirmDialog, useAdminAction } from "./confirm";
 
-export function UserControls({
+export function UserControls(props: React.ComponentProps<typeof UserControlsInner>) {
+  return useAdminCan("users.write") ? <UserControlsInner {...props} /> : null;
+}
+
+function UserControlsInner({
   id,
   banned,
   sessionCount,
@@ -102,6 +107,7 @@ export function UserControls({
  */
 export function MailAddressPermission({ id, allowed }: { id: string; allowed: boolean }) {
   const act = useAdminAction();
+  const canWrite = useAdminCan("mail.write");
   const [on, setOn] = useState(allowed);
   const [busy, setBusy] = useState(false);
   const change = async (next: boolean) => {
@@ -128,7 +134,7 @@ export function MailAddressPermission({ id, allowed }: { id: string; allowed: bo
         <Switch
           checked={on}
           onCheckedChange={(v) => void change(v)}
-          disabled={busy}
+          disabled={busy || !canWrite}
           aria-label="Can release their own mail addresses"
         />
       </span>

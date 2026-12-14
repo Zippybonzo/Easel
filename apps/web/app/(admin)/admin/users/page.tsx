@@ -43,7 +43,7 @@ export default async function UsersPage({
     page?: string;
   }>;
 }) {
-  await adminOrNotFound();
+  await adminOrNotFound("users.read");
   const {
     q: rawQ,
     filter: rawFilter,

@@ -4,7 +4,7 @@ import { adminWorkspaceAi } from "@/server/ai/admin";
 import { grantInputSchema, setWorkspaceGrant } from "@/server/ai/config";
 import { json, parseBody, route } from "@/server/api/handler";
 import { first } from "@/server/db/client";
-import { requirePlatformAdmin } from "@/server/tenancy/platform";
+import { requireAdmin } from "@/server/tenancy/platform";
 
 async function requireWorkspace(id: string) {
   if (!(await first("SELECT id FROM workspace WHERE id = ?", [id])))
@@ -12,7 +12,7 @@ async function requireWorkspace(id: string) {
 }
 
 export const GET = route(async (_request, context) => {
-  await requirePlatformAdmin();
+  await requireAdmin("workspaces.read");
   const { id } = await context.params;
   await requireWorkspace(id);
   return json(await adminWorkspaceAi(id));
@@ -20,7 +20,7 @@ export const GET = route(async (_request, context) => {
 
 /** Turns AI on or off, picks the models, budget and caps. Audited by `setWorkspaceGrant`. */
 export const PUT = route(async (request, context) => {
-  const admin = await requirePlatformAdmin();
+  const admin = await requireAdmin("workspaces.write");
   const { id } = await context.params;
   await requireWorkspace(id);
   const input = await parseBody(request, grantInputSchema.strict());

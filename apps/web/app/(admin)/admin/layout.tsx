@@ -4,6 +4,7 @@ import { first } from "@/server/db/client";
 import { unreadCount } from "@/server/db/queries/notifications";
 import { sidebarTree } from "@/server/db/queries/sidebar";
 import { resolveShellWorkspace } from "@/server/tenancy/shell";
+import { AdminAccessProvider } from "@/ui/admin/access";
 import { AdminFrame, AdminStandalone } from "@/ui/admin/shell";
 import { WorkspaceProvider } from "@/ui/app/providers";
 import { Shell } from "@/ui/app/shell";
@@ -33,9 +34,11 @@ export default async function AdminLayout({ children }: { children: React.ReactN
   const name = admin.user.globalName || admin.user.username;
   if (!ctx)
     return (
-      <AdminStandalone pending={pending} mailPending={mailPending} userName={name}>
-        {children}
-      </AdminStandalone>
+      <AdminAccessProvider role={admin.adminRole}>
+        <AdminStandalone pending={pending} mailPending={mailPending} userName={name}>
+          {children}
+        </AdminStandalone>
+      </AdminAccessProvider>
     );
   const [tree, unread] = await Promise.all([
     sidebarTree(ctx),
@@ -65,9 +68,11 @@ export default async function AdminLayout({ children }: { children: React.ReactN
       initialUnread={unread}
     >
       <Shell tree={tree}>
-        <AdminFrame pending={pending} mailPending={mailPending}>
-          {children}
-        </AdminFrame>
+        <AdminAccessProvider role={admin.adminRole}>
+          <AdminFrame pending={pending} mailPending={mailPending}>
+            {children}
+          </AdminFrame>
+        </AdminAccessProvider>
       </Shell>
     </WorkspaceProvider>
   );

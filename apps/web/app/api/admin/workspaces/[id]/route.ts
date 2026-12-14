@@ -6,17 +6,17 @@ import {
   slugSchema,
 } from "@/server/admin/workspaces";
 import { json, parseBody, route } from "@/server/api/handler";
-import { requirePlatformAdmin } from "@/server/tenancy/platform";
+import { requireAdmin } from "@/server/tenancy/platform";
 import { z } from "zod";
 
 export const GET = route(async (_request, context) => {
-  await requirePlatformAdmin();
+  await requireAdmin("workspaces.read");
   const { id } = await context.params;
   return json(await getAdminWorkspace(id));
 });
 
 export const PATCH = route(async (request, context) => {
-  const admin = await requirePlatformAdmin();
+  const admin = await requireAdmin("workspaces.write");
   const { id } = await context.params;
   const change = await parseBody(
     request,

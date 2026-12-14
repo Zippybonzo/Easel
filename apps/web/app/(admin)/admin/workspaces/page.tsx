@@ -49,7 +49,7 @@ export default async function WorkspacesPage({
     page?: string;
   }>;
 }) {
-  await adminOrNotFound();
+  await adminOrNotFound("workspaces.read");
   const { q: rawQ, status, sort: rawSort, dir: rawDir, page: rawPage } = await searchParams;
   const q = rawQ?.trim().slice(0, 100) || undefined;
   const valid = ["active", "suspended", "deleted"].includes(status ?? "") ? status : undefined;

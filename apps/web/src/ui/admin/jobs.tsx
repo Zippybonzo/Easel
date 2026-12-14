@@ -6,6 +6,7 @@ import { EmptyState } from "@/ui/empty-state";
 import { CheckCircle2, RotateCcw } from "@/ui/icons";
 import Link from "next/link";
 import { useState } from "react";
+import { useAdminCan } from "./access";
 import { EMPTY, When } from "./common";
 import { useAdminAction } from "./confirm";
 import { Table, Td, Th, Tr, linkClass } from "./table";
@@ -22,6 +23,7 @@ export type FailureRow = {
 
 export function JobsTable({ failures }: { failures: FailureRow[] }) {
   const act = useAdminAction();
+  const canRetry = useAdminCan("jobs.write");
   const [retrying, setRetrying] = useState<string | null>(null);
 
   const retry = async (id: string) => {
@@ -83,6 +85,7 @@ export function JobsTable({ failures }: { failures: FailureRow[] }) {
                 size="sm"
                 variant="outline"
                 loading={retrying === f.id}
+                disabled={!canRetry}
                 onClick={() => void retry(f.id)}
               >
                 {retrying === f.id ? null : <RotateCcw size={14} aria-hidden />}

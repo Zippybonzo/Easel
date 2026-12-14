@@ -5,6 +5,7 @@ import { Button } from "@/ui/button";
 import { Input, Select } from "@/ui/inputs";
 import { useRouter } from "next/navigation";
 import { useId, useState } from "react";
+import { useAdminCan } from "./access";
 import { Section, SectionNote } from "./common";
 import { ConfirmDialog, adminLabelClass, useAdminAction } from "./confirm";
 import { QuotaFields, type Quotas, parseQuotaValues, quotaValues } from "./quota-fields";
@@ -38,6 +39,8 @@ export function WorkspaceControls({
   members: MemberOption[];
 }) {
   const act = useAdminAction();
+  const canWrite = useAdminCan("workspaces.write");
+  const canInspect = useAdminCan("inspect");
   const router = useRouter();
   const formId = useId();
   const [nextName, setNextName] = useState(name);
@@ -141,7 +144,10 @@ export function WorkspaceControls({
             variant="outline"
             loading={saving === "names"}
             disabled={
-              (nextName === name && nextSlug === slug) || !nextName.trim() || !nextSlug.trim()
+              !canWrite ||
+              (nextName === name && nextSlug === slug) ||
+              !nextName.trim() ||
+              !nextSlug.trim()
             }
           >
             Save
@@ -166,7 +172,12 @@ export function WorkspaceControls({
             </p>
           ) : null}
           <div className="mt-4">
-            <Button type="submit" variant="primary" loading={saving === "quotas"}>
+            <Button
+              type="submit"
+              variant="primary"
+              loading={saving === "quotas"}
+              disabled={!canWrite}
+            >
               Save quotas
             </Button>
           </div>
@@ -179,28 +190,28 @@ export function WorkspaceControls({
             <Button
               variant="outline"
               onClick={() => setDialog("inspect")}
-              disabled={!members.length}
+              disabled={!members.length || !canInspect}
             >
               Inspect as…
             </Button>
           ) : null}
           {status === "active" && !isDefault ? (
-            <Button variant="outline" onClick={() => setDialog("suspend")}>
+            <Button variant="outline" onClick={() => setDialog("suspend")} disabled={!canWrite}>
               Suspend
             </Button>
           ) : null}
           {status === "suspended" ? (
-            <Button variant="outline" onClick={() => setDialog("restore")}>
+            <Button variant="outline" onClick={() => setDialog("restore")} disabled={!canWrite}>
               Restore
             </Button>
           ) : null}
           {status !== "deleted" && !isDefault ? (
-            <Button variant="danger" onClick={() => setDialog("delete")}>
+            <Button variant="danger" onClick={() => setDialog("delete")} disabled={!canWrite}>
               Delete workspace
             </Button>
           ) : null}
           {status === "deleted" && purgeAfter ? (
-            <Button variant="outline" onClick={() => setDialog("undelete")}>
+            <Button variant="outline" onClick={() => setDialog("undelete")} disabled={!canWrite}>
               Restore deleted workspace
             </Button>
           ) : null}

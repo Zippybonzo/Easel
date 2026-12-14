@@ -1,10 +1,10 @@
 import { listAudit } from "@/server/admin/audit";
 import { json, parseQuery, route } from "@/server/api/handler";
-import { requirePlatformAdmin } from "@/server/tenancy/platform";
+import { requireAdmin } from "@/server/tenancy/platform";
 import { z } from "zod";
 
 export const GET = route(async (request) => {
-  await requirePlatformAdmin();
+  await requireAdmin("audit.read");
   const query = parseQuery(
     request,
     z.object({

@@ -23,7 +23,7 @@ const rowClass =
 export default async function AdminSearchPage({
   searchParams,
 }: { searchParams: Promise<{ q?: string }> }) {
-  await adminOrNotFound();
+  await adminOrNotFound("users.read");
   const q = (await searchParams).q?.trim().slice(0, 100) || undefined;
   const [workspaces, people, mail] = q
     ? await Promise.all([

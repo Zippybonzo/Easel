@@ -5,11 +5,11 @@ import { catalogModels } from "@/server/ai/catalog";
 import { getPlatformAi, platformAiSchema, setPlatformAi } from "@/server/ai/config";
 import { keyStatus } from "@/server/ai/openrouter";
 import { json, parseBody, route } from "@/server/api/handler";
-import { requirePlatformAdmin } from "@/server/tenancy/platform";
+import { requireAdmin } from "@/server/tenancy/platform";
 
 /** The console's AI overview: does the provider key work, platform settings, every workspace. */
 export const GET = route(async (request) => {
-  await requirePlatformAdmin();
+  await requireAdmin("ai.read");
   // `?only=key` lets the page show its tables at once and check the key (a network call) after.
   if (new URL(request.url).searchParams.get("only") === "key")
     return json({ key: await keyStatus() });
@@ -24,7 +24,7 @@ export const GET = route(async (request) => {
 });
 
 export const PUT = route(async (request) => {
-  const admin = await requirePlatformAdmin();
+  const admin = await requireAdmin("ai.write");
   const patch = await parseBody(request, platformAiSchema.partial().strict());
   const current = await getPlatformAi();
   const next = { ...current, ...patch };

@@ -2,11 +2,11 @@ import { requestIpHash } from "@/server/admin/ip";
 import { reasonSchema } from "@/server/admin/workspaces";
 import { json, parseBody, route } from "@/server/api/handler";
 import { assignPlan } from "@/server/plans/requests";
-import { requirePlatformAdmin } from "@/server/tenancy/platform";
+import { requireAdmin } from "@/server/tenancy/platform";
 import { z } from "zod";
 
 export const PUT = route(async (request, context) => {
-  const admin = await requirePlatformAdmin();
+  const admin = await requireAdmin("plans.write");
   const { id } = await context.params;
   const body = await parseBody(
     request,

@@ -12,6 +12,7 @@ export type LucideIcon = IconComponent;
 export type LucideProps = IconProps;
 
 export const Activity = /* @__PURE__ */ icon("Activity", ph.Pulse_regular, "line");
+export const Flag = /* @__PURE__ */ icon("Flag", ph.Flag_regular, "line");
 export const Airplay = /* @__PURE__ */ icon("Airplay", ph.Screencast_regular, "line");
 export const AlarmClock = /* @__PURE__ */ icon("AlarmClock", ph.Alarm_regular, "line");
 export const AlertCircle = /* @__PURE__ */ icon("AlertCircle", ph.WarningCircle_regular, "line");

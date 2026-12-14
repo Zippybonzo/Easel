@@ -1,3 +1,4 @@
+import { type AdminRole, isAdminRole } from "@/lib/admin-rbac";
 import { badRequest, conflict, notFound } from "@/lib/errors";
 import { nowIso } from "@/lib/time";
 import { eq } from "drizzle-orm";
@@ -31,9 +32,14 @@ export async function listPlatformAdmins() {
     );
   const known = new Set(envAdmins.map((u) => u.discord_id));
   const tableAdmins = await all<
-    AdminUser & { granted_at: string; granted_by: string | null; note: string | null }
+    AdminUser & {
+      granted_at: string;
+      granted_by: string | null;
+      note: string | null;
+      role: string;
+    }
   >(
-    `SELECT u.id, u.discord_id, u.username, u.global_name, a.granted_at, a.granted_by, a.note
+    `SELECT u.id, u.discord_id, u.username, u.global_name, a.granted_at, a.granted_by, a.note, a.role
      FROM platform_admins a JOIN users u ON u.id = a.user_id
      WHERE a.revoked_at IS NULL ORDER BY a.granted_at`,
   );
@@ -49,6 +55,7 @@ export async function grantAdmin(
   actor: PlatformAdminContext,
   userId: string,
   note: string | null,
+  role: AdminRole,
   ip: string | null,
 ) {
   const target = await db().query.users.findFirst({ where: eq(users.id, userId) });
@@ -63,16 +70,23 @@ export async function grantAdmin(
   await db().batch([
     db()
       .insert(platformAdmins)
-      .values({ userId, grantedBy: actor.user.id, grantedAt: now, note })
+      .values({ userId, grantedBy: actor.user.id, grantedAt: now, note, role })
       .onConflictDoUpdate({
         target: platformAdmins.userId,
-        set: { grantedBy: actor.user.id, grantedAt: now, note, revokedAt: null, revokedBy: null },
+        set: {
+          grantedBy: actor.user.id,
+          grantedAt: now,
+          note,
+          role,
+          revokedAt: null,
+          revokedBy: null,
+        },
       }),
     auditEntry(actor, {
       action: "admin.grant",
       targetType: "user",
       targetId: userId,
-      metadata: { note },
+      metadata: { note, role },
       ipHash: ip,
     }),
   ] as [any, ...any[]]);
@@ -98,6 +112,35 @@ export async function revokeAdmin(actor: PlatformAdminContext, userId: string, i
       action: "admin.revoke",
       targetType: "user",
       targetId: userId,
+      ipHash: ip,
+    }),
+  ] as [any, ...any[]]);
+  invalidatePlatformAdmins();
+}
+
+export async function changeAdminRole(
+  actor: PlatformAdminContext,
+  userId: string,
+  role: AdminRole,
+  ip: string | null,
+) {
+  if (!isAdminRole(role)) throw badRequest("Unknown role");
+  if (userId === actor.user.id) throw badRequest("You cannot change your own role");
+  const target = await db().query.users.findFirst({ where: eq(users.id, userId) });
+  if (!target) throw notFound();
+  if (envAdminDiscordIds().includes(target.discordId))
+    throw badRequest("Environment administrators are always owners");
+  const row = await db().query.platformAdmins.findFirst({
+    where: eq(platformAdmins.userId, userId),
+  });
+  if (!row || row.revokedAt) throw notFound();
+  await db().batch([
+    db().update(platformAdmins).set({ role }).where(eq(platformAdmins.userId, userId)),
+    auditEntry(actor, {
+      action: "admin.role",
+      targetType: "user",
+      targetId: userId,
+      metadata: { from: row.role, to: role },
       ipHash: ip,
     }),
   ] as [any, ...any[]]);

@@ -1,10 +1,10 @@
 import { json, parseQuery, route } from "@/server/api/handler";
 import { listAddresses } from "@/server/mail/admin";
-import { requirePlatformAdmin } from "@/server/tenancy/platform";
+import { requireAdmin } from "@/server/tenancy/platform";
 import { z } from "zod";
 
 export const GET = route(async (request) => {
-  await requirePlatformAdmin();
+  await requireAdmin("mail.read");
   const { status, q } = parseQuery(
     request,
     z.object({

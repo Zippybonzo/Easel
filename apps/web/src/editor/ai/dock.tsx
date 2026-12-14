@@ -109,7 +109,10 @@ export function AiDock({ editor, hidden }: { editor: any; hidden: boolean }) {
 
   // Sit centred under the page's column, following it as sidebars and panels open and close.
   const place = useDockPlace(
-    useCallback(() => liveView(editor)?.dom.closest<HTMLElement>(".easel-editor") ?? null, [editor]),
+    useCallback(
+      () => liveView(editor)?.dom.closest<HTMLElement>(".easel-editor") ?? null,
+      [editor],
+    ),
   );
 
   const caretSpot = useCallback((): Spot | null => {
@@ -290,64 +293,64 @@ export function AiDock({ editor, hidden }: { editor: any; hidden: boolean }) {
       idle="Ask AI…"
       onExpand={expand}
     >
-          {chips.length ? (
-            <div className="ai-dock-chips">
-              {chips.map((chip) => (
-                <button
-                  key={chip.key}
-                  type="button"
-                  className="ai-dock-chip"
-                  data-active={chip.lead && chip.lead === shape ? true : undefined}
-                  onClick={() => pick(chip)}
-                >
-                  {chip.icon}
-                  {chip.label}
-                </button>
-              ))}
-            </div>
-          ) : null}
-          <AiPromptBox
-            ref={prompt}
-            className="ai-dock-prompt"
-            value={query}
-            onChange={(value) => {
-              setQuery(value);
-              if (shape && !value.startsWith(SHAPE_LABELS[shape].lead.trim())) setShape(undefined);
-            }}
-            onSubmit={submit}
-            onEscape={() => {
-              if (shape) {
-                setShape(undefined);
-                setQuery("");
-                return;
-              }
-              collapse(true);
-            }}
-            autoFocus
-            maxRows={6}
-            placeholder={placeholder}
-            aria-label={placeholder}
-            leading={<AiMark size={16} />}
-            header={
-              spot?.kind === "selection" ? (
-                <span className="ai-chip ai-dock-context">
-                  {spot.words === 1 ? "1 word selected" : `${spot.words} words selected`}
-                  <button
-                    type="button"
-                    className="ai-dock-context-clear"
-                    aria-label="Write at the caret instead"
-                    title="Write at the caret instead"
-                    onClick={() => {
-                      setSpot(caretSpot());
-                      prompt.current?.focus();
-                    }}
-                  >
-                    <X size={12} />
-                  </button>
-                </span>
-              ) : undefined
-            }
-          />
+      {chips.length ? (
+        <div className="ai-dock-chips">
+          {chips.map((chip) => (
+            <button
+              key={chip.key}
+              type="button"
+              className="ai-dock-chip"
+              data-active={chip.lead && chip.lead === shape ? true : undefined}
+              onClick={() => pick(chip)}
+            >
+              {chip.icon}
+              {chip.label}
+            </button>
+          ))}
+        </div>
+      ) : null}
+      <AiPromptBox
+        ref={prompt}
+        className="ai-dock-prompt"
+        value={query}
+        onChange={(value) => {
+          setQuery(value);
+          if (shape && !value.startsWith(SHAPE_LABELS[shape].lead.trim())) setShape(undefined);
+        }}
+        onSubmit={submit}
+        onEscape={() => {
+          if (shape) {
+            setShape(undefined);
+            setQuery("");
+            return;
+          }
+          collapse(true);
+        }}
+        autoFocus
+        maxRows={6}
+        placeholder={placeholder}
+        aria-label={placeholder}
+        leading={<AiMark size={16} />}
+        header={
+          spot?.kind === "selection" ? (
+            <span className="ai-chip ai-dock-context">
+              {spot.words === 1 ? "1 word selected" : `${spot.words} words selected`}
+              <button
+                type="button"
+                className="ai-dock-context-clear"
+                aria-label="Write at the caret instead"
+                title="Write at the caret instead"
+                onClick={() => {
+                  setSpot(caretSpot());
+                  prompt.current?.focus();
+                }}
+              >
+                <X size={12} />
+              </button>
+            </span>
+          ) : undefined
+        }
+      />
     </DockFrame>
   );
 }

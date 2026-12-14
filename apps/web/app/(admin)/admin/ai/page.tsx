@@ -8,7 +8,7 @@ import { AdminChrome } from "@/ui/admin/shell";
 export const metadata = { title: "AI" };
 
 export default async function AdminAiPage() {
-  await adminOrNotFound();
+  await adminOrNotFound("ai.read");
   const [platform, workspaces] = await Promise.all([getPlatformAi(), listWorkspaceAi()]);
   return (
     <>

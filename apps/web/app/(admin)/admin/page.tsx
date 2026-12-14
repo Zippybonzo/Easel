@@ -18,7 +18,7 @@ import Link from "next/link";
 export const metadata = { title: "Overview" };
 
 export default async function AdminOverviewPage() {
-  await adminOrNotFound();
+  await adminOrNotFound("overview.read");
   const [o, pending, failures, nearLimits, purging, mailPending] = await Promise.all([
     getOverview(),
     listRequests("pending"),

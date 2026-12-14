@@ -5,12 +5,12 @@ import {
   rejectAddress,
   releaseAddress,
 } from "@/server/mail/admin";
-import { requirePlatformAdmin } from "@/server/tenancy/platform";
+import { requireAdmin } from "@/server/tenancy/platform";
 import { z } from "zod";
 
 /** One endpoint, one decision: approve, reject, release or reassign an address. */
 export const POST = route(async (request, { params }) => {
-  const admin = await requirePlatformAdmin();
+  const admin = await requireAdmin("mail.write");
   const { id } = await params;
   const body = await parseBody(
     request,

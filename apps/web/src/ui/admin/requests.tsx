@@ -22,6 +22,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { WorkspaceIcon } from "../onboarding/workspace-icon";
+import { useAdminCan } from "./access";
 import { Badge, FilterTabs, When } from "./common";
 import type { Quotas } from "./quota-fields";
 import {
@@ -293,6 +294,7 @@ function PendingCard({
   onDecline: () => void;
 }) {
   const slugTaken = !r.slug_free;
+  const canReview = useAdminCan("requests.write");
   return (
     <li
       id={`request-${r.id}`}
@@ -348,22 +350,24 @@ function PendingCard({
           ) : null}
         </div>
       </div>
-      <div className="mt-3 flex flex-wrap items-center justify-end gap-2">
-        <Button variant="subtle" onClick={onDecline} disabled={busy}>
-          <X size={14} aria-hidden />
-          Decline…
-        </Button>
-        <Button variant="outline" onClick={onEdit} disabled={busy}>
-          <Pencil size={14} aria-hidden />
-          {slugTaken ? "Approve with another address…" : "Approve with changes…"}
-        </Button>
-        {slugTaken ? null : (
-          <Button variant="primary" loading={busy} onClick={onApprove}>
-            {busy ? null : <Check size={14} aria-hidden />}
-            Approve
+      {canReview ? (
+        <div className="mt-3 flex flex-wrap items-center justify-end gap-2">
+          <Button variant="subtle" onClick={onDecline} disabled={busy}>
+            <X size={14} aria-hidden />
+            Decline…
           </Button>
-        )}
-      </div>
+          <Button variant="outline" onClick={onEdit} disabled={busy}>
+            <Pencil size={14} aria-hidden />
+            {slugTaken ? "Approve with another address…" : "Approve with changes…"}
+          </Button>
+          {slugTaken ? null : (
+            <Button variant="primary" loading={busy} onClick={onApprove}>
+              {busy ? null : <Check size={14} aria-hidden />}
+              Approve
+            </Button>
+          )}
+        </div>
+      ) : null}
     </li>
   );
 }

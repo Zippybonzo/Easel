@@ -4,16 +4,16 @@ import { listAdminFailures } from "@/server/admin/jobs";
 import { json, parseBody, route } from "@/server/api/handler";
 import { db } from "@/server/db/client";
 import { retryFailure } from "@/server/queue/failures";
-import { auditEntry, requirePlatformAdmin } from "@/server/tenancy/platform";
+import { auditEntry, requireAdmin } from "@/server/tenancy/platform";
 import { z } from "zod";
 
 export const GET = route(async () => {
-  await requirePlatformAdmin();
+  await requireAdmin("jobs.read");
   return json({ failures: await listAdminFailures() });
 });
 
 export const POST = route(async (request) => {
-  const admin = await requirePlatformAdmin();
+  const admin = await requireAdmin("jobs.write");
   const { id } = await parseBody(request, z.object({ id: z.string() }));
   if (!(await retryFailure(id, null))) throw notFound();
   await db().batch([

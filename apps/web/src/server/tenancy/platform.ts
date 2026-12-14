@@ -1,4 +1,5 @@
-import { notFound, unauthorized } from "@/lib/errors";
+import { type AdminRole, type AdminScope, isAdminRole, roleCan } from "@/lib/admin-rbac";
+import { forbidden, notFound, unauthorized } from "@/lib/errors";
 import { hmacHex } from "@/lib/hash";
 import { newId } from "@/lib/ids";
 import { nowIso } from "@/lib/time";
@@ -19,30 +20,58 @@ const envAdminIds = (): Set<string> =>
       .filter(Boolean),
   );
 
-export async function platformAdminKind(user: {
+export type PlatformAdminAccess = { kind: PlatformAdminKind; role: AdminRole };
+
+/** How this person is an administrator, and in which role. Environment admins are owners. */
+export async function platformAdminAccess(user: {
   id: string;
   discordId: string;
-}): Promise<PlatformAdminKind | null> {
-  if (envAdminIds().has(user.discordId)) return "env_admin";
+}): Promise<PlatformAdminAccess | null> {
+  if (envAdminIds().has(user.discordId)) return { kind: "env_admin", role: "owner" };
   return localCached(`padmin:${user.id}`, 30_000, async () => {
     const row = await db().query.platformAdmins.findFirst({
       where: eq(platformAdmins.userId, user.id),
     });
-    return row && !row.revokedAt ? ("platform_admin" as const) : null;
+    if (!row || row.revokedAt) return null;
+    return {
+      kind: "platform_admin" as const,
+      role: isAdminRole(row.role) ? row.role : ("admin" as const),
+    };
   });
+}
+
+export async function platformAdminKind(user: {
+  id: string;
+  discordId: string;
+}): Promise<PlatformAdminKind | null> {
+  return (await platformAdminAccess(user))?.kind ?? null;
 }
 
 export const invalidatePlatformAdmins = () => localDeletePrefix("padmin:");
 
-export type PlatformAdminContext = AuthContext & { adminKind: PlatformAdminKind };
+export type PlatformAdminContext = AuthContext & {
+  adminKind: PlatformAdminKind;
+  adminRole: AdminRole;
+};
 
+/** Any administrator, whatever their role. Prefer `requireAdmin(scope)` for anything that acts. */
 export async function requirePlatformAdmin(): Promise<PlatformAdminContext> {
   const auth = await getAuth();
   if (!auth) throw unauthorized();
   if (auth.tokenWorkspaceId) throw notFound();
-  const kind = await platformAdminKind(auth.user);
-  if (!kind) throw notFound();
-  return { ...auth, adminKind: kind };
+  const access = await platformAdminAccess(auth.user);
+  if (!access) throw notFound();
+  return { ...auth, adminKind: access.kind, adminRole: access.role };
+}
+
+/**
+ * An administrator whose role holds `scope`. Someone who is an admin but lacks the scope gets
+ * a 403 (they know the console exists); everyone else gets the same 404 as before.
+ */
+export async function requireAdmin(scope: AdminScope): Promise<PlatformAdminContext> {
+  const admin = await requirePlatformAdmin();
+  if (!roleCan(admin.adminRole, scope)) throw forbidden("Your role cannot do this");
+  return admin;
 }
 
 export function auditEntry(
@@ -70,7 +99,9 @@ export function auditEntry(
       targetId: entry.targetId ?? null,
       workspaceId: entry.workspaceId ?? null,
       reason: entry.reason ?? null,
-      metadataJson: entry.metadata ?? {},
+      metadataJson: actor
+        ? { ...(entry.metadata ?? {}), actorRole: actor.adminRole }
+        : (entry.metadata ?? {}),
       ipHash: entry.ipHash ?? null,
       visibleToWorkspace: entry.visibleToWorkspace ? 1 : 0,
     });
