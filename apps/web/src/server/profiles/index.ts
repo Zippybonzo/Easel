@@ -342,6 +342,7 @@ export async function releaseMedia(workspaceId: string, fileId: string): Promise
   const used = await first<{ n: number }>(
     `SELECT (SELECT COUNT(*) FROM user_profiles WHERE avatar_file_id = ?1 OR banner_file_id = ?1)
           + (SELECT COUNT(*) FROM chat_members WHERE background_json LIKE '%' || ?1 || '%')
+          + (SELECT COUNT(*) FROM chat_rooms WHERE background_json LIKE '%' || ?1 || '%')
           + (SELECT COUNT(*) FROM file_refs WHERE file_id = ?1)
           + (SELECT COUNT(*) FROM chat_files WHERE file_id = ?1)
           + (SELECT COUNT(*) FROM workspace WHERE icon_file_id = ?1)

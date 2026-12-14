@@ -41,6 +41,7 @@ export type RoomRow = {
   last_seq: number;
   last_message_at: string | null;
   category_id: string | null;
+  background_json: string | null;
 };
 
 export type MemberRow = {
@@ -62,7 +63,7 @@ export type RoomAccess = {
 };
 
 export const ROOM_COLUMNS =
-  "r.id, r.workspace_id, r.kind, r.name, r.topic, r.icon, r.visibility, r.min_role, r.teamspace_id, r.teamspace_level, r.post_policy, r.dm_key, r.created_by, r.created_at, r.updated_at, r.archived_at, r.last_seq, r.last_message_at, r.category_id";
+  "r.id, r.workspace_id, r.kind, r.name, r.topic, r.icon, r.visibility, r.min_role, r.teamspace_id, r.teamspace_level, r.post_policy, r.dm_key, r.created_by, r.created_at, r.updated_at, r.archived_at, r.last_seq, r.last_message_at, r.category_id, r.background_json";
 
 export async function loadRoom(workspaceId: string, roomId: string): Promise<RoomRow | null> {
   return first<RoomRow>(
