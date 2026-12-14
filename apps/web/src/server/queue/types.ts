@@ -149,6 +149,18 @@ export type Job =
       runKey: string;
     }
   | {
+      /** A chat automation with an AI reply matched a message: the bot answers it. */
+      type: "chat_automation";
+      workspaceId: string;
+      roomId: string;
+      messageId: string;
+      automationId: string;
+      /** Whose message it was; the reply is written as them, to them. */
+      userId: string;
+      keyword: string;
+      runKey: string;
+    }
+  | {
       /**
        * Another agent asked by a reply whose conversation object parked to sleep while it works
        * (see `ToolContext.canPark`): runs here, then wakes the object with the answer.
@@ -189,6 +201,8 @@ export const dedupKey = (job: Job): string | null => {
       return `easel_mention:${job.runKey}`;
     case "chat_agent":
       return `chat_agent:${job.runKey}`;
+    case "chat_automation":
+      return `chat_automation:${job.runKey}`;
     case "mail_sync":
       return `mail_sync:${job.accountId}`;
     case "mail_autolabel":
@@ -211,6 +225,7 @@ export const dedupWindowMs = (job: Job): number => {
     case "agent_run":
     case "easel_mention":
     case "chat_agent":
+    case "chat_automation":
       return 120_000;
     case "mail_sync":
       return 20_000;
