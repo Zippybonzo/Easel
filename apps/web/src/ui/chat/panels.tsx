@@ -23,6 +23,8 @@ import {
   X,
 } from "@/ui/icons";
 import { Menu, MenuContent, MenuItem, MenuTrigger } from "@/ui/menu";
+import { PRESENCE_LABEL, StatusLine, presenceTone } from "@/ui/profile/bits";
+import { ProfileTrigger } from "@/ui/profile/profile-card";
 import { useToast } from "@/ui/toast";
 import { useRouter } from "next/navigation";
 import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
@@ -101,6 +103,25 @@ function MembersList({ room, onAddPeople }: { room: ChatRoomSummary; onAddPeople
     };
   }, [room.id, room.memberCount]);
 
+  // Statuses change while the list is open; fetching again quietly keeps it honest.
+  useEffect(() => {
+    const again = () => {
+      if (document.visibilityState !== "visible") return;
+      apiGet<{ members: Member[] }>(`/api/chat/rooms/${room.id}/members`)
+        .then((res) => {
+          setMembers(res.members);
+          chat.learn({ people: Object.fromEntries(res.members.map((m) => [m.id, m])) });
+        })
+        .catch(() => undefined);
+    };
+    const timer = window.setInterval(again, 60_000);
+    document.addEventListener("visibilitychange", again);
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", again);
+    };
+  }, [room.id]);
+
   const openDm = async (id: string) => {
     try {
       const res = await apiPost<{ room: ChatRoomSummary }>("/api/chat/rooms", {
@@ -165,57 +186,78 @@ function MembersList({ room, onAddPeople }: { room: ChatRoomSummary; onAddPeople
               <div className="h-3 w-24 animate-pulse rounded bg-[var(--bg-hover)]" />
             </div>
           ))
-        : sorted.map((m, i) => (
-            <div
-              key={m.id}
-              className="easel-chat-person group/person"
-              style={{ animationDelay: `${Math.min(i, 12) * 18}ms` }}
-            >
-              <span className="relative">
-                <AuthorAvatar person={m} size={24} />
-                <span
-                  className={cn("easel-chat-dot", online.has(m.id) && "is-online")}
-                  aria-hidden
-                />
-              </span>
-              <span className="min-w-0 flex-1 truncate">
-                {m.name}
-                {m.id === user.id ? (
-                  <span className="ml-1 text-[var(--text-tertiary)]">(you)</span>
+        : sorted.map((m, i) => {
+            const person = chat.people[m.id] ?? m;
+            const tone = presenceTone(online.has(m.id), person.status);
+            return (
+              <div
+                key={m.id}
+                className={cn(
+                  "easel-chat-person group/person",
+                  person.status && (person.status.emoji || person.status.text) && "has-status",
+                )}
+                style={{ animationDelay: `${Math.min(i, 12) * 18}ms` }}
+              >
+                <ProfileTrigger person={{ ...m, ...person }} side="left" align="start">
+                  <button
+                    type="button"
+                    className="flex min-w-0 flex-1 items-center gap-2.5 rounded-[6px] text-left outline-none focus-visible:shadow-[var(--shadow-focus)]"
+                  >
+                    <span className="relative shrink-0">
+                      <AuthorAvatar person={{ ...m, ...person }} size={24} />
+                      <span
+                        className={cn("easel-chat-dot", `is-${tone}`)}
+                        role="img"
+                        aria-label={PRESENCE_LABEL[tone]}
+                      />
+                    </span>
+                    <span className="easel-chat-person-text">
+                      <span className="truncate">
+                        {m.name}
+                        {m.id === user.id ? (
+                          <span className="ml-1 text-[var(--text-tertiary)]">(you)</span>
+                        ) : null}
+                      </span>
+                      <StatusLine status={person.status} className="easel-chat-person-status" />
+                    </span>
+                  </button>
+                </ProfileTrigger>
+                {m.role === "owner" && room.kind === "channel" ? (
+                  <span className="text-[11px] text-[var(--text-tertiary)]">Owner</span>
                 ) : null}
-              </span>
-              {m.role === "owner" && room.kind === "channel" ? (
-                <span className="text-[11px] text-[var(--text-tertiary)]">Owner</span>
-              ) : null}
-              {m.id !== user.id ? (
-                <Menu>
-                  <MenuTrigger asChild>
-                    <button
-                      type="button"
-                      aria-label={`Options for ${m.name}`}
-                      className="easel-hover flex h-6 w-6 items-center justify-center rounded-[5px] text-[var(--text-tertiary)] opacity-0 hover:bg-[var(--bg-active)] group-hover/person:opacity-100 data-[state=open]:opacity-100"
-                    >
-                      <MoreHorizontal size={14} />
-                    </button>
-                  </MenuTrigger>
-                  <MenuContent align="end" className="w-[200px]">
-                    <MenuItem icon={<MessageSquare size={15} />} onSelect={() => void openDm(m.id)}>
-                      Message
-                    </MenuItem>
-                    {room.canManage ? (
-                      <MenuItem
-                        destructive
-                        icon={<UserMinus size={15} />}
-                        onSelect={() => void remove(m.id)}
+                {m.id !== user.id ? (
+                  <Menu>
+                    <MenuTrigger asChild>
+                      <button
+                        type="button"
+                        aria-label={`Options for ${m.name}`}
+                        className="easel-hover flex h-6 w-6 items-center justify-center rounded-[5px] text-[var(--text-tertiary)] opacity-0 hover:bg-[var(--bg-active)] group-hover/person:opacity-100 data-[state=open]:opacity-100"
                       >
-                        Remove from {room.kind === "channel" ? "channel" : "group"}
+                        <MoreHorizontal size={14} />
+                      </button>
+                    </MenuTrigger>
+                    <MenuContent align="end" className="w-[200px]">
+                      <MenuItem
+                        icon={<MessageSquare size={15} />}
+                        onSelect={() => void openDm(m.id)}
+                      >
+                        Message
                       </MenuItem>
-                    ) : null}
-                  </MenuContent>
-                </Menu>
-              ) : null}
-            </div>
-          ))}
+                      {room.canManage ? (
+                        <MenuItem
+                          destructive
+                          icon={<UserMinus size={15} />}
+                          onSelect={() => void remove(m.id)}
+                        >
+                          Remove from {room.kind === "channel" ? "channel" : "group"}
+                        </MenuItem>
+                      ) : null}
+                    </MenuContent>
+                  </Menu>
+                ) : null}
+              </div>
+            );
+          })}
     </div>
   );
 }

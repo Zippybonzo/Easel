@@ -225,6 +225,35 @@ notes each in `chat_files` (drizzle/0040). `fileAccess` lets whoever can read a 
 was posted in read it (`admitChatRoom`); an edit that drops an image, or a delete, takes the
 row away. Previews, search and agents read them as "Image", and agents can't post one.
 
+## Profiles, statuses and backdrops
+
+**Profiles** live in `user_profiles` (drizzle/0045), two layers per person. The row with
+`workspace_id = ''` is their default: status, availability, bio, pronouns, two accent colours.
+A row per workspace overrides those fields there, and is the only place a **picture** or
+**banner** can be (`avatar_file_id`, `banner_file_id`). A null field inherits. Chat dresses
+every person it sends (`peopleById(ids, workspaceId)`, `workspacePeople`) with the merged
+profile: their picture in this workspace, status and colours (`src/server/profiles`).
+
+Pictures and banners are ordinary uploads in the workspace (`POST /api/files/presign`), so they
+count against its storage quota. `PATCH /api/me/profile` accepts only the caller's own finished
+PNG/JPEG/WebP/GIF upload in that workspace (picture 4 MB, banner 8 MB). GIF and animated WebP are
+stored and served as uploaded, so they keep moving. A replaced file is deleted unless a page, a
+chat message, a backdrop or another profile still names it (`releaseMedia`). They are served by
+`/api/profile-media/<fileId>`: one indexed lookup, readable by active members of that workspace
+while the file is on a profile, cached for good (ids are never reused).
+
+**Status** is emoji, text (80 characters), an availability (`auto`, `busy`, `away`) and an
+optional `status_expires_at`. It is global and set with `PUT /api/me/status`; an expired one is
+simply not returned. `busy` and `away` replace the online dot in member lists. The member list
+re-reads once a minute while open, so statuses stay fresh without a socket.
+
+**Backdrops** are per person and per conversation (`chat_members.background_json`, DMs and
+groups): a preset, a colour, or one of your own uploads with blur and fade
+(`src/lib/chat/background.ts`). Presets and colours are translucent over `--bg-primary`, and a
+picture gets a `--bg-primary` scrim, so they follow any theme. They are set through
+`PATCH /api/chat/rooms/<id>/prefs` (`background`; `null` clears), which checks a picture is the
+caller's own image in this workspace. Nobody else ever sees your backdrop.
+
 ## Notifications
 
 For the messages that get the in-app toast (mentions, replies, DMs and groups; rooms set to

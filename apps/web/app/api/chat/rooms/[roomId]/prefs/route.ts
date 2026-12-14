@@ -11,6 +11,8 @@ export const PATCH = route(async (request, { params }) => {
     z.object({
       notify: z.enum(["all", "mentions", "none"]).optional(),
       hidden: z.boolean().optional(),
+      // Your own backdrop for this conversation; null puts the plain one back.
+      background: z.record(z.string(), z.unknown()).nullable().optional(),
     }),
   );
   await setMemberPrefs(ctx, roomId, prefs);

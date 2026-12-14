@@ -31,6 +31,7 @@ import {
 } from "@/ui/icons";
 import { Menu, MenuContent, MenuItem, MenuSeparator, MenuTrigger } from "@/ui/menu";
 import { Popover, PopoverContent, PopoverTrigger } from "@/ui/popover";
+import { ProfileTrigger } from "@/ui/profile/profile-card";
 import { Tooltip } from "@/ui/tooltip";
 import { memo, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { ActivityCard } from "./activities/card";
@@ -196,6 +197,16 @@ export const MessageRow = memo(function MessageRow({
                 <Tooltip label={full} side="left">
                   <span className="easel-chat-stamp">{time}</span>
                 </Tooltip>
+              ) : person && !agent ? (
+                <ProfileTrigger person={person}>
+                  <button
+                    type="button"
+                    className="easel-chat-avatar-btn"
+                    aria-label={`${person.name}’s profile`}
+                  >
+                    <AuthorAvatar person={person} />
+                  </button>
+                </ProfileTrigger>
               ) : (
                 <AuthorAvatar person={person} agent={agent} />
               )}
@@ -203,9 +214,20 @@ export const MessageRow = memo(function MessageRow({
             <div className="min-w-0 flex-1">
               {grouped ? null : (
                 <div className="flex items-baseline gap-1.5 leading-[20px]">
-                  <span className="truncate text-[14px] font-semibold text-[var(--text-primary)]">
-                    {name}
-                  </span>
+                  {person && !agent ? (
+                    <ProfileTrigger person={person}>
+                      <button
+                        type="button"
+                        className="easel-chat-name-btn truncate text-[14px] font-semibold text-[var(--text-primary)]"
+                      >
+                        {name}
+                      </button>
+                    </ProfileTrigger>
+                  ) : (
+                    <span className="truncate text-[14px] font-semibold text-[var(--text-primary)]">
+                      {name}
+                    </span>
+                  )}
                   {agent ? (
                     <AgentBadge label={agent.id === BOT_AGENT_ID ? "Bot" : "Agent"} />
                   ) : null}

@@ -24,6 +24,7 @@ import {
   Bell,
   Hash,
   Lock,
+  Palette,
   Pin,
   Search,
   Settings,
@@ -32,6 +33,8 @@ import {
   Users,
   Zap,
 } from "@/ui/icons";
+import { StatusLine } from "@/ui/profile/bits";
+import { ProfileTrigger } from "@/ui/profile/profile-card";
 import { useToast } from "@/ui/toast";
 import { Tooltip } from "@/ui/tooltip";
 import { useRouter } from "next/navigation";
@@ -47,6 +50,7 @@ import {
 import { receiveGame } from "./activities/chess-store";
 import { ActivityHostProvider } from "./activities/host";
 import { AutomationsDialog } from "./automations-dialog";
+import { BackgroundDialog, ChatBackdrop } from "./backdrop";
 import { AuthorAvatar, RoomIcon, TypingDots } from "./bits";
 import { Composer, type ComposerHandle } from "./composer";
 import { AddPeopleDialog, AgentsDialog, RoomSettingsDialog } from "./dialogs";
@@ -57,6 +61,10 @@ import { type PanelKind, RoomPanel } from "./panels";
 import { type LiveMode, useRoomLive } from "./realtime";
 import { CHAT_NEWS_EVENT, useChat } from "./store";
 import { WhisperRow } from "./whisper";
+
+/** A new key restarts the backdrop's fade when someone picks a different one. */
+const backdropKey = (bg: NonNullable<ChatRoomSummary["background"]>) =>
+  bg.kind === "preset" ? bg.id : bg.kind === "color" ? bg.color : bg.fileId;
 
 type Local = { pending?: boolean; failed?: boolean; fresh?: boolean };
 type Row = ChatMessage & Local;
@@ -105,9 +113,9 @@ export function RoomView({ roomId, focusId }: { roomId: string; focusId?: string
   // People a message just named who aren't in the room (so weren't told), until handled.
   const [outside, setOutside] = useState<string[]>([]);
   const [panel, setPanel] = useState<PanelKind | null>(null);
-  const [dialog, setDialog] = useState<"settings" | "people" | "agents" | "automations" | null>(
-    null,
-  );
+  const [dialog, setDialog] = useState<
+    "settings" | "people" | "agents" | "automations" | "background" | null
+  >(null);
   // Private answers from automations, shown in the timeline to this person only.
   const [whispers, setWhispers] = useState<ChatWhisper[]>([]);
   const freshWhispers = useRef(new Set<string>());
@@ -975,6 +983,8 @@ export function RoomView({ roomId, focusId }: { roomId: string; focusId?: string
   // ----- Drawing ------------------------------------------------------------------------------
   const label = room ? roomLabel(room) : "";
   const title = room ? (room.kind === "channel" ? `#${label}` : label) : "Easel Chat";
+  const partner = room?.kind === "dm" ? room.members[0] : undefined;
+  const dmPartner = partner ? { ...partner, ...chat.people[partner.id] } : null;
   useEffect(() => {
     if (room) document.title = `${title} · Easel Chat`;
   }, [room, title]);
@@ -1109,19 +1119,45 @@ export function RoomView({ roomId, focusId }: { roomId: string; focusId?: string
         meta={null}
       />
       <div className="easel-chat-room flex h-full min-h-0">
-        <section className="flex min-w-0 flex-1 flex-col">
+        <section
+          className={cn(
+            "easel-chat-section flex min-w-0 flex-1 flex-col",
+            room?.background && "has-backdrop",
+          )}
+        >
+          {room?.background ? (
+            <ChatBackdrop key={backdropKey(room.background)} background={room.background} />
+          ) : null}
           {/* Header */}
           <header className="easel-chat-header">
             {room ? (
               <>
-                <button
-                  type="button"
-                  onClick={() => room.kind !== "dm" && setDialog("settings")}
-                  className="easel-hover flex min-w-0 items-center gap-2 rounded-[6px] px-1.5 py-1 hover:bg-[var(--bg-hover)]"
-                >
-                  <RoomIcon room={room} size={18} className="text-[var(--text-secondary)]" />
-                  <span className="truncate text-[15px] font-semibold">{label}</span>
-                </button>
+                {room.kind === "dm" && dmPartner ? (
+                  <ProfileTrigger person={dmPartner} side="bottom">
+                    <button
+                      type="button"
+                      className="easel-hover flex min-w-0 items-center gap-2 rounded-[6px] px-1.5 py-1 hover:bg-[var(--bg-hover)]"
+                    >
+                      <RoomIcon room={room} size={18} className="text-[var(--text-secondary)]" />
+                      <span className="truncate text-[15px] font-semibold">{label}</span>
+                    </button>
+                  </ProfileTrigger>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => room.kind !== "dm" && setDialog("settings")}
+                    className="easel-hover flex min-w-0 items-center gap-2 rounded-[6px] px-1.5 py-1 hover:bg-[var(--bg-hover)]"
+                  >
+                    <RoomIcon room={room} size={18} className="text-[var(--text-secondary)]" />
+                    <span className="truncate text-[15px] font-semibold">{label}</span>
+                  </button>
+                )}
+                {room.kind === "dm" && dmPartner?.status ? (
+                  <StatusLine
+                    status={dmPartner.status}
+                    className="hidden min-w-0 border-l border-[var(--border)] pl-3 text-[13px] text-[var(--text-secondary)] md:inline-flex"
+                  />
+                ) : null}
                 {room.topic ? (
                   <span className="hidden min-w-0 truncate border-l border-[var(--border)] pl-3 text-[13px] text-[var(--text-secondary)] md:block">
                     {room.topic}
@@ -1195,6 +1231,14 @@ export function RoomView({ roomId, focusId }: { roomId: string; focusId?: string
               >
                 <Search size={16} />
               </HeaderButton>
+              {room && room.kind !== "channel" && room.joined ? (
+                <HeaderButton label="Chat background" onClick={() => setDialog("background")}>
+                  <Palette
+                    size={16}
+                    className={room.background ? "text-[var(--accent-text)]" : undefined}
+                  />
+                </HeaderButton>
+              ) : null}
               {room ? (
                 <HeaderButton label="Settings" onClick={() => setDialog("settings")}>
                   {room.notify === "all" ? (
@@ -1456,6 +1500,14 @@ export function RoomView({ roomId, focusId }: { roomId: string; focusId?: string
               router.push(chat.href(group.id));
             }}
           />
+          {room.kind !== "channel" ? (
+            <BackgroundDialog
+              open={dialog === "background"}
+              onOpenChange={(o) => setDialog(o ? "background" : null)}
+              room={room}
+              onChanged={(background) => setRoom((r) => (r ? { ...r, background } : r))}
+            />
+          ) : null}
           <AutomationsDialog
             open={dialog === "automations"}
             onOpenChange={(o) => setDialog(o ? "automations" : null)}

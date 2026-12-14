@@ -1,0 +1,620 @@
+/*
+ * Profiles: statuses, the profile card, the profile editor, and chat backdrops. Colours come
+ * from the app's variables (so custom themes carry through) plus each person's own two accent
+ * colours, set on the element as --pc-a / --pc-b. Motion respects reduced motion through the
+ * global rules in globals.css; the one slow drift below switches itself off.
+ */
+
+/* ---------- Status ------------------------------------------------------------------------- */
+
+.easel-status-line {
+  display: inline-flex;
+  min-width: 0;
+  align-items: center;
+  gap: 5px;
+}
+.easel-status-emoji {
+  flex-shrink: 0;
+  font-size: 1.05em;
+  line-height: 1;
+}
+.easel-status-input {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 6px 3px 3px;
+  border-radius: 8px;
+  background: var(--bg-input);
+  box-shadow: inset 0 0 0 1px var(--border);
+  transition: box-shadow var(--dur-hover) var(--ease-out);
+}
+.easel-status-input:focus-within {
+  box-shadow: var(--shadow-focus);
+}
+.easel-status-emoji-btn {
+  display: flex;
+  height: 32px;
+  width: 36px;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  border-radius: 6px;
+  font-size: 20px;
+  line-height: 1;
+  transition: background-color var(--dur-hover) var(--ease-out);
+}
+.easel-status-emoji-btn:hover {
+  background: var(--bg-hover);
+}
+.easel-status-emoji-pop {
+  display: inline-block;
+  animation: easel-status-pop var(--dur-panel) var(--ease-spatial) both;
+}
+@keyframes easel-status-pop {
+  from {
+    opacity: 0;
+    transform: scale(0.6) rotate(-12deg);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+.easel-status-clear {
+  display: flex;
+  height: 22px;
+  width: 22px;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  border-radius: 999px;
+  color: var(--text-tertiary);
+  transition: background-color var(--dur-hover) var(--ease-out), color var(--dur-hover)
+    var(--ease-out);
+}
+.easel-status-clear:hover {
+  background: var(--bg-active);
+  color: var(--text-primary);
+}
+.easel-status-chip {
+  display: inline-flex;
+  height: 28px;
+  align-items: center;
+  gap: 6px;
+  padding: 0 10px;
+  border-radius: 999px;
+  box-shadow: inset 0 0 0 1px var(--border);
+  font-size: 13px;
+  color: var(--text-secondary);
+  transition: background-color var(--dur-hover) var(--ease-out), color var(--dur-hover)
+    var(--ease-out), transform var(--dur-press) var(--ease-out);
+}
+.easel-status-chip:hover {
+  background: var(--bg-hover);
+  color: var(--text-primary);
+}
+.easel-status-chip:active {
+  transform: scale(0.97);
+}
+.easel-segmented {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 2px;
+  padding: 2px;
+  border-radius: 8px;
+  background: var(--bg-hover);
+}
+.easel-segmented-item {
+  display: flex;
+  height: 28px;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  border-radius: 6px;
+  font-size: 13px;
+  color: var(--text-secondary);
+  transition: background-color var(--dur-hover) var(--ease-out), color var(--dur-hover)
+    var(--ease-out), box-shadow var(--dur-hover) var(--ease-out);
+}
+.easel-segmented-item:hover {
+  color: var(--text-primary);
+}
+.easel-segmented-item.is-active {
+  background: var(--bg-primary);
+  color: var(--text-primary);
+  box-shadow: var(--shadow-card, 0 1px 2px rgba(0, 0, 0, 0.12));
+}
+.easel-status-swatch {
+  width: 8px;
+  height: 8px;
+  border-radius: 999px;
+  background: var(--text-tertiary);
+}
+.easel-status-swatch.is-online {
+  background: var(--success);
+}
+.easel-status-swatch.is-busy {
+  background: var(--danger);
+}
+.easel-status-swatch.is-away {
+  background: #e8a317;
+}
+
+/* In the member list: a second line under the name, and the dot's other tones. */
+.easel-chat-person.has-status {
+  height: 46px;
+}
+.easel-chat-person-text {
+  display: flex;
+  min-width: 0;
+  flex: 1;
+  flex-direction: column;
+  justify-content: center;
+  line-height: 1.25;
+  text-align: left;
+}
+.easel-chat-person-status {
+  font-size: 12px;
+  color: var(--text-tertiary);
+}
+.easel-chat-dot.is-busy {
+  background: var(--danger);
+}
+.easel-chat-dot.is-away {
+  background: #e8a317;
+}
+
+/* ---------- Profile card ------------------------------------------------------------------- */
+
+.easel-pc-pop {
+  overflow: hidden;
+  border-radius: 12px;
+}
+.easel-pc {
+  --pc-a: var(--accent);
+  --pc-b: var(--accent);
+  width: 100%;
+}
+.easel-pc-banner {
+  position: relative;
+  height: 92px;
+  overflow: hidden;
+}
+.easel-pc-banner-img {
+  position: absolute;
+  inset: 0;
+  height: 100%;
+  width: 100%;
+  object-fit: cover;
+  opacity: 0;
+  transition: opacity var(--dur-arrive) var(--ease-out);
+}
+.easel-pc-banner-img.is-ready {
+  opacity: 1;
+}
+.easel-pc-body {
+  position: relative;
+  padding: 0 16px 16px;
+  background: var(--bg-primary);
+}
+.easel-pc.has-accent .easel-pc-body {
+  background: color-mix(in srgb, var(--pc-a) 6%, var(--bg-primary));
+}
+.easel-pc-avatar {
+  position: relative;
+  margin-top: -38px;
+  width: fit-content;
+}
+.easel-pc-avatar-ring {
+  display: block;
+  padding: 3px;
+  border-radius: 999px;
+  background: var(--bg-primary);
+  box-shadow: 0 0 0 3px var(--bg-primary);
+}
+.easel-pc.has-accent .easel-pc-avatar-ring {
+  background: linear-gradient(135deg, var(--pc-a), var(--pc-b));
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--pc-a) 6%, var(--bg-primary));
+}
+.easel-pc-avatar-ring > * {
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--pc-a) 6%, var(--bg-primary));
+}
+.easel-pc:not(.has-accent) .easel-pc-avatar-ring > * {
+  box-shadow: none;
+}
+.easel-pc-dot {
+  position: absolute;
+  right: 3px;
+  bottom: 3px;
+  width: 16px;
+  height: 16px;
+  border-radius: 999px;
+  border: 3px solid var(--bg-primary);
+  background: var(--text-tertiary);
+}
+.easel-pc-dot.is-online {
+  background: var(--success);
+}
+.easel-pc-dot.is-busy {
+  background: var(--danger);
+}
+.easel-pc-dot.is-away {
+  background: #e8a317;
+}
+.easel-pc-name {
+  font-size: 18px;
+  font-weight: 650;
+  line-height: 24px;
+  letter-spacing: -0.01em;
+}
+.easel-pc-pronouns {
+  flex-shrink: 0;
+  border-radius: 999px;
+  padding: 1px 8px;
+  font-size: 12px;
+  color: var(--text-secondary);
+  background: var(--bg-hover);
+}
+.easel-pc.has-accent .easel-pc-pronouns {
+  color: color-mix(in srgb, var(--pc-a) 65%, var(--text-primary));
+  background: color-mix(in srgb, var(--pc-a) 14%, transparent);
+}
+.easel-pc-status {
+  display: flex;
+  width: 100%;
+  min-width: 0;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 1px;
+  margin-top: 10px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: var(--bg-hover);
+  font-size: 13px;
+  text-align: left;
+}
+.easel-pc.has-accent .easel-pc-status {
+  background: color-mix(in srgb, var(--pc-a) 11%, transparent);
+}
+.easel-pc-status.is-empty {
+  flex-direction: row;
+  align-items: center;
+  gap: 6px;
+  color: var(--text-secondary);
+  background: transparent;
+  box-shadow: inset 0 0 0 1px var(--border);
+  transition: background-color var(--dur-hover) var(--ease-out);
+}
+.easel-pc-status.is-empty:hover {
+  background: var(--bg-hover);
+}
+.easel-pc-status-line {
+  max-width: 100%;
+}
+.easel-pc-clears {
+  font-size: 11px;
+  color: var(--text-tertiary);
+}
+.easel-pc-section {
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px solid var(--border);
+}
+.easel-pc-label {
+  margin-bottom: 3px;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--text-tertiary);
+}
+.easel-pc-bio {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+/* ---------- Profile editor ----------------------------------------------------------------- */
+
+.easel-pe {
+  display: grid;
+  gap: 24px;
+  align-items: start;
+}
+@media (min-width: 900px) {
+  .easel-pe {
+    grid-template-columns: minmax(0, 1fr) 300px;
+  }
+  .easel-pe-preview {
+    position: sticky;
+    top: 16px;
+  }
+}
+.easel-pe-preview-card {
+  overflow: hidden;
+  border-radius: 12px;
+  box-shadow: 0 0 0 1px var(--border), var(--shadow-popover);
+}
+.easel-pe-media {
+  position: relative;
+  display: flex;
+  height: 96px;
+  align-items: flex-end;
+  justify-content: flex-end;
+  gap: 8px;
+  overflow: hidden;
+  border-radius: 8px;
+  padding: 8px;
+  background-color: var(--bg-hover);
+  background-size: cover;
+  background-position: center;
+  box-shadow: inset 0 0 0 1px var(--border);
+}
+.easel-swatches {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(88px, 1fr));
+  gap: 8px;
+}
+.easel-swatch {
+  position: relative;
+  display: flex;
+  height: 52px;
+  flex-direction: column;
+  justify-content: flex-end;
+  overflow: hidden;
+  border-radius: 8px;
+  padding: 5px 8px;
+  text-align: left;
+  font-size: 12px;
+  font-weight: 500;
+  box-shadow: inset 0 0 0 1px rgba(128, 128, 128, 0.35);
+  transition: transform var(--dur-hover) var(--ease-out), box-shadow var(--dur-hover)
+    var(--ease-out);
+}
+.easel-swatch:hover {
+  transform: translateY(-1px);
+}
+.easel-swatch:active {
+  transform: scale(0.98);
+}
+.easel-swatch.is-active {
+  box-shadow: 0 0 0 2px var(--bg-primary), 0 0 0 4px var(--accent);
+}
+.easel-swatch-check {
+  position: absolute;
+  right: 6px;
+  top: 6px;
+  display: flex;
+  height: 16px;
+  width: 16px;
+  align-items: center;
+  justify-content: center;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.9);
+  color: #111;
+  animation: easel-status-pop var(--dur-panel) var(--ease-spatial) both;
+}
+.easel-colour-input {
+  position: relative;
+  display: flex;
+  height: 32px;
+  align-items: center;
+  gap: 8px;
+  padding: 0 8px 0 4px;
+  border-radius: 6px;
+  background: var(--bg-input);
+  box-shadow: inset 0 0 0 1px var(--border);
+}
+.easel-colour-input input[type="color"] {
+  height: 24px;
+  width: 24px;
+  cursor: pointer;
+  border: 0;
+  padding: 0;
+  border-radius: 5px;
+  background: none;
+}
+.easel-colour-input input[type="color"]::-webkit-color-swatch-wrapper {
+  padding: 0;
+}
+.easel-colour-input input[type="color"]::-webkit-color-swatch {
+  border: 1px solid rgba(128, 128, 128, 0.4);
+  border-radius: 5px;
+}
+.easel-colour-input input[type="text"] {
+  min-width: 0;
+  width: 80px;
+  background: none;
+  font-family: var(--font-mono);
+  font-size: 13px;
+  outline: none;
+}
+
+/* ---------- Conversation backdrops --------------------------------------------------------- */
+
+.easel-chat-bg {
+  position: absolute;
+  /* Below the 48px header, behind both the messages and the composer. */
+  inset: 48px 0 0 0;
+  z-index: 0;
+  overflow: hidden;
+  pointer-events: none;
+  animation: easel-chat-bg-in var(--dur-arrive) var(--ease-out) both;
+}
+.easel-chat-bg-layer {
+  position: absolute;
+  inset: 0;
+  background-repeat: repeat;
+  background-position: 0 0;
+}
+.easel-chat-bg-layer.is-image {
+  background-repeat: no-repeat;
+  background-position: center;
+}
+.easel-chat-bg-layer.is-drift {
+  animation: easel-chat-bg-drift 48s ease-in-out infinite alternate;
+}
+.easel-chat-bg-scrim {
+  position: absolute;
+  inset: 0;
+  background: var(--bg-primary);
+}
+@keyframes easel-chat-bg-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+@keyframes easel-chat-bg-drift {
+  from {
+    background-position: 0% 0%;
+  }
+  to {
+    background-position: 100% 100%;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .easel-chat-bg-layer.is-drift {
+    animation: none;
+  }
+}
+/* Over a backdrop, the history needs to stay legible: messages sit on a soft plate. */
+.easel-chat-section.has-backdrop {
+  position: relative;
+  isolation: isolate;
+}
+.easel-chat-section.has-backdrop .easel-chat-foot {
+  position: relative;
+  z-index: 1;
+}
+
+.easel-bg-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(84px, 1fr));
+  gap: 8px;
+}
+.easel-bg-tile {
+  position: relative;
+  display: flex;
+  height: 64px;
+  align-items: flex-end;
+  overflow: hidden;
+  border-radius: 8px;
+  padding: 4px 7px;
+  background-color: var(--bg-primary);
+  text-align: left;
+  font-size: 12px;
+  font-weight: 500;
+  box-shadow: inset 0 0 0 1px var(--border);
+  transition: transform var(--dur-hover) var(--ease-out), box-shadow var(--dur-hover)
+    var(--ease-out);
+}
+.easel-bg-tile:hover {
+  transform: translateY(-1px);
+}
+.easel-bg-tile:active {
+  transform: scale(0.98);
+}
+.easel-bg-tile.is-active {
+  box-shadow: 0 0 0 2px var(--bg-primary), 0 0 0 4px var(--accent);
+}
+.easel-bg-tile > span {
+  position: relative;
+  border-radius: 4px;
+  padding: 0 4px;
+  background: color-mix(in srgb, var(--bg-primary) 78%, transparent);
+}
+.easel-bg-preview {
+  position: relative;
+  isolation: isolate;
+  height: 170px;
+  overflow: hidden;
+  border-radius: 10px;
+  background: var(--bg-primary);
+  box-shadow: inset 0 0 0 1px var(--border);
+}
+.easel-bg-preview-msgs {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  gap: 8px;
+  padding: 12px;
+}
+.easel-bg-preview-msg {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.easel-bg-preview-bar {
+  height: 8px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--text-primary) 22%, transparent);
+}
+
+/* A message's picture and name open the author's profile. */
+.easel-chat-avatar-btn {
+  display: block;
+  border-radius: 999px;
+  transition: transform var(--dur-press) var(--ease-out), box-shadow var(--dur-hover)
+    var(--ease-out);
+}
+.easel-chat-avatar-btn:hover {
+  box-shadow: 0 0 0 2px var(--bg-active);
+}
+.easel-chat-avatar-btn:active {
+  transform: scale(0.96);
+}
+.easel-chat-avatar-btn:focus-visible,
+.easel-chat-name-btn:focus-visible {
+  outline: none;
+  box-shadow: var(--shadow-focus);
+}
+.easel-chat-name-btn {
+  border-radius: 4px;
+  text-align: left;
+}
+.easel-chat-name-btn:hover {
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 2px;
+}
+
+.easel-chat-bg.is-preview {
+  inset: 0;
+}
+.easel-bg-dot {
+  position: relative;
+  display: block;
+  height: 26px;
+  width: 26px;
+  overflow: hidden;
+  border-radius: 999px;
+  box-shadow: inset 0 0 0 1px rgba(128, 128, 128, 0.35);
+  transition: transform var(--dur-hover) var(--ease-out), box-shadow var(--dur-hover)
+    var(--ease-out);
+}
+.easel-bg-dot:hover {
+  transform: scale(1.08);
+}
+.easel-bg-dot.is-active {
+  box-shadow: 0 0 0 2px var(--bg-primary), 0 0 0 4px var(--accent);
+}
+.easel-bg-dot.is-custom {
+  cursor: pointer;
+  background: conic-gradient(#ef4444, #eab308, #22c55e, #3b82f6, #8b5cf6, #ef4444);
+}
+.easel-bg-dot.is-custom input {
+  position: absolute;
+  inset: -6px;
+  height: 40px;
+  width: 40px;
+  cursor: pointer;
+  opacity: 0;
+}
