@@ -30,7 +30,6 @@ function hostOf(el: HTMLElement): HTMLElement | null {
 
 export function useDockPlace(find: () => HTMLElement | null): DockPlace | null {
   const [place, setPlace] = useState<DockPlace | null>(null);
-  // biome-ignore lint/correctness/useExhaustiveDependencies: `find` is read, not reacted to
   useLayoutEffect(() => {
     let frame = 0;
     let observer: ResizeObserver | null = null;

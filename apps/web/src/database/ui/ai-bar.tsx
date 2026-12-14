@@ -37,8 +37,7 @@ export function DatabaseAiBar({ databaseId }: { databaseId: string }) {
   const root = useRef<HTMLDivElement>(null);
   const place = useDockPlace(
     useCallback(
-      () =>
-        document.querySelector<HTMLElement>(`[data-database-page="${CSS.escape(databaseId)}"]`),
+      () => document.querySelector<HTMLElement>(`[data-database-page="${CSS.escape(databaseId)}"]`),
       [databaseId],
     ),
   );
