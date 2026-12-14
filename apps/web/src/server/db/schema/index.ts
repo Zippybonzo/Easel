@@ -10,6 +10,7 @@ export * from "./files";
 export * from "./notifications";
 export * from "./jobs";
 export * from "./tenancy";
+export * from "./plans";
 export * from "./analytics";
 export * from "./calendar";
 export * from "./automations";

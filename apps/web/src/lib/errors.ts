@@ -11,6 +11,7 @@ export type ErrorCode =
   | "upstream_failed"
   | "ai_unavailable"
   | "ai_over_budget"
+  | "plan_required"
   | "internal";
 
 const statusByCode: Record<ErrorCode, number> = {
@@ -26,6 +27,7 @@ const statusByCode: Record<ErrorCode, number> = {
   upstream_failed: 502,
   ai_unavailable: 503,
   ai_over_budget: 402,
+  plan_required: 402,
   internal: 500,
 };
 

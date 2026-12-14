@@ -1,6 +1,7 @@
 import { json, parseBody, route } from "@/server/api/handler";
 import { fetchGuildRoles } from "@/server/auth/discord";
 import { listRoleMappings, removeRoleMapping, setRoleMapping } from "@/server/db/queries/workspace";
+import { requireFeature } from "@/server/plans";
 import { requireWorkspaceAdmin } from "@/server/tenancy/context";
 import { z } from "zod";
 
@@ -21,6 +22,7 @@ export const GET = route(async () => {
 
 export const PUT = route(async (request) => {
   const ctx = await requireWorkspaceAdmin();
+  await requireFeature(ctx.workspace, "role_mappings");
   const body = await parseBody(
     request,
     z.object({
