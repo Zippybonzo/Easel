@@ -70,7 +70,8 @@ export const notificationPrefs = sqliteTable("notification_prefs", {
 export type PlatformNotificationKind =
   | "workspace_request"
   | "workspace_approved"
-  | "workspace_declined";
+  | "workspace_declined"
+  | "theme_promo";
 
 /**
  * Notifications about the platform rather than a workspace (a workspace request and its answer).

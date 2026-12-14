@@ -2,9 +2,18 @@
 
 import { createPagesSignalHandler } from "@/collab/pages-signal";
 import type { ResolvedFormat } from "@/lib/active-format";
-import { setApiWorkspace } from "@/lib/fetcher";
+import { api, setApiWorkspace } from "@/lib/fetcher";
 import type { FormatPrefs } from "@/lib/personal-format";
-import { readStorage, writeStorage } from "@/lib/storage";
+import { readStorage, removeStorage, writeStorage } from "@/lib/storage";
+import {
+  CUSTOM_PREFIX,
+  type CustomTheme,
+  MAX_CUSTOM_THEMES,
+  christmasActive,
+  customThemeColor,
+  customThemeVars,
+  parseCustomThemes,
+} from "@/lib/themes";
 import { markWsBlocked, onWsHealth, probeWebSocket, wsBlocked } from "@/lib/ws-health";
 import {
   createContext,
@@ -98,9 +107,12 @@ export const useWorkspace = () => {
 /** The workspace, or null where there is none, such as a published page's read-only editor. */
 export const useOptionalWorkspace = () => useContext(WorkspaceContext);
 
-/** What the user picked. "amoled" is the dark theme with true-black surfaces. */
-export type Theme = "light" | "dark" | "amoled" | "system";
-/** The theme actually on screen. */
+/**
+ * What the user picked. "amoled" is the dark theme on true black; "christmas" is the seasonal
+ * theme (only offered until it ends); "custom:<id>" is a theme they made.
+ */
+export type Theme = "light" | "dark" | "amoled" | "system" | "christmas" | `custom:${string}`;
+/** The light/dark family actually on screen (`data-theme`). */
 export type ResolvedTheme = "light" | "dark" | "amoled";
 
 /** Browser chrome colour (`<meta name="theme-color">`) for each resolved theme. */
@@ -109,78 +121,241 @@ export const THEME_COLORS: Record<ResolvedTheme, string> = {
   dark: "#191919",
   amoled: "#000000",
 };
+const CHRISTMAS_COLOR = "#10231a";
+
+const THEME_KEY = "easel-theme";
+const CUSTOM_KEY = "easel-custom-themes";
+/** The painted tokens of the chosen custom theme, so the page script can apply them pre-paint. */
+const VARS_KEY = "easel-theme-vars";
+
+/** How a preference looks on screen. */
+export type Look = {
+  theme: ResolvedTheme;
+  skin: "christmas" | "custom" | null;
+  vars: Record<string, string> | null;
+  color: string;
+};
+
+export function resolveLook(
+  pref: Theme,
+  customs: readonly CustomTheme[],
+  now: number = Date.now(),
+): Look {
+  if (pref === "christmas" && christmasActive(now))
+    return { theme: "dark", skin: "christmas", vars: null, color: CHRISTMAS_COLOR };
+  if (pref.startsWith(CUSTOM_PREFIX)) {
+    const t = customs.find((c) => c.id === pref.slice(CUSTOM_PREFIX.length));
+    if (t)
+      return {
+        theme: t.base,
+        skin: "custom",
+        vars: customThemeVars(t),
+        color: customThemeColor(t),
+      };
+  }
+  const plain: ResolvedTheme =
+    pref === "light" || pref === "dark" || pref === "amoled"
+      ? pref
+      : window.matchMedia("(prefers-color-scheme: dark)").matches
+        ? "dark"
+        : "light";
+  return { theme: plain, skin: null, vars: null, color: THEME_COLORS[plain] };
+}
 
 /**
- * `theme` is the light/dark family the rest of the UI branches on, so AMOLED reports as "dark"
- * (BlockNote, the version viewer and the dark-mode toggles all want exactly that). `preference`
- * is the exact choice, for the picker.
+ * `theme` is the light/dark family the rest of the UI branches on, so AMOLED, Christmas and a
+ * dark custom theme all report as "dark" (BlockNote, the version viewer and the dark-mode
+ * toggles all want exactly that). `preference` is the exact choice, for the picker.
  */
 const ThemeContext = createContext<{
   theme: "light" | "dark" | "system";
   preference: Theme;
   setTheme: (t: Theme) => void;
+  customThemes: CustomTheme[];
+  saveCustomTheme: (t: CustomTheme) => void;
+  deleteCustomTheme: (id: string) => void;
+  christmasAvailable: boolean;
 }>({
   theme: "system",
   preference: "system",
   setTheme: () => {},
+  customThemes: [],
+  saveCustomTheme: () => {},
+  deleteCustomTheme: () => {},
+  christmasAvailable: false,
 });
 
 export const useTheme = () => useContext(ThemeContext);
 
-export function resolveTheme(theme: Theme): ResolvedTheme {
-  if (theme !== "system") return theme;
-  return window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+export function resolveTheme(
+  pref: Theme,
+  customs: readonly CustomTheme[] = parseCustomThemes(readStorage(CUSTOM_KEY)),
+): ResolvedTheme {
+  return resolveLook(pref, customs).theme;
 }
 
-export function applyTheme(theme: Theme): void {
-  const resolved = resolveTheme(theme);
+export function applyLook(look: Look): void {
   const root = document.documentElement;
+  const skin = look.skin ?? "";
   // Every hover and colour transition would otherwise fire at once and smear the switch, so
   // transitions are off while the new colours commit and come back two frames later.
-  const pause = root.dataset.theme === resolved ? null : document.createElement("style");
+  const changed = root.dataset.theme !== look.theme || (root.dataset.skin ?? "") !== skin;
+  const pause = changed ? document.createElement("style") : null;
   if (pause) {
     pause.textContent = "*,*::before,*::after{transition:none!important}";
     document.head.appendChild(pause);
   }
-  root.dataset.theme = resolved;
-  root.style.colorScheme = resolved === "light" ? "light" : "dark";
+  for (const name of (root.dataset.themeVars ?? "").split(",").filter(Boolean))
+    root.style.removeProperty(name);
+  if (look.vars) {
+    for (const [name, value] of Object.entries(look.vars)) root.style.setProperty(name, value);
+    root.dataset.themeVars = Object.keys(look.vars).join(",");
+  } else {
+    delete root.dataset.themeVars;
+  }
+  root.dataset.theme = look.theme;
+  if (look.skin) root.dataset.skin = look.skin;
+  else delete root.dataset.skin;
+  root.style.colorScheme = look.theme === "light" ? "light" : "dark";
   // The static viewport tags follow the OS; an explicit choice has to win over them.
   for (const meta of document.querySelectorAll<HTMLMetaElement>('meta[name="theme-color"]'))
-    meta.content = THEME_COLORS[resolved];
+    meta.content = look.color;
   if (!pause) return;
   void root.offsetHeight;
   requestAnimationFrame(() => requestAnimationFrame(() => pause.remove()));
 }
 
+export function applyTheme(theme: Theme, customs: readonly CustomTheme[] = readCustoms()): void {
+  applyLook(resolveLook(theme, customs));
+}
+
+const readCustoms = (): CustomTheme[] => parseCustomThemes(readStorage(CUSTOM_KEY));
+
 const readTheme = (): Theme => {
-  const stored = readStorage("easel-theme");
-  return stored === "light" || stored === "dark" || stored === "amoled" ? stored : "system";
+  const stored = readStorage(THEME_KEY);
+  if (stored === "light" || stored === "dark" || stored === "amoled") return stored;
+  if (stored === "christmas" && christmasActive()) return stored;
+  if (
+    stored?.startsWith(CUSTOM_PREFIX) &&
+    readCustoms().some((c) => `${CUSTOM_PREFIX}${c.id}` === stored)
+  )
+    return stored as Theme;
+  return "system";
 };
+
+/** Remembers the look so the page script can paint it before React loads. */
+function persistLook(pref: Theme, customs: readonly CustomTheme[]) {
+  writeStorage(THEME_KEY, pref);
+  const look = resolveLook(pref, customs);
+  if (look.skin === "custom" && look.vars)
+    writeStorage(
+      VARS_KEY,
+      JSON.stringify({ base: look.theme, color: look.color, vars: look.vars }),
+    );
+  else removeStorage(VARS_KEY);
+}
+
+/** The light/dark family a preference belongs to, for code that only knows light and dark. */
+function family(pref: Theme, customs: readonly CustomTheme[]): "light" | "dark" | "system" {
+  if (pref === "light" || pref === "system") return pref;
+  if (pref.startsWith(CUSTOM_PREFIX))
+    return customs.find((c) => `${CUSTOM_PREFIX}${c.id}` === pref)?.base ?? "system";
+  return "dark";
+}
 
 export function ThemeProvider({ children }: { children: React.ReactNode }) {
   const [theme, setThemeState] = useState<Theme>("system");
+  const [customThemes, setCustomThemes] = useState<CustomTheme[]>([]);
+  const [christmasAvailable, setChristmasAvailable] = useState(false);
+  const themeRef = useRef(theme);
+  themeRef.current = theme;
+  const customsRef = useRef(customThemes);
+  customsRef.current = customThemes;
 
   useEffect(() => {
-    const stored = readTheme();
-    setThemeState(stored);
-    applyTheme(stored);
+    const sync = () => {
+      const customs = readCustoms();
+      const stored = readTheme();
+      setCustomThemes(customs);
+      setThemeState(stored);
+      setChristmasAvailable(christmasActive());
+      // A theme that ended (Christmas) or was deleted in another tab falls back for good.
+      if (stored !== readStorage(THEME_KEY) && readStorage(THEME_KEY) !== null)
+        persistLook(stored, customs);
+      applyTheme(stored, customs);
+    };
+    sync();
     const media = window.matchMedia("(prefers-color-scheme: dark)");
     const listener = () => {
-      if (readTheme() === "system") applyTheme("system");
+      if (themeRef.current === "system") applyTheme("system", customsRef.current);
+    };
+    const onStorage = (e: StorageEvent) => {
+      if (e.key === THEME_KEY || e.key === CUSTOM_KEY) sync();
     };
     media.addEventListener("change", listener);
-    return () => media.removeEventListener("change", listener);
+    window.addEventListener("storage", onStorage);
+    // The seasonal theme ends while a tab is open: check again when it comes back to the front.
+    const onVisible = () => {
+      if (document.visibilityState === "visible") sync();
+    };
+    document.addEventListener("visibilitychange", onVisible);
+    return () => {
+      media.removeEventListener("change", listener);
+      window.removeEventListener("storage", onStorage);
+      document.removeEventListener("visibilitychange", onVisible);
+    };
   }, []);
 
   const setTheme = useCallback((next: Theme) => {
+    // Counts toward the Christmas-theme experiment; best effort, never blocks the switch.
+    if (next === "christmas" && themeRef.current !== "christmas")
+      void api("/api/me/theme-event", { method: "POST", json: { theme: "christmas" } }).catch(
+        () => {},
+      );
     setThemeState(next);
-    writeStorage("easel-theme", next);
-    applyTheme(next);
+    persistLook(next, customsRef.current);
+    applyTheme(next, customsRef.current);
+  }, []);
+
+  const saveCustomTheme = useCallback((t: CustomTheme) => {
+    const list = customsRef.current;
+    const next = list.some((c) => c.id === t.id)
+      ? list.map((c) => (c.id === t.id ? t : c))
+      : [...list, t].slice(0, MAX_CUSTOM_THEMES);
+    setCustomThemes(next);
+    customsRef.current = next;
+    writeStorage(CUSTOM_KEY, JSON.stringify(next));
+    // Editing the theme that is on screen repaints it straight away.
+    const active = themeRef.current;
+    if (active === `${CUSTOM_PREFIX}${t.id}`) {
+      persistLook(active, next);
+      applyTheme(active, next);
+    }
+  }, []);
+
+  const deleteCustomTheme = useCallback((id: string) => {
+    const next = customsRef.current.filter((c) => c.id !== id);
+    setCustomThemes(next);
+    customsRef.current = next;
+    writeStorage(CUSTOM_KEY, JSON.stringify(next));
+    if (themeRef.current === `${CUSTOM_PREFIX}${id}`) {
+      setThemeState("system");
+      persistLook("system", next);
+      applyTheme("system", next);
+    }
   }, []);
 
   const value = useMemo(
-    () => ({ theme: theme === "amoled" ? ("dark" as const) : theme, preference: theme, setTheme }),
-    [theme, setTheme],
+    () => ({
+      theme: family(theme, customThemes),
+      preference: theme,
+      setTheme,
+      customThemes,
+      saveCustomTheme,
+      deleteCustomTheme,
+      christmasAvailable,
+    }),
+    [theme, setTheme, customThemes, saveCustomTheme, deleteCustomTheme, christmasAvailable],
   );
 
   return <ThemeContext.Provider value={value}>{children}</ThemeContext.Provider>;
@@ -223,6 +398,21 @@ export function WorkspaceProvider({
   const workspaceIdRef = useRef(workspace.id);
   workspaceIdRef.current = workspace.id;
   if (typeof window !== "undefined") setApiWorkspace(workspace.id);
+
+  // The Christmas theme notice: the server decides (an experiment) and adds it to the Inbox; this
+  // asks once a day while the theme runs, and counts the new notice in the badge straight away.
+  useEffect(() => {
+    if (!christmasActive()) return;
+    const day = new Date().toISOString().slice(0, 10);
+    const key = `easel-theme-promo:${serverUser.id}`;
+    if (readStorage(key) === day) return;
+    api<{ announced: boolean }>("/api/me/theme-promo", { method: "POST" })
+      .then((res) => {
+        writeStorage(key, day);
+        if (res?.announced) setUnreadCount((n) => n + 1);
+      })
+      .catch(() => {});
+  }, [serverUser.id]);
 
   useLayoutEffect(() => {
     setApiWorkspace(workspace.id);
