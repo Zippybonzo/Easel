@@ -29,7 +29,7 @@ type View = {
   ai: { available: boolean; reason: string | null };
 };
 
-type Draft = AutomationInput & { scope: "room" | "all"; enabled: boolean };
+type Draft = AutomationInput & { scope: "room" | "all"; enabled: boolean; includeDms: boolean };
 
 const blank = (): Draft => ({
   name: "",
@@ -42,6 +42,7 @@ const blank = (): Draft => ({
   cooldownSeconds: AUTOMATION_LIMITS.cooldown.default,
   scope: "room",
   enabled: true,
+  includeDms: false,
 });
 
 const errorText = (e: unknown, fallback: string) => (e instanceof ApiError ? e.message : fallback);
@@ -189,7 +190,8 @@ export function AutomationsDialog({
                       </span>
                       <div className="mt-1 text-[14px] font-medium">No automations yet</div>
                       <div className="max-w-[340px] text-[13px] text-[var(--text-secondary)]">
-                        Answer “where’s the wifi password?” once, and never type it again.
+                        Answer “where’s the wifi password?” once, or quietly suggest “folks”
+                        whenever someone says “guys”.
                       </div>
                     </div>
                   ) : (
@@ -214,6 +216,7 @@ export function AutomationsDialog({
                               cooldownSeconds: a.cooldownSeconds,
                               scope: a.roomId === null ? "all" : "room",
                               enabled: a.enabled,
+                              includeDms: a.includeDms,
                             },
                           })
                         }
@@ -267,7 +270,9 @@ function AutomationRow({
       <div className="min-w-0 flex-1">
         <div className="flex flex-wrap items-center gap-1.5">
           <span className="truncate text-[14px] font-medium">{a.name}</span>
-          <Tag>{a.roomId === null ? "Every channel" : "Here"}</Tag>
+          <Tag>
+            {a.roomId === null ? (a.includeDms ? "Whole workspace" : "Every channel") : "Here"}
+          </Tag>
           <Tag icon={a.reply === "ai" ? <Sparkles size={10} /> : undefined}>
             {a.reply === "ai" ? "AI reply" : "Text reply"}
           </Tag>
@@ -360,6 +365,7 @@ function Editor({
 
   const final: Draft = {
     ...draft,
+    includeDms: draft.scope === "all" && draft.reply === "text" && draft.includeDms,
     keywords: normaliseKeywords(word.trim() ? [...draft.keywords, word] : draft.keywords),
   };
   const problem = automationProblem(final);
@@ -397,7 +403,9 @@ function Editor({
         title={id ? "Edit automation" : "New automation"}
         description={
           draft.scope === "all"
-            ? "Watches every channel in the workspace (not DMs or groups)."
+            ? draft.includeDms
+              ? "Watches every channel, DM and group chat in the workspace."
+              : "Watches every channel in the workspace."
             : "Watches this conversation."
         }
       />
@@ -555,10 +563,27 @@ function Editor({
                 onValueChange={(v) => set({ scope: v as Draft["scope"] })}
                 options={[
                   { value: "room", label: "Just this conversation" },
-                  { value: "all", label: "Every channel" },
+                  { value: "all", label: "Whole workspace" },
                 ]}
                 aria-label="Where it watches"
               />
+            </Labelled>
+          ) : null}
+          {view.canManageAll && draft.scope === "all" ? (
+            <Labelled label="Also in DMs and groups">
+              <div className="flex items-center gap-2 pt-1.5">
+                <Switch
+                  checked={draft.includeDms && draft.reply === "text"}
+                  disabled={draft.reply !== "text"}
+                  onCheckedChange={(on) => set({ includeDms: on })}
+                  aria-label="Also watch DMs and group chats"
+                />
+                <span className="text-[12px] text-[var(--text-tertiary)]">
+                  {draft.reply === "text"
+                    ? "Text replies only. Nobody reads the messages: the bot just checks them for your keywords."
+                    : "AI replies never read DMs."}
+                </span>
+              </div>
             </Labelled>
           ) : null}
         </div>

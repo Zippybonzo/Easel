@@ -121,6 +121,12 @@ describe("validating a rule", () => {
       automationProblem({ ...ok, reply: "ai", prompt: "Help", cooldownSeconds: 60 }),
     ).toBeNull();
   });
+  it("keeps AI replies out of DMs", () => {
+    expect(automationProblem({ ...ok, reply: "ai", prompt: "Help", includeDms: true })).toMatch(
+      /DMs/,
+    );
+    expect(automationProblem({ ...ok, includeDms: true })).toBeNull();
+  });
   it("rejects silly cooldowns", () => {
     expect(automationProblem({ ...ok, cooldownSeconds: 1 })).not.toBeNull();
     expect(automationProblem({ ...ok, cooldownSeconds: 1.5 })).not.toBeNull();

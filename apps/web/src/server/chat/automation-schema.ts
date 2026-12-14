@@ -14,4 +14,5 @@ export const automationBody = z.object({
   prompt: z.string().max(AUTOMATION_LIMITS.prompt * 2),
   cooldownSeconds: z.number().int(),
   enabled: z.boolean().optional(),
+  includeDms: z.boolean().optional(),
 });
