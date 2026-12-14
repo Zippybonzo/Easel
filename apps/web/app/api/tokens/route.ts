@@ -5,6 +5,7 @@ import { nowIso } from "@/lib/time";
 import { json, parseBody, route } from "@/server/api/handler";
 import { db, raw } from "@/server/db/client";
 import { apiTokens } from "@/server/db/schema";
+import { requireFeature } from "@/server/plans";
 import { requireWorkspaceContext } from "@/server/tenancy/context";
 import { getQuotas } from "@/server/tenancy/workspaces";
 import { and, desc, eq, isNull } from "drizzle-orm";
@@ -41,6 +42,7 @@ export const POST = route(async (request) => {
       scopes: z.array(z.enum(["read", "write"])).default(["read"]),
     }),
   );
+  await requireFeature(workspace, "api_access");
   const { apiTokensPerUser } = await getQuotas(workspace.id);
   const token = `easel_${shortToken(24)}`;
   const now = nowIso();

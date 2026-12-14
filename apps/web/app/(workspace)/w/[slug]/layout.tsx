@@ -1,4 +1,5 @@
 import { WorkspaceGuard } from "@/ui/app/workspace-guard";
+import { UpgradeListener } from "@/ui/plans/upgrade-dialog";
 import { ensureWorkspaceAccess } from "./access";
 
 export default async function WorkspaceSlugLayout({
@@ -13,6 +14,7 @@ export default async function WorkspaceSlugLayout({
   return (
     <>
       <WorkspaceGuard workspaceId={ctx.workspace.id} />
+      <UpgradeListener />
       {children}
     </>
   );

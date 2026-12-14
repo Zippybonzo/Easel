@@ -10,6 +10,8 @@ export class ApiError extends Error {
   }
 }
 
+export const PLAN_REQUIRED_EVENT = "easel:plan-required";
+
 let currentWorkspaceId: string | null = null;
 
 export const setApiWorkspace = (id: string | null) => {
@@ -53,6 +55,11 @@ export async function api<T = any>(
   }
   if (!res.ok) {
     const err = data?.error ?? {};
+    // A feature the workspace's plan lacks: the app shows an upgrade prompt wherever this came from.
+    if (err.code === "plan_required" && typeof window !== "undefined")
+      window.dispatchEvent(
+        new CustomEvent(PLAN_REQUIRED_EVENT, { detail: { message: err.message, ...err.details } }),
+      );
     throw new ApiError(
       res.status,
       err.code ?? "internal",

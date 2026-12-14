@@ -13,6 +13,7 @@ import {
   Mail,
   ScrollText,
   ShieldCheck,
+  Sparkles,
   SplitSquareVertical,
   Users,
 } from "@/ui/icons";
@@ -44,6 +45,7 @@ const ITEMS: {
   },
   { href: "/admin/mail", label: "Mail", icon: Mail, badge: "mail", scope: "mail.read" },
   { href: "/admin/workspaces", label: "Workspaces", icon: Building2, scope: "workspaces.read" },
+  { href: "/admin/plans", label: "Plans", icon: Sparkles, scope: "plans.read" },
   { href: "/admin/users", label: "Users", icon: Users, scope: "users.read" },
   { href: "/admin/admins", label: "Admins", icon: ShieldCheck, scope: "admins.read" },
   { href: "/admin/flags", label: "Flags", icon: Flag, scope: "flags.read" },

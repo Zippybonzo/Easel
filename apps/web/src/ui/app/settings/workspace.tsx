@@ -1,6 +1,7 @@
 "use client";
 
 import { ApiError, apiGet, apiPatch, apiPost } from "@/lib/fetcher";
+import { workspacePath } from "@/lib/paths";
 import { formatBytes } from "@/lib/upload";
 import { Button } from "@/ui/button";
 import { IconPicker } from "@/ui/emoji-picker";
@@ -8,6 +9,7 @@ import { Input, Select, Switch } from "@/ui/inputs";
 import type { PageIconValue } from "@/ui/page-icon";
 import { Popover, PopoverContent, PopoverTrigger } from "@/ui/popover";
 import { useToast } from "@/ui/toast";
+import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { useWorkspace } from "../providers";
 import { SettingsCode, SettingsNote, SettingsRow, SettingsSection } from "./primitives";
@@ -378,7 +380,15 @@ export function WorkspaceSettingsForm({
       {canManage && quotas ? (
         <SettingsSection
           title="Limits"
-          description="Set by the Easel platform admins. Ask them if you need more room."
+          description="Set by your workspace's plan."
+          actions={
+            <Link
+              href={workspacePath(workspace.slug, "settings/plan")}
+              className="text-[13px] font-medium text-[var(--accent-text)] hover:underline"
+            >
+              See plan
+            </Link>
+          }
         >
           <div className="grid grid-cols-2 gap-x-8 sm:grid-cols-4">
             {(
