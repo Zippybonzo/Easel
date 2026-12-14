@@ -49,6 +49,7 @@ export type MemberRow = {
   notify: "all" | "mentions" | "none";
   hidden: number;
   joined_at: string;
+  background_json: string | null;
 };
 
 export type RoomAccess = {
@@ -72,7 +73,7 @@ export async function loadRoom(workspaceId: string, roomId: string): Promise<Roo
 
 export async function loadMember(roomId: string, userId: string): Promise<MemberRow | null> {
   return first<MemberRow>(
-    "SELECT role, last_read_seq, notify, hidden, joined_at FROM chat_members WHERE room_id = ? AND user_id = ?",
+    "SELECT role, last_read_seq, notify, hidden, joined_at, background_json FROM chat_members WHERE room_id = ? AND user_id = ?",
     [roomId, userId],
   );
 }

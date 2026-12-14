@@ -8,8 +8,10 @@ import { formatCombo, isMac } from "@/lib/keyboard";
 import { type SwitcherWorkspace, pausedNote, roleLabel } from "@/lib/membership-labels";
 import type { MenuInput } from "@/lib/menu-entries";
 import { workspacePath } from "@/lib/paths";
+import type { MyProfile, PersonStatus } from "@/lib/profile";
 import { clearChatDrafts } from "@/ui/chat/drafts-storage";
 import { forgetPushHere } from "@/ui/chat/notifications";
+import { useOptionalChat } from "@/ui/chat/store";
 import {
   ArrowLeftRight,
   Check,
@@ -25,12 +27,15 @@ import {
   Search,
   Settings,
   ShieldCheck,
+  SmilePlus,
   Sparkles,
   Sun,
   Trash2,
   UserPlus,
   Users,
 } from "@/ui/icons";
+import { StatusLine } from "@/ui/profile/bits";
+import { openStatusDialog } from "@/ui/profile/status-dialog";
 import type { DesktopAccount, DesktopSettingsInfo } from "@easel/desktop-bridge";
 import { useRouter } from "next/navigation";
 import { type ReactElement, type ReactNode, useEffect, useRef, useState } from "react";
@@ -217,6 +222,20 @@ export function AccountMenu({
   routerRef.current = router;
   const [open, setOpen] = useState(false);
   const { list, failed, retry } = useWorkspaceList(open);
+  const chat = useOptionalChat();
+  // Your status, as chat knows it, then as the server says once the menu has been opened.
+  const [fetchedStatus, setFetchedStatus] = useState<PersonStatus | null | undefined>(undefined);
+  useEffect(() => {
+    if (!open) return;
+    let live = true;
+    apiGet<MyProfile>("/api/me/profile")
+      .then((res) => live && setFetchedStatus(res.status))
+      .catch(() => undefined);
+    return () => {
+      live = false;
+    };
+  }, [open]);
+  const myStatus = chat?.people[user.id]?.status ?? fetchedStatus ?? null;
   const members = useMemberCount(open, workspace.id);
   const accounts = useDesktopAccounts(open);
   const app = desktop()?.settings;
@@ -401,6 +420,13 @@ export function AccountMenu({
             label={user.email || `@${user.username}`}
             host={others.length && me ? me.host : null}
           />
+          <MenuItem icon={<SmilePlus size={15} />} onSelect={openStatusDialog}>
+            {myStatus && (myStatus.emoji || myStatus.text) ? (
+              <StatusLine status={myStatus} />
+            ) : (
+              <span className="text-[var(--text-secondary)]">Set a status</span>
+            )}
+          </MenuItem>
           {list === null ? (
             failed ? (
               <MenuItem icon={<RefreshCw size={15} />} onSelect={retry}>

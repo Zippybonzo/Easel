@@ -76,6 +76,8 @@ export const chatMembers = sqliteTable(
     lastReadSeq: integer("last_read_seq").notNull().default(0),
     notify: text("notify").$type<ChatNotify>().notNull().default("all"),
     hidden: integer("hidden").notNull().default(0),
+    /** This person's own backdrop for the room (drizzle/0045): JSON, see `lib/chat/background`. */
+    backgroundJson: text("background_json"),
   },
   (t) => [
     primaryKey({ columns: [t.roomId, t.userId] }),

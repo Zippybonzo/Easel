@@ -37,6 +37,7 @@ import {
   X,
 } from "@/ui/icons";
 import { PageIcon, type PageIconValue } from "@/ui/page-icon";
+import { StatusLine } from "@/ui/profile/bits";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import {
@@ -505,6 +506,13 @@ export function ChatRoomRow({
           <RoomIcon room={room} size={channel ? 15 : 14} />
         </span>
         <span className="min-w-0 flex-1 truncate">{roomLabel(room)}</span>
+        {room.kind === "dm" && room.members[0] ? (
+          <StatusLine
+            status={(chat.people[room.members[0].id] ?? room.members[0]).status}
+            emojiOnly
+            className="shrink-0 text-[13px]"
+          />
+        ) : null}
         <CountPill count={room.mentions} className="mr-1" />
       </Link>
     </EntriesContextMenu>

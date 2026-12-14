@@ -95,6 +95,7 @@ const STEPS: Step[] = [
   [direct("workspace_ai")],
   [direct("pages")],
   [direct("teamspaces")],
+  [direct("user_profiles")],
   [direct("workspace_members")],
   [direct("workspace_role_mappings")],
   [direct("workspace_quotas")],

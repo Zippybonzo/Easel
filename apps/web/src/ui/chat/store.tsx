@@ -26,6 +26,23 @@ import {
 import { ChatDialogHost } from "./dialog-host";
 import { dndActive, lookingAtEasel, notifyChat, setDndUntil, syncPush } from "./notifications";
 
+/** Whether what we hold of someone already says what a fresh copy does. */
+function samePerson(a: ChatPerson | undefined, b: ChatPerson): boolean {
+  if (!a) return false;
+  const sa = a.status;
+  const sb = b.status;
+  return (
+    a.name === b.name &&
+    a.avatarUrl === b.avatarUrl &&
+    (a.accent ?? null) === (b.accent ?? null) &&
+    (a.accent2 ?? null) === (b.accent2 ?? null) &&
+    (sa?.emoji ?? null) === (sb?.emoji ?? null) &&
+    (sa?.text ?? null) === (sb?.text ?? null) &&
+    (sa?.until ?? null) === (sb?.until ?? null) &&
+    (sa?.mode ?? "auto") === (sb?.mode ?? "auto")
+  );
+}
+
 /** Do not disturb, asked of the server once, the first time something would notify. */
 let dndLoaded: Promise<void> | null = null;
 const loadDnd = (): Promise<void> => {
@@ -121,8 +138,7 @@ export function ChatProvider({ children }: { children: React.ReactNode }) {
       if (dir.people && Object.keys(dir.people).length)
         setPeople((prev) => {
           for (const [id, p] of Object.entries(dir.people!))
-            if (!prev[id] || prev[id].name !== p.name || prev[id].avatarUrl !== p.avatarUrl)
-              return { ...prev, ...dir.people };
+            if (!samePerson(prev[id], p)) return { ...prev, ...dir.people };
           return prev;
         });
       if (dir.agents && Object.keys(dir.agents).length)
