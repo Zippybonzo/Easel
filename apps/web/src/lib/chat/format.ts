@@ -92,6 +92,40 @@ export function splitGifs(body: string): { text: string; gifs: GifRef[] } {
 }
 
 /**
+ * A sticker from the workspace's own set: `<sticker:fileId>`. The server only keeps one whose
+ * file is a sticker of this workspace, and only one per message; anything else becomes the word
+ * "Sticker". It is sent as a message of its own, so it shows large and alone.
+ */
+export const STICKER_TOKEN = /<sticker:([A-Za-z0-9_-]{8,40})>/g;
+
+export const stickerToken = (fileId: string): string => `<sticker:${fileId}>`;
+
+/** The file ids of a body's stickers, without repeats. */
+export function stickerFileIds(body: string): string[] {
+  return [...new Set([...body.matchAll(STICKER_TOKEN)].map((m) => m[1]!))];
+}
+
+/** What the server keeps of a body's stickers: only a known one, and only the first. */
+export function settleStickers(body: string, allowed: Set<string>): string {
+  let kept = false;
+  return body.replace(STICKER_TOKEN, (_m, fileId: string) => {
+    if (kept || !allowed.has(fileId)) return "Sticker";
+    kept = true;
+    return stickerToken(fileId);
+  });
+}
+
+/** A body's sticker (at most one shows) and the words around it. */
+export function splitStickers(body: string): { text: string; sticker: string | null } {
+  let sticker: string | null = null;
+  const text = body.replace(STICKER_TOKEN, (_m, fileId: string) => {
+    sticker ??= fileId;
+    return "";
+  });
+  return { text, sticker };
+}
+
+/**
  * An image uploaded into chat: `<img:1200x800:fileId>`. Like a GIF, the size is the picture's
  * own so the room can hold its space before it loads. The server only keeps one whose file is
  * the author's own upload in this workspace, and notes it (`chat_files`) so the room's readers
@@ -239,6 +273,7 @@ export function plainBody(
     )
     .replace(GIF_TOKEN, " GIF ")
     .replace(IMAGE_TOKEN, " Image ")
+    .replace(STICKER_TOKEN, " Sticker ")
     .replace(CUSTOM_EMOJI_TOKEN, ":$1:")
     .replace(ICON_TOKEN, "")
     .replace(/\|\|([^|]+)\|\|/g, opts.spoilers ? "$1" : "(spoiler)")

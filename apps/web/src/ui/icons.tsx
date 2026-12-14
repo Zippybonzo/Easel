@@ -270,6 +270,7 @@ export const SlidersHorizontal = /* @__PURE__ */ icon(
   "line",
 );
 export const Smile = /* @__PURE__ */ icon("Smile", ph.Smiley_regular, "line");
+export const Sticker = /* @__PURE__ */ icon("Sticker", custom.sticker);
 export const SmilePlus = /* @__PURE__ */ icon("SmilePlus", ph.Smiley_regular, "line");
 export const SplitSquareVertical = /* @__PURE__ */ icon(
   "SplitSquareVertical",

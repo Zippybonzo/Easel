@@ -59,3 +59,11 @@ export const star: Glyph = {
 };
 
 export const starOff: Glyph = { ...star, slash: true };
+
+/** A sticker: a rounded square with a peeled corner and a smile. */
+export const sticker: Glyph = {
+  grid,
+  d: [
+    `M4 2h8a2 2 0 0 1 2 2v5.5L9.5 14H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2Z${dot(5.75, 6, 0.9)}${dot(10.25, 6, 0.9)}M5.2 8.6a.75.75 0 0 1 1.05.15C6.6 9.2 7.2 9.5 8 9.5s1.4-.3 1.75-.75a.75.75 0 1 1 1.2.9C10.4 10.4 9.3 11 8 11s-2.4-.6-2.95-1.35a.75.75 0 0 1 .15-1.05Z`,
+  ],
+};

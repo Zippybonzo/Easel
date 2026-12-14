@@ -48,6 +48,23 @@ export const workspaceEmoji = sqliteTable(
   ],
 );
 
+/** Pictures anyone in the workspace can send in chat as a message of their own. */
+export const workspaceStickers = sqliteTable(
+  "workspace_stickers",
+  {
+    id: text("id").primaryKey(),
+    workspaceId: text("workspace_id").notNull(),
+    name: text("name").notNull(),
+    fileId: text("file_id").notNull(),
+    createdBy: text("created_by"),
+    createdAt: text("created_at").notNull(),
+  },
+  (t) => [
+    uniqueIndex("workspace_stickers_name_uq").on(t.workspaceId, t.name),
+    index("workspace_stickers_file_idx").on(t.fileId),
+  ],
+);
+
 /**
  * A workspace's Grafana connection. It lives apart from `workspace.settings_json` because every
  * member can read the settings, and the token must only ever leave the server towards Grafana.

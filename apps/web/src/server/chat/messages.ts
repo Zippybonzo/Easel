@@ -13,6 +13,8 @@ import {
   plainBody,
   settleGifs,
   settleImages,
+  settleStickers,
+  stickerFileIds,
 } from "@/lib/chat/format";
 import {
   CHAT_SEARCH_MAX_OFFSET,
@@ -106,6 +108,18 @@ async function ownImages(
   return out;
 }
 
+async function workspaceStickerFiles(workspaceId: string, fileIds: string[]): Promise<Set<string>> {
+  const out = new Set<string>();
+  for (const part of chunked([...new Set(fileIds)])) {
+    const rows = await all<{ file_id: string }>(
+      `SELECT file_id FROM workspace_stickers WHERE workspace_id = ? AND file_id IN (${placeholders(part)})`,
+      [workspaceId, ...part],
+    );
+    for (const r of rows) out.add(r.file_id);
+  }
+  return out;
+}
+
 /**
  * What the server keeps of a body: custom emoji that aren't this workspace's become plain
  * `:name:`, a room-wide ping this person may not send becomes plain words, a GIF from a host
@@ -124,7 +138,11 @@ async function settleBody(
   const images = imageIds.length
     ? await ownImages(workspaceId, authorId, imageIds)
     : new Set<string>();
-  return settleImages(settleGifs(body), images)
+  const stickerIds = stickerFileIds(body);
+  const stickers = stickerIds.length
+    ? await workspaceStickerFiles(workspaceId, stickerIds)
+    : new Set<string>();
+  return settleStickers(settleImages(settleGifs(body), images), stickers)
     .replace(CUSTOM_EMOJI_TOKEN, (token, name: string, fileId: string) =>
       known.has(fileId) ? token : `:${name}:`,
     )

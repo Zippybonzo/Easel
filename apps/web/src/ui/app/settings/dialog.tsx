@@ -26,6 +26,7 @@ import {
   ShieldCheck,
   SlidersHorizontal,
   Smile,
+  Sticker,
   User,
   UserPlus,
   Users,
@@ -61,6 +62,7 @@ import { SettingsPage, SettingsSkeleton } from "./primitives";
 import { PublicPagesSettings } from "./public-pages";
 import { SecuritySettings } from "./security";
 import { SidebarSettings } from "./sidebar";
+import { StickerSettings } from "./stickers";
 import { StorageSettings } from "./storage";
 import { TeamspaceSettings, TeamspacesAdmin } from "./teamspaces";
 import { WorkspaceSettingsForm } from "./workspace";
@@ -84,6 +86,7 @@ export type TabId =
   | "connections"
   | "public-pages"
   | "emoji"
+  | "stickers"
   | "developer"
   | "security"
   | "ai"
@@ -282,6 +285,15 @@ const TABS: Tab[] = [
     icon: <Smile size={16} />,
     description: "Custom emoji everyone in the workspace can use.",
     keywords: ["custom emoji", "upload", "icons"],
+    roles: PEOPLE,
+  },
+  {
+    id: "stickers",
+    label: "Stickers",
+    group: "Features",
+    icon: <Sticker size={16} />,
+    description: "Pictures everyone in the workspace can send in chat.",
+    keywords: ["sticker", "chat", "upload", "images"],
     roles: PEOPLE,
   },
   {
@@ -665,6 +677,8 @@ export function SettingsDialog({
         return <PublicPagesSettings />;
       case "emoji":
         return <EmojiSettings />;
+      case "stickers":
+        return <StickerSettings />;
       case "developer":
         return <DeveloperSettings canManage={isAdmin} />;
       case "security":

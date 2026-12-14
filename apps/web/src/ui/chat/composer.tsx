@@ -52,6 +52,7 @@ import {
 } from "./mentions";
 import { type PickedEmoji, ReactionPicker } from "./message";
 import { rememberPage } from "./page-refs";
+import { StickerPicker } from "./sticker-picker";
 import { sortRooms, useChat } from "./store";
 
 // ----- Images -------------------------------------------------------------------------------
@@ -1049,6 +1050,14 @@ export const Composer = forwardRef<
             disabled={disabled}
             onPick={(token) => {
               // A GIF goes as its own message (a reply, if one is open); the draft stays put.
+              onSend(token);
+              requestAnimationFrame(() => ref.current?.focus());
+            }}
+          />
+          <StickerPicker
+            disabled={disabled}
+            onPick={(token) => {
+              // Like a GIF, a sticker is its own message and leaves the draft alone.
               onSend(token);
               requestAnimationFrame(() => ref.current?.focus());
             }}
