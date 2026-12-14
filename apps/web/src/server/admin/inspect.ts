@@ -8,7 +8,7 @@ import { readSession } from "../auth/session";
 import { env } from "../cf";
 import { db, first } from "../db/client";
 import { adminInspectSessions } from "../db/schema";
-import { type PlatformAdminContext, auditEntry, platformAdminKind } from "../tenancy/platform";
+import { type PlatformAdminContext, auditEntry, platformAdminAccess } from "../tenancy/platform";
 
 export const INSPECT_TTL_MS = 30 * 60_000;
 
@@ -79,14 +79,24 @@ export async function endInspect(ip: string | null): Promise<boolean> {
   if (!row || row.endedAt || row.actorSessionId !== sessionId) return false;
   const found = await readSession(sessionId);
   if (!found || found.user.id !== row.actorUserId) return false;
-  const kind = (await platformAdminKind(found.user)) ?? "platform_admin";
+  const access = (await platformAdminAccess(found.user)) ?? {
+    kind: "platform_admin" as const,
+    role: "viewer" as const,
+  };
   await db().batch([
     db()
       .update(adminInspectSessions)
       .set({ endedAt: nowIso() })
       .where(eq(adminInspectSessions.id, inspectId)),
     auditEntry(
-      { user: found.user, sessionId, scopes: null, tokenWorkspaceId: null, adminKind: kind },
+      {
+        user: found.user,
+        sessionId,
+        scopes: null,
+        tokenWorkspaceId: null,
+        adminKind: access.kind,
+        adminRole: access.role,
+      },
       {
         action: "inspect.end",
         targetType: "user",

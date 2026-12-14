@@ -1,11 +1,11 @@
 import { startInspect } from "@/server/admin/inspect";
 import { requestIpHash } from "@/server/admin/ip";
 import { json, parseBody, route } from "@/server/api/handler";
-import { requirePlatformAdmin } from "@/server/tenancy/platform";
+import { requireAdmin } from "@/server/tenancy/platform";
 import { z } from "zod";
 
 export const POST = route(async (request) => {
-  const admin = await requirePlatformAdmin();
+  const admin = await requireAdmin("inspect");
   const input = await parseBody(
     request,
     z.object({

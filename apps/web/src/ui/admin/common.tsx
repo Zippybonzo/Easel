@@ -48,6 +48,13 @@ const STATUS_COLORS: Record<string, string> = {
   rejected: "red",
   banned: "red",
   withdrawn: "gray",
+  running: "green",
+  on: "green",
+  paused: "yellow",
+  concluded: "gray",
+  draft: "gray",
+  off: "gray",
+  archived: "gray",
 };
 
 /** A state pill (active, suspended, banned…) drawn with the shared status chip colours. */

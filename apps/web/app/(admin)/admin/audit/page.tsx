@@ -29,7 +29,7 @@ const selectClass =
   "h-8 w-full rounded-[6px] bg-[var(--bg-input)] px-2 text-[14px] text-[var(--text-primary)] shadow-[inset_0_0_0_1px_var(--border)] outline-none focus:shadow-[var(--shadow-focus)] sm:w-auto sm:max-w-[220px]";
 
 export default async function AuditPage({ searchParams }: { searchParams: Promise<Search> }) {
-  await adminOrNotFound();
+  await adminOrNotFound("audit.read");
   const params = await searchParams;
   const value = (key: (typeof FILTERS)[number]) => params[key]?.trim().slice(0, 100) || undefined;
   const [actions, actors, { rows, nextCursor }, names] = await Promise.all([

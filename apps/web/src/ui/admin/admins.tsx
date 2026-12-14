@@ -1,18 +1,22 @@
 "use client";
 
+import { ADMIN_ROLES, type AdminRole, ROLE_INFO, isAdminRole } from "@/lib/admin-rbac";
 import { api } from "@/lib/fetcher";
 import { Button } from "@/ui/button";
 import { EmptyState } from "@/ui/empty-state";
 import { ShieldCheck, UserMinus, UserPlus, Users } from "@/ui/icons";
-import { Input } from "@/ui/inputs";
+import { Input, Select } from "@/ui/inputs";
 import { useToast } from "@/ui/toast";
 import { useState } from "react";
+import { useAdminCan } from "./access";
 import { Badge, Section, SectionNote, Tag, When, userLabel } from "./common";
-import { ConfirmDialog, useAdminAction } from "./confirm";
+import { ConfirmDialog, adminLabelClass, useAdminAction } from "./confirm";
 import { Table, Td, Th, Tr } from "./table";
 
 type AdminUser = { id: string; discord_id: string; username: string; global_name: string | null };
-type TableAdmin = AdminUser & { granted_at: string; note: string | null };
+type TableAdmin = AdminUser & { granted_at: string; note: string | null; role: string };
+
+const ROLE_OPTIONS = ADMIN_ROLES.map((r) => ({ value: r, label: ROLE_INFO[r].label }));
 
 export function AdminsScreen({
   envAdmins,
@@ -26,6 +30,8 @@ export function AdminsScreen({
   selfId: string;
 }) {
   const act = useAdminAction();
+  const canManage = useAdminCan("admins.write");
+  const [grantRole, setGrantRole] = useState<AdminRole>("admin");
   const { toast } = useToast();
   const [q, setQ] = useState("");
   const [searching, setSearching] = useState(false);
@@ -59,6 +65,25 @@ export function AdminsScreen({
 
   return (
     <>
+      <Section title="Roles">
+        <SectionNote>
+          What each role can do in this console. Environment administrators are always owners.
+        </SectionNote>
+        <dl className="grid gap-2 sm:grid-cols-2">
+          {ADMIN_ROLES.map((r) => (
+            <div
+              key={r}
+              className="rounded-[8px] bg-[var(--bg-primary)] px-3.5 py-3 shadow-[var(--shadow-card)]"
+            >
+              <dt className="text-[14px] font-medium">{ROLE_INFO[r].label}</dt>
+              <dd className="mt-0.5 text-[13px] leading-[18px] text-[var(--text-secondary)]">
+                {ROLE_INFO[r].summary}
+              </dd>
+            </div>
+          ))}
+        </dl>
+      </Section>
+
       <Section title="Set in the environment">
         <SectionNote>
           These come from <code className="font-mono text-[12px]">PLATFORM_ADMIN_DISCORD_IDS</code>{" "}
@@ -71,7 +96,7 @@ export function AdminsScreen({
                 <Th>Person</Th>
                 <Th>Discord id</Th>
                 <Th>
-                  <span className="sr-only">Source</span>
+                  <span className="sr-only">Role and source</span>
                 </Th>
               </tr>
             </thead>
@@ -83,7 +108,7 @@ export function AdminsScreen({
                     {u.discord_id}
                   </Td>
                   <Td className="text-right">
-                    <Badge tone="neutral">Environment</Badge>
+                    <Badge tone="neutral">Owner · environment</Badge>
                   </Td>
                 </Tr>
               ))}
@@ -94,7 +119,7 @@ export function AdminsScreen({
                     {discordId}
                   </Td>
                   <Td className="text-right">
-                    <Badge tone="neutral">Environment</Badge>
+                    <Badge tone="neutral">Owner · environment</Badge>
                   </Td>
                 </Tr>
               ))}
@@ -115,6 +140,7 @@ export function AdminsScreen({
             <thead>
               <tr>
                 <Th>Person</Th>
+                <Th>Role</Th>
                 <Th>Note</Th>
                 <Th>Granted</Th>
                 <Th>
@@ -132,12 +158,32 @@ export function AdminsScreen({
                       label: "Revoke access",
                       icon: <UserMinus size={15} />,
                       danger: true,
-                      disabled: u.id === selfId,
+                      disabled: u.id === selfId || !canManage,
                       onSelect: () => setRevoking(u),
                     },
                   ]}
                 >
                   <Td className="max-w-[320px]">{name(u)}</Td>
+                  <Td className="whitespace-nowrap">
+                    {canManage && u.id !== selfId ? (
+                      <Select
+                        value={isAdminRole(u.role) ? u.role : "admin"}
+                        options={ROLE_OPTIONS}
+                        aria-label={`Role for ${userLabel(u)}`}
+                        onValueChange={(role) =>
+                          void act(
+                            () =>
+                              api(`/api/admin/admins/${u.id}`, { method: "PATCH", json: { role } }),
+                            "Role changed",
+                          ).catch(() => {})
+                        }
+                      />
+                    ) : (
+                      <Badge tone="neutral">
+                        {ROLE_INFO[isAdminRole(u.role) ? u.role : "admin"].label}
+                      </Badge>
+                    )}
+                  </Td>
                   <Td className="max-w-[280px] truncate text-[var(--text-secondary)]">
                     <span title={u.note ?? undefined}>{u.note ?? ""}</span>
                   </Td>
@@ -148,7 +194,7 @@ export function AdminsScreen({
                     <Button
                       size="sm"
                       variant="danger"
-                      disabled={u.id === selfId}
+                      disabled={u.id === selfId || !canManage}
                       onClick={() => setRevoking(u)}
                     >
                       Revoke
@@ -168,74 +214,76 @@ export function AdminsScreen({
         )}
       </Section>
 
-      <Section title="Grant access">
-        <form
-          className="mb-3 flex flex-wrap items-center gap-2"
-          onSubmit={(e) => {
-            e.preventDefault();
-            void search();
-          }}
-        >
-          <Input
-            type="search"
-            value={q}
-            onChange={(e) => setQ(e.target.value)}
-            placeholder="Username or Discord id"
-            aria-label="Find a user by username or Discord id"
-            className="w-full sm:w-[280px]"
-          />
-          <Button type="submit" variant="outline" loading={searching} disabled={!q.trim()}>
-            Search
-          </Button>
-        </form>
-        {results ? (
-          results.length ? (
-            <Table>
-              <thead>
-                <tr>
-                  <Th>Person</Th>
-                  <Th>Discord id</Th>
-                  <Th>
-                    <span className="sr-only">Actions</span>
-                  </Th>
-                </tr>
-              </thead>
-              <tbody>
-                {results.map((u) => (
-                  <Tr
-                    key={u.id}
-                    menu={[
-                      {
-                        type: "item",
-                        label: "Grant access",
-                        icon: <UserPlus size={15} />,
-                        onSelect: () => setGranting(u),
-                      },
-                    ]}
-                  >
-                    <Td className="max-w-[320px]">{name(u)}</Td>
-                    <Td className="whitespace-nowrap font-mono text-[13px] text-[var(--text-secondary)]">
-                      {u.discord_id}
-                    </Td>
-                    <Td className="text-right">
-                      <Button size="sm" variant="outline" onClick={() => setGranting(u)}>
-                        Grant access
-                      </Button>
-                    </Td>
-                  </Tr>
-                ))}
-              </tbody>
-            </Table>
-          ) : (
-            <EmptyState
-              compact
-              icon={<Users size={16} />}
-              title="No users match"
-              description="They need to have signed in to Easel at least once."
+      {canManage ? (
+        <Section title="Grant access">
+          <form
+            className="mb-3 flex flex-wrap items-center gap-2"
+            onSubmit={(e) => {
+              e.preventDefault();
+              void search();
+            }}
+          >
+            <Input
+              type="search"
+              value={q}
+              onChange={(e) => setQ(e.target.value)}
+              placeholder="Username or Discord id"
+              aria-label="Find a user by username or Discord id"
+              className="w-full sm:w-[280px]"
             />
-          )
-        ) : null}
-      </Section>
+            <Button type="submit" variant="outline" loading={searching} disabled={!q.trim()}>
+              Search
+            </Button>
+          </form>
+          {results ? (
+            results.length ? (
+              <Table>
+                <thead>
+                  <tr>
+                    <Th>Person</Th>
+                    <Th>Discord id</Th>
+                    <Th>
+                      <span className="sr-only">Actions</span>
+                    </Th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {results.map((u) => (
+                    <Tr
+                      key={u.id}
+                      menu={[
+                        {
+                          type: "item",
+                          label: "Grant access",
+                          icon: <UserPlus size={15} />,
+                          onSelect: () => setGranting(u),
+                        },
+                      ]}
+                    >
+                      <Td className="max-w-[320px]">{name(u)}</Td>
+                      <Td className="whitespace-nowrap font-mono text-[13px] text-[var(--text-secondary)]">
+                        {u.discord_id}
+                      </Td>
+                      <Td className="text-right">
+                        <Button size="sm" variant="outline" onClick={() => setGranting(u)}>
+                          Grant access
+                        </Button>
+                      </Td>
+                    </Tr>
+                  ))}
+                </tbody>
+              </Table>
+            ) : (
+              <EmptyState
+                compact
+                icon={<Users size={16} />}
+                title="No users match"
+                description="They need to have signed in to Easel at least once."
+              />
+            )
+          ) : null}
+        </Section>
+      ) : null}
 
       <ConfirmDialog
         open={!!granting}
@@ -254,12 +302,28 @@ export function AdminsScreen({
             () =>
               api("/api/admin/admins", {
                 method: "POST",
-                json: { userId: granting.id, note: note || undefined },
+                json: { userId: granting.id, note: note || undefined, role: grantRole },
               }),
             "Access granted",
           );
         }}
-      />
+      >
+        <div className="mb-3">
+          <label htmlFor="grant-role" className={adminLabelClass}>
+            Role
+          </label>
+          <Select
+            id="grant-role"
+            value={grantRole}
+            options={ROLE_OPTIONS}
+            onValueChange={(v) => isAdminRole(v) && setGrantRole(v)}
+            className="w-full justify-between bg-[var(--bg-hover)]"
+          />
+          <p className="mt-1 text-[12px] text-[var(--text-tertiary)]">
+            {ROLE_INFO[grantRole].summary}
+          </p>
+        </div>
+      </ConfirmDialog>
       <ConfirmDialog
         open={!!revoking}
         onOpenChange={(o) => !o && setRevoking(null)}

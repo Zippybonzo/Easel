@@ -13,7 +13,7 @@ import Link from "next/link";
 export const metadata = { title: "User" };
 
 export default async function UserDetailPage({ params }: { params: Promise<{ id: string }> }) {
-  const admin = await adminOrNotFound();
+  const admin = await adminOrNotFound("users.read");
   const { id } = await params;
   const {
     user,

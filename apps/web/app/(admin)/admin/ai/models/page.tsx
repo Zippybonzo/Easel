@@ -6,7 +6,7 @@ import { AdminChrome } from "@/ui/admin/shell";
 export const metadata = { title: "Models" };
 
 export default async function AdminAiModelsPage() {
-  await adminOrNotFound();
+  await adminOrNotFound("ai.read");
   return (
     <>
       <AdminChrome

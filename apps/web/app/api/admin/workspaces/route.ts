@@ -1,10 +1,10 @@
 import { listAdminWorkspaces } from "@/server/admin/workspaces";
 import { json, parseQuery, route } from "@/server/api/handler";
-import { requirePlatformAdmin } from "@/server/tenancy/platform";
+import { requireAdmin } from "@/server/tenancy/platform";
 import { z } from "zod";
 
 export const GET = route(async (request) => {
-  await requirePlatformAdmin();
+  await requireAdmin("workspaces.read");
   const { q, status } = parseQuery(
     request,
     z.object({

@@ -25,7 +25,7 @@ import Link from "next/link";
 export const metadata = { title: "Workspace" };
 
 export default async function WorkspaceDetailPage({ params }: { params: Promise<{ id: string }> }) {
-  await adminOrNotFound();
+  await adminOrNotFound("workspaces.read");
   const { id } = await params;
   const [detail, audit, ai] = await Promise.all([
     getAdminWorkspace(id),

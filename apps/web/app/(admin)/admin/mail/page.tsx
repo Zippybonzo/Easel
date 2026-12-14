@@ -11,7 +11,7 @@ const STATUSES = ["pending", "active", "all"] as const;
 export default async function MailAddressesPage({
   searchParams,
 }: { searchParams: Promise<{ status?: string; q?: string }> }) {
-  await adminOrNotFound();
+  await adminOrNotFound("mail.read");
   const { status: raw, q: rawQ } = await searchParams;
   const status = STATUSES.find((s) => s === raw) ?? "pending";
   const q = rawQ?.trim().slice(0, 100) || undefined;

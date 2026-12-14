@@ -10,7 +10,7 @@ export const metadata = { title: "Requests" };
 export default async function RequestsPage({
   searchParams,
 }: { searchParams: Promise<{ status?: string; q?: string }> }) {
-  await adminOrNotFound();
+  await adminOrNotFound("requests.read");
   const { status: raw, q: rawQ } = await searchParams;
   const status = requestStatuses.find((s) => s === raw) ?? "pending";
   const q = rawQ?.trim().slice(0, 100) || undefined;

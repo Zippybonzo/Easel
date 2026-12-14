@@ -6,6 +6,7 @@ import { Input, Switch } from "@/ui/inputs";
 import { useToast } from "@/ui/toast";
 import { useRouter } from "next/navigation";
 import { useId, useState } from "react";
+import { useAdminCan } from "./access";
 
 /** The platform switch for approving server-less requests without a review. */
 export function AutoApproveCard({
@@ -13,6 +14,7 @@ export function AutoApproveCard({
 }: {
   initial: { enabled: boolean; maxPerPerson: number };
 }) {
+  const canWrite = useAdminCan("settings.write");
   const id = useId();
   const router = useRouter();
   const { toast } = useToast();
@@ -55,7 +57,7 @@ export function AutoApproveCard({
         <Switch
           id={`${id}-on`}
           checked={enabled}
-          disabled={saving}
+          disabled={saving || !canWrite}
           onCheckedChange={(next) => {
             setEnabled(next);
             if (valid) void save({ enabled: next, maxPerPerson: cap });
@@ -86,7 +88,12 @@ export function AutoApproveCard({
               className="w-[96px] tabular-nums"
             />
           </div>
-          <Button type="submit" variant="outline" loading={saving} disabled={!valid || !dirty}>
+          <Button
+            type="submit"
+            variant="outline"
+            loading={saving}
+            disabled={!valid || !dirty || !canWrite}
+          >
             Save
           </Button>
           {!valid ? (

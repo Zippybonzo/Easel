@@ -1,6 +1,6 @@
 import { getCatalog, refreshCatalog } from "@/server/ai/catalog";
 import { json, route } from "@/server/api/handler";
-import { requirePlatformAdmin } from "@/server/tenancy/platform";
+import { requireAdmin } from "@/server/tenancy/platform";
 
 /**
  * The slim catalog (about 150 KB) for the console's model browser, which does all of its
@@ -10,7 +10,7 @@ import { requirePlatformAdmin } from "@/server/tenancy/platform";
 const HEADERS = { "cache-control": "private, max-age=300, stale-while-revalidate=3600" };
 
 export const GET = route(async (request) => {
-  await requirePlatformAdmin();
+  await requireAdmin("ai.read");
   const catalog = await getCatalog();
   const etag = `W/"${catalog.fetchedAt}"`;
   if (request.headers.get("if-none-match") === etag)
@@ -19,7 +19,7 @@ export const GET = route(async (request) => {
 });
 
 export const POST = route(async () => {
-  await requirePlatformAdmin();
+  await requireAdmin("ai.write");
   const catalog = await refreshCatalog();
   return json(catalog, { headers: { "cache-control": "private, no-store" } });
 });

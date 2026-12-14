@@ -2,17 +2,17 @@ import { requestIpHash } from "@/server/admin/ip";
 import { changeUser, getAdminUser, userActions } from "@/server/admin/users";
 import { reasonSchema } from "@/server/admin/workspaces";
 import { json, parseBody, route } from "@/server/api/handler";
-import { requirePlatformAdmin } from "@/server/tenancy/platform";
+import { requireAdmin } from "@/server/tenancy/platform";
 import { z } from "zod";
 
 export const GET = route(async (_request, context) => {
-  await requirePlatformAdmin();
+  await requireAdmin("users.read");
   const { id } = await context.params;
   return json(await getAdminUser(id));
 });
 
 export const POST = route(async (request, context) => {
-  const admin = await requirePlatformAdmin();
+  const admin = await requireAdmin("users.write");
   const { id } = await context.params;
   const { action, reason } = await parseBody(
     request,

@@ -190,6 +190,11 @@ export const platformAdmins = sqliteTable("platform_admins", {
   grantedBy: text("granted_by"),
   grantedAt: text("granted_at").notNull(),
   note: text("note"),
+  /** What this administrator may do in the console; see `lib/admin-rbac`. */
+  role: text("role")
+    .$type<"owner" | "admin" | "support" | "billing" | "developer" | "viewer">()
+    .notNull()
+    .default("admin"),
   revokedAt: text("revoked_at"),
   revokedBy: text("revoked_by"),
 });
