@@ -241,29 +241,10 @@ export function ProfileSettings() {
             : "Your starting point in every workspace. A workspace can override any of it."}
         </p>
 
-        <SettingsSection title="Status">
-          <SettingsRow
-            label={
-              myStatus && (myStatus.emoji || myStatus.text) ? (
-                <StatusLine status={myStatus} />
-              ) : (
-                "No status"
-              )
-            }
-            description="Shows beside your name in member lists, in every workspace."
-            control={
-              <Button variant="outline" size="sm" onClick={openStatusDialog}>
-                <SmilePlus size={14} /> {myStatus ? "Edit status" : "Set a status"}
-              </Button>
-            }
-          />
-        </SettingsSection>
-
         {inWorkspace ? (
-          <p className="mb-3 flex items-center gap-1.5 text-[13px] text-[var(--text-secondary)]">
-            <ImagePlus size={14} className="shrink-0" aria-hidden />
-            Hover the banner or your picture on the card to change them. You can drop a picture on
-            the banner too. They’re stored in this workspace and count toward its storage.
+          <p className="mb-3 max-w-[460px] text-[13px] text-[var(--text-secondary)]">
+            Change the banner or your picture right on the card, or drop an image on the banner.
+            They’re stored in this workspace and count toward its storage.
           </p>
         ) : (
           <SettingsSection title="Picture and banner">

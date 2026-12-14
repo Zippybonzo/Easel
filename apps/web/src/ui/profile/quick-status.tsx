@@ -39,9 +39,9 @@ export function QuickStatus() {
   const [fetched, setFetched] = useState<PersonStatus | null | undefined>(undefined);
   const [saving, setSaving] = useState(false);
 
-  // Chat already knows your status when it's on; otherwise ask once, when the menu first opens.
+  // Chat knows your status once it has loaded you; otherwise ask once so the button is right.
   useEffect(() => {
-    if (!open || chat?.people[user.id]?.status !== undefined || fetched !== undefined) return;
+    if (chat?.people[user.id]?.status !== undefined || fetched !== undefined) return;
     let live = true;
     apiGet<MyProfile>("/api/me/profile")
       .then((res) => live && setFetched(res.status))
@@ -49,7 +49,7 @@ export function QuickStatus() {
     return () => {
       live = false;
     };
-  }, [open, chat, user.id, fetched]);
+  }, [chat, user.id, fetched]);
 
   const raw = chat?.people[user.id]?.status ?? fetched ?? null;
   const live = raw ? liveStatus(raw) : null;

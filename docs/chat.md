@@ -250,7 +250,7 @@ row away. Previews, search and agents read them as "Image", and agents can't pos
 UI: your status and availability are one click away from the smiley button in the sidebar's
 foot (`src/ui/profile/quick-status.tsx`: flip Online/Busy/Away, pick a suggested status, clear it;
 "Custom status…" opens the full dialog). The profile editor edits right on the preview card:
-hover the banner or picture to change it, or drop an image on the banner.
+use the buttons on the banner and picture (they show on hover), or drop an image on the banner.
 
 **Profiles** live in `user_profiles` (drizzle/0045), two layers per person. The row with
 `workspace_id = ''` is their default: status, availability, bio, pronouns, two accent colours.

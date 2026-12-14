@@ -195,6 +195,8 @@
 }
 .easel-pc-body {
   position: relative;
+  /* Keeps the picture's overlap from pulling the body up over the banner. */
+  display: flow-root;
   padding: 0 16px 16px;
   background: var(--bg-primary);
 }
@@ -711,22 +713,21 @@
   position: absolute;
   inset: 0;
   display: flex;
-  align-items: flex-end;
+  align-items: flex-start;
   justify-content: flex-end;
   gap: 6px;
   padding: 8px;
-  background: linear-gradient(to top, rgb(0 0 0 / 0.38), transparent 60%);
-  opacity: 0;
+  background: linear-gradient(to bottom, rgb(0 0 0 / 0.3), transparent 70%);
   transition: opacity var(--dur-fade) var(--ease-out);
 }
-.easel-pc-banner.is-editable:hover .easel-pc-edit,
-.easel-pc-banner.is-editable:focus-within .easel-pc-edit,
-.easel-pc-banner.is-dragging .easel-pc-edit,
-.easel-pc-edit.is-busy {
-  opacity: 1;
-}
-@media (hover: none) {
+@media (hover: hover) {
   .easel-pc-edit {
+    opacity: 0;
+  }
+  .easel-pc-banner.is-editable:hover .easel-pc-edit,
+  .easel-pc-banner.is-editable:focus-within .easel-pc-edit,
+  .easel-pc-banner.is-dragging .easel-pc-edit,
+  .easel-pc-edit.is-busy {
     opacity: 1;
   }
 }
@@ -762,24 +763,32 @@
 }
 .easel-pc-avatar-edit {
   position: absolute;
-  inset: 3px;
+  right: 0;
+  top: 0;
   display: flex;
+  height: 26px;
+  width: 26px;
   align-items: center;
   justify-content: center;
   border-radius: 999px;
   color: #fff;
-  background: rgb(0 0 0 / 0.5);
-  opacity: 0;
-  transition: opacity var(--dur-fade) var(--ease-out);
+  background: rgb(0 0 0 / 0.62);
+  box-shadow: 0 0 0 2px var(--bg-primary);
 }
-.easel-pc-avatar-ring:hover .easel-pc-avatar-edit,
-.easel-pc-avatar-edit:focus-visible,
-.easel-pc-avatar-edit.is-busy {
-  opacity: 1;
-}
-@media (hover: none) {
+@media (hover: hover) {
   .easel-pc-avatar-edit {
-    opacity: 0.85;
+    inset: 3px;
+    height: auto;
+    width: auto;
+    background: rgb(0 0 0 / 0.5);
+    box-shadow: none;
+    opacity: 0;
+    transition: opacity var(--dur-fade) var(--ease-out);
+  }
+  .easel-pc-avatar-ring:hover .easel-pc-avatar-edit,
+  .easel-pc-avatar-edit:focus-visible,
+  .easel-pc-avatar-edit.is-busy {
+    opacity: 1;
   }
 }
 .easel-pc-avatar-edit.is-busy {
@@ -843,4 +852,24 @@
   .easel-pe-preview {
     order: -1;
   }
+}
+.easel-pc-status.is-editable {
+  position: relative;
+  cursor: pointer;
+  transition: filter var(--dur-hover) var(--ease-out);
+}
+.easel-pc-status.is-editable:hover {
+  filter: brightness(0.96);
+}
+.easel-pc-status-pencil {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  color: var(--text-tertiary);
+  opacity: 0;
+  transition: opacity var(--dur-hover) var(--ease-out);
+}
+.easel-pc-status.is-editable:hover .easel-pc-status-pencil,
+.easel-pc-status.is-editable:focus-visible .easel-pc-status-pencil {
+  opacity: 1;
 }

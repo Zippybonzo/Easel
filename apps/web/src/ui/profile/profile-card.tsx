@@ -201,7 +201,7 @@ export function ProfileCardView({
                   disabled={media.busy === "avatar"}
                   onClick={() => avatarInput.current?.click()}
                 >
-                  <ImagePlus size={18} />
+                  <ImagePlus size={15} />
                 </button>
               </>
             ) : null}
@@ -229,10 +229,23 @@ export function ProfileCardView({
         ) : null}
 
         {status && (status.emoji || status.text) ? (
-          <div className="easel-pc-status">
-            <StatusLine status={status} className="easel-pc-status-line" />
-            {clears ? <span className="easel-pc-clears">{clears}</span> : null}
-          </div>
+          self ? (
+            <button
+              type="button"
+              className="easel-pc-status is-editable"
+              aria-label="Change your status"
+              onClick={openStatusDialog}
+            >
+              <StatusLine status={status} className="easel-pc-status-line" />
+              {clears ? <span className="easel-pc-clears">{clears}</span> : null}
+              <Pencil size={13} className="easel-pc-status-pencil" aria-hidden />
+            </button>
+          ) : (
+            <div className="easel-pc-status">
+              <StatusLine status={status} className="easel-pc-status-line" />
+              {clears ? <span className="easel-pc-clears">{clears}</span> : null}
+            </div>
+          )
         ) : self ? (
           <button type="button" className="easel-pc-status is-empty" onClick={openStatusDialog}>
             <SmilePlus size={15} aria-hidden />
