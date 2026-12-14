@@ -2,11 +2,15 @@
 
 import { ACTIVITY_LIST, type ActivityId } from "@/lib/activities/registry";
 import type { ChatRoomSummary } from "@/lib/chat/types";
+import { formatClock } from "@/lib/chess/clock";
 import { Popover, PopoverContent, PopoverTrigger } from "@/ui/popover";
 import { Tooltip } from "@/ui/tooltip";
+import { useRouter } from "next/navigation";
 import { useState } from "react";
+import { useChat } from "../store";
 import { openChessRankings } from "./chess-rankings";
 import { ChessStartDialog } from "./chess-start";
+import { useChessTurns } from "./chess-turns";
 import { useActivityHost } from "./host";
 
 /**
@@ -22,6 +26,10 @@ export function ActivitiesButton({
   disabled?: boolean;
 }) {
   const host = useActivityHost();
+  const chat = useChat();
+  const router = useRouter();
+  const turns = useChessTurns();
+  const waiting = turns.games.filter((g) => g.yourMove);
   const [open, setOpen] = useState(false);
   const [starting, setStarting] = useState<ActivityId | null>(null);
   if (!host?.canPlay) return null;
@@ -33,12 +41,21 @@ export function ActivitiesButton({
             <button
               type="button"
               disabled={disabled}
-              className="easel-chat-composer-btn"
-              aria-label="Activities"
+              className="easel-chat-composer-btn relative"
+              aria-label={
+                turns.yourMoveCount
+                  ? `Activities, ${turns.yourMoveCount} waiting for your move`
+                  : "Activities"
+              }
             >
               <span aria-hidden className="text-[17px] leading-none">
                 ♞
               </span>
+              {turns.yourMoveCount ? (
+                <span className="easel-chess-badge" aria-hidden>
+                  {turns.yourMoveCount}
+                </span>
+              ) : null}
             </button>
           </PopoverTrigger>
         </Tooltip>
@@ -46,6 +63,34 @@ export function ActivitiesButton({
           <div className="px-2 pb-1 pt-1.5 text-[12px] font-medium uppercase tracking-wide text-[var(--text-tertiary)]">
             Activities
           </div>
+          {waiting.length ? (
+            <div className="mb-1 border-b border-[var(--border)] pb-1">
+              <div className="px-2 pb-1 pt-1.5 text-[12px] font-medium uppercase tracking-wide text-[var(--text-tertiary)]">
+                Your move
+              </div>
+              {waiting.map((g) => (
+                <button
+                  key={g.gameId}
+                  type="button"
+                  className="easel-chess-yourmove"
+                  onClick={() => {
+                    setOpen(false);
+                    router.push(chat.href(g.roomId, g.messageId ?? undefined));
+                  }}
+                >
+                  <span className="easel-chess-turn" aria-hidden />
+                  <span className="min-w-0 flex-1 truncate text-[var(--text-primary)]">
+                    vs {turns.people[g.opponentId]?.name ?? "someone"}
+                  </span>
+                  {g.deadlineAt !== null ? (
+                    <span className="text-[12px] tabular-nums text-[var(--text-tertiary)]">
+                      {formatClock(g.deadlineAt - Date.now())}
+                    </span>
+                  ) : null}
+                </button>
+              ))}
+            </div>
+          ) : null}
           {ACTIVITY_LIST.map((a) => (
             <button
               key={a.id}

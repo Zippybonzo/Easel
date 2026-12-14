@@ -187,8 +187,8 @@ Only the server writes these: a typed or edited-in `<activity:` loses its bracke
   room, or *anyone* (an open challenge any member can take, which joins a public channel as
   posting would). Colour is yours, or random (dealt when it's accepted). Rated or casual. One
   open challenge per person per room, five in a workspace, ten games at a time. A challenge
-  nobody answers lapses after 24 hours; a game nobody moves in for 14 days ends unrated
-  (there are no clocks).
+  nobody answers lapses after 24 hours; an unclocked game nobody moves in for 14 days ends
+  unrated.
 - **Playing.** The rules are **chess.js**'s; a game stores its SAN moves and the server replays
   them for every move, so only legal moves are accepted, and checkmate, stalemate, insufficient
   material, threefold repetition and the fifty-move rule end the game by themselves. Resign,
@@ -214,6 +214,26 @@ Only the server writes these: a typed or edited-in `<activity:` loses its bracke
   read: every 2 s while the game is under way and its card is on screen (10 s when a socket has
   been delivering), 5 s for a challenge, hidden tabs 20 s, never once finished or off screen.
   Finished games add a line in the room (`♟ Ada beat Grace by checkmate (+16 / −16)`).
+- **Clocks** (`drizzle/0049_chess_clocks.sql`, `src/lib/chess/clock.ts`). A challenge picks a
+  time control from a fixed list (the server takes only preset ids): *Fischer* `10+0`, `15+10`,
+  `30+0` (a bank per side that runs on its own turn, increment added after a move) or *daily*
+  `1d`, `3d`, `7d` (every move gets that long, so games can be played a move at a time over days).
+  The dialog defaults to `3d`; "No clock" is still there. Nothing ticks on the server: the game
+  stores `deadline_at` (when the side to move runs out), and whoever looks at a flagged game
+  settles it (`settleStale`, called by reads and actions), as does the **ten-minute cron sweep**
+  (`sweepFlaggedGames`), so a result and its rating change never wait for someone to open the
+  room. The side on the clock loses "on time"; if the other side could never have mated (bare
+  king, or a lone minor piece) it is a draw; if either side hasn't moved yet it is called off
+  unrated. A move that arrives after the flag fell is refused with the finished game attached.
+  The card shows a countdown per side (offset by the server's clock, `serverNow`), red when
+  low, and asks the server to settle when it reaches zero.
+- **Your move.** When a move (or an accepted challenge) makes it someone's turn, they are told:
+  a hub event `{ t: "turn" }` if Easel is open for them (a toast, or a desktop notification if
+  it is in another tab; nothing when they are already looking at that room) and otherwise a web
+  push (`pushChatMessage`, which respects Do not disturb and per-room mute). The ♞ button shows
+  how many games are waiting on you and its menu lists them, with the time left, from
+  `GET /api/chat/activities/chess/mine`. That list is fetched once, again when told, and every
+  minute only while you have a game under way and the tab is visible.
 
 ## Images
 

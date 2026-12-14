@@ -424,3 +424,53 @@
     animation: none;
   }
 }
+
+.easel-chess-clock {
+  min-width: 46px;
+  padding: 1px 7px;
+  border-radius: 6px;
+  font-size: 12.5px;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+  color: var(--text-tertiary);
+  background: var(--surface-subtle, rgba(128, 128, 128, 0.1));
+  transition: background-color 0.2s, color 0.2s;
+}
+.easel-chess-clock.is-running {
+  color: var(--text-primary);
+  font-weight: 600;
+  background: var(--accent-soft, rgba(128, 128, 128, 0.18));
+}
+.easel-chess-clock.is-low {
+  color: var(--danger-text);
+  background: color-mix(in srgb, var(--danger-text) 14%, transparent);
+}
+.easel-chess-badge {
+  position: absolute;
+  top: -3px;
+  right: -3px;
+  min-width: 15px;
+  height: 15px;
+  padding: 0 4px;
+  border-radius: 8px;
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 15px;
+  text-align: center;
+  color: #fff;
+  background: var(--danger-text, #d14343);
+  box-shadow: 0 0 0 2px var(--surface, var(--bg));
+}
+.easel-chess-yourmove {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 8px;
+  border-radius: 8px;
+  text-align: left;
+  font-size: 13px;
+}
+.easel-chess-yourmove:hover {
+  background: var(--hover, rgba(128, 128, 128, 0.12));
+}

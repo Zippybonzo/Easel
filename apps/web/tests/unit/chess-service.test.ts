@@ -12,6 +12,9 @@ const h = vi.hoisted(() => ({
   canPost: new Set<string>(),
   events: [] as { roomId: string; event: any }[],
   messages: [] as { kind: string; body: string; author: string }[],
+  turns: [] as { userId: string; event: any }[],
+  pushes: [] as { users: string[]; title: string; live: string[] }[],
+  live: new Set<string>(),
 }));
 
 vi.mock("@/server/db/client", () => ({
@@ -35,6 +38,15 @@ vi.mock("@/server/chat/realtime", () => ({
   publishToRoom: async (roomId: string, event: unknown) => {
     h.events.push({ roomId, event });
   },
+  liveMembers: async () => h.live,
+  publishTurn: async (_w: string, userId: string, event: unknown) => {
+    if (h.live.has(userId)) h.turns.push({ userId, event });
+  },
+}));
+vi.mock("@/server/push", () => ({
+  pushChatMessage: async (i: { users: string[]; title: string; live: Set<string> }) => {
+    h.pushes.push({ users: i.users, title: i.title, live: [...i.live] });
+  },
 }));
 vi.mock("@/server/chat/directory", () => ({
   peopleById: async (ids: Iterable<string>) =>
@@ -45,6 +57,13 @@ vi.mock("@/server/chat/directory", () => ({
     new Set(ids.filter((i) => i !== "GONE")),
 }));
 vi.mock("@/server/chat/access", () => ({
+  loadRoom: async (_w: string, roomId: string) => ({
+    id: roomId,
+    workspace_id: "W",
+    kind: h.kind,
+    name: "general",
+    archived_at: null,
+  }),
   requireRoom: async (ctx: { user: { id: string } }, roomId: string) => {
     if (!h.members.includes(ctx.user.id) && h.kind === "dm") throw new Error("not found");
     return {
@@ -77,7 +96,9 @@ import {
   createChallenge,
   getGame,
   leaderboard,
+  myGames,
   resultText,
+  sweepFlaggedGames,
   toGame,
 } from "@/server/chat/activities/chess";
 
@@ -145,6 +166,8 @@ beforeEach(() => {
   h.d1 = d1(h.db);
   const sql = readFileSync(resolve(__dirname, "../../drizzle/0046_chess.sql"), "utf8");
   for (const part of sql.split("--> statement-breakpoint")) h.db.exec(part);
+  const clocks = readFileSync(resolve(__dirname, "../../drizzle/0049_chess_clocks.sql"), "utf8");
+  for (const part of clocks.split("--> statement-breakpoint")) h.db.exec(part);
   h.db.exec(
     "CREATE TABLE workspace_members (workspace_id TEXT, user_id TEXT, status TEXT, role TEXT)",
   );
@@ -155,6 +178,9 @@ beforeEach(() => {
   h.canPost = new Set();
   h.events = [];
   h.messages = [];
+  h.turns = [];
+  h.pushes = [];
+  h.live = new Set();
 });
 
 describe("challenging", () => {
@@ -629,5 +655,222 @@ describe("storage", () => {
       blackId: "GRACE",
     });
     expect(toGame(row).fen).toContain("4P3");
+  });
+});
+
+describe("clocks", () => {
+  const clocked = async (
+    clock: "10+0" | "15+10" | "3d" | "1d" | "7d",
+    opts: { rated?: boolean } = {},
+  ) => {
+    const created = await createChallenge(ADA, ROOM, {
+      opponentId: "GRACE",
+      color: "white",
+      clock,
+      rated: opts.rated,
+    });
+    const id = created.game.id;
+    const accepted = await actOnGame(GRACE, ROOM, id, { action: "accept" });
+    return { id, game: accepted.game, challenge: created.game };
+  };
+  const rewind = (id: string, ms: number) =>
+    h.db
+      .prepare(
+        "UPDATE chess_games SET deadline_at = deadline_at - ?, turn_started_at = turn_started_at - ? WHERE id = ?",
+      )
+      .run(ms, ms, id);
+
+  it("stores the time control on the challenge and starts white's clock at accept", async () => {
+    const { game, challenge } = await clocked("15+10");
+    expect(challenge.clock).toEqual({ kind: "fischer", baseMs: 900_000, incMs: 10_000 });
+    expect(challenge.deadlineAt).toBeNull();
+    expect(game.deadlineAt).toBeGreaterThan(Date.now() + 890_000);
+    expect(game).toMatchObject({ whiteMs: 900_000, blackMs: 900_000 });
+  });
+
+  it("refuses a made-up time control and defaults to no clock", async () => {
+    await expect(
+      createChallenge(ADA, ROOM, { opponentId: "GRACE", clock: "99y" as never }),
+    ).rejects.toThrow(/time control/);
+    const plain = await createChallenge(ADA, ROOM, { opponentId: "LINUS" });
+    expect(plain.game.clock).toBeNull();
+  });
+
+  it("gives each move the full time in a daily game", async () => {
+    const { id, game } = await clocked("3d");
+    expect(game.deadlineAt! - Date.now()).toBeGreaterThan(3 * 86_400_000 - 5000);
+    rewind(id, 86_400_000);
+    const after = await mv(ADA, id, "e2", "e4", 0);
+    expect(after.game.deadlineAt! - Date.now()).toBeGreaterThan(3 * 86_400_000 - 5000);
+  });
+
+  it("charges Fischer time and adds the increment", async () => {
+    const { id } = await clocked("15+10");
+    rewind(id, 60_000);
+    const after = await mv(ADA, id, "e2", "e4", 0);
+    // 15:00 − 1:00 + 0:10, and black's clock now runs from a full bank.
+    expect(after.game.whiteMs).toBeGreaterThan(900_000 - 60_500 + 10_000 - 1000);
+    expect(after.game.whiteMs).toBeLessThan(900_000 - 60_000 + 10_000 + 1000);
+    expect(after.game.blackMs).toBe(900_000);
+    expect(after.game.deadlineAt! - Date.now()).toBeGreaterThan(890_000);
+  });
+
+  it("ends a game on time when the side to move runs out, and rates it", async () => {
+    const { id } = await clocked("10+0");
+    await play(id, FOOLS.slice(0, 2));
+    rewind(id, 11 * 60_000);
+    const seen = (await getGame(GRACE, ROOM, id)) as { game: any };
+    // Ply 2: white to move, and white is flagged.
+    expect(seen.game).toMatchObject({
+      status: "finished",
+      result: "0-1",
+      reason: "timeout",
+      deadlineAt: null,
+    });
+    expect(rating("GRACE")).toMatchObject({ wins: 1 });
+    expect(rating("ADA")).toMatchObject({ losses: 1 });
+    expect(seen.game.whiteDelta).toBeLessThan(0);
+    await settle();
+    expect(h.messages.at(-1)!.body).toContain("on time");
+  });
+
+  it("settles a flagged game once, however many people look at the same moment", async () => {
+    const { id } = await clocked("10+0");
+    await play(id, FOOLS.slice(0, 2));
+    rewind(id, 11 * 60_000);
+    await Promise.all([getGame(GRACE, ROOM, id), getGame(ADA, ROOM, id), getGame(LINUS, ROOM, id)]);
+    expect(rating("GRACE")).toMatchObject({ games: 1, wins: 1 });
+    expect(h.messages.filter((m) => m.kind === "system")).toHaveLength(1);
+  });
+
+  it("calls it off, unrated, when the clock runs out before both have moved", async () => {
+    const { id } = await clocked("1d");
+    rewind(id, 2 * 86_400_000);
+    const seen = (await getGame(GRACE, ROOM, id)) as { game: any };
+    expect(seen.game).toMatchObject({ status: "finished", result: null, reason: "aborted" });
+    expect(rating("ADA")).toBeUndefined();
+  });
+
+  it("is a draw when the side that waited has no way to mate", async () => {
+    const { id } = await clocked("10+0");
+    // White has only a king; black has a queen. White (to move) flags: black can mate, black wins.
+    // Flip it: black to move and flags while white has just a king: white cannot mate → draw.
+    h.db
+      .prepare("UPDATE chess_games SET fen = ?, moves = ?, ply = ? WHERE id = ?")
+      .run("8/8/8/4k3/8/8/8/K7 b - - 0 40", "e4 e5 Ke2 Ke7".padEnd(15, " ").trim(), 3, id);
+    rewind(id, 11 * 60_000);
+    const seen = (await getGame(GRACE, ROOM, id)) as { game: any };
+    expect(seen.game).toMatchObject({ status: "finished", result: "1/2-1/2", reason: "timeout" });
+  });
+
+  it("refuses a move made after the flag fell and tells the mover why", async () => {
+    const { id } = await clocked("10+0");
+    rewind(id, 11 * 60_000);
+    await expect(mv(ADA, id, "e2", "e4", 0)).rejects.toThrow(/isn’t being played/);
+    try {
+      await mv(ADA, id, "e2", "e4", 0);
+    } catch (e) {
+      expect((e as any).details.game.status).toBe("finished");
+    }
+  });
+
+  it("sweeps flagged games nobody looked at, leaving the rest alone", async () => {
+    const a = await clocked("10+0");
+    await play(a.id, FOOLS.slice(0, 2));
+    const b = await clocked("3d");
+    await play(b.id, FOOLS.slice(0, 2));
+    rewind(a.id, 11 * 60_000);
+    expect(await sweepFlaggedGames()).toBe(1);
+    const row = (id: string) =>
+      h.db.prepare("SELECT status, reason FROM chess_games WHERE id = ?").get(id) as any;
+    expect(row(a.id)).toMatchObject({ status: "finished", reason: "timeout" });
+    expect(row(b.id).status).toBe("active");
+  });
+
+  it("does not abandon a clocked game under the two-week rule", async () => {
+    const { id } = await clocked("7d");
+    h.db
+      .prepare("UPDATE chess_games SET last_move_at = ? WHERE id = ?")
+      .run(new Date(Date.now() - 15 * 86_400_000).toISOString(), id);
+    // 7 days per move has lapsed too, so it ends on time (aborted: nobody moved), not abandoned.
+    rewind(id, 8 * 86_400_000);
+    const seen = (await getGame(ADA, ROOM, id)) as { game: any };
+    expect(seen.game.reason).toBe("aborted");
+  });
+});
+
+describe("your move", () => {
+  it("tells the opponent when it becomes their move, by push when they are away", async () => {
+    const created = await createChallenge(ADA, ROOM, {
+      opponentId: "GRACE",
+      color: "black",
+      clock: "3d",
+    });
+    // Ada is black, so after accepting it is Grace's (white's) move, and she is the one who acted.
+    await actOnGame(GRACE, ROOM, created.game.id, { action: "accept" });
+    await settle();
+    expect(h.pushes).toEqual([]);
+    await mv(GRACE, created.game.id, "e2", "e4", 0);
+    await settle();
+    expect(h.pushes).toHaveLength(1);
+    expect(h.pushes[0]).toMatchObject({ users: ["ADA"], title: "GRACE played e4" });
+  });
+
+  it("notifies the challenger straight away when they play white and the game starts", async () => {
+    await newGame();
+    await settle();
+    expect(h.pushes).toMatchObject([{ users: ["ADA"] }]);
+  });
+
+  it("uses the hub instead of a push for someone who has Easel open", async () => {
+    h.live = new Set(["GRACE"]);
+    const { id } = await newGame();
+    await mv(ADA, id, "e2", "e4", 0);
+    await settle();
+    expect(h.turns).toMatchObject([
+      { userId: "GRACE", event: { t: "turn", gameId: id, san: "e4" } },
+    ]);
+    expect(h.pushes.at(-1)?.live).toEqual(["GRACE"]);
+  });
+
+  it("says nothing when the game is over", async () => {
+    const { id } = await newGame();
+    await play(id, FOOLS.slice(0, 3));
+    await settle();
+    const before = h.pushes.length;
+    await mv(GRACE, id, "d8", "h4", 3);
+    await settle();
+    expect(h.pushes).toHaveLength(before);
+  });
+
+  it("lists your games under way and whose move each is", async () => {
+    const a = await newGame();
+    const b = await createChallenge(GRACE, ROOM, { opponentId: "ADA", color: "white" });
+    await actOnGame(ADA, ROOM, b.game.id, { action: "accept" });
+    await mv(ADA, a.id, "e2", "e4", 0);
+    const mine = await myGames(ADA);
+    const byId = Object.fromEntries(mine.games.map((g) => [g.gameId, g]));
+    expect(mine.games).toHaveLength(2);
+    expect(byId[a.id]).toMatchObject({ yourMove: false, opponentId: "GRACE" });
+    expect(byId[b.game.id]).toMatchObject({ yourMove: false, opponentId: "GRACE" });
+    const theirs = await myGames(GRACE);
+    expect(theirs.games.find((g) => g.gameId === a.id)?.yourMove).toBe(true);
+    expect(theirs.people.ADA?.name).toBe("ADA");
+  });
+
+  it("doesn't list finished games, or ones that just ran out of time", async () => {
+    const { id } = await newGame();
+    await play(id, FOOLS);
+    expect((await myGames(ADA)).games).toHaveLength(0);
+    const c = await createChallenge(ADA, ROOM, {
+      opponentId: "GRACE",
+      color: "white",
+      clock: "1d",
+    });
+    await actOnGame(GRACE, ROOM, c.game.id, { action: "accept" });
+    h.db
+      .prepare("UPDATE chess_games SET deadline_at = ? WHERE id = ?")
+      .run(Date.now() - 1000, c.game.id);
+    expect((await myGames(ADA)).games).toHaveLength(0);
   });
 });
