@@ -218,7 +218,7 @@ export function ProfileSettings() {
         >
           {(
             [
-              ["workspace", workspace.name.length > 16 ? "This workspace" : workspace.name],
+              ["workspace", "This workspace"],
               ["base", "All workspaces"],
             ] as const
           ).map(([id, label]) => (

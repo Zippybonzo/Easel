@@ -100,7 +100,7 @@ export const BACKGROUND_PRESETS: BackgroundPreset[] = [
     id: "confetti",
     name: "Confetti",
     css: "radial-gradient(circle at 20% 30%, rgba(244,63,94,.35) 0 3px, transparent 4px), radial-gradient(circle at 70% 20%, rgba(250,204,21,.4) 0 3px, transparent 4px), radial-gradient(circle at 45% 70%, rgba(34,197,94,.35) 0 3px, transparent 4px), radial-gradient(circle at 85% 80%, rgba(56,189,248,.4) 0 3px, transparent 4px), radial-gradient(circle at 10% 85%, rgba(168,85,247,.35) 0 3px, transparent 4px)",
-    size: "160px 160px",
+    size: "96px 96px",
   },
 ];
 
