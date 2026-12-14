@@ -192,6 +192,8 @@ export const chatAutomations = sqliteTable(
     roomId: text("room_id"),
     name: text("name").notNull(),
     enabled: integer("enabled").notNull().default(1),
+    /** A rule for every conversation (room_id NULL) that also watches DMs and groups. */
+    includeDms: integer("include_dms").notNull().default(0),
     keywordsJson: text("keywords_json").notNull(),
     matchMode: text("match_mode").notNull().default("word"),
     replyMode: text("reply_mode").notNull().default("text"),

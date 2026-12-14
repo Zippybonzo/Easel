@@ -47,6 +47,7 @@ type Row = {
   room_id: string | null;
   name: string;
   enabled: number;
+  include_dms: number;
   keywords_json: string;
   match_mode: ChatAutomation["match"];
   reply_mode: ChatAutomation["reply"];
@@ -63,7 +64,7 @@ type Row = {
 };
 
 const COLUMNS =
-  "id, workspace_id, room_id, name, enabled, keywords_json, match_mode, reply_mode, visibility, reply_text, ai_prompt, cooldown_seconds, run_count, last_run_at, last_error, created_by, created_at, updated_at";
+  "id, workspace_id, room_id, name, enabled, include_dms, keywords_json, match_mode, reply_mode, visibility, reply_text, ai_prompt, cooldown_seconds, run_count, last_run_at, last_error, created_by, created_at, updated_at";
 
 const parseKeywords = (json: string): string[] => {
   try {
@@ -79,6 +80,7 @@ const toDto = (r: Row): ChatAutomation => ({
   roomId: r.room_id,
   name: r.name,
   enabled: !!r.enabled,
+  includeDms: !!r.include_dms,
   keywords: parseKeywords(r.keywords_json),
   match: r.match_mode,
   reply: r.reply_mode,
@@ -159,7 +161,7 @@ export async function aiStatus(
 export async function listAutomations(ctx: ChatCtx, roomId: string): Promise<AutomationsView> {
   const { room, access } = await requireRoom(ctx, roomId);
   const rows = await all<Row>(
-    `SELECT ${COLUMNS} FROM chat_automations WHERE workspace_id = ? AND (room_id = ?${room.kind === "channel" ? " OR room_id IS NULL" : ""}) ORDER BY created_at, id`,
+    `SELECT ${COLUMNS} FROM chat_automations WHERE workspace_id = ? AND (room_id = ?${room.kind === "channel" ? " OR room_id IS NULL" : " OR (room_id IS NULL AND include_dms = 1)"}) ORDER BY created_at, id`,
     [ctx.workspaceId, room.id],
   );
   const canManage =
@@ -168,7 +170,7 @@ export async function listAutomations(ctx: ChatCtx, roomId: string): Promise<Aut
     automations: rows.map(toDto),
     entitled: await hasFeature(ctx.workspaceId, "automations"),
     canManage,
-    canManageAll: roleAtLeast(ctx.role, "admin") && room.kind === "channel",
+    canManageAll: roleAtLeast(ctx.role, "admin"),
     ai: await aiStatus(ctx),
   };
 }
@@ -208,14 +210,15 @@ export async function createAutomation(
   const id = newId();
   const now = nowIso();
   await run(
-    `INSERT INTO chat_automations (id, workspace_id, room_id, name, enabled, keywords_json, match_mode, reply_mode, visibility, reply_text, ai_prompt, cooldown_seconds, created_by, created_at, updated_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    `INSERT INTO chat_automations (id, workspace_id, room_id, name, enabled, include_dms, keywords_json, match_mode, reply_mode, visibility, reply_text, ai_prompt, cooldown_seconds, created_by, created_at, updated_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     [
       id,
       ctx.workspaceId,
       data.roomId ?? null,
       data.name,
       data.enabled === false ? 0 : 1,
+      data.roomId == null && data.includeDms ? 1 : 0,
       JSON.stringify(data.keywords),
       data.match,
       data.reply,
@@ -252,6 +255,7 @@ export async function updateAutomation(
     prompt: input.prompt ?? current.prompt,
     cooldownSeconds: input.cooldownSeconds ?? current.cooldownSeconds,
     enabled: input.enabled ?? current.enabled,
+    includeDms: row.room_id === null ? (input.includeDms ?? current.includeDms) : false,
   });
   const problem = automationProblem(data);
   if (problem) throw badRequest(problem);
@@ -261,11 +265,12 @@ export async function updateAutomation(
     await checkAi(ctx, data);
   }
   await run(
-    `UPDATE chat_automations SET name = ?, enabled = ?, keywords_json = ?, match_mode = ?, reply_mode = ?, visibility = ?, reply_text = ?, ai_prompt = ?, cooldown_seconds = ?, last_error = NULL, updated_at = ?
+    `UPDATE chat_automations SET name = ?, enabled = ?, include_dms = ?, keywords_json = ?, match_mode = ?, reply_mode = ?, visibility = ?, reply_text = ?, ai_prompt = ?, cooldown_seconds = ?, last_error = NULL, updated_at = ?
       WHERE id = ? AND workspace_id = ?`,
     [
       data.name,
       data.enabled ? 1 : 0,
+      data.includeDms ? 1 : 0,
       JSON.stringify(data.keywords),
       data.match,
       data.reply,
@@ -427,7 +432,9 @@ export async function respondToMessage(input: {
     const { ctx, room, message } = input;
     if (message.agent_id || message.kind !== "text" || room.archived_at) return NOTHING;
     const rules = (await enabledRules(ctx.workspaceId)).filter(
-      (r) => r.roomId === room.id || (r.roomId === null && room.kind === "channel"),
+      (r) =>
+        r.roomId === room.id ||
+        (r.roomId === null && (room.kind === "channel" || (r.includeDms && r.reply === "text"))),
     );
     if (!rules.length) return NOTHING;
     const hits: { rule: ChatAutomation; keyword: string }[] = [];

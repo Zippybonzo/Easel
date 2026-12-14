@@ -73,6 +73,7 @@ const rule = (over: Record<string, unknown> = {}) => ({
   room_id: null,
   name: "Wifi",
   enabled: 1,
+  include_dms: 0,
   keywords_json: JSON.stringify(["wifi"]),
   match_mode: "word",
   reply_mode: "text",
@@ -170,6 +171,18 @@ describe("answering a message", () => {
     localClear();
     await respondToMessage({ ctx, room: dm, message: msg("wifi") });
     expect(state.posted).toHaveLength(1);
+  });
+
+  it("reaches DMs only with a workspace-wide text rule that opts in", async () => {
+    state.rules = [rule({ include_dms: 1 })];
+    await respondToMessage({ ctx, room: dm, message: msg("wifi") });
+    expect(state.posted).toHaveLength(1);
+    state.posted = [];
+    state.claims.clear();
+    localClear();
+    state.rules = [rule({ include_dms: 1, reply_mode: "ai", ai_prompt: "Help" })];
+    await respondToMessage({ ctx, room: dm, message: msg("wifi") });
+    expect(state.enqueued).toHaveLength(0);
   });
 
   it("skips rules for other rooms", async () => {

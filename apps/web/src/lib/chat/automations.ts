@@ -61,6 +61,8 @@ export type ChatAutomation = {
   id: string;
   /** The one conversation it watches; null for every channel in the workspace. */
   roomId: string | null;
+  /** For a rule that watches every channel: also DMs and groups (text replies only). */
+  includeDms: boolean;
   name: string;
   enabled: boolean;
   keywords: string[];
@@ -86,7 +88,7 @@ export type ChatAutomation = {
 export type AutomationInput = Pick<
   ChatAutomation,
   "name" | "keywords" | "match" | "reply" | "visibility" | "text" | "prompt" | "cooldownSeconds"
-> & { enabled?: boolean; roomId?: string | null };
+> & { enabled?: boolean; roomId?: string | null; includeDms?: boolean };
 
 /**
  * An answer only its asker sees ("Only you can see this"). It lives next to the room's messages
@@ -193,6 +195,8 @@ export function automationProblem(input: AutomationInput): string | null {
     return `Names can be ${AUTOMATION_LIMITS.name} characters at most`;
   const keywords = normaliseKeywords(input.keywords);
   if (!keywords.length) return "Add at least one keyword to watch for";
+  if (input.includeDms && input.reply === "ai")
+    return "AI replies can’t read DMs and group chats, so use a text reply there";
   if (input.reply === "text" && !input.text.trim()) return "Write what the bot should say";
   if (input.reply === "ai" && !input.prompt.trim()) return "Tell the AI what to do";
   if (input.text.length > AUTOMATION_LIMITS.text)
