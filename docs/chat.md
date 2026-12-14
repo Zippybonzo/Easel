@@ -401,7 +401,7 @@ The room socket is `/ws/chat/<roomId>` in the Worker (`src/server/ws.ts`), check
 
 Slackbot-style rules (`src/server/chat/automations.ts`, shared model in `src/lib/chat/automations.ts`,
 table `chat_automations`). A rule watches one conversation, or every channel (`room_id` NULL, admins
-only, never DMs or groups), for keywords and answers with text its author wrote (`{user}`,
+only; DMs and groups only if the rule opts in with `include_dms`, and then text replies only), for keywords and answers with text its author wrote (`{user}`,
 `{channel}`, `{keyword}` filled in) or an AI reply. It is a paid plan feature: the `automations`
 entitlement, same as database automations.
 

@@ -341,8 +341,15 @@
     {
       "idx": 49,
       "version": "6",
-      "when": 1796083200000,
+      "when": 1796083100000,
       "tag": "0049_chess_clocks",
+      "breakpoints": true
+    },
+    {
+      "idx": 50,
+      "version": "6",
+      "when": 1796083200000,
+      "tag": "0050_chat_automations_dms",
       "breakpoints": true
     }
   ]
