@@ -873,3 +873,32 @@
 .easel-pc-status.is-editable:focus-visible .easel-pc-status-pencil {
   opacity: 1;
 }
+
+/* The viewer's footer line, and a pressed suggestion chip. */
+.easel-pc-since {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 12px;
+  font-size: 12.5px;
+  color: var(--text-tertiary);
+}
+.easel-status-chip.is-active {
+  background: var(--accent-bg);
+  color: var(--accent-text);
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+.easel-pc {
+  animation: easel-pc-in 180ms var(--ease-spatial) both;
+}
+@keyframes easel-pc-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px) scale(0.985);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .easel-pc {
+    animation: none;
+  }
+}
