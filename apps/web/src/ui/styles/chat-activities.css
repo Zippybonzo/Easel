@@ -495,3 +495,13 @@
     transition: none;
   }
 }
+
+.easel-chess-pill {
+  white-space: nowrap;
+}
+/* On a phone the card has no room for the word. */
+@media (max-width: 480px) {
+  .easel-chess-rankings-label {
+    display: none;
+  }
+}

@@ -8,7 +8,7 @@ import { cn } from "@/lib/cn";
 import { ApiError, apiPost } from "@/lib/fetcher";
 import { Avatar } from "@/ui/avatar";
 import { Button } from "@/ui/button";
-import { Flag, Knight, RotateCw } from "@/ui/icons";
+import { Flag, Knight, Medal, RotateCw } from "@/ui/icons";
 import { useToast } from "@/ui/toast";
 import { Chess } from "chess.js";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -380,8 +380,14 @@ export default function ChessCard({
           >
             <RotateCw size={14} />
           </Button>
-          <Button variant="subtle" size="xs" onClick={() => openChessRankings()}>
-            Rankings
+          <Button
+            variant="subtle"
+            size="xs"
+            aria-label="Rankings"
+            onClick={() => openChessRankings()}
+          >
+            <Medal size={13} />
+            <span className="easel-chess-rankings-label">Rankings</span>
           </Button>
         </span>
       </div>
