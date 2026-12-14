@@ -166,6 +166,55 @@ them (`room_occupancy`) and polls every 3 s, and its messages are pushed to them
 When you post alone and an agent is in the room, the browser polls briefly for its reply, since
 no socket would bring it (and `/api/chat/rooms/<id>/thinking` for what it's doing).
 
+## Activities and chess
+
+Activities are things a room does together besides talk, in the spirit of Discord's. An activity
+is started in a room (the **♞ Activities** button beside the emoji picker), shows up in the
+conversation as a card, and everyone who can read the room can watch it. The registry is
+`src/lib/activities/registry.ts`; **chess is the only activity so far**, and the framework is
+meant for more: describe it in the registry, give it a table and service under
+`src/server/chat/activities/`, routes under `/api/chat/rooms/:id/activities/<id>`, and a card in
+`src/ui/chat/activities/` (`card.tsx` picks it by id).
+
+The card is an ordinary message whose whole body is `<activity:chess:GAMEID>`, so a challenge
+is in the history, the unread counts, search ("Chess challenge") and push like anything else.
+Only the server writes these: a typed or edited-in `<activity:` loses its bracket
+(`neutraliseActivityTokens`), and activity messages can't be edited.
+
+**Chess** (`drizzle/0046_chess.sql`, `src/server/chat/activities/chess.ts`):
+
+- **Challenging.** In a DM it's the other person. In a group or channel it's someone in the
+  room, or *anyone* (an open challenge any member can take, which joins a public channel as
+  posting would). Colour is yours, or random (dealt when it's accepted). Rated or casual. One
+  open challenge per person per room, five in a workspace, ten games at a time. A challenge
+  nobody answers lapses after 24 hours; a game nobody moves in for 14 days ends unrated
+  (there are no clocks).
+- **Playing.** The rules are **chess.js**'s; a game stores its SAN moves and the server replays
+  them for every move, so only legal moves are accepted, and checkmate, stalemate, insufficient
+  material, threefold repetition and the fifty-move rule end the game by themselves. Resign,
+  draw offers (an offer is cleared by a move; offering back accepts), and abort before both
+  sides have moved (a resignation that early is an abort too, and never rated). Anyone who can
+  read the room can **spectate**; spectators have no controls.
+- **Concurrency.** Every change is one guarded `UPDATE … WHERE id = ? AND rev = ?`. A move also
+  names the `ply` it was made from. The loser of a race gets a `409` carrying the game as it
+  stands (`error.details`), and the board catches up.
+- **Elo** (`src/lib/chess/elo.ts`). Per workspace, start 1200, FIDE-style K (40 for the first 30
+  games, 20 after, 10 from 2400), floor 100, rounded to whole points. Ratings move **in the same
+  D1 batch** that finishes a rated game: the rating rows are written `WHERE EXISTS` a game row
+  carrying this call's `rating_token`, and only the guarded finish can set it, so a game is
+  never counted twice and a rating never changes without a result. Changes are stored as
+  deltas on the game (`white_delta`, `black_delta`) and added to the rating, so two games
+  finishing at once for one player don't overwrite each other. Casual games and aborts move
+  nothing. Rankings: **Rankings** on the card, or the Activities menu
+  (`GET /api/chat/activities/chess/leaderboard`).
+- **Live, with or without WebSockets.** A change is pushed as `{ t: "chess" }` to the room's
+  object only when someone is connected to it (`publishToRoom`, free otherwise), so no new
+  object, connection or unread stream exists. Without a socket the card polls
+  `GET …/activities/chess/:gameId?rev=N`, which answers `{ unchanged: true }` for one indexed
+  read: every 2 s while the game is under way and its card is on screen (10 s when a socket has
+  been delivering), 5 s for a challenge, hidden tabs 20 s, never once finished or off screen.
+  Finished games add a line in the room (`♟ Ada beat Grace by checkmate (+16 / −16)`).
+
 ## Images
 
 The composer's image button, a paste, or a drop on the composer or the room attaches pictures
@@ -321,6 +370,9 @@ All under `/api/chat`, all workspace-scoped (`requireChat`, `src/server/chat/con
 | `rooms/:id/whispers`                            | GET, DELETE `?id=` |
 | `browse`, `agents`, `people`                    | GET                |
 | `gifs`, `gifs/media`                            | GET                |
+| `rooms/:id/activities/chess`                    | POST (challenge)   |
+| `rooms/:id/activities/chess/:gameId`            | GET (`?rev=`), POST (accept, decline, cancel, move, resign, abort, offerDraw, acceptDraw, declineDraw) |
+| `activities/chess/leaderboard`                  | GET                |
 
 The room socket is `/ws/chat/<roomId>` in the Worker (`src/server/ws.ts`), checked with
 `admitChatRoom` before it reaches the object.

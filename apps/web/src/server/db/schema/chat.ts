@@ -228,3 +228,65 @@ export const chatWhispers = sqliteTable(
   },
   (t) => [index("chat_whispers_room_user_idx").on(t.roomId, t.userId, t.createdAt)],
 );
+
+/** Chess games played in chat rooms (drizzle/0046, src/server/chat/chess.ts). */
+export const chessGames = sqliteTable(
+  "chess_games",
+  {
+    id: text("id").primaryKey(),
+    workspaceId: text("workspace_id").notNull(),
+    roomId: text("room_id").notNull(),
+    messageId: text("message_id"),
+    challengerId: text("challenger_id").notNull(),
+    /** Who the challenge is for; null is an open challenge anyone in the room may take. */
+    opponentId: text("opponent_id"),
+    challengerColor: text("challenger_color").notNull(),
+    rated: integer("rated").notNull().default(1),
+    status: text("status").notNull().default("pending"),
+    whiteId: text("white_id"),
+    blackId: text("black_id"),
+    fen: text("fen").notNull(),
+    /** Moves so far in SAN, space separated. */
+    moves: text("moves").notNull().default(""),
+    ply: integer("ply").notNull().default(0),
+    /** Counts every change to the row; moves, offers and the result all guard on it. */
+    rev: integer("rev").notNull().default(0),
+    drawOfferBy: text("draw_offer_by"),
+    result: text("result"),
+    reason: text("reason"),
+    whiteRating: integer("white_rating"),
+    blackRating: integer("black_rating"),
+    whiteDelta: integer("white_delta"),
+    blackDelta: integer("black_delta"),
+    ratingToken: text("rating_token"),
+    createdAt: text("created_at").notNull(),
+    startedAt: text("started_at"),
+    lastMoveAt: text("last_move_at"),
+    finishedAt: text("finished_at"),
+  },
+  (t) => [
+    index("chess_games_room_idx").on(t.roomId, t.createdAt),
+    index("chess_games_challenger_idx").on(t.workspaceId, t.challengerId, t.status),
+    index("chess_games_white_idx").on(t.workspaceId, t.whiteId, t.status),
+    index("chess_games_black_idx").on(t.workspaceId, t.blackId, t.status),
+  ],
+);
+
+export const chessRatings = sqliteTable(
+  "chess_ratings",
+  {
+    workspaceId: text("workspace_id").notNull(),
+    userId: text("user_id").notNull(),
+    rating: integer("rating").notNull().default(1200),
+    peak: integer("peak").notNull().default(1200),
+    games: integer("games").notNull().default(0),
+    wins: integer("wins").notNull().default(0),
+    losses: integer("losses").notNull().default(0),
+    draws: integer("draws").notNull().default(0),
+    updatedAt: text("updated_at").notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.workspaceId, t.userId] }),
+    index("chess_ratings_rank_idx").on(t.workspaceId, t.rating),
+  ],
+);

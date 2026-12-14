@@ -1,0 +1,144 @@
+"use client";
+
+import type { ChatDirectory, ChatMessage, ChatPerson, ChatRoomSummary } from "@/lib/chat/types";
+import type { ChessGamePayload } from "@/lib/chess/types";
+import { cn } from "@/lib/cn";
+import { ApiError, apiGet, apiPost } from "@/lib/fetcher";
+import { useWorkspace } from "@/ui/app/providers";
+import { Button } from "@/ui/button";
+import { Dialog, DialogBody, DialogContent, DialogFooter, DialogHeader } from "@/ui/dialog";
+import { Select, Switch } from "@/ui/inputs";
+import { useToast } from "@/ui/toast";
+import { useEffect, useState } from "react";
+import { useChat } from "../store";
+import { pushGame } from "./chess-store";
+import { useActivityHost } from "./host";
+
+const ANYONE = "__anyone__";
+type Color = "random" | "white" | "black";
+
+/** Starts a chess game in the room: against the other person in a DM, or someone (or anyone) in a channel. */
+export function ChessStartDialog({
+  open,
+  onOpenChange,
+  room,
+}: {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  room: Pick<ChatRoomSummary, "id" | "kind" | "name" | "members">;
+}) {
+  const chat = useChat();
+  const host = useActivityHost();
+  const { user } = useWorkspace();
+  const { toast } = useToast();
+  const [opponent, setOpponent] = useState(ANYONE);
+  const [color, setColor] = useState<Color>("random");
+  const [rated, setRated] = useState(true);
+  const [busy, setBusy] = useState(false);
+  const [people, setPeople] = useState<ChatPerson[]>([]);
+  const dm = room.kind === "dm";
+  const other = dm ? room.members[0] : undefined;
+
+  useEffect(() => {
+    if (!open) return;
+    setOpponent(ANYONE);
+    setColor("random");
+    setRated(true);
+    if (dm) return;
+    let live = true;
+    apiGet<{ members: ChatPerson[] }>(`/api/chat/rooms/${room.id}/members`)
+      .then((res) => live && setPeople(res.members.filter((m) => m.id !== user.id)))
+      .catch(() => live && setPeople([]));
+    return () => {
+      live = false;
+    };
+  }, [open, dm, room.id, user.id]);
+
+  const start = async () => {
+    setBusy(true);
+    try {
+      const res = await apiPost<ChessGamePayload & { message: ChatMessage } & ChatDirectory>(
+        `/api/chat/rooms/${room.id}/activities/chess`,
+        {
+          opponentId: dm ? (other?.id ?? null) : opponent === ANYONE ? null : opponent,
+          color,
+          rated,
+        },
+      );
+      chat.learn(res);
+      pushGame(res.game, "action");
+      host?.onStarted(res);
+      onOpenChange(false);
+    } catch (e) {
+      toast(e instanceof ApiError ? e.message : "Couldn’t start the game", { tone: "error" });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent maxWidth={440}>
+        <DialogHeader
+          title="Play chess"
+          description={
+            dm
+              ? `Challenge ${other?.name ?? "them"} to a game right here.`
+              : "Challenge someone, or leave it open for anyone. Everyone in the channel can watch."
+          }
+        />
+        <DialogBody className="flex flex-col gap-4">
+          {dm ? null : (
+            <label className="flex flex-col gap-1.5">
+              <span className="text-[13px] font-medium">Opponent</span>
+              <Select
+                className="shadow-[inset_0_0_0_1px_var(--border)]"
+                value={opponent}
+                onValueChange={setOpponent}
+                options={[
+                  { value: ANYONE, label: "Anyone in this channel" },
+                  ...people.map((p) => ({ value: p.id, label: p.name })),
+                ]}
+                aria-label="Opponent"
+              />
+            </label>
+          )}
+          <div className="flex flex-col gap-1.5">
+            <span className="text-[13px] font-medium">You play</span>
+            <div className="easel-chess-segment" role="radiogroup" aria-label="Your colour">
+              {(["random", "white", "black"] as const).map((c) => (
+                <button
+                  key={c}
+                  type="button"
+                  role="radio"
+                  aria-checked={color === c}
+                  className={cn(color === c && "is-on")}
+                  onClick={() => setColor(c)}
+                >
+                  {c === "random" ? "Random" : c === "white" ? "White" : "Black"}
+                </button>
+              ))}
+            </div>
+          </div>
+          <label className="flex items-center justify-between gap-4">
+            <span className="flex flex-col">
+              <span className="text-[13px] font-medium">Rated</span>
+              <span className="text-[12.5px] text-[var(--text-tertiary)]">
+                {rated ? "The result moves both ratings." : "Just for fun. Ratings stay put."}
+              </span>
+            </span>
+            <Switch checked={rated} onCheckedChange={setRated} aria-label="Rated" />
+          </label>
+        </DialogBody>
+        <DialogFooter>
+          <Button variant="subtle" onClick={() => onOpenChange(false)}>
+            Cancel
+          </Button>
+          <Button variant="primary" loading={busy} onClick={start}>
+            {dm || opponent !== ANYONE ? "Send challenge" : "Open challenge"}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}

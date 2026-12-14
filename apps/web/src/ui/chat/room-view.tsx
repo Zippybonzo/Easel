@@ -1,8 +1,10 @@
 "use client";
 
+import { parseActivityBody } from "@/lib/activities/registry";
 import type { ChatWhisper } from "@/lib/chat/automations";
 import { dayLabel, roomLabel } from "@/lib/chat/format";
 import type {
+  ChatDirectory,
   ChatMessage,
   ChatMessagesPage,
   ChatRoomEvent,
@@ -45,6 +47,8 @@ import {
   useRef,
   useState,
 } from "react";
+import { receiveGame } from "./activities/chess-store";
+import { ActivityHostProvider } from "./activities/host";
 import { AutomationsDialog } from "./automations-dialog";
 import { BackgroundDialog, ChatBackdrop } from "./backdrop";
 import { AuthorAvatar, RoomIcon, TypingDots } from "./bits";
@@ -499,6 +503,11 @@ export function RoomView({ roomId, focusId }: { roomId: string; focusId?: string
         case "room":
           void loadSummary();
           return;
+        case "chess":
+          // A game in this room moved on: every card showing it redraws.
+          chat.learn({ people: event.people });
+          receiveGame(event.game);
+          return;
         case "agent":
           setThinking((prev) => {
             if (event.state === "thinking")
@@ -932,7 +941,13 @@ export function RoomView({ roomId, focusId }: { roomId: string; focusId?: string
     const mine = [...rowsRef.current]
       .reverse()
       .find(
-        (r) => r.authorId === me && !r.agentId && r.kind === "text" && !r.deleted && !r.pending,
+        (r) =>
+          r.authorId === me &&
+          !r.agentId &&
+          r.kind === "text" &&
+          !r.deleted &&
+          !r.pending &&
+          !parseActivityBody(r.body),
       );
     if (mine) setEditing(mine.id);
   };
@@ -1056,6 +1071,36 @@ export function RoomView({ roomId, focusId }: { roomId: string; focusId?: string
     }
   };
   const canPost = !!room?.canPost;
+  const onActivityStarted = useCallback(
+    (res: { message: ChatMessage } & Partial<ChatDirectory>) => {
+      chat.learn(res);
+      setRows((prev) =>
+        merge(
+          prev.filter((r) => r.id !== res.message.id),
+          [res.message],
+          true,
+        ),
+      );
+      chat.patchRoom(roomId, {
+        lastSeq: res.message.seq,
+        lastReadSeq: res.message.seq,
+        lastMessageAt: res.message.createdAt,
+        unread: 0,
+        mentions: 0,
+        joined: true,
+        hidden: false,
+      });
+      sentRead.current = res.message.seq;
+      if (hasNewerRef.current) void jumpToPresent().catch(() => {});
+      setAtBottom(true);
+      requestAnimationFrame(() => scrollToBottom(true));
+    },
+    [chat, roomId, jumpToPresent, scrollToBottom],
+  );
+  const activityHost = useMemo(
+    () => ({ roomId, canPlay: canWrite, onStarted: onActivityStarted }),
+    [roomId, canWrite, onActivityStarted],
+  );
   const canModerate = !!room && (room.canManage || room.kind !== "channel");
   const previewing = !!room && !room.joined && room.kind === "channel";
   const placeholder = room
@@ -1065,7 +1110,7 @@ export function RoomView({ roomId, focusId }: { roomId: string; focusId?: string
     : "Message";
 
   return (
-    <>
+    <ActivityHostProvider value={activityHost}>
       <PageChrome
         breadcrumbs={[
           { id: "chat", title: "Easel Chat", href: chat.href() },
@@ -1476,7 +1521,7 @@ export function RoomView({ roomId, focusId }: { roomId: string; focusId?: string
           />
         </>
       ) : null}
-    </>
+    </ActivityHostProvider>
   );
 }
 

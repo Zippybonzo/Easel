@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { ChessRankingsHost } from "./activities/chess-rankings";
 import { ManageCategoriesDialog } from "./categories";
 import { BrowseChannelsDialog, CreateChannelDialog, NewMessageDialog } from "./dialogs";
 
@@ -53,6 +54,7 @@ export function ChatDialogHost() {
         }}
       />
       <ManageCategoriesDialog open={open === "categories"} onOpenChange={set("categories")} />
+      <ChessRankingsHost />
     </>
   );
 }

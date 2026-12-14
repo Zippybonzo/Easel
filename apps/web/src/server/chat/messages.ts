@@ -1,3 +1,4 @@
+import { parseActivityBody } from "@/lib/activities/registry";
 import type { ChatWhisper } from "@/lib/chat/automations";
 import {
   type BodyMentions,
@@ -7,6 +8,7 @@ import {
   excerpt,
   ftsQuery,
   imageFileIds,
+  neutraliseActivityTokens,
   parseMentions,
   plainBody,
   settleGifs,
@@ -373,6 +375,8 @@ export type InsertInput = {
   searchText?: string;
   /** The author has now read everything up to this message. */
   markRead?: boolean;
+  /** The body carries an activity card (`<activity:…>`); only the server's own code sets this. */
+  activity?: boolean;
 };
 
 /**
@@ -384,6 +388,7 @@ export async function insertMessage(input: InsertInput): Promise<MessageRow> {
   const id = input.id ?? newId();
   const now = nowIso();
   const room = input.room;
+  const body = input.activity ? input.body : neutraliseActivityTokens(input.body);
   const stmts: D1PreparedStatement[] = [
     db
       .prepare(
@@ -402,7 +407,7 @@ export async function insertMessage(input: InsertInput): Promise<MessageRow> {
         input.authorId,
         input.agentId ?? null,
         input.kind ?? "text",
-        input.body,
+        body,
         input.replyToId ?? null,
         input.replyPing === false ? 0 : 1,
         now,
@@ -654,7 +659,7 @@ export async function editMessage(
   messageId: string,
   body: string,
 ): Promise<ChatMessage> {
-  const typed = body.replace(/\r\n?/g, "\n").replace(/\s+$/, "");
+  const typed = neutraliseActivityTokens(body.replace(/\r\n?/g, "\n").replace(/\s+$/, ""));
   if (!typed.trim()) throw badRequest("A message can’t be empty. Delete it instead.");
   if (typed.length > CHAT_BODY_MAX)
     throw badRequest(`Messages can be ${CHAT_BODY_MAX} characters at most`);
@@ -671,6 +676,7 @@ export async function editMessage(
   if (!row || row.deleted_at) throw notFound("That message isn’t here any more");
   if (row.author_id !== ctx.user.id || row.agent_id || row.kind !== "text")
     throw forbidden("You can only edit your own messages");
+  if (parseActivityBody(row.body)) throw forbidden("Activities can’t be edited");
   if (!access.see || room.archived_at) throw forbidden("This conversation is archived");
   const mentions = { ...parseMentions(text), broadcast: null };
   const replyTo = row.reply_to_id ? await loadMessage(room.id, row.reply_to_id) : null;

@@ -1,3 +1,4 @@
+import { ACTIVITIES, ACTIVITY_TOKEN, type ActivityId } from "../activities/registry";
 import { CHANNEL_NAME_MAX, type ChatPerson, type ChatRoomKind } from "./types";
 
 /**
@@ -135,6 +136,13 @@ export function splitImages(body: string): { text: string; images: ImageRef[] } 
   return { text, images };
 }
 
+/**
+ * Activity cards are made by the server only (`<activity:chess:ID>`); a typed one would show
+ * someone else's game as the sender's own, so anything typed or edited in loses its brackets.
+ */
+export const neutraliseActivityTokens = (body: string): string =>
+  body.replace(/<(activity:)/g, "‹$1");
+
 export const ICON_COLORS = [
   "gray",
   "brown",
@@ -225,6 +233,10 @@ export function plainBody(
       if (kind === "!") return `@${broadcastOf(id) ?? id}`;
       return `#${names.room?.(id) ?? "channel"}`;
     })
+    .replace(
+      ACTIVITY_TOKEN,
+      (_m, id: string) => ` ♟ ${ACTIVITIES[id as ActivityId]?.name ?? "Activity"} `,
+    )
     .replace(GIF_TOKEN, " GIF ")
     .replace(IMAGE_TOKEN, " Image ")
     .replace(CUSTOM_EMOJI_TOKEN, ":$1:")

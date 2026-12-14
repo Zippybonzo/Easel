@@ -1,5 +1,6 @@
 "use client";
 
+import { parseActivityBody } from "@/lib/activities/registry";
 import { BOT_AGENT_ID } from "@/lib/chat/automations";
 import { excerpt, timeLabel } from "@/lib/chat/format";
 import { type ChatMessage, QUICK_REACTIONS } from "@/lib/chat/types";
@@ -33,6 +34,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/ui/popover";
 import { ProfileTrigger } from "@/ui/profile/profile-card";
 import { Tooltip } from "@/ui/tooltip";
 import { memo, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { ActivityCard } from "./activities/card";
 import { AddEmojiDialog } from "./add-emoji";
 import { AgentBadge, AuthorAvatar } from "./bits";
 import { EmojiGlyph, MessageBody, emojiLabel } from "./body";
@@ -103,6 +105,8 @@ export const MessageRow = memo(function MessageRow({
   const person = chat.people[m.authorId];
   const agent = m.agentId ? (chat.agents[m.agentId] ?? null) : null;
   const mine = m.authorId === me && !m.agentId;
+  // An activity's card is the server's: it can be deleted but not edited.
+  const editable = mine && !parseActivityBody(m.body);
   const [menuOpen, setMenuOpen] = useState(false);
   const [pickerOpen, setPickerOpen] = useState(false);
   const [contextOpen, setContextOpen] = useState(false);
@@ -261,7 +265,11 @@ export const MessageRow = memo(function MessageRow({
                 />
               ) : (
                 <div className="relative">
-                  <MessageBody body={m.body} me={me} />
+                  {parseActivityBody(m.body) ? (
+                    <ActivityCard body={m.body} roomId={m.roomId} me={me} />
+                  ) : (
+                    <MessageBody body={m.body} me={me} />
+                  )}
                   {m.editedAt ? (
                     <Tooltip label={`Edited ${new Date(m.editedAt).toLocaleString()}`}>
                       <span className="ml-1 text-[11px] text-[var(--text-tertiary)]">(edited)</span>
@@ -379,7 +387,7 @@ export const MessageRow = memo(function MessageRow({
                   </button>
                 </Tooltip>
               ) : null}
-              {mine && canPost ? (
+              {editable && canPost ? (
                 <Tooltip label="Edit">
                   <button
                     type="button"
@@ -405,7 +413,7 @@ export const MessageRow = memo(function MessageRow({
                       Reply
                     </MenuItem>
                   ) : null}
-                  {mine && canPost ? (
+                  {editable && canPost ? (
                     <MenuItem icon={<Pencil size={15} />} onSelect={() => actions.edit(m)}>
                       Edit message
                     </MenuItem>
@@ -483,7 +491,7 @@ export const MessageRow = memo(function MessageRow({
             Quote
           </ContextMenuItem>
         ) : null}
-        {mine && canPost ? (
+        {editable && canPost ? (
           <ContextMenuItem icon={<Pencil size={15} />} onSelect={() => actions.edit(m)}>
             Edit message
           </ContextMenuItem>
@@ -584,6 +592,18 @@ function ReplyRef({
   );
 }
 
+function KnightIcon({ size, className }: { size?: number; className?: string }) {
+  return (
+    <span
+      aria-hidden
+      className={className}
+      style={{ fontSize: size ? size + 2 : 16, lineHeight: 1 }}
+    >
+      ♞
+    </span>
+  );
+}
+
 function SystemRow({
   message: m,
   me,
@@ -591,12 +611,14 @@ function SystemRow({
 }: { message: ChatMessage; me: string; fresh: boolean }) {
   const chat = useChat();
   const person = chat.people[m.authorId];
-  const leadsWithAgent = m.body.startsWith("<@agent:");
-  const Icon = /^(added|joined|brought in)/.test(m.body)
-    ? UserPlus
-    : /^(left|removed|sent)/.test(m.body)
-      ? ArrowLeftRight
-      : Pencil;
+  const leadsWithAgent = m.body.startsWith("<@agent:") || m.body.startsWith("♟");
+  const Icon = m.body.startsWith("♟")
+    ? KnightIcon
+    : /^(added|joined|brought in)/.test(m.body)
+      ? UserPlus
+      : /^(left|removed|sent)/.test(m.body)
+        ? ArrowLeftRight
+        : Pencil;
   return (
     <div
       id={`m-${m.id}`}
@@ -612,7 +634,7 @@ function SystemRow({
             {m.authorId === me ? "You" : (person?.name ?? "Someone")}{" "}
           </span>
         )}
-        <MessageBody body={m.body} me={me} className="inline [&_p]:inline" />
+        <MessageBody body={m.body.replace(/^♟\s*/, "")} me={me} className="inline [&_p]:inline" />
         <span className="ml-1.5 text-[11px] text-[var(--text-tertiary)]">
           {timeLabel(m.createdAt)}
         </span>
