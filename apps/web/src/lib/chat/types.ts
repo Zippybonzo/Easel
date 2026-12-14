@@ -5,7 +5,7 @@
 
 import type { ChessGame } from "../chess/types";
 import type { PersonStatus } from "../profile";
-import type { ChatBackground } from "./background";
+import type { BackgroundSource, ChatBackground } from "./background";
 
 export type ChatRoomKind = "channel" | "group" | "dm";
 export type ChatVisibility = "public" | "private";
@@ -54,8 +54,14 @@ export type ChatRoomSummary = {
   joined: boolean;
   notify: ChatNotify;
   hidden: boolean;
-  /** Your own backdrop for this conversation. */
+  /** The backdrop you see: your own choice if you made one, otherwise the conversation's. */
   background: ChatBackground | null;
+  /** Where `background` comes from; "own" with a null background means you chose none. */
+  backgroundSource: BackgroundSource;
+  /** The conversation's own backdrop, the one everyone without a choice of their own sees. */
+  sharedBackground: ChatBackground | null;
+  /** Whether you may set the conversation's backdrop for everyone. */
+  canShareBackground: boolean;
   lastSeq: number;
   lastReadSeq: number;
   lastMessageAt: string | null;
@@ -156,7 +162,16 @@ export type ChatHubEvent =
       from?: string;
       preview?: string;
     }
-  | { t: "rooms" };
+  | { t: "rooms" }
+  /** It is this member's move in a chess game: a toast, and a desktop notification if away. */
+  | {
+      t: "turn";
+      roomId: string;
+      gameId: string;
+      messageId: string | null;
+      from: string;
+      san: string | null;
+    };
 
 export const CHAT_BODY_MAX = 4000;
 export const CHAT_GROUP_MAX = 10;

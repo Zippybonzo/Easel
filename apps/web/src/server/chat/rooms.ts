@@ -1,4 +1,9 @@
-import { parseBackground } from "@/lib/chat/background";
+import {
+  type OwnBackground,
+  parseBackground,
+  parseOwnBackground,
+  resolveBackground,
+} from "@/lib/chat/background";
 import { channelSlug, dmKey } from "@/lib/chat/format";
 import {
   CHANNEL_NAME_MAX,
@@ -21,6 +26,7 @@ import { all, first, raw } from "../db/client";
 import { chunked, placeholders } from "../db/in-list";
 import { resolveTeamspacePermission } from "../permissions/targets";
 import { releaseMedia } from "../profiles";
+import { roleAtLeast } from "../tenancy/membership";
 import {
   type ChatCtx,
   type GateCache,
@@ -45,7 +51,7 @@ type JoinedRow = RoomRow & {
   notify: ChatNotify;
   hidden: number;
   joined_at: string;
-  background_json: string | null;
+  m_background_json: string | null;
   member_count: number;
   mention_count: number;
 };
@@ -84,10 +90,30 @@ async function agentsOf(roomIds: string[]): Promise<Map<string, string[]>> {
   return out;
 }
 
+/** Whether this person may set a conversation's backdrop for everyone in it. */
+export function canShareBackground(ctx: Pick<ChatCtx, "role">, room: RoomRow, access: RoomAccess) {
+  if (!access.member || room.archived_at) return false;
+  // A channel: whoever manages it. A group: its owner or a workspace admin. A DM: either of the two.
+  if (room.kind === "channel") return access.manage;
+  if (room.kind === "group")
+    return access.member.role === "owner" || roleAtLeast(ctx.role, "admin");
+  return true;
+}
+
+function backdropOf(room: RoomRow, access: RoomAccess) {
+  const shared = parseBackground(room.background_json);
+  const { background, source } = resolveBackground(
+    shared,
+    parseOwnBackground(access.member?.background_json),
+  );
+  return { background, backgroundSource: source, sharedBackground: shared };
+}
+
 function summary(
   room: RoomRow,
   access: RoomAccess,
   extra: {
+    role: ChatCtx["role"];
     memberCount: number;
     mentionCount: number;
     members: ChatPerson[];
@@ -114,7 +140,8 @@ function summary(
     joined: !!m,
     notify: m?.notify ?? "all",
     hidden: !!m?.hidden,
-    background: parseBackground(m?.background_json),
+    ...backdropOf(room, access),
+    canShareBackground: canShareBackground({ role: extra.role }, room, access),
     lastSeq: room.last_seq,
     lastReadSeq: lastRead,
     lastMessageAt: room.last_message_at,
@@ -136,7 +163,7 @@ export async function listRooms(ctx: ChatCtx): Promise<{
   canManageCategories: boolean;
 }> {
   const rows = await all<JoinedRow>(
-    `SELECT ${ROOM_COLUMNS}, m.role AS m_role, m.last_read_seq, m.notify, m.hidden, m.joined_at, m.background_json,
+    `SELECT ${ROOM_COLUMNS}, m.role AS m_role, m.last_read_seq, m.notify, m.hidden, m.joined_at, m.background_json AS m_background_json,
             (SELECT COUNT(*) FROM chat_members c WHERE c.room_id = r.id) AS member_count,
             (SELECT COUNT(*) FROM chat_mentions x WHERE x.user_id = m.user_id AND x.room_id = r.id AND x.seq > m.last_read_seq) AS mention_count
        FROM chat_members m JOIN chat_rooms r ON r.id = m.room_id
@@ -152,7 +179,7 @@ export async function listRooms(ctx: ChatCtx): Promise<{
       notify: row.notify,
       hidden: row.hidden,
       joined_at: row.joined_at,
-      background_json: row.background_json,
+      background_json: row.m_background_json,
     };
     const access = await roomAccess(ctx, row, member, cache);
     if (access.see) visible.push({ row, access });
@@ -173,6 +200,7 @@ export async function listRooms(ctx: ChatCtx): Promise<{
     canManageCategories: canManageCategories(ctx),
     rooms: visible.map(({ row, access }) =>
       summary(row, access, {
+        role: ctx.role,
         memberCount: row.member_count,
         mentionCount: row.mention_count,
         members: (members.get(row.id) ?? [])
@@ -204,6 +232,7 @@ export async function roomSummary(ctx: ChatCtx, roomId: string): Promise<ChatRoo
   const people = await peopleById(ids, ctx.workspaceId);
   return {
     ...summary(room, access, {
+      role: ctx.role,
       memberCount: count?.n ?? 0,
       mentionCount: mentions?.n ?? 0,
       members: ids.map((id) => people[id]).filter((p): p is ChatPerson => !!p),
@@ -256,6 +285,7 @@ export async function browseChannels(ctx: ChatCtx): Promise<{
     if (!access.see) continue;
     out.push({
       ...summary(row, access, {
+        role: ctx.role,
         memberCount: row.member_count,
         mentionCount: 0,
         members: [],
@@ -635,13 +665,18 @@ export async function setMemberPrefs(
   const params: unknown[] = [];
   let swappedOut: string | null = null;
   if (prefs.background !== undefined) {
-    const next = prefs.background ? await checkBackground(ctx, roomId, prefs.background) : null;
+    const { room } = await requireRoom(ctx, roomId);
+    const asked = prefs.background;
+    // "No backdrop" only needs remembering when the room has one to be rid of.
+    const none = asked?.kind === "none";
+    const next = !asked || none ? null : await checkBackground(ctx, roomId, asked);
+    const stored: OwnBackground = none && room.background_json ? { kind: "none" } : next;
     const before = await first<{ background_json: string | null }>(
       "SELECT background_json FROM chat_members WHERE room_id = ? AND user_id = ?",
       [roomId, ctx.user.id],
     );
     sets.push("background_json = ?");
-    params.push(next ? JSON.stringify(next) : null);
+    params.push(stored ? JSON.stringify(stored) : null);
     // A picture you swap out is no longer yours to keep paying storage for.
     const old = parseBackground(before?.background_json);
     if (old?.kind === "image" && !(next?.kind === "image" && next.fileId === old.fileId))
@@ -662,6 +697,43 @@ export async function setMemberPrefs(
     .run();
   // Only once the row no longer names it: the release checks nothing else still does.
   if (swappedOut) later(releaseMedia(ctx.workspaceId, swappedOut));
+}
+
+/**
+ * Sets (or with null clears) the backdrop everyone in a conversation sees, for whoever may.
+ * People who picked their own keep it. The picture, if any, is the setter's upload, counted
+ * against the workspace like any other, and let go when it is replaced.
+ */
+export async function setRoomBackground(
+  ctx: ChatCtx,
+  roomId: string,
+  input: Record<string, unknown> | null,
+): Promise<ChatRoomSummary> {
+  const { room, access } = await requireRoom(ctx, roomId);
+  if (!canShareBackground(ctx, room, access))
+    throw forbidden(
+      room.kind === "channel"
+        ? "Only the channel’s owners and workspace admins can set its background"
+        : "Only the group’s owner and workspace admins can set its background",
+    );
+  const next = input ? await checkBackground(ctx, roomId, input) : null;
+  const old = parseBackground(room.background_json);
+  const changed = JSON.stringify(old) !== JSON.stringify(next);
+  if (changed) {
+    await raw()
+      .prepare("UPDATE chat_rooms SET background_json = ?, updated_at = ? WHERE id = ?")
+      .bind(next ? JSON.stringify(next) : null, nowIso(), room.id)
+      .run();
+    if (old?.kind === "image" && !(next?.kind === "image" && next.fileId === old.fileId))
+      later(releaseMedia(ctx.workspaceId, old.fileId));
+    await systemLine(
+      ctx,
+      room,
+      next ? "changed the chat background" : "removed the chat background",
+    );
+    later(publishToRoom(room.id, { t: "room" }));
+  }
+  return roomSummary(ctx, room.id);
 }
 
 export type RoomMember = ChatPerson & { role: "owner" | "member"; joinedAt: string };

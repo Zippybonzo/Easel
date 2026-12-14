@@ -4,6 +4,14 @@ import type { ChatPerson } from "@/lib/chat/types";
 
 export type ChessStatus = "pending" | "active" | "finished" | "declined" | "cancelled" | "expired";
 export type ChessColor = "white" | "black";
+export type ChessClock = {
+  kind: "fischer" | "daily";
+  /** Fischer: each side's starting bank. Daily: the time allowed for every move. */
+  baseMs: number;
+  /** Fischer: added after each move. */
+  incMs: number;
+};
+
 export type ChessResult = "1-0" | "0-1" | "1/2-1/2";
 export type ChessReason =
   | "checkmate"
@@ -13,6 +21,7 @@ export type ChessReason =
   | "repetition"
   | "fifty-move"
   | "agreement"
+  | "timeout"
   | "aborted"
   | "abandoned";
 
@@ -43,13 +52,40 @@ export type ChessGame = {
   blackRating: number | null;
   whiteDelta: number | null;
   blackDelta: number | null;
+  /** The time control, or null for no clock. */
+  clock: ChessClock | null;
+  /** Fischer banks as of the last move (the side to move's is still running: use `deadlineAt`). */
+  whiteMs: number | null;
+  blackMs: number | null;
+  /** When the side to move runs out of time (epoch ms), while the game is on and clocked. */
+  deadlineAt: number | null;
+  /** The server's clock when this was read (epoch ms), so a browser can count down in step. */
+  serverNow: number;
   createdAt: string;
   startedAt: string | null;
   lastMoveAt: string | null;
   finishedAt: string | null;
 };
 
+/** One of your games under way, for "your move" lists. */
+export type ChessTurn = {
+  gameId: string;
+  roomId: string;
+  messageId: string | null;
+  opponentId: string;
+  /** Whether it is your move. */
+  yourMove: boolean;
+  deadlineAt: number | null;
+  clock: ChessClock | null;
+  serverNow: number;
+};
+
 export type ChessGamePayload = { game: ChessGame; people: Record<string, ChatPerson> };
+
+export type ChessTurns = {
+  games: ChessTurn[];
+  people: Record<string, ChatPerson>;
+};
 
 export type ChessAction =
   | { action: "accept" }

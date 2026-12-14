@@ -1,6 +1,7 @@
 "use client";
 
 import type { ChatPerson } from "@/lib/chat/types";
+import { CLOCK_LABELS, formatClock, isLow, presetOfClock, remainingMs } from "@/lib/chess/clock";
 import { lastMoveOf, toPgn } from "@/lib/chess/rules";
 import type { ChessAction, ChessGame, ChessGamePayload, ChessReason } from "@/lib/chess/types";
 import { cn } from "@/lib/cn";
@@ -14,7 +15,8 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useChat } from "../store";
 import { ChessBoard } from "./chess-board";
 import { openChessRankings } from "./chess-rankings";
-import { pushGame, useChessGame } from "./chess-store";
+import { clockSkew, pushGame, useChessGame } from "./chess-store";
+import { noteGame } from "./chess-turns";
 import { useActivityHost } from "./host";
 
 const REASONS: Record<ChessReason, string> = {
@@ -25,6 +27,7 @@ const REASONS: Record<ChessReason, string> = {
   repetition: "threefold repetition",
   "fifty-move": "the fifty-move rule",
   agreement: "agreement",
+  timeout: "time",
   aborted: "called off",
   abandoned: "abandoned",
 };
@@ -51,10 +54,23 @@ export default function ChessCard({
     io.observe(el);
     return () => io.disconnect();
   }, []);
-  const { game, missing } = useChessGame(roomId, gameId, {
+  const { game, missing, refresh } = useChessGame(roomId, gameId, {
     watch: onScreen,
     learn: (people) => chat.learn({ people }),
   });
+  useEffect(() => {
+    if (game) noteGame(game, me);
+  }, [game, me]);
+  const now = useClockNow(game, onScreen);
+  const flaggedNow =
+    !!game && game.status === "active" && game.deadlineAt !== null && now >= game.deadlineAt;
+  // The side to move ran out of time: ask the server to settle it (it may take a moment).
+  useEffect(() => {
+    if (!flaggedNow) return;
+    void refresh();
+    const t = setInterval(() => void refresh(), 3000);
+    return () => clearInterval(t);
+  }, [flaggedNow, refresh]);
   const [flipped, setFlipped] = useState(false);
   const [busy, setBusy] = useState(false);
   // The move just made, shown at once while the server confirms it.
@@ -107,6 +123,7 @@ export default function ChessCard({
           // Swap sides, the usual courtesy.
           color: game.whiteId === me ? "black" : "white",
           rated: game.rated,
+          clock: presetOfClock(game.clock),
         },
       );
       chat.learn({ people: res.people });
@@ -160,7 +177,9 @@ export default function ChessCard({
                 : `${name(game.challengerId)} ${game.opponentId ? (forMe ? "challenged you to" : `challenged ${name(game.opponentId)} to`) : "opened a challenge to play"} chess`}
             </div>
             <div className="mt-0.5 text-[12.5px] text-[var(--text-tertiary)]">
-              {game.rated ? "Rated" : "Casual"} · {colorWords}
+              {game.rated ? "Rated" : "Casual"} ·{" "}
+              {game.clock ? `${CLOCK_LABELS[presetOfClock(game.clock)]} · ` : ""}
+              {colorWords}
               {game.opponentId ? "" : " · anyone here can take it"}
             </div>
             <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
@@ -277,6 +296,34 @@ export default function ChessCard({
           </span>
         ) : null}
         <span className="ml-auto flex items-center gap-1.5">
+          {!finished && game.clock && game.deadlineAt !== null
+            ? (() => {
+                const ms = remainingMs(
+                  game.clock,
+                  {
+                    whiteMs: game.whiteMs,
+                    blackMs: game.blackMs,
+                    turnStartedAt: null,
+                    deadlineAt: game.deadlineAt,
+                  },
+                  color,
+                  turn,
+                  now,
+                );
+                return ms === null ? null : (
+                  <span
+                    className={cn(
+                      "easel-chess-clock",
+                      turn === color && "is-running",
+                      turn === color && isLow(game.clock, ms) && "is-low",
+                    )}
+                    title={turn === color ? "Time left on this move" : "Time left"}
+                  >
+                    {formatClock(ms)}
+                  </span>
+                );
+              })()
+            : null}
           {finished && winner ? (
             <span className={cn("easel-chess-pill", winner === "won" && "is-win")}>{winner}</span>
           ) : null}
@@ -297,8 +344,8 @@ export default function ChessCard({
   if (finished) {
     status = game.result
       ? game.result === "1/2-1/2"
-        ? `Draw by ${REASONS[game.reason ?? "agreement"]}`
-        : `${name(game.result === "1-0" ? game.whiteId : game.blackId)} won by ${REASONS[game.reason ?? "checkmate"]}`
+        ? `Draw ${game.reason === "timeout" ? "on" : "by"} ${REASONS[game.reason ?? "agreement"]}`
+        : `${name(game.result === "1-0" ? game.whiteId : game.blackId)} won ${game.reason === "timeout" ? "on" : "by"} ${REASONS[game.reason ?? "checkmate"]}`
       : `Game ${game.reason === "abandoned" ? "abandoned" : "called off"}`;
   } else if (isPlayer) {
     status = pending
@@ -319,6 +366,9 @@ export default function ChessCard({
         <ChessMark />
         <span className="text-[13px] font-semibold text-[var(--text-primary)]">Chess</span>
         <span className="easel-chess-pill">{game.rated ? "Rated" : "Casual"}</span>
+        {game.clock ? (
+          <span className="easel-chess-pill">{shortClock(presetOfClock(game.clock))}</span>
+        ) : null}
         {!isPlayer && !finished ? <span className="easel-chess-pill is-live">Live</span> : null}
         <span className="ml-auto flex items-center gap-0.5">
           <Button
@@ -458,6 +508,38 @@ export default function ChessCard({
       ) : null}
     </div>
   );
+}
+
+const shortClock = (id: ReturnType<typeof presetOfClock>) =>
+  id === "none"
+    ? ""
+    : id.endsWith("d")
+      ? `${id.slice(0, -1)} day${id === "1d" ? "" : "s"}/move`
+      : id;
+
+/**
+ * The time on this machine as the server sees it, ticking while a clocked game is on screen:
+ * every tenth of a second inside the last ten seconds, every second for a quick game, every
+ * thirty for one played by the day.
+ */
+function useClockNow(game: ChessGame | null, visible: boolean): number {
+  const skew = game ? clockSkew(game.id) : 0;
+  const [tick, setTick] = useState(() => Date.now());
+  const running = !!game && visible && game.status === "active" && game.deadlineAt !== null;
+  useEffect(() => {
+    if (!running || !game) return;
+    let timer: ReturnType<typeof setTimeout>;
+    const step = () => {
+      const t = Date.now();
+      setTick(t);
+      const left = (game.deadlineAt ?? 0) - (t + clockSkew(game.id));
+      const gap = left < 10_000 ? 100 : game.clock?.kind === "daily" ? 30_000 : 1000;
+      timer = setTimeout(step, Math.max(50, Math.min(gap, left > 0 ? left + 20 : gap)));
+    };
+    step();
+    return () => clearTimeout(timer);
+  }, [running, game]);
+  return tick + skew;
 }
 
 function inCheck(fen: string): boolean {

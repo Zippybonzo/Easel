@@ -145,6 +145,38 @@ export function parseBackground(raw: unknown): ChatBackground | null {
   return null;
 }
 
+/**
+ * What a person asked for in a conversation: nothing yet (follow the room's), "no backdrop at
+ * all" (even when the room has one), or one of their own. Stored in `chat_members.background_json`.
+ */
+export type OwnBackground = ChatBackground | { kind: "none" } | null;
+
+export function parseOwnBackground(raw: unknown): OwnBackground {
+  let value = raw;
+  if (typeof value === "string") {
+    try {
+      value = JSON.parse(value);
+    } catch {
+      return null;
+    }
+  }
+  if (value && typeof value === "object" && (value as { kind?: unknown }).kind === "none")
+    return { kind: "none" };
+  return parseBackground(value);
+}
+
+export type BackgroundSource = "own" | "shared" | null;
+
+/** The backdrop someone sees: their own choice if they made one, otherwise the room's. */
+export function resolveBackground(
+  shared: ChatBackground | null,
+  own: OwnBackground,
+): { background: ChatBackground | null; source: BackgroundSource } {
+  if (own?.kind === "none") return { background: null, source: "own" };
+  if (own) return { background: own, source: "own" };
+  return { background: shared, source: shared ? "shared" : null };
+}
+
 export const sameBackground = (a: ChatBackground | null, b: ChatBackground | null): boolean =>
   JSON.stringify(a) === JSON.stringify(b);
 

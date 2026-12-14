@@ -12,7 +12,7 @@ import {
 } from "@/lib/chat/background";
 import type { ChatRoomSummary } from "@/lib/chat/types";
 import { cn } from "@/lib/cn";
-import { ApiError, apiPatch } from "@/lib/fetcher";
+import { ApiError, apiPatch, apiPut } from "@/lib/fetcher";
 import { PROFILE_IMAGE_TYPES } from "@/lib/profile";
 import { uploadFile } from "@/lib/upload";
 import { Button } from "@/ui/button";
@@ -21,10 +21,20 @@ import { Check, ImagePlus, X } from "@/ui/icons";
 import { Slider } from "@/ui/inputs";
 import { useToast } from "@/ui/toast";
 import { useEffect, useRef, useState } from "react";
-import { useChat } from "./store";
 
 /** A picture of your own is served to you alone, by the ordinary file route. */
 const fileSrc = (fileId: string) => `/api/files/${fileId}`;
+
+/** A conversation's own picture is served to everyone in it, by the conversation's route. */
+const sharedSrc = (roomId: string, fileId: string) =>
+  `/api/chat/rooms/${roomId}/background?f=${encodeURIComponent(fileId)}`;
+
+/** Where the picture behind this room, as this person sees it, comes from. */
+export function roomBackdropSrc(room: ChatRoomSummary): string | null {
+  const bg = room.background;
+  if (bg?.kind !== "image") return null;
+  return room.backgroundSource === "shared" ? sharedSrc(room.id, bg.fileId) : fileSrc(bg.fileId);
+}
 
 /** The picture a backdrop shows: a file already uploaded, or one just chosen and not yet sent. */
 type Draft = { background: ChatBackground | null; local: { file: File; url: string } | null };
@@ -36,16 +46,19 @@ type Draft = { background: ChatBackground | null; local: { file: File; url: stri
  */
 export function ChatBackdrop({
   background,
+  src,
   localUrl,
   preview,
 }: {
   background: ChatBackground | null;
+  /** Where the picture is served from, when it isn't the person's own upload. */
+  src?: string | null;
   /** A picture picked but not uploaded yet. */
   localUrl?: string | null;
   preview?: boolean;
 }) {
   if (!background) return null;
-  const url = background.kind === "image" ? (localUrl ?? fileSrc(background.fileId)) : null;
+  const url = background.kind === "image" ? (localUrl ?? src ?? fileSrc(background.fileId)) : null;
   const paint = paintBackground(background, url);
   return (
     <div className={cn("easel-chat-bg", preview && "is-preview")} aria-hidden>
@@ -75,6 +88,8 @@ const COLOURS = [
   "#ec4899",
 ];
 
+type Scope = "me" | "everyone";
+
 export function BackgroundDialog({
   open,
   onOpenChange,
@@ -84,17 +99,26 @@ export function BackgroundDialog({
   open: boolean;
   onOpenChange: (open: boolean) => void;
   room: ChatRoomSummary;
-  onChanged: (background: ChatBackground | null) => void;
+  /** Something was saved: the caller reloads the conversation. */
+  onChanged: () => Promise<unknown>;
 }) {
-  const chat = useChat();
   const { toast } = useToast();
+  const canShare = room.canShareBackground;
+  const shared = room.sharedBackground;
+  const [scope, setScope] = useState<Scope>("me");
   const [draft, setDraft] = useState<Draft>({ background: room.background, local: null });
   const [saving, setSaving] = useState(false);
   const input = useRef<HTMLInputElement>(null);
 
+  /** What each tab starts from, and what counts as "unchanged". */
+  const baseline = scope === "everyone" ? shared : room.background;
+
   useEffect(() => {
     if (!open) return;
-    setDraft({ background: room.background, local: null });
+    setDraft({ background: baseline, local: null });
+  }, [open, scope]);
+  useEffect(() => {
+    if (open) setScope("me");
   }, [open]);
   useEffect(
     () => () => (draft.local ? URL.revokeObjectURL(draft.local.url) : undefined),
@@ -102,7 +126,9 @@ export function BackgroundDialog({
   );
 
   const bg = draft.background;
-  const dirty = !!draft.local || !sameBackground(bg, room.background);
+  const dirty = !!draft.local || !sameBackground(bg, baseline);
+  /** Their own choice, as opposed to just seeing the conversation's. */
+  const hasOwn = room.backgroundSource === "own";
 
   const pick = (file: File | undefined) => {
     if (!file) return;
@@ -119,6 +145,11 @@ export function BackgroundDialog({
     });
   };
 
+  const fail = (e: unknown) =>
+    toast(e instanceof ApiError || e instanceof Error ? e.message : "Couldn’t save that", {
+      tone: "error",
+    });
+
   const save = async () => {
     setSaving(true);
     try {
@@ -127,14 +158,31 @@ export function BackgroundDialog({
         const fileId = await uploadFile(draft.local.file);
         next = { ...next, fileId };
       }
-      await apiPatch(`/api/chat/rooms/${room.id}/prefs`, { background: next });
-      chat.patchRoom(room.id, { background: next });
-      onChanged(next);
+      if (scope === "everyone")
+        await apiPut(`/api/chat/rooms/${room.id}/background`, { background: next });
+      else
+        await apiPatch(`/api/chat/rooms/${room.id}/prefs`, {
+          // Choosing nothing, when the conversation has something, is a choice to remember.
+          background: next ?? (shared ? { kind: "none" } : null),
+        });
+      await onChanged();
       onOpenChange(false);
     } catch (e) {
-      toast(e instanceof ApiError || e instanceof Error ? e.message : "Couldn’t save that", {
-        tone: "error",
-      });
+      fail(e);
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  /** Drop your own choice and see what the conversation has. */
+  const followRoom = async () => {
+    setSaving(true);
+    try {
+      await apiPatch(`/api/chat/rooms/${room.id}/prefs`, { background: null });
+      await onChanged();
+      onOpenChange(false);
+    } catch (e) {
+      fail(e);
     } finally {
       setSaving(false);
     }
@@ -143,17 +191,66 @@ export function BackgroundDialog({
   const set = (background: ChatBackground | null) => setDraft({ background, local: null });
   const image = bg?.kind === "image" ? bg : null;
   const hex = bg?.kind === "color" ? bg.color : "#3b82f6";
+  /** A picture that belongs to the conversation can only be swapped, not adjusted, by one person. */
+  const inherited =
+    scope === "me" && image && shared?.kind === "image" && image.fileId === shared.fileId;
+  const previewSrc =
+    image && (scope === "everyone" || inherited) ? sharedSrc(room.id, image.fileId) : null;
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent maxWidth={520}>
         <DialogHeader
           title="Chat background"
-          description="Only you see it, and only in this conversation."
+          description={
+            scope === "everyone"
+              ? "Everyone in this conversation sees it, unless they picked their own."
+              : "Only you see it, and only in this conversation."
+          }
         />
         <DialogBody className="flex flex-col gap-4">
+          {canShare ? (
+            <div
+              className="easel-segmented"
+              style={{ gridTemplateColumns: "repeat(2, 1fr)" }}
+              role="tablist"
+              aria-label="Who sees it"
+            >
+              {(
+                [
+                  ["me", "Just me"],
+                  ["everyone", "Everyone"],
+                ] as const
+              ).map(([id, label]) => (
+                <button
+                  key={id}
+                  type="button"
+                  role="tab"
+                  aria-selected={scope === id}
+                  className={cn("easel-segmented-item", scope === id && "is-active")}
+                  onClick={() => setScope(id)}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+          ) : null}
+          {scope === "me" && shared ? (
+            <div className="flex items-center justify-between gap-3 rounded-[10px] bg-[var(--bg-hover)] px-3 py-2 text-[13px] text-[var(--text-secondary)]">
+              <span>
+                {hasOwn
+                  ? "You’re using your own background here."
+                  : "This conversation has a background. Pick one to use your own instead."}
+              </span>
+              {hasOwn ? (
+                <Button variant="outline" size="sm" onClick={() => void followRoom()}>
+                  Use the chat’s
+                </Button>
+              ) : null}
+            </div>
+          ) : null}
           <div className="easel-bg-preview" aria-label="Preview">
-            <ChatBackdrop background={bg} localUrl={draft.local?.url} preview />
+            <ChatBackdrop background={bg} src={previewSrc} localUrl={draft.local?.url} preview />
             <div className="easel-bg-preview-msgs">
               {[
                 ["38%", "72%"],
@@ -175,7 +272,6 @@ export function BackgroundDialog({
               ))}
             </div>
           </div>
-
           <div className="easel-bg-grid" role="radiogroup" aria-label="Backgrounds">
             <button
               type="button"
@@ -233,7 +329,9 @@ export function BackgroundDialog({
           </div>
 
           <div className="flex flex-col gap-2">
-            <span className="text-[13px] font-medium">Your own picture</span>
+            <span className="text-[13px] font-medium">
+              {scope === "everyone" ? "A picture" : "Your own picture"}
+            </span>
             <div className="flex items-center gap-2">
               <Button variant="outline" size="md" onClick={() => input.current?.click()}>
                 <ImagePlus size={15} /> {image ? "Choose another" : "Upload a picture"}
@@ -254,7 +352,11 @@ export function BackgroundDialog({
                 }}
               />
             </div>
-            {image ? (
+            {inherited ? (
+              <span className="text-[12px] text-[var(--text-tertiary)]">
+                This is the conversation’s picture. Upload your own to adjust it.
+              </span>
+            ) : image ? (
               <div className="grid grid-cols-[72px_1fr] items-center gap-x-3 gap-y-2 text-[13px]">
                 <span className="text-[var(--text-secondary)]">Blur</span>
                 <Slider

@@ -2,7 +2,7 @@ import { BACKGROUND_MAX_BYTES, type ChatBackground, parseBackground } from "@/li
 import { badRequest, notFound } from "@/lib/errors";
 import { PROFILE_IMAGE_TYPES } from "@/lib/profile";
 import { first } from "../db/client";
-import type { ChatCtx } from "./access";
+import { type ChatCtx, requireRoom } from "./access";
 
 /**
  * Checks a backdrop someone chose for a conversation. A colour or preset only has to be one we
@@ -44,4 +44,30 @@ export async function checkBackground(
       `Pictures for a backdrop must be under ${BACKGROUND_MAX_BYTES / 1024 / 1024} MB`,
     );
   return bg;
+}
+
+/**
+ * The picture behind a conversation, when this person may see the conversation and `fileId` is
+ * the one it currently uses. Pictures are served from here rather than the file route because
+ * the setter's upload isn't theirs to share any other way.
+ */
+export async function sharedBackgroundMedia(
+  ctx: ChatCtx,
+  roomId: string,
+  fileId: string | null,
+): Promise<{ key: string; mime: string } | null> {
+  if (!fileId) return null;
+  const { room } = await requireRoom(ctx, roomId);
+  const bg = parseBackground(room.background_json);
+  if (bg?.kind !== "image" || bg.fileId !== fileId) return null;
+  const file = await first<{ r2_key: string; mime: string; workspace_id: string | null }>(
+    "SELECT r2_key, mime, workspace_id FROM files WHERE id = ? AND status = 'ready' AND kind = 'upload'",
+    [fileId],
+  );
+  if (!file || file.workspace_id !== ctx.workspaceId) return null;
+  if (!file.r2_key.startsWith(`ws/${ctx.workspaceId}/`)) return null;
+  const mime = (file.mime.split(";")[0] ?? "").trim().toLowerCase();
+  return (PROFILE_IMAGE_TYPES as readonly string[]).includes(mime)
+    ? { key: file.r2_key, mime }
+    : null;
 }

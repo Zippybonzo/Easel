@@ -119,6 +119,27 @@ export async function publishRoomsChanged(workspaceId: string, users: string[]):
   }
 }
 
+/** Tells a live member it is their move in a chess game. Never throws. */
+export async function publishTurn(
+  workspaceId: string,
+  userId: string,
+  event: Extract<ChatHubEvent, { t: "turn" }>,
+): Promise<void> {
+  try {
+    const stub = chatHubStub(workspaceId);
+    if (!stub) return;
+    const live = await liveMembers(workspaceId);
+    if (!live.has(userId)) return;
+    await stub.fetch(`https://chat-hub/publish?ws=${workspaceId}`, {
+      method: "POST",
+      body: JSON.stringify({ deliveries: [{ users: [userId], event }] }),
+      headers: { "content-type": "application/json" },
+    });
+  } catch (e) {
+    console.error("chat turn publish failed", (e as Error)?.message);
+  }
+}
+
 /** Closes someone's sockets on a room they can no longer read. Never throws. */
 export async function kickFromRoom(roomId: string, userIds: string[]): Promise<void> {
   try {

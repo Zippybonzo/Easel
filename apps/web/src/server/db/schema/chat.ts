@@ -44,6 +44,8 @@ export const chatRooms = sqliteTable(
     lastMessageAt: text("last_message_at"),
     /** Channels: the category it sits under (`chat_categories`), or none. */
     categoryId: text("category_id"),
+    /** A backdrop for everyone in the room (drizzle/0048); a member's own choice wins. */
+    backgroundJson: text("background_json"),
   },
   (t) => [
     index("chat_rooms_ws_idx").on(t.workspaceId, t.kind),
@@ -261,6 +263,14 @@ export const chessGames = sqliteTable(
     whiteDelta: integer("white_delta"),
     blackDelta: integer("black_delta"),
     ratingToken: text("rating_token"),
+    /** drizzle/0049: null for no clock, else "fischer" or "daily". */
+    clockKind: text("clock_kind"),
+    clockBaseMs: integer("clock_base_ms"),
+    clockIncMs: integer("clock_inc_ms"),
+    whiteMs: integer("white_ms"),
+    blackMs: integer("black_ms"),
+    turnStartedAt: integer("turn_started_at"),
+    deadlineAt: integer("deadline_at"),
     createdAt: text("created_at").notNull(),
     startedAt: text("started_at"),
     lastMoveAt: text("last_move_at"),

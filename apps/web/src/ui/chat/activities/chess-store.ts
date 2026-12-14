@@ -19,6 +19,7 @@ import { useCallback, useEffect, useRef, useSyncExternalStore } from "react";
 const games = new Map<string, ChessGame>();
 const missing = new Set<string>();
 const listeners = new Set<() => void>();
+const skews = new Map<string, number>();
 let lastPushAt = 0;
 let version = 0;
 
@@ -29,12 +30,17 @@ const notify = () => {
 
 export function pushGame(game: ChessGame, via: "socket" | "poll" | "action" = "poll"): void {
   if (via === "socket") lastPushAt = Date.now();
+  // How far the server's clock is from ours, so a countdown agrees with the one that decides.
+  if (game.serverNow) skews.set(game.id, game.serverNow - Date.now());
   const current = games.get(game.id);
   if (current && current.rev >= game.rev) return;
   games.set(game.id, game);
   missing.delete(game.id);
   notify();
 }
+
+/** Milliseconds to add to this browser's clock to get the server's, for a game's countdown. */
+export const clockSkew = (id: string): number => skews.get(id) ?? 0;
 
 export const peekGame = (id: string): ChessGame | undefined => games.get(id);
 
@@ -52,6 +58,7 @@ export const POLL_ACTIVE_MS = 2_000;
 export const POLL_ACTIVE_WITH_SOCKET_MS = 10_000;
 export const POLL_PENDING_MS = 5_000;
 export const POLL_HIDDEN_MS = 20_000;
+export const POLL_DAILY_MS = 6_000;
 
 export function pollDelay(
   game: ChessGame | undefined,
@@ -62,6 +69,8 @@ export function pollDelay(
   if (game && game.status !== "active" && game.status !== "pending") return null;
   if (!tabVisible) return POLL_HIDDEN_MS;
   if (!game || game.status === "pending") return POLL_PENDING_MS;
+  // A game played by the day doesn't need a look every two seconds.
+  if (game.clock?.kind === "daily") return POLL_DAILY_MS;
   return now - lastPush < 20_000 ? POLL_ACTIVE_WITH_SOCKET_MS : POLL_ACTIVE_MS;
 }
 
@@ -146,6 +155,7 @@ export function useChessGame(
 /** For tests. */
 export const _reset = () => {
   games.clear();
+  skews.clear();
   missing.clear();
   lastPushAt = 0;
 };
