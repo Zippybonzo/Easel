@@ -618,3 +618,229 @@
   cursor: pointer;
   opacity: 0;
 }
+
+/* Quick status: the sidebar button and its menu. */
+.easel-quick-status {
+  position: relative;
+  display: flex;
+  height: 32px;
+  width: 32px;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  border-radius: 8px;
+  color: var(--text-tertiary);
+  transition: background-color var(--dur-hover) var(--ease-out), color var(--dur-hover)
+    var(--ease-out), transform var(--dur-press) var(--ease-out);
+}
+.easel-quick-status:hover,
+.easel-quick-status.is-open {
+  background: var(--bg-hover);
+  color: var(--text-primary);
+}
+.easel-quick-status:active {
+  transform: scale(0.94);
+}
+.easel-quick-status-emoji {
+  font-size: 16px;
+  line-height: 1;
+  animation: easel-quick-status-pop 260ms var(--ease-spatial);
+}
+@keyframes easel-quick-status-pop {
+  from {
+    transform: scale(0.6);
+    opacity: 0;
+  }
+}
+.easel-quick-status-dot {
+  position: absolute;
+  right: 4px;
+  bottom: 4px;
+  width: 9px;
+  height: 9px;
+  border-radius: 999px;
+  border: 2px solid var(--bg-sidebar);
+  background: var(--text-tertiary);
+  transition: background-color var(--dur-fade) var(--ease-out);
+}
+.easel-quick-status-dot.is-online {
+  background: var(--success);
+}
+.easel-quick-status-dot.is-busy {
+  background: var(--danger);
+}
+.easel-quick-status-dot.is-away {
+  background: #e8a317;
+}
+.easel-quick-status-row {
+  display: flex;
+  width: 100%;
+  min-height: 30px;
+  align-items: center;
+  gap: 8px;
+  padding: 0 8px;
+  border-radius: 6px;
+  font-size: 14px;
+  color: var(--text-primary);
+  transition: background-color var(--dur-hover) var(--ease-out);
+}
+.easel-quick-status-row:hover:not(:disabled) {
+  background: var(--bg-hover);
+}
+.easel-quick-status-clear {
+  display: flex;
+  height: 22px;
+  width: 22px;
+  align-items: center;
+  justify-content: center;
+  border-radius: 6px;
+  color: var(--text-tertiary);
+}
+.easel-quick-status-clear:hover {
+  background: var(--bg-hover);
+  color: var(--text-primary);
+}
+@media (prefers-reduced-motion: reduce) {
+  .easel-quick-status-emoji {
+    animation: none;
+  }
+}
+
+/* Editing right on the card: the banner and picture are the controls. */
+.easel-pc-edit {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: flex-end;
+  justify-content: flex-end;
+  gap: 6px;
+  padding: 8px;
+  background: linear-gradient(to top, rgb(0 0 0 / 0.38), transparent 60%);
+  opacity: 0;
+  transition: opacity var(--dur-fade) var(--ease-out);
+}
+.easel-pc-banner.is-editable:hover .easel-pc-edit,
+.easel-pc-banner.is-editable:focus-within .easel-pc-edit,
+.easel-pc-banner.is-dragging .easel-pc-edit,
+.easel-pc-edit.is-busy {
+  opacity: 1;
+}
+@media (hover: none) {
+  .easel-pc-edit {
+    opacity: 1;
+  }
+}
+.easel-pc-banner.is-dragging {
+  outline: 2px dashed rgb(255 255 255 / 0.85);
+  outline-offset: -6px;
+}
+.easel-pc-edit-btn {
+  display: inline-flex;
+  height: 28px;
+  align-items: center;
+  gap: 6px;
+  padding: 0 10px;
+  border-radius: 8px;
+  font-size: 12.5px;
+  font-weight: 500;
+  color: #fff;
+  background: rgb(0 0 0 / 0.5);
+  backdrop-filter: blur(6px);
+  transition: background-color var(--dur-hover) var(--ease-out), transform var(--dur-press)
+    var(--ease-out);
+}
+.easel-pc-edit-btn.is-icon {
+  width: 28px;
+  justify-content: center;
+  padding: 0;
+}
+.easel-pc-edit-btn:hover:not(:disabled) {
+  background: rgb(0 0 0 / 0.7);
+}
+.easel-pc-edit-btn:active:not(:disabled) {
+  transform: scale(0.96);
+}
+.easel-pc-avatar-edit {
+  position: absolute;
+  inset: 3px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 999px;
+  color: #fff;
+  background: rgb(0 0 0 / 0.5);
+  opacity: 0;
+  transition: opacity var(--dur-fade) var(--ease-out);
+}
+.easel-pc-avatar-ring:hover .easel-pc-avatar-edit,
+.easel-pc-avatar-edit:focus-visible,
+.easel-pc-avatar-edit.is-busy {
+  opacity: 1;
+}
+@media (hover: none) {
+  .easel-pc-avatar-edit {
+    opacity: 0.85;
+  }
+}
+.easel-pc-avatar-edit.is-busy {
+  animation: easel-chess-pulse 900ms ease-in-out infinite alternate;
+}
+.easel-pc-avatar-ring {
+  position: relative;
+}
+
+/* The profile editor's colour picker: big gradient tiles, then your own two colours. */
+.easel-pe-themes {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(88px, 1fr));
+  gap: 8px;
+}
+.easel-pe-theme {
+  position: relative;
+  display: flex;
+  height: 52px;
+  align-items: flex-end;
+  padding: 6px 8px;
+  border-radius: 10px;
+  font-size: 12px;
+  font-weight: 600;
+  text-shadow: 0 1px 2px rgb(0 0 0 / 0.2);
+  box-shadow: inset 0 0 0 1px rgb(0 0 0 / 0.08);
+  transition: transform var(--dur-press) var(--ease-out), box-shadow var(--dur-hover)
+    var(--ease-out);
+}
+.easel-pe-theme:hover {
+  transform: translateY(-1px);
+}
+.easel-pe-theme:active {
+  transform: scale(0.97);
+}
+.easel-pe-theme.is-active {
+  box-shadow: 0 0 0 2px var(--bg-primary), 0 0 0 4px var(--text-primary);
+}
+.easel-pe-theme-check {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  display: flex;
+  height: 16px;
+  width: 16px;
+  align-items: center;
+  justify-content: center;
+  border-radius: 999px;
+  background: rgb(255 255 255 / 0.9);
+  color: #111;
+  animation: easel-quick-status-pop 220ms var(--ease-spatial);
+}
+@media (prefers-reduced-motion: reduce) {
+  .easel-pe-theme,
+  .easel-pe-theme-check {
+    transition: none;
+    animation: none;
+  }
+}
+@media (max-width: 899px) {
+  .easel-pe-preview {
+    order: -1;
+  }
+}

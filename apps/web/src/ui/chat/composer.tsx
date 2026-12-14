@@ -36,7 +36,7 @@ import {
   useRef,
   useState,
 } from "react";
-import { ActivitiesButton } from "./activities/launcher";
+import { ComposerPlus } from "./activities/launcher";
 import { AgentBadge, AuthorAvatar } from "./bits";
 import { CustomEmoji } from "./body";
 import { type Draft, draftKey, drafts } from "./drafts-storage";
@@ -927,17 +927,12 @@ export const Composer = forwardRef<
               e.target.value = "";
             }}
           />
-          <Tooltip label="Add images">
-            <button
-              type="button"
-              disabled={disabled || attachments.length >= IMAGES_PER_MESSAGE}
-              className="easel-chat-composer-btn"
-              aria-label="Add images"
-              onClick={() => fileInput.current?.click()}
-            >
-              <ImagePlus size={18} />
-            </button>
-          </Tooltip>
+          <ComposerPlus
+            room={room}
+            disabled={disabled}
+            uploadDisabled={attachments.length >= IMAGES_PER_MESSAGE}
+            onUpload={() => fileInput.current?.click()}
+          />
           <textarea
             ref={ref}
             rows={1}
@@ -1045,7 +1040,6 @@ export const Composer = forwardRef<
               {CHAT_BODY_MAX - text.length}
             </span>
           ) : null}
-          <ActivitiesButton room={room} disabled={disabled} />
           <GifPicker
             disabled={disabled}
             onPick={(token) => {

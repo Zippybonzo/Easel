@@ -269,6 +269,8 @@ export const SlidersHorizontal = /* @__PURE__ */ icon(
   ph.SlidersHorizontal_regular,
   "line",
 );
+export const Medal = /* @__PURE__ */ icon("Medal", ph.Medal_regular, "line");
+export const Knight = /* @__PURE__ */ icon("Knight", custom.knight);
 export const Smile = /* @__PURE__ */ icon("Smile", ph.Smiley_regular, "line");
 export const Sticker = /* @__PURE__ */ icon("Sticker", custom.sticker);
 export const SmilePlus = /* @__PURE__ */ icon("SmilePlus", ph.Smiley_regular, "line");

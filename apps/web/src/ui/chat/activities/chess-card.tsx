@@ -8,7 +8,7 @@ import { cn } from "@/lib/cn";
 import { ApiError, apiPost } from "@/lib/fetcher";
 import { Avatar } from "@/ui/avatar";
 import { Button } from "@/ui/button";
-import { Flag, RotateCw } from "@/ui/icons";
+import { Flag, Knight, RotateCw } from "@/ui/icons";
 import { useToast } from "@/ui/toast";
 import { Chess } from "chess.js";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -553,7 +553,7 @@ function inCheck(fen: string): boolean {
 function ChessMark({ large }: { large?: boolean }) {
   return (
     <span aria-hidden className={cn("easel-chess-mark", large && "is-large")}>
-      ♞
+      <Knight size={large ? 20 : 14} />
     </span>
   );
 }

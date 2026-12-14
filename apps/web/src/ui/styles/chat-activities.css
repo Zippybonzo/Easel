@@ -474,3 +474,24 @@
 .easel-chess-yourmove:hover {
   background: var(--hover, rgba(128, 128, 128, 0.12));
 }
+
+/* The composer's "+": turns to an "x" while its menu is open. */
+.easel-chat-plus-icon {
+  transition: transform var(--dur-panel) var(--ease-spatial);
+}
+.easel-chat-plus.is-open {
+  background: var(--bg-hover);
+  color: var(--text-primary);
+}
+.easel-chat-plus.is-open .easel-chat-plus-icon {
+  transform: rotate(135deg);
+}
+.easel-chess-mark.is-plain {
+  background: var(--bg-hover);
+  color: var(--text-secondary);
+}
+@media (prefers-reduced-motion: reduce) {
+  .easel-chat-plus-icon {
+    transition: none;
+  }
+}

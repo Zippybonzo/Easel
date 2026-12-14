@@ -5,6 +5,7 @@ import { apiGet } from "@/lib/fetcher";
 import { useWorkspace } from "@/ui/app/providers";
 import { Avatar } from "@/ui/avatar";
 import { Dialog, DialogBody, DialogContent, DialogHeader } from "@/ui/dialog";
+import { Knight } from "@/ui/icons";
 import { useEffect, useState } from "react";
 import { useChat } from "../store";
 
@@ -71,7 +72,7 @@ export function ChessRankingsDialog({
           ) : board.standings.length === 0 ? (
             <div className="flex flex-col items-center gap-1 py-8 text-center">
               <span className="easel-chess-mark is-large" aria-hidden>
-                ♞
+                <Knight size={20} />
               </span>
               <p className="text-[14px] font-medium">No rated games yet</p>
               <p className="max-w-[300px] text-[13px] text-[var(--text-tertiary)]">
