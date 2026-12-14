@@ -36,6 +36,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { ActivitiesButton } from "./activities/launcher";
 import { AgentBadge, AuthorAvatar } from "./bits";
 import { CustomEmoji } from "./body";
 import { type Draft, draftKey, drafts } from "./drafts-storage";
@@ -1043,6 +1044,7 @@ export const Composer = forwardRef<
               {CHAT_BODY_MAX - text.length}
             </span>
           ) : null}
+          <ActivitiesButton room={room} disabled={disabled} />
           <GifPicker
             disabled={disabled}
             onPick={(token) => {

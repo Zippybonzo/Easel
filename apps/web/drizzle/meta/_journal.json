@@ -316,6 +316,13 @@
       "when": 1795564800000,
       "tag": "0044_existing_workspaces_business",
       "breakpoints": true
+    },
+    {
+      "idx": 46,
+      "version": "6",
+      "when": 1795737600000,
+      "tag": "0046_chess",
+      "breakpoints": true
     }
   ]
 }

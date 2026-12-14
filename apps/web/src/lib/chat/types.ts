@@ -3,6 +3,8 @@
  * See docs/chat.md for the model.
  */
 
+import type { ChessGame } from "../chess/types";
+
 export type ChatRoomKind = "channel" | "group" | "dm";
 export type ChatVisibility = "public" | "private";
 export type ChatPostPolicy = "everyone" | "admins";
@@ -129,7 +131,9 @@ export type ChatRoomEvent =
       activity?: string;
     }
   | { t: "typing"; userId: string }
-  | { t: "peers"; users: string[] };
+  | { t: "peers"; users: string[] }
+  /** An activity changed (a chess game moved, was accepted, ended): its card redraws. */
+  | { t: "chess"; game: ChessGame; people: Record<string, ChatPerson> };
 
 export type ChatHubEvent =
   | {

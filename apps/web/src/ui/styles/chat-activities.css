@@ -1,0 +1,426 @@
+/*
+ * Activities in chat: the chess card, board and rankings (src/ui/chat/activities). Colours come
+ * from the same tokens as the rest of the app, so the card follows light, dark and AMOLED; the
+ * board's two square colours are the one fixed palette, tuned to sit well on each of them.
+ */
+
+.easel-chess-card {
+  --sq-light: #ecebd2;
+  --sq-dark: #6f9a6b;
+  --sq-light-last: #f5f27f;
+  --sq-dark-last: #c8d44a;
+  width: min(100%, 392px);
+  margin-top: 4px;
+  padding: 12px;
+  border-radius: 12px;
+  background: var(--bg-secondary);
+  box-shadow: inset 0 0 0 1px var(--border);
+  container-type: inline-size;
+  user-select: none;
+  -webkit-user-select: none;
+}
+:root[data-theme="dark"] .easel-chess-card,
+:root[data-theme="amoled"] .easel-chess-card {
+  --sq-light: #d9d8c0;
+  --sq-dark: #5b8259;
+  --sq-light-last: #d8d36a;
+  --sq-dark-last: #a9b53f;
+}
+.easel-chess-card.is-quiet {
+  container-type: normal;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  width: fit-content;
+  max-width: 100%;
+  background: transparent;
+}
+.easel-chess-card.is-challenge {
+  width: min(100%, 460px);
+}
+.easel-chess-card.is-loading {
+  min-height: 120px;
+}
+.easel-chess-skeleton {
+  height: 96px;
+  border-radius: 8px;
+  background: var(--bg-hover);
+  animation: easel-chess-pulse 1.2s var(--ease-out) infinite alternate;
+}
+@keyframes easel-chess-pulse {
+  to {
+    opacity: 0.45;
+  }
+}
+
+.easel-chess-mark {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 6px;
+  background: var(--accent-bg);
+  color: var(--accent-text);
+  font-size: 15px;
+  line-height: 1;
+  font-family: "Noto Sans Symbols 2", "Segoe UI Symbol", "Apple Symbols", system-ui, sans-serif;
+  flex-shrink: 0;
+}
+.easel-chess-mark.is-large {
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  font-size: 22px;
+}
+
+.easel-chess-pill {
+  display: inline-flex;
+  align-items: center;
+  height: 18px;
+  padding: 0 7px;
+  border-radius: 9px;
+  background: var(--bg-hover);
+  color: var(--text-secondary);
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: 0.01em;
+}
+.easel-chess-pill.is-win {
+  background: color-mix(in srgb, var(--success, #2f9e60) 18%, transparent);
+  color: var(--success, #2f9e60);
+}
+.easel-chess-pill.is-live {
+  background: color-mix(in srgb, var(--danger-text) 14%, transparent);
+  color: var(--danger-text);
+}
+
+.easel-chess-player {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 28px;
+  padding: 0 2px;
+}
+.easel-chess-turn {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--accent-fill, var(--accent-text));
+  animation: easel-chess-breathe 1.6s ease-in-out infinite;
+}
+@keyframes easel-chess-breathe {
+  50% {
+    opacity: 0.35;
+    transform: scale(0.8);
+  }
+}
+.easel-chess-swatch {
+  width: 12px;
+  height: 12px;
+  border-radius: 3px;
+  box-shadow: inset 0 0 0 1px var(--border-strong, rgba(128, 128, 128, 0.5));
+}
+.easel-chess-swatch.is-white {
+  background: #f6f6f3;
+}
+.easel-chess-swatch.is-black {
+  background: #262522;
+}
+
+/* The board. Everything inside is sized from the board's own width. */
+.easel-chess-wrap {
+  container-type: inline-size;
+}
+.easel-chess-board {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(8, minmax(0, 1fr));
+  grid-template-rows: repeat(8, minmax(0, 1fr));
+  aspect-ratio: 1;
+  width: 100%;
+  overflow: hidden;
+  border-radius: 6px;
+  user-select: none;
+  -webkit-user-select: none;
+  touch-action: manipulation;
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.18);
+}
+.easel-chess-board.is-dragging {
+  cursor: grabbing;
+  touch-action: none;
+}
+.easel-chess-sq {
+  position: relative;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 0;
+}
+.easel-chess-sq.is-light {
+  background: var(--sq-light);
+}
+.easel-chess-sq.is-dark {
+  background: var(--sq-dark);
+}
+.easel-chess-sq.is-last.is-light {
+  background: var(--sq-light-last);
+}
+.easel-chess-sq.is-last.is-dark {
+  background: var(--sq-dark-last);
+}
+.easel-chess-sq.is-selected {
+  box-shadow: inset 0 0 0 100cqw rgba(60, 130, 230, 0.38);
+}
+.easel-chess-sq.is-check {
+  background: radial-gradient(
+      circle,
+      rgba(235, 60, 60, 0.95) 0%,
+      rgba(235, 60, 60, 0.55) 45%,
+      transparent 75%
+    ), var(--sq-light);
+}
+.easel-chess-sq.is-check.is-dark {
+  background: radial-gradient(
+      circle,
+      rgba(235, 60, 60, 0.95) 0%,
+      rgba(235, 60, 60, 0.55) 45%,
+      transparent 75%
+    ), var(--sq-dark);
+}
+.easel-chess-board.is-live .easel-chess-sq.is-movable {
+  cursor: grab;
+}
+.easel-chess-coord {
+  position: absolute;
+  font-size: 2.6cqw;
+  font-weight: 600;
+  line-height: 1;
+  pointer-events: none;
+  opacity: 0.75;
+}
+.easel-chess-coord.is-rank {
+  top: 3%;
+  left: 5%;
+}
+.easel-chess-coord.is-file {
+  bottom: 3%;
+  right: 5%;
+}
+.easel-chess-sq.is-light .easel-chess-coord {
+  color: var(--sq-dark);
+}
+.easel-chess-sq.is-dark .easel-chess-coord {
+  color: var(--sq-light);
+}
+.easel-chess-dot {
+  position: absolute;
+  width: 32%;
+  height: 32%;
+  border-radius: 50%;
+  background: rgba(20, 60, 30, 0.32);
+  pointer-events: none;
+}
+.easel-chess-sq.is-capture::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 0.9cqw rgba(20, 60, 30, 0.38);
+  pointer-events: none;
+}
+
+.easel-chess-piece {
+  display: block;
+  font-family: "Noto Sans Symbols 2", "Segoe UI Symbol", "Apple Symbols", "DejaVu Sans", system-ui,
+    sans-serif;
+  font-size: 10.4cqw;
+  line-height: 1;
+  pointer-events: none;
+  -webkit-text-stroke: 0.3cqw var(--stroke, #1d1d1b);
+  paint-order: stroke fill;
+}
+.easel-chess-piece.is-white {
+  color: #fdfdfb;
+  --stroke: #2a2926;
+  filter: drop-shadow(0 0.3cqw 0.3cqw rgba(0, 0, 0, 0.35));
+}
+.easel-chess-piece.is-black {
+  color: #2b2a27;
+  --stroke: #0d0d0c;
+  filter: drop-shadow(0 0.3cqw 0.3cqw rgba(0, 0, 0, 0.35));
+}
+.easel-chess-piece.is-sliding {
+  animation: easel-chess-slide 170ms var(--ease-out) both;
+  position: relative;
+  z-index: 2;
+}
+@keyframes easel-chess-slide {
+  from {
+    transform: translate(var(--dx, 0), var(--dy, 0));
+  }
+  to {
+    transform: none;
+  }
+}
+.easel-chess-ghost {
+  position: fixed;
+  z-index: 60;
+  transform: translate(-50%, -55%) scale(1.12);
+  filter: drop-shadow(0 6px 8px rgba(0, 0, 0, 0.4));
+}
+.easel-chess-piece.is-static {
+  font-size: 34px;
+  -webkit-text-stroke-width: 1.2px;
+}
+
+.easel-chess-promote {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(0, 0, 0, 0.35);
+  animation: easel-chess-fade 120ms var(--ease-out) both;
+}
+.easel-chess-promote-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--bg-primary);
+  box-shadow: var(--shadow-popover, 0 8px 24px rgba(0, 0, 0, 0.25));
+}
+.easel-chess-promote-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 52px;
+  height: 52px;
+  border-radius: 8px;
+  background: var(--sq-light);
+  transition: transform var(--dur-hover) var(--ease-out);
+}
+.easel-chess-promote-btn:nth-child(even) {
+  background: var(--sq-dark);
+}
+.easel-chess-promote-btn:hover {
+  transform: scale(1.06);
+}
+@keyframes easel-chess-fade {
+  from {
+    opacity: 0;
+  }
+}
+
+.easel-chess-status {
+  margin-top: 8px;
+  font-size: 13px;
+  color: var(--text-secondary);
+}
+.easel-chess-status.is-mine {
+  color: var(--accent-text);
+  font-weight: 600;
+}
+.easel-chess-status.is-done {
+  color: var(--text-primary);
+  font-weight: 600;
+}
+.easel-chess-moves {
+  display: flex;
+  gap: 10px;
+  margin-top: 6px;
+  padding-bottom: 2px;
+  overflow-x: auto;
+  white-space: nowrap;
+  font-size: 12px;
+  color: var(--text-secondary);
+  font-variant-numeric: tabular-nums;
+  scrollbar-width: thin;
+}
+.easel-chess-move {
+  flex-shrink: 0;
+}
+
+.easel-chess-segment {
+  display: inline-flex;
+  padding: 2px;
+  border-radius: 8px;
+  background: var(--bg-hover);
+}
+.easel-chess-segment button {
+  flex: 1;
+  height: 28px;
+  padding: 0 14px;
+  border-radius: 6px;
+  font-size: 13px;
+  color: var(--text-secondary);
+  transition: background-color var(--dur-hover) var(--ease-out), color var(--dur-hover)
+    var(--ease-out);
+}
+.easel-chess-segment button.is-on {
+  background: var(--bg-primary);
+  color: var(--text-primary);
+  font-weight: 500;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.12), inset 0 0 0 1px var(--border);
+}
+
+.easel-chess-activity {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  gap: 10px;
+  padding: 8px;
+  border-radius: 8px;
+  text-align: left;
+  transition: background-color var(--dur-hover) var(--ease-out);
+}
+.easel-chess-activity:hover {
+  background: var(--bg-hover);
+}
+.easel-chess-activity.is-compact {
+  padding: 6px 8px;
+}
+
+.easel-chess-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13.5px;
+}
+.easel-chess-table th {
+  padding: 4px 8px;
+  font-size: 11.5px;
+  font-weight: 500;
+  color: var(--text-tertiary);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+.easel-chess-table td {
+  padding: 7px 8px;
+  border-top: 1px solid var(--border);
+}
+.easel-chess-table tr.is-me td {
+  background: var(--accent-bg);
+}
+.easel-chess-table tr.is-me td:first-child {
+  border-top-left-radius: 8px;
+  border-bottom-left-radius: 8px;
+}
+.easel-chess-table tr.is-me td:last-child {
+  border-top-right-radius: 8px;
+  border-bottom-right-radius: 8px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .easel-chess-piece.is-sliding,
+  .easel-chess-turn,
+  .easel-chess-skeleton,
+  .easel-chess-promote {
+    animation: none;
+  }
+}
