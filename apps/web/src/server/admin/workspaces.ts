@@ -208,7 +208,15 @@ export async function getAdminWorkspace(id: string) {
     "SELECT id, requested_by FROM workspace_requests WHERE workspace_id = ? LIMIT 1",
     [id],
   );
-  return { workspace: ws, quotas, usage: usage.reverse(), members, live, request: pendingRequest };
+  return {
+    workspace: ws,
+    quotas,
+    quotasCustom: !!quotaRow?.custom,
+    usage: usage.reverse(),
+    members,
+    live,
+    request: pendingRequest,
+  };
 }
 
 export async function updateQuotas(
@@ -225,13 +233,14 @@ export async function updateQuotas(
       .values({
         workspaceId: id,
         ...quotas,
+        custom: 1,
         updatedBy: actor.user.id,
         createdAt: now,
         updatedAt: now,
       })
       .onConflictDoUpdate({
         target: workspaceQuotas.workspaceId,
-        set: { ...quotas, updatedBy: actor.user.id, updatedAt: now },
+        set: { ...quotas, custom: 1, updatedBy: actor.user.id, updatedAt: now },
       }),
     auditEntry(actor, {
       action: "workspace.quotas",

@@ -155,7 +155,7 @@ function seedWorkspaceSync(
     )
     .run();
   void env.DB.prepare(
-    "INSERT INTO workspace_quotas (workspace_id, storage_bytes, per_file_bytes, max_pages, max_members, max_guests, guest_invites_per_day, exports_per_day, api_tokens_per_user, created_at, updated_at) VALUES (?, ?, ?, 100000, 1000, 200, 50, 5, 10, ?, ?)",
+    "INSERT INTO workspace_quotas (workspace_id, storage_bytes, per_file_bytes, max_pages, max_members, max_guests, guest_invites_per_day, exports_per_day, api_tokens_per_user, custom, created_at, updated_at) VALUES (?, ?, ?, 100000, 1000, 200, 50, 5, 10, 1, ?, ?)",
   )
     .bind(id, 10 * 1024 ** 3, 1024 ** 3, NOW, NOW)
     .run();

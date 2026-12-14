@@ -82,6 +82,8 @@ export const workspaceQuotas = sqliteTable("workspace_quotas", {
   guestInvitesPerDay: integer("guest_invites_per_day").notNull(),
   exportsPerDay: integer("exports_per_day").notNull(),
   apiTokensPerUser: integer("api_tokens_per_user").notNull(),
+  /** 1 when an operator set these by hand: they win over the plan's limits until a plan is applied. */
+  custom: integer("custom", { mode: "number" }).notNull().default(0),
   updatedBy: text("updated_by"),
   ...timestamps,
 });

@@ -69,6 +69,8 @@ export const workspace = sqliteTable(
     deletedAt: text("deleted_at"),
     purgeAfter: text("purge_after"),
     isDefault: bool("is_default").notNull().default(0),
+    /** The plan this workspace is on; see `plans`. */
+    planId: text("plan_id").notNull().default("free"),
     discordWebhookUrl: text("discord_webhook_url"),
     lastSyncAt: text("last_sync_at"),
     createdBy: text("created_by"),

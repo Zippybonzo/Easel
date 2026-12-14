@@ -2,12 +2,14 @@ import { listAudit } from "@/server/admin/audit";
 import { adminOrNotFound } from "@/server/admin/guard";
 import { getAdminWorkspace } from "@/server/admin/workspaces";
 import { adminWorkspaceAi } from "@/server/ai/admin";
+import { listPlans } from "@/server/plans";
 import { WorkspaceAiControls } from "@/ui/admin/ai/workspace-ai-controls";
 import { AuditTable } from "@/ui/admin/audit-table";
 import {
   Badge,
   PageHeader,
   Section,
+  SectionNote,
   Sparkline,
   Stat,
   When,
@@ -15,6 +17,7 @@ import {
   formatNumber,
   userLabel,
 } from "@/ui/admin/common";
+import { WorkspacePlanControls } from "@/ui/admin/plans";
 import { AdminChrome } from "@/ui/admin/shell";
 import { Table, Td, Th, Tr, linkClass, outlineLinkClass, smallLinkClass } from "@/ui/admin/table";
 import { WorkspaceControls } from "@/ui/admin/workspace-controls";
@@ -27,10 +30,11 @@ export const metadata = { title: "Workspace" };
 export default async function WorkspaceDetailPage({ params }: { params: Promise<{ id: string }> }) {
   await adminOrNotFound();
   const { id } = await params;
-  const [detail, audit, ai] = await Promise.all([
+  const [detail, audit, ai, planList] = await Promise.all([
     getAdminWorkspace(id),
     listAudit({ workspaceId: id, limit: 10 }),
     adminWorkspaceAi(id),
+    listPlans(),
   ]);
   const { workspace: ws, usage, quotas, members, live } = detail;
   const latest = usage[usage.length - 1];
@@ -201,6 +205,20 @@ export default async function WorkspaceDetailPage({ params }: { params: Promise<
         ) : (
           <p className="text-[13px] text-[var(--text-secondary)]">No active members.</p>
         )}
+      </Section>
+
+      <Section title="Plan">
+        <SectionNote>
+          Limits and features follow the plan. Editing the limits below makes them custom to this
+          workspace.
+        </SectionNote>
+        <WorkspacePlanControls
+          key={`${ws.planId}:${detail.quotasCustom}`}
+          workspaceId={ws.id}
+          planId={ws.planId}
+          custom={detail.quotasCustom}
+          plans={planList}
+        />
       </Section>
 
       <WorkspaceAiControls workspaceId={ws.id} initial={ai} />

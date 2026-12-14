@@ -11,6 +11,7 @@ import {
   Mail,
   ScrollText,
   ShieldCheck,
+  Sparkles,
   Users,
 } from "@/ui/icons";
 import Link from "next/link";
@@ -27,6 +28,7 @@ const ITEMS = [
   { href: "/admin/requests", label: "Requests", icon: Inbox, badge: "requests" as const },
   { href: "/admin/mail", label: "Mail", icon: Mail, badge: "mail" as const },
   { href: "/admin/workspaces", label: "Workspaces", icon: Building2 },
+  { href: "/admin/plans", label: "Plans", icon: Sparkles },
   { href: "/admin/users", label: "Users", icon: Users },
   { href: "/admin/admins", label: "Admins", icon: ShieldCheck },
   { href: "/admin/ai", label: "AI", icon: AiIcon },

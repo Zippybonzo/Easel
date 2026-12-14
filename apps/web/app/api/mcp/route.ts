@@ -2,6 +2,7 @@ import { badRequest, rateLimited } from "@/lib/errors";
 import { handleMcpMessage } from "@/server/ai/api/mcp-server";
 import { requireAi } from "@/server/ai/config";
 import { checkOrigin, errorResponse } from "@/server/api/handler";
+import { requireFeature } from "@/server/plans";
 import { rateLimit } from "@/server/rate-limit";
 import { requireWorkspaceContext } from "@/server/tenancy/context";
 
@@ -35,6 +36,7 @@ export async function POST(request: Request): Promise<Response> {
       return res;
     }
     if (ctx.user.inspect) throw badRequest("Inspect mode is read-only");
+    await requireFeature(ctx.workspace, "api_access");
     const ai = await requireAi(ctx, "api");
 
     const limit = await rateLimit(`mcp:${ctx.user.id}`, 240, 60);

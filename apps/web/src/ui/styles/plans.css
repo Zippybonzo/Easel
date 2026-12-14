@@ -1,0 +1,115 @@
+/* Plans and upgrade UI: plan cards, usage meters, the upgrade dialog's hero. */
+
+@keyframes easel-plan-rise {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes easel-meter-grow {
+  from {
+    transform: scaleX(0);
+  }
+  to {
+    transform: scaleX(1);
+  }
+}
+
+.easel-plan-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: 12px;
+  padding-top: 6px;
+}
+
+.easel-plan-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 16px;
+  border-radius: var(--radius-lg);
+  background: var(--bg-primary);
+  box-shadow: var(--shadow-card);
+  animation: easel-plan-rise 320ms var(--ease-out) backwards;
+  animation-delay: calc(var(--i, 0) * 45ms);
+  transition: transform 180ms var(--ease-out), box-shadow 180ms var(--ease-out);
+}
+@media (hover: hover) {
+  .easel-plan-card:hover {
+    transform: translateY(-2px);
+    box-shadow: var(--shadow-card-hover);
+  }
+}
+.easel-plan-card[data-current="true"] {
+  box-shadow: var(--accent) 0 0 0 1.5px, var(--shadow-card);
+}
+.easel-plan-card[data-featured="true"]::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  background: linear-gradient(160deg, var(--accent-bg) 0%, transparent 55%);
+}
+.easel-plan-card > * {
+  position: relative;
+}
+
+.easel-plan-price {
+  font-size: 28px;
+  font-weight: 650;
+  line-height: 32px;
+  letter-spacing: -0.03em;
+  font-variant-numeric: tabular-nums;
+}
+
+.easel-plan-feature {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  font-size: 13px;
+  line-height: 18px;
+}
+.easel-plan-feature[data-on="false"] {
+  color: var(--text-tertiary);
+}
+
+.easel-meter {
+  height: 6px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: var(--bg-hover);
+}
+.easel-meter > span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--accent);
+  transform-origin: left;
+  animation: easel-meter-grow 600ms var(--ease-out) backwards;
+  transition: background-color 200ms var(--ease-out);
+}
+.easel-meter[data-level="warn"] > span {
+  background: var(--color-text-orange);
+}
+.easel-meter[data-level="full"] > span {
+  background: var(--danger-fill);
+}
+
+.easel-upgrade-hero {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  margin-bottom: 12px;
+  border-radius: 12px;
+  color: var(--accent-text);
+  background: linear-gradient(145deg, var(--accent-bg-hover), var(--accent-bg));
+  box-shadow: inset 0 0 0 1px var(--accent-ring);
+}

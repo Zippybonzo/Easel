@@ -204,6 +204,7 @@ export async function approveRequest(
         .values({
           workspaceId,
           ...quotas,
+          custom: override.quotas ? 1 : 0,
           updatedBy: actor?.user.id ?? null,
           createdAt: now,
           updatedAt: now,

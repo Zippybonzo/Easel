@@ -9,6 +9,7 @@ import {
 } from "@/server/bases/automations/store";
 import { requireBase } from "@/server/bases/registry";
 import { readBody } from "@/server/bases/zod";
+import { requireFeature } from "@/server/plans";
 
 export const GET = route(async (_request, { params }) => {
   const { baseId } = await params;
@@ -25,6 +26,7 @@ export const GET = route(async (_request, { params }) => {
 export const POST = route(async (request, { params }) => {
   const { baseId } = await params;
   const open = await requireBase(baseId, "manage");
+  await requireFeature(open.base.workspaceId, "automations");
   const input = await readBody(request, zAutomationInput);
   const id = await createAutomation(open, input, open.userId!);
   return json(

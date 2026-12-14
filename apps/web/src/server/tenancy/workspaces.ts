@@ -5,6 +5,8 @@ import { localCached, localDelete, localDeletePrefix } from "../cache/local";
 import { env } from "../cf";
 import { all, db, first } from "../db/client";
 import { type WorkspaceSettings, workspace, workspaceMembers, workspaceQuotas } from "../db/schema";
+import { getWorkspacePlan } from "../plans";
+import { tenancyEnabled } from "./flags";
 
 export type WorkspaceRecord = typeof workspace.$inferSelect;
 export type MembershipRecord = typeof workspaceMembers.$inferSelect;
@@ -25,7 +27,7 @@ export const defaultSettings = (): WorkspaceSettings => ({
 
 export const defaultQuotas = (): Omit<
   QuotaRecord,
-  "workspaceId" | "updatedBy" | "createdAt" | "updatedAt"
+  "workspaceId" | "updatedBy" | "createdAt" | "updatedAt" | "custom"
 > => ({
   storageBytes: 10 * 1024 ** 3,
   perFileBytes: 100 * 1024 ** 2,
@@ -77,14 +79,20 @@ export function getQuotas(workspaceId: string): Promise<QuotaRecord> {
     const row = await db().query.workspaceQuotas.findFirst({
       where: eq(workspaceQuotas.workspaceId, workspaceId),
     });
-    if (row) return row;
+    // Limits an operator set by hand win; otherwise the workspace's plan sets them.
+    if (row?.custom) return row;
     const now = nowIso();
+    // Without multi-tenancy there is one workspace and nothing to sell: plans don't apply.
+    const limits = tenancyEnabled()
+      ? (await getWorkspacePlan(workspaceId)).quotas
+      : defaultQuotas();
     return {
       workspaceId,
-      ...defaultQuotas(),
-      updatedBy: null,
-      createdAt: now,
-      updatedAt: now,
+      ...limits,
+      custom: 0,
+      updatedBy: row?.updatedBy ?? null,
+      createdAt: row?.createdAt ?? now,
+      updatedAt: row?.updatedAt ?? now,
     };
   });
 }
@@ -193,6 +201,7 @@ export async function ensureDefaultWorkspace(): Promise<WorkspaceRecord | null> 
         discordGuildId: guildId,
         status: "active",
         isDefault: 1,
+        planId: "enterprise",
         createdAt: now,
         updatedAt: now,
       })
@@ -204,6 +213,7 @@ export async function ensureDefaultWorkspace(): Promise<WorkspaceRecord | null> 
         ...defaultQuotas(),
         maxMembers: 1000,
         maxGuests: 200,
+        custom: 1,
         createdAt: now,
         updatedAt: now,
       })
