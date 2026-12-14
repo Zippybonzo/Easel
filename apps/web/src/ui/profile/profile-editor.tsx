@@ -20,10 +20,9 @@ import {
 import { uploadFile } from "@/lib/upload";
 import { useWorkspace } from "@/ui/app/providers";
 import { SettingsRow, SettingsSection, SettingsSkeleton } from "@/ui/app/settings/primitives";
-import { Avatar } from "@/ui/avatar";
 import { Button } from "@/ui/button";
 import { useOptionalChat } from "@/ui/chat/store";
-import { Check, ImagePlus, RotateCcw, SmilePlus, Trash2 } from "@/ui/icons";
+import { Check, ImagePlus, RotateCcw, Shuffle, SmilePlus } from "@/ui/icons";
 import { Input, Textarea } from "@/ui/inputs";
 import { useToast } from "@/ui/toast";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -44,6 +43,8 @@ const fieldsOf = (l: ProfileLayer): Fields => ({
 
 const sameFields = (a: Fields, b: Fields) =>
   a.bio === b.bio && a.pronouns === b.pronouns && a.accent === b.accent && a.accent2 === b.accent2;
+
+const PRONOUN_SUGGESTIONS = ["she/her", "he/him", "they/them"];
 
 const mediaSrc = (fileId: string) => `/api/profile-media/${fileId}`;
 
@@ -240,76 +241,13 @@ export function ProfileSettings() {
             : "Your starting point in every workspace. A workspace can override any of it."}
         </p>
 
-        <SettingsSection title="Status">
-          <SettingsRow
-            label={
-              myStatus && (myStatus.emoji || myStatus.text) ? (
-                <StatusLine status={myStatus} />
-              ) : (
-                "No status"
-              )
-            }
-            description="Shows beside your name in member lists, in every workspace."
-            control={
-              <Button variant="outline" size="sm" onClick={openStatusDialog}>
-                <SmilePlus size={14} /> {myStatus ? "Edit status" : "Set a status"}
-              </Button>
-            }
-          />
-        </SettingsSection>
-
-        <SettingsSection
-          title="Picture and banner"
-          description={
-            inWorkspace
-              ? "GIFs and animated WebP keep moving. They’re stored in this workspace and count toward its storage."
-              : undefined
-          }
-        >
-          {inWorkspace ? (
-            <>
-              <MediaRow
-                label="Profile picture"
-                hint={
-                  data.fromDiscord
-                    ? "Your Discord picture is used until you set one here."
-                    : "Your usual picture is used until you set one here."
-                }
-                fileId={layer.avatarFileId}
-                busy={busy === "avatar"}
-                onPick={(f) => void upload("avatar", f)}
-                onRemove={() => void removeMedia("avatar")}
-                preview={
-                  <Avatar
-                    key={layer.avatarFileId ?? "none"}
-                    name={data.card.name}
-                    src={layer.avatarFileId ? mediaSrc(layer.avatarFileId) : data.card.avatarUrl}
-                    userId={data.card.id}
-                    size={56}
-                  />
-                }
-              />
-              <MediaRow
-                label="Banner"
-                hint="Wide pictures work best. It sits across the top of your profile card."
-                fileId={layer.bannerFileId}
-                busy={busy === "banner"}
-                onPick={(f) => void upload("banner", f)}
-                onRemove={() => void removeMedia("banner")}
-                wide
-                preview={
-                  <span
-                    className="easel-pe-media"
-                    style={{
-                      backgroundImage: layer.bannerFileId
-                        ? `url(${mediaSrc(layer.bannerFileId)})`
-                        : undefined,
-                    }}
-                  />
-                }
-              />
-            </>
-          ) : (
+        {inWorkspace ? (
+          <p className="mb-3 max-w-[460px] text-[13px] text-[var(--text-secondary)]">
+            Change the banner or your picture right on the card, or drop an image on the banner.
+            They’re stored in this workspace and count toward its storage.
+          </p>
+        ) : (
+          <SettingsSection title="Picture and banner">
             <SettingsRow
               label="Set per workspace"
               description="Pictures and banners are stored in a workspace, so you add them from that workspace’s tab."
@@ -319,8 +257,8 @@ export function ProfileSettings() {
                 </Button>
               }
             />
-          )}
-        </SettingsSection>
+          </SettingsSection>
+        )}
 
         <SettingsSection title="About">
           <div className="flex flex-col gap-3 py-3" data-settings-row>
@@ -335,6 +273,18 @@ export function ProfileSettings() {
                 onChange={(e) => setDraft({ ...draft, pronouns: e.target.value })}
                 className="max-w-[260px]"
               />
+              <span className="flex flex-wrap gap-1.5">
+                {PRONOUN_SUGGESTIONS.map((p) => (
+                  <button
+                    key={p}
+                    type="button"
+                    className="easel-status-chip"
+                    onClick={() => setDraft({ ...draft, pronouns: p })}
+                  >
+                    {p}
+                  </button>
+                ))}
+              </span>
             </label>
             <label className="flex flex-col gap-1">
               <span className="flex items-baseline justify-between text-[13px] font-medium">
@@ -362,7 +312,7 @@ export function ProfileSettings() {
           description="Tint your profile card, picture ring and badges. Easel keeps text readable whatever you pick."
         >
           <div className="flex flex-col gap-3 py-3" data-settings-row>
-            <div className="easel-swatches">
+            <div className="easel-pe-themes">
               {PROFILE_THEMES.map((t) => {
                 const active = themeId === t.id;
                 return (
@@ -370,7 +320,7 @@ export function ProfileSettings() {
                     key={t.id}
                     type="button"
                     aria-pressed={active}
-                    className={cn("easel-swatch", active && "is-active")}
+                    className={cn("easel-pe-theme", active && "is-active")}
                     style={{
                       background: `linear-gradient(135deg, ${t.accent}, ${t.accent2})`,
                       color: readableOn(t.accent),
@@ -378,7 +328,7 @@ export function ProfileSettings() {
                     onClick={() => setDraft({ ...draft, accent: t.accent, accent2: t.accent2 })}
                   >
                     {active ? (
-                      <span className="easel-swatch-check">
+                      <span className="easel-pe-theme-check">
                         <Check size={11} />
                       </span>
                     ) : null}
@@ -401,6 +351,17 @@ export function ProfileSettings() {
                 disabled={!draft.accent}
                 onChange={(accent2) => setDraft({ ...draft, accent2 })}
               />
+              <Button
+                variant="subtle"
+                size="sm"
+                onClick={() => {
+                  const pick = PROFILE_THEMES.filter((t) => t.id !== themeId);
+                  const t = pick[Math.floor(Math.random() * pick.length)]!;
+                  setDraft({ ...draft, accent: t.accent, accent2: t.accent2 });
+                }}
+              >
+                <Shuffle size={13} /> Surprise me
+              </Button>
               {draft.accent ? (
                 <Button
                   variant="subtle"
@@ -438,63 +399,27 @@ export function ProfileSettings() {
           Preview
         </div>
         <div className="easel-pe-preview-card">
-          <ProfileCardView card={preview} known={{ ...preview }} online self onEdit={undefined} />
+          <ProfileCardView
+            card={preview}
+            known={{ ...preview }}
+            online
+            self
+            onEdit={undefined}
+            media={
+              inWorkspace
+                ? {
+                    onPick: (kind, file) => void upload(kind, file),
+                    onRemove: (kind) => void removeMedia(kind),
+                    busy,
+                    hasBanner: !!layer.bannerFileId,
+                    hasAvatar: !!layer.avatarFileId,
+                    accept: PROFILE_IMAGE_TYPES.join(","),
+                  }
+                : undefined
+            }
+          />
         </div>
       </aside>
-    </div>
-  );
-}
-
-function MediaRow({
-  label,
-  hint,
-  fileId,
-  busy,
-  onPick,
-  onRemove,
-  preview,
-  wide,
-}: {
-  label: string;
-  hint: string;
-  fileId: string | null;
-  busy: boolean;
-  onPick: (file: File) => void;
-  onRemove: () => void;
-  preview: React.ReactNode;
-  wide?: boolean;
-}) {
-  const input = useRef<HTMLInputElement>(null);
-  return (
-    <div className={cn("flex gap-3 py-3", wide ? "flex-col" : "items-center")} data-settings-row>
-      <div className={cn(wide && "w-full")}>{preview}</div>
-      <div className="flex min-w-0 flex-1 flex-col gap-1.5">
-        <div>
-          <div className="text-[14px] font-medium">{label}</div>
-          <div className="text-[12px] text-[var(--text-secondary)]">{hint}</div>
-        </div>
-        <div className="flex gap-2">
-          <Button variant="outline" size="sm" loading={busy} onClick={() => input.current?.click()}>
-            <ImagePlus size={14} /> {fileId ? "Change" : "Upload"}
-          </Button>
-          {fileId ? (
-            <Button variant="subtle" size="sm" disabled={busy} onClick={onRemove}>
-              <Trash2 size={14} /> Remove
-            </Button>
-          ) : null}
-        </div>
-        <input
-          ref={input}
-          type="file"
-          accept={PROFILE_IMAGE_TYPES.join(",")}
-          className="hidden"
-          onChange={(e) => {
-            const file = e.target.files?.[0];
-            e.target.value = "";
-            if (file) onPick(file);
-          }}
-        />
-      </div>
     </div>
   );
 }

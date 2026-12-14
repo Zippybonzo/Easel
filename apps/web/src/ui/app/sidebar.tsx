@@ -10,6 +10,7 @@ import { CountPill, RoomIcon } from "@/ui/chat/bits";
 import { openChatDialog } from "@/ui/chat/dialog-host";
 import { sortRooms, useOptionalChat } from "@/ui/chat/store";
 import { useMailUnread } from "@/ui/mail/unread";
+import { QuickStatus } from "@/ui/profile/quick-status";
 
 import { SidebarViewItem } from "@/database/ui/sidebar-view-item";
 import { cn } from "@/lib/cn";
@@ -1810,6 +1811,7 @@ export const Sidebar = memo(function Sidebar({
                           <AccountMenu mobile={mobile} side="top" />
                         </div>
                       </WorkspaceContextMenu>
+                      {guest ? null : <QuickStatus />}
                       {moreButton}
                     </div>
                   </div>

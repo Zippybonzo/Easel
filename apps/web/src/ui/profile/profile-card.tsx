@@ -9,10 +9,10 @@ import { usePresence, useWorkspace } from "@/ui/app/providers";
 import { Avatar } from "@/ui/avatar";
 import { Button } from "@/ui/button";
 import { useOptionalChat } from "@/ui/chat/store";
-import { MessageSquare, Pencil, SmilePlus } from "@/ui/icons";
+import { ImagePlus, MessageSquare, Pencil, SmilePlus, Trash2 } from "@/ui/icons";
 import { Popover, PopoverContent, PopoverTrigger } from "@/ui/popover";
 import { useRouter } from "next/navigation";
-import { type ReactNode, useEffect, useMemo, useState } from "react";
+import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { PRESENCE_LABEL, StatusLine, presenceTone, useLiveStatus } from "./bits";
 import { openStatusDialog } from "./status-dialog";
 
@@ -41,6 +41,16 @@ type Known = {
   accent2?: string | null;
 };
 
+/** Editing the pictures right on the card (the profile editor's preview). */
+export type CardMedia = {
+  onPick: (kind: "avatar" | "banner", file: File) => void;
+  onRemove: (kind: "avatar" | "banner") => void;
+  busy: "avatar" | "banner" | null;
+  hasBanner: boolean;
+  hasAvatar: boolean;
+  accept: string;
+};
+
 /** The card itself: banner, picture, who they are, and what they're up to. */
 export function ProfileCardView({
   card,
@@ -50,6 +60,7 @@ export function ProfileCardView({
   self,
   onMessage,
   onEdit,
+  media,
 }: {
   /** The full profile once it has loaded. */
   card: ProfileCard | null;
@@ -60,7 +71,11 @@ export function ProfileCardView({
   self?: boolean;
   onMessage?: () => void;
   onEdit?: () => void;
+  media?: CardMedia;
 }) {
+  const bannerInput = useRef<HTMLInputElement>(null);
+  const avatarInput = useRef<HTMLInputElement>(null);
+  const [dragging, setDragging] = useState(false);
   const shown = card ?? {
     ...known,
     username: "",
@@ -89,7 +104,30 @@ export function ProfileCardView({
 
   return (
     <div className={cn("easel-pc", shown.accent && "has-accent")} style={style}>
-      <div className="easel-pc-banner" style={{ background: gradient }}>
+      <div
+        className={cn("easel-pc-banner", media && "is-editable", dragging && "is-dragging")}
+        style={{ background: gradient }}
+        onDragOver={
+          media
+            ? (e) => {
+                if (!e.dataTransfer.types.includes("Files")) return;
+                e.preventDefault();
+                setDragging(true);
+              }
+            : undefined
+        }
+        onDragLeave={media ? () => setDragging(false) : undefined}
+        onDrop={
+          media
+            ? (e) => {
+                e.preventDefault();
+                setDragging(false);
+                const file = e.dataTransfer.files[0];
+                if (file) media.onPick("banner", file);
+              }
+            : undefined
+        }
+      >
         {shown.bannerUrl ? (
           <img
             src={shown.bannerUrl}
@@ -99,11 +137,74 @@ export function ProfileCardView({
             onLoad={() => setBannerReady(true)}
           />
         ) : null}
+        {media ? (
+          <div className={cn("easel-pc-edit", media.busy === "banner" && "is-busy")}>
+            <input
+              ref={bannerInput}
+              type="file"
+              accept={media.accept}
+              className="hidden"
+              onChange={(e) => {
+                const file = e.target.files?.[0];
+                e.target.value = "";
+                if (file) media.onPick("banner", file);
+              }}
+            />
+            <button
+              type="button"
+              className="easel-pc-edit-btn"
+              disabled={media.busy === "banner"}
+              onClick={() => bannerInput.current?.click()}
+            >
+              <ImagePlus size={14} />
+              {media.busy === "banner"
+                ? "Uploading…"
+                : media.hasBanner
+                  ? "Change banner"
+                  : "Add banner"}
+            </button>
+            {media.hasBanner ? (
+              <button
+                type="button"
+                className="easel-pc-edit-btn is-icon"
+                aria-label="Remove banner"
+                disabled={media.busy === "banner"}
+                onClick={() => media.onRemove("banner")}
+              >
+                <Trash2 size={14} />
+              </button>
+            ) : null}
+          </div>
+        ) : null}
       </div>
       <div className="easel-pc-body">
         <div className="easel-pc-avatar">
           <span className="easel-pc-avatar-ring">
             <Avatar name={shown.name} src={shown.avatarUrl} userId={shown.id} size={72} />
+            {media ? (
+              <>
+                <input
+                  ref={avatarInput}
+                  type="file"
+                  accept={media.accept}
+                  className="hidden"
+                  onChange={(e) => {
+                    const file = e.target.files?.[0];
+                    e.target.value = "";
+                    if (file) media.onPick("avatar", file);
+                  }}
+                />
+                <button
+                  type="button"
+                  className={cn("easel-pc-avatar-edit", media.busy === "avatar" && "is-busy")}
+                  aria-label={media.hasAvatar ? "Change profile picture" : "Add a profile picture"}
+                  disabled={media.busy === "avatar"}
+                  onClick={() => avatarInput.current?.click()}
+                >
+                  <ImagePlus size={15} />
+                </button>
+              </>
+            ) : null}
           </span>
           <span
             className={cn("easel-pc-dot", `is-${tone}`)}
@@ -128,10 +229,23 @@ export function ProfileCardView({
         ) : null}
 
         {status && (status.emoji || status.text) ? (
-          <div className="easel-pc-status">
-            <StatusLine status={status} className="easel-pc-status-line" />
-            {clears ? <span className="easel-pc-clears">{clears}</span> : null}
-          </div>
+          self ? (
+            <button
+              type="button"
+              className="easel-pc-status is-editable"
+              aria-label="Change your status"
+              onClick={openStatusDialog}
+            >
+              <StatusLine status={status} className="easel-pc-status-line" />
+              {clears ? <span className="easel-pc-clears">{clears}</span> : null}
+              <Pencil size={13} className="easel-pc-status-pencil" aria-hidden />
+            </button>
+          ) : (
+            <div className="easel-pc-status">
+              <StatusLine status={status} className="easel-pc-status-line" />
+              {clears ? <span className="easel-pc-clears">{clears}</span> : null}
+            </div>
+          )
         ) : self ? (
           <button type="button" className="easel-pc-status is-empty" onClick={openStatusDialog}>
             <SmilePlus size={15} aria-hidden />

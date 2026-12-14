@@ -169,7 +169,7 @@ no socket would bring it (and `/api/chat/rooms/<id>/thinking` for what it's doin
 ## Activities and chess
 
 Activities are things a room does together besides talk, in the spirit of Discord's. An activity
-is started in a room (the **♞ Activities** button beside the emoji picker), shows up in the
+is started in a room (the **+** button at the left of the composer, which also uploads pictures; a badge on it counts chess games waiting for your move), shows up in the
 conversation as a card, and everyone who can read the room can watch it. The registry is
 `src/lib/activities/registry.ts`; **chess is the only activity so far**, and the framework is
 meant for more: describe it in the registry, give it a table and service under
@@ -246,6 +246,11 @@ was posted in read it (`admitChatRoom`); an edit that drops an image, or a delet
 row away. Previews, search and agents read them as "Image", and agents can't post one.
 
 ## Profiles, statuses and backdrops
+
+UI: your status and availability are one click away from the smiley button in the sidebar's
+foot (`src/ui/profile/quick-status.tsx`: flip Online/Busy/Away, pick a suggested status, clear it;
+"Custom status…" opens the full dialog). The profile editor edits right on the preview card:
+use the buttons on the banner and picture (they show on hover), or drop an image on the banner.
 
 **Profiles** live in `user_profiles` (drizzle/0045), two layers per person. The row with
 `workspace_id = ''` is their default: status, availability, bio, pronouns, two accent colours.

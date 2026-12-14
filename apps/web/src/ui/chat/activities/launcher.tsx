@@ -3,6 +3,8 @@
 import { ACTIVITY_LIST, type ActivityId } from "@/lib/activities/registry";
 import type { ChatRoomSummary } from "@/lib/chat/types";
 import { formatClock } from "@/lib/chess/clock";
+import { cn } from "@/lib/cn";
+import { ImagePlus, Knight, Medal, Plus } from "@/ui/icons";
 import { Popover, PopoverContent, PopoverTrigger } from "@/ui/popover";
 import { Tooltip } from "@/ui/tooltip";
 import { useRouter } from "next/navigation";
@@ -14,16 +16,22 @@ import { useChessTurns } from "./chess-turns";
 import { useActivityHost } from "./host";
 
 /**
- * The composer's Activities button: what this room can do together besides talk. Chess is the
- * only activity so far, but the menu, the message that carries one (`<activity:ID:SESSION>`)
- * and the registry behind it are built for more (src/lib/activities/registry.ts).
+ * The composer's "+" button, on the left like Discord's: add something to the message
+ * (pictures) or start something together in the room (activities). Chess is the only activity
+ * so far, but the menu, the message that carries one (`<activity:ID:SESSION>`) and the
+ * registry behind it are built for more (src/lib/activities/registry.ts).
  */
-export function ActivitiesButton({
+export function ComposerPlus({
   room,
   disabled,
+  onUpload,
+  uploadDisabled,
 }: {
   room: Pick<ChatRoomSummary, "id" | "kind" | "name" | "members">;
   disabled?: boolean;
+  /** Opens the picture chooser. */
+  onUpload: () => void;
+  uploadDisabled?: boolean;
 }) {
   const host = useActivityHost();
   const chat = useChat();
@@ -32,25 +40,23 @@ export function ActivitiesButton({
   const waiting = turns.games.filter((g) => g.yourMove);
   const [open, setOpen] = useState(false);
   const [starting, setStarting] = useState<ActivityId | null>(null);
-  if (!host?.canPlay) return null;
+  const canPlay = !!host?.canPlay;
   return (
     <>
       <Popover open={open} onOpenChange={setOpen}>
-        <Tooltip label="Activities">
+        <Tooltip label="Add pictures or start an activity">
           <PopoverTrigger asChild>
             <button
               type="button"
               disabled={disabled}
-              className="easel-chat-composer-btn relative"
+              className={cn("easel-chat-composer-btn easel-chat-plus relative", open && "is-open")}
               aria-label={
                 turns.yourMoveCount
-                  ? `Activities, ${turns.yourMoveCount} waiting for your move`
-                  : "Activities"
+                  ? `Add, ${turns.yourMoveCount} chess ${turns.yourMoveCount === 1 ? "game" : "games"} waiting for your move`
+                  : "Add pictures or start an activity"
               }
             >
-              <span aria-hidden className="text-[17px] leading-none">
-                ♞
-              </span>
+              <Plus size={18} className="easel-chat-plus-icon" />
               {turns.yourMoveCount ? (
                 <span className="easel-chess-badge" aria-hidden>
                   {turns.yourMoveCount}
@@ -59,10 +65,7 @@ export function ActivitiesButton({
             </button>
           </PopoverTrigger>
         </Tooltip>
-        <PopoverContent align="end" side="top" className="w-[300px] p-1.5">
-          <div className="px-2 pb-1 pt-1.5 text-[12px] font-medium uppercase tracking-wide text-[var(--text-tertiary)]">
-            Activities
-          </div>
+        <PopoverContent align="start" side="top" className="w-[300px] p-1.5">
           {waiting.length ? (
             <div className="mb-1 border-b border-[var(--border)] pb-1">
               <div className="px-2 pb-1 pt-1.5 text-[12px] font-medium uppercase tracking-wide text-[var(--text-tertiary)]">
@@ -91,41 +94,65 @@ export function ActivitiesButton({
               ))}
             </div>
           ) : null}
-          {ACTIVITY_LIST.map((a) => (
-            <button
-              key={a.id}
-              type="button"
-              className="easel-chess-activity"
-              onClick={() => {
-                setOpen(false);
-                setStarting(a.id);
-              }}
-            >
-              <span className="easel-chess-mark is-large" aria-hidden>
-                ♞
-              </span>
-              <span className="min-w-0 flex-1 text-left">
-                <span className="block text-[14px] font-medium text-[var(--text-primary)]">
-                  {a.name}
-                </span>
-                <span className="block text-[12.5px] leading-snug text-[var(--text-tertiary)]">
-                  {a.description}
-                </span>
-              </span>
-            </button>
-          ))}
-          <div className="mt-1 border-t border-[var(--border)] pt-1">
-            <button
-              type="button"
-              className="easel-chess-activity is-compact"
-              onClick={() => {
-                setOpen(false);
-                openChessRankings();
-              }}
-            >
-              <span className="text-[13px] text-[var(--text-secondary)]">Chess rankings</span>
-            </button>
-          </div>
+          <button
+            type="button"
+            className="easel-chess-activity is-compact"
+            disabled={uploadDisabled}
+            onClick={() => {
+              setOpen(false);
+              onUpload();
+            }}
+          >
+            <span className="easel-chess-mark is-large is-plain" aria-hidden>
+              <ImagePlus size={18} />
+            </span>
+            <span className="min-w-0 flex-1 text-left text-[14px] font-medium text-[var(--text-primary)]">
+              Upload pictures
+            </span>
+          </button>
+          {canPlay ? (
+            <>
+              <div className="px-2 pb-1 pt-2 text-[12px] font-medium uppercase tracking-wide text-[var(--text-tertiary)]">
+                Activities
+              </div>
+              {ACTIVITY_LIST.map((a) => (
+                <button
+                  key={a.id}
+                  type="button"
+                  className="easel-chess-activity"
+                  onClick={() => {
+                    setOpen(false);
+                    setStarting(a.id);
+                  }}
+                >
+                  <span className="easel-chess-mark is-large" aria-hidden>
+                    <Knight size={20} />
+                  </span>
+                  <span className="min-w-0 flex-1 text-left">
+                    <span className="block text-[14px] font-medium text-[var(--text-primary)]">
+                      {a.name}
+                    </span>
+                    <span className="block text-[12.5px] leading-snug text-[var(--text-tertiary)]">
+                      {a.description}
+                    </span>
+                  </span>
+                </button>
+              ))}
+              <div className="mt-1 border-t border-[var(--border)] pt-1">
+                <button
+                  type="button"
+                  className="easel-chess-activity is-compact"
+                  onClick={() => {
+                    setOpen(false);
+                    openChessRankings();
+                  }}
+                >
+                  <Medal size={15} className="text-[var(--text-tertiary)]" aria-hidden />
+                  <span className="text-[13px] text-[var(--text-secondary)]">Chess rankings</span>
+                </button>
+              </div>
+            </>
+          ) : null}
         </PopoverContent>
       </Popover>
       <ChessStartDialog

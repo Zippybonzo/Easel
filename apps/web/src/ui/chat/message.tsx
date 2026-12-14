@@ -16,6 +16,7 @@ import { IconPicker } from "@/ui/emoji-picker";
 import {
   ArrowLeftRight,
   Copy,
+  Knight,
   Link as LinkIcon,
   MailOpen,
   MoreHorizontal,
@@ -593,15 +594,7 @@ function ReplyRef({
 }
 
 function KnightIcon({ size, className }: { size?: number; className?: string }) {
-  return (
-    <span
-      aria-hidden
-      className={className}
-      style={{ fontSize: size ? size + 2 : 16, lineHeight: 1 }}
-    >
-      ♞
-    </span>
-  );
+  return <Knight size={size ?? 16} className={className} aria-hidden />;
 }
 
 function SystemRow({

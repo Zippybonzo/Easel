@@ -594,6 +594,10 @@ a.easel-chat-mention:hover {
   color: var(--text-primary);
   outline: none;
 }
+/* The composer box already shows focus; the field inside it shouldn't ring a second time. */
+.easel-chat-input.easel-chat-input:focus-visible {
+  box-shadow: none;
+}
 .easel-chat-input::placeholder {
   color: var(--text-tertiary);
 }
