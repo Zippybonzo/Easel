@@ -351,6 +351,13 @@
       "when": 1796083200000,
       "tag": "0050_chat_automations_dms",
       "breakpoints": true
+    },
+    {
+      "idx": 48,
+      "version": "6",
+      "when": 1796169600000,
+      "tag": "0048_chat_shared_backgrounds",
+      "breakpoints": true
     }
   ]
 }

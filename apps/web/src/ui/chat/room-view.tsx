@@ -50,7 +50,7 @@ import {
 import { receiveGame } from "./activities/chess-store";
 import { ActivityHostProvider } from "./activities/host";
 import { AutomationsDialog } from "./automations-dialog";
-import { BackgroundDialog, ChatBackdrop } from "./backdrop";
+import { BackgroundDialog, ChatBackdrop, roomBackdropSrc } from "./backdrop";
 import { AuthorAvatar, RoomIcon, TypingDots } from "./bits";
 import { Composer, type ComposerHandle } from "./composer";
 import { AddPeopleDialog, AgentsDialog, RoomSettingsDialog } from "./dialogs";
@@ -1126,7 +1126,11 @@ export function RoomView({ roomId, focusId }: { roomId: string; focusId?: string
           )}
         >
           {room?.background ? (
-            <ChatBackdrop key={backdropKey(room.background)} background={room.background} />
+            <ChatBackdrop
+              key={`${room.backgroundSource}${backdropKey(room.background)}`}
+              background={room.background}
+              src={roomBackdropSrc(room)}
+            />
           ) : null}
           {/* Header */}
           <header className="easel-chat-header">
@@ -1231,7 +1235,7 @@ export function RoomView({ roomId, focusId }: { roomId: string; focusId?: string
               >
                 <Search size={16} />
               </HeaderButton>
-              {room && room.kind !== "channel" && room.joined ? (
+              {room && (room.joined || room.canShareBackground) ? (
                 <HeaderButton label="Chat background" onClick={() => setDialog("background")}>
                   <Palette
                     size={16}
@@ -1500,14 +1504,12 @@ export function RoomView({ roomId, focusId }: { roomId: string; focusId?: string
               router.push(chat.href(group.id));
             }}
           />
-          {room.kind !== "channel" ? (
-            <BackgroundDialog
-              open={dialog === "background"}
-              onOpenChange={(o) => setDialog(o ? "background" : null)}
-              room={room}
-              onChanged={(background) => setRoom((r) => (r ? { ...r, background } : r))}
-            />
-          ) : null}
+          <BackgroundDialog
+            open={dialog === "background"}
+            onOpenChange={(o) => setDialog(o ? "background" : null)}
+            room={room}
+            onChanged={loadSummary}
+          />
           <AutomationsDialog
             open={dialog === "automations"}
             onOpenChange={(o) => setDialog(o ? "automations" : null)}

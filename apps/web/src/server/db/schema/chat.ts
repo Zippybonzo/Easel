@@ -44,6 +44,8 @@ export const chatRooms = sqliteTable(
     lastMessageAt: text("last_message_at"),
     /** Channels: the category it sits under (`chat_categories`), or none. */
     categoryId: text("category_id"),
+    /** A backdrop for everyone in the room (drizzle/0048); a member's own choice wins. */
+    backgroundJson: text("background_json"),
   },
   (t) => [
     index("chat_rooms_ws_idx").on(t.workspaceId, t.kind),

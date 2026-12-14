@@ -267,12 +267,23 @@ optional `status_expires_at`. It is global and set with `PUT /api/me/status`; an
 simply not returned. `busy` and `away` replace the online dot in member lists. The member list
 re-reads once a minute while open, so statuses stay fresh without a socket.
 
-**Backdrops** are per person and per conversation (`chat_members.background_json`, DMs and
-groups): a preset, a colour, or one of your own uploads with blur and fade
+**Backdrops** are a preset, a colour, or one of your own uploads with blur and fade
 (`src/lib/chat/background.ts`). Presets and colours are translucent over `--bg-primary`, and a
-picture gets a `--bg-primary` scrim, so they follow any theme. They are set through
-`PATCH /api/chat/rooms/<id>/prefs` (`background`; `null` clears), which checks a picture is the
-caller's own image in this workspace. Nobody else ever sees your backdrop.
+picture gets a `--bg-primary` scrim, so they follow any theme. Two layers, in every kind of
+conversation:
+
+- The **conversation's** (`chat_rooms.background_json`, drizzle/0048) is what everyone sees. It is
+  set with `PUT /api/chat/rooms/<id>/background` (`null` clears), posts a system line, and
+  refreshes open rooms. Who may: either person in a DM, a group's owner, a channel's owners, and
+  workspace admins (`canShareBackground` on the summary). A picture is the setter's own upload,
+  counted against the workspace, served to the room by `GET /api/chat/rooms/<id>/background?f=`.
+- A person's **own** (`chat_members.background_json`, `PATCH /api/chat/rooms/<id>/prefs`
+  `background`) wins over it for them alone. `{"kind":"none"}` means "no backdrop even though the
+  room has one" and `null` means "follow the room".
+
+The summary's `background` is the one you see, `backgroundSource` says whether it is `own` or
+`shared`, and `sharedBackground` is the room's. Replaced pictures are released unless a profile,
+a member's choice or the room still names them.
 
 ## Notifications
 
