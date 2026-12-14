@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
   DEFAULT_WORKSPACE,
@@ -195,5 +197,31 @@ describe("admin", () => {
     expect(
       (await call(adminPlan.PUT, { params: { id: "ws-b" }, body: { planId: "pro" } })).status,
     ).toBe(404);
+  });
+});
+
+describe("moving existing workspaces to Business", () => {
+  it("moves free workspaces, keeps the default on enterprise, and spares oversized custom limits", async () => {
+    await setPlan(DEFAULT_WORKSPACE, "enterprise", 1);
+    await seedWorkspace(env, "ws-small");
+    await seedWorkspace(env, "ws-big");
+    await setPlan("ws-small", "free", 1);
+    await setPlan("ws-big", "free", 1);
+    await env.DB.prepare(
+      "UPDATE workspace_quotas SET max_members = 5000 WHERE workspace_id = 'ws-big'",
+    ).run();
+    const sql = readFileSync(
+      resolve(__dirname, "../../drizzle/0044_existing_workspaces_business.sql"),
+      "utf8",
+    );
+    for (const stmt of sql.split("--> statement-breakpoint")) await env.DB.prepare(stmt).run();
+    localClear();
+    const plan = async (id: string) =>
+      (await rows<any>(env, "SELECT plan_id FROM workspace WHERE id = ?", [id]))[0].plan_id;
+    expect(await plan("ws-small")).toBe("business");
+    expect(await plan("ws-big")).toBe("business");
+    expect(await plan(DEFAULT_WORKSPACE)).toBe("enterprise");
+    expect((await getQuotas("ws-small")).maxMembers).toBe(1000);
+    expect((await getQuotas("ws-big")).maxMembers).toBe(5000);
   });
 });
