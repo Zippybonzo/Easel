@@ -203,7 +203,7 @@ export async function hydrate(
     for (const x of list) for (const u of x.users) peopleIds.add(u);
 
   const [people, agents] = await Promise.all([
-    peopleById(peopleIds),
+    peopleById(peopleIds, workspaceId),
     agentsById(workspaceId, agentIds),
   ]);
   const roomNames = await roomNamesById(workspaceId, roomIds);
@@ -855,7 +855,14 @@ export async function searchMessages(
       ctx,
       r,
       r.member
-        ? { role: "member", last_read_seq: 0, notify: "all", hidden: 0, joined_at: "" }
+        ? {
+            role: "member",
+            last_read_seq: 0,
+            notify: "all",
+            hidden: 0,
+            joined_at: "",
+            background_json: null,
+          }
         : null,
       cache,
     );

@@ -3,6 +3,9 @@
  * See docs/chat.md for the model.
  */
 
+import type { PersonStatus } from "../profile";
+import type { ChatBackground } from "./background";
+
 export type ChatRoomKind = "channel" | "group" | "dm";
 export type ChatVisibility = "public" | "private";
 export type ChatPostPolicy = "everyone" | "admins";
@@ -13,8 +16,14 @@ export type ChatTeamspaceLevel = "view" | "comment" | "edit" | "full";
 export type ChatPerson = {
   id: string;
   name: string;
+  /** In this workspace: their picture here if they set one, else their usual one. */
   avatarUrl: string | null;
   color: string;
+  /** What they are up to, while it hasn't run out. */
+  status?: PersonStatus | null;
+  /** Their profile colours, if they chose any. */
+  accent?: string | null;
+  accent2?: string | null;
 };
 
 export type ChatAgent = { id: string; name: string; icon: string | null };
@@ -44,6 +53,8 @@ export type ChatRoomSummary = {
   joined: boolean;
   notify: ChatNotify;
   hidden: boolean;
+  /** Your own backdrop for this conversation. */
+  background: ChatBackground | null;
   lastSeq: number;
   lastReadSeq: number;
   lastMessageAt: string | null;

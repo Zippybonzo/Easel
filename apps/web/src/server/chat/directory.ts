@@ -1,12 +1,20 @@
 import type { ChatAgent, ChatPerson } from "@/lib/chat/types";
 import { all } from "../db/client";
 import { chunked, placeholders } from "../db/in-list";
+import { withProfiles } from "../profiles";
 
 /** People and agents by id, for drawing messages. Unknown ids are simply left out. */
 
 export const EASEL_AGENT: ChatAgent = { id: "easel", name: "Easel Agent", icon: null };
 
-export async function peopleById(ids: Iterable<string>): Promise<Record<string, ChatPerson>> {
+/**
+ * With a workspace, each person comes as that workspace knows them: the picture they chose
+ * there, their status and their colours. Without one (only names are wanted) just who they are.
+ */
+export async function peopleById(
+  ids: Iterable<string>,
+  workspaceId?: string,
+): Promise<Record<string, ChatPerson>> {
   const unique = [...new Set(ids)].filter(Boolean);
   const out: Record<string, ChatPerson> = {};
   for (const part of chunked(unique)) {
@@ -27,6 +35,10 @@ export async function peopleById(ids: Iterable<string>): Promise<Record<string, 
         avatarUrl: r.avatar_url,
         color: r.color,
       };
+  }
+  if (workspaceId) {
+    const dressed = await withProfiles(workspaceId, Object.values(out));
+    for (const p of dressed) out[p.id] = p;
   }
   return out;
 }
@@ -80,10 +92,13 @@ export async function workspacePeople(workspaceId: string): Promise<ChatPerson[]
       ORDER BY COALESCE(u.global_name, u.username) COLLATE NOCASE LIMIT 2000`,
     [workspaceId],
   );
-  return rows.map((r) => ({
-    id: r.id,
-    name: r.global_name || r.username,
-    avatarUrl: r.avatar_url,
-    color: r.color,
-  }));
+  return withProfiles(
+    workspaceId,
+    rows.map((r) => ({
+      id: r.id,
+      name: r.global_name || r.username,
+      avatarUrl: r.avatar_url,
+      color: r.color,
+    })),
+  );
 }

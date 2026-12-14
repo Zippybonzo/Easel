@@ -10,6 +10,7 @@ import {
   Download,
   HardDrive,
   LayoutGrid,
+  Palette,
   Settings,
   ShieldCheck,
   Sparkles,
@@ -26,6 +27,7 @@ const AiIcon = ({ size, className }: { size?: number; className?: string }) => (
 
 const NAV = [
   { sub: "settings", label: "My account", icon: User },
+  { sub: "settings/profile", label: "Profile", icon: Palette },
   { sub: "settings/notifications", label: "Notifications", icon: Bell },
   { sub: "settings/workspace", label: "Workspace", icon: Settings },
   { sub: "settings/plan", label: "Plan", icon: Sparkles, admin: true },

@@ -25,3 +25,4 @@ export * from "./suggestions";
 export * from "./mail";
 export * from "./chat";
 export * from "./flags";
+export * from "./profiles";

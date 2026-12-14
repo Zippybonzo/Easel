@@ -19,6 +19,7 @@ import {
   HardDrive,
   LayoutGrid,
   Network,
+  Palette,
   PanelLeft,
   Search,
   Settings,
@@ -30,6 +31,7 @@ import {
   Users,
   X,
 } from "@/ui/icons";
+import { ProfileSettings } from "@/ui/profile/profile-editor";
 import * as DialogPrimitive from "@radix-ui/react-dialog";
 import {
   type ReactNode,
@@ -68,6 +70,7 @@ type Group = "Account" | "Workspace" | "Features" | "Admin";
 
 export type TabId =
   | "account"
+  | "profile"
   | "preferences"
   | "notifications"
   | "sidebar"
@@ -111,6 +114,26 @@ const TABS: Tab[] = [
     icon: <User size={16} />,
     description: "Your profile, sign-in and session.",
     keywords: ["profile", "name", "avatar", "password", "log out", "sign out", "leave workspace"],
+  },
+  {
+    id: "profile",
+    label: "Profile",
+    group: "Account",
+    icon: <Palette size={16} />,
+    description: "Your status, banner, picture and colours, as others see them.",
+    keywords: [
+      "status",
+      "banner",
+      "avatar",
+      "picture",
+      "bio",
+      "pronouns",
+      "colours",
+      "colors",
+      "theme",
+      "animated",
+      "gif",
+    ],
   },
   {
     id: "preferences",
@@ -342,7 +365,9 @@ const GROUP_ORDER: Group[] = ["Account", "Workspace", "Features", "Admin"];
 
 const ALIASES: Record<string, TabId> = {
   "": "account",
-  profile: "account",
+  status: "profile",
+  banner: "profile",
+  avatar: "profile",
   password: "account",
   appearance: "preferences",
   accounts: "desktop",
@@ -560,6 +585,8 @@ export function SettingsDialog({
     switch (active.id) {
       case "account":
         return <AccountSettings user={user} />;
+      case "profile":
+        return <ProfileSettings />;
       case "preferences":
         return <PreferencesSettings />;
       case "notifications":

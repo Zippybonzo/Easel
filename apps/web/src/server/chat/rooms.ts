@@ -1,3 +1,4 @@
+import { parseBackground } from "@/lib/chat/background";
 import { channelSlug, dmKey } from "@/lib/chat/format";
 import {
   CHANNEL_NAME_MAX,
@@ -19,6 +20,7 @@ import { nowIso } from "@/lib/time";
 import { all, first, raw } from "../db/client";
 import { chunked, placeholders } from "../db/in-list";
 import { resolveTeamspacePermission } from "../permissions/targets";
+import { releaseMedia } from "../profiles";
 import {
   type ChatCtx,
   type GateCache,
@@ -31,6 +33,7 @@ import {
   requireRoom,
   roomAccess,
 } from "./access";
+import { checkBackground } from "./background";
 import { canManageCategories, checkCategory, listCategories } from "./categories";
 import { activeWorkspaceMembers, peopleById } from "./directory";
 import { fanOut, hydrate, insertMessage, joinRoomRow, roomMemberIds } from "./messages";
@@ -42,6 +45,7 @@ type JoinedRow = RoomRow & {
   notify: ChatNotify;
   hidden: number;
   joined_at: string;
+  background_json: string | null;
   member_count: number;
   mention_count: number;
 };
@@ -110,6 +114,7 @@ function summary(
     joined: !!m,
     notify: m?.notify ?? "all",
     hidden: !!m?.hidden,
+    background: parseBackground(m?.background_json),
     lastSeq: room.last_seq,
     lastReadSeq: lastRead,
     lastMessageAt: room.last_message_at,
@@ -131,7 +136,7 @@ export async function listRooms(ctx: ChatCtx): Promise<{
   canManageCategories: boolean;
 }> {
   const rows = await all<JoinedRow>(
-    `SELECT ${ROOM_COLUMNS}, m.role AS m_role, m.last_read_seq, m.notify, m.hidden, m.joined_at,
+    `SELECT ${ROOM_COLUMNS}, m.role AS m_role, m.last_read_seq, m.notify, m.hidden, m.joined_at, m.background_json,
             (SELECT COUNT(*) FROM chat_members c WHERE c.room_id = r.id) AS member_count,
             (SELECT COUNT(*) FROM chat_mentions x WHERE x.user_id = m.user_id AND x.room_id = r.id AND x.seq > m.last_read_seq) AS mention_count
        FROM chat_members m JOIN chat_rooms r ON r.id = m.room_id
@@ -147,6 +152,7 @@ export async function listRooms(ctx: ChatCtx): Promise<{
       notify: row.notify,
       hidden: row.hidden,
       joined_at: row.joined_at,
+      background_json: row.background_json,
     };
     const access = await roomAccess(ctx, row, member, cache);
     if (access.see) visible.push({ row, access });
@@ -159,7 +165,7 @@ export async function listRooms(ctx: ChatCtx): Promise<{
   const shown = new Set<string>();
   for (const list of members.values()) for (const id of list.slice(0, SHOWN_MEMBERS)) shown.add(id);
   const [people, categories] = await Promise.all([
-    peopleById(shown),
+    peopleById(shown, ctx.workspaceId),
     listCategories(ctx.workspaceId),
   ]);
   return {
@@ -195,7 +201,7 @@ export async function roomSummary(ctx: ChatCtx, roomId: string): Promise<ChatRoo
     agentRuns(room.id),
   ]);
   const ids = (members?.get(room.id) ?? []).slice(0, SHOWN_MEMBERS);
-  const people = await peopleById(ids);
+  const people = await peopleById(ids, ctx.workspaceId);
   return {
     ...summary(room, access, {
       memberCount: count?.n ?? 0,
@@ -623,10 +629,24 @@ export async function leaveRoom(ctx: ChatCtx, roomId: string): Promise<void> {
 export async function setMemberPrefs(
   ctx: ChatCtx,
   roomId: string,
-  prefs: { notify?: ChatNotify; hidden?: boolean },
+  prefs: { notify?: ChatNotify; hidden?: boolean; background?: Record<string, unknown> | null },
 ): Promise<void> {
   const sets: string[] = [];
   const params: unknown[] = [];
+  let swappedOut: string | null = null;
+  if (prefs.background !== undefined) {
+    const next = prefs.background ? await checkBackground(ctx, roomId, prefs.background) : null;
+    const before = await first<{ background_json: string | null }>(
+      "SELECT background_json FROM chat_members WHERE room_id = ? AND user_id = ?",
+      [roomId, ctx.user.id],
+    );
+    sets.push("background_json = ?");
+    params.push(next ? JSON.stringify(next) : null);
+    // A picture you swap out is no longer yours to keep paying storage for.
+    const old = parseBackground(before?.background_json);
+    if (old?.kind === "image" && !(next?.kind === "image" && next.fileId === old.fileId))
+      swappedOut = old.fileId;
+  }
   if (prefs.notify) {
     sets.push("notify = ?");
     params.push(prefs.notify);
@@ -640,6 +660,8 @@ export async function setMemberPrefs(
     .prepare(`UPDATE chat_members SET ${sets.join(", ")} WHERE room_id = ? AND user_id = ?`)
     .bind(...params, roomId, ctx.user.id)
     .run();
+  // Only once the row no longer names it: the release checks nothing else still does.
+  if (swappedOut) later(releaseMedia(ctx.workspaceId, swappedOut));
 }
 
 export type RoomMember = ChatPerson & { role: "owner" | "member"; joinedAt: string };
@@ -650,7 +672,10 @@ export async function listMembers(ctx: ChatCtx, roomId: string): Promise<RoomMem
     "SELECT user_id, role, joined_at FROM chat_members WHERE room_id = ? ORDER BY role = 'owner' DESC, joined_at LIMIT 500",
     [room.id],
   );
-  const people = await peopleById(rows.map((r) => r.user_id));
+  const people = await peopleById(
+    rows.map((r) => r.user_id),
+    ctx.workspaceId,
+  );
   return rows
     .map((r) =>
       people[r.user_id] ? { ...people[r.user_id]!, role: r.role, joinedAt: r.joined_at } : null,
