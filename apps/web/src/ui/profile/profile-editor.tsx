@@ -209,217 +209,224 @@ export function ProfileSettings() {
   const inWorkspace = scope === "workspace";
 
   return (
-    <div className="easel-pe">
-      <div className="flex min-w-0 flex-col">
-        <div
-          className="easel-segmented mb-2 max-w-[360px]"
-          style={{ gridTemplateColumns: "repeat(2, 1fr)" }}
-          role="tablist"
-          aria-label="Which profile"
-        >
-          {(
-            [
-              ["workspace", "This workspace"],
-              ["base", "All workspaces"],
-            ] as const
-          ).map(([id, label]) => (
-            <button
-              key={id}
-              type="button"
-              role="tab"
-              aria-selected={scope === id}
-              className={cn("easel-segmented-item", scope === id && "is-active")}
-              onClick={() => setScope(id)}
-            >
-              <span className="truncate">{label}</span>
-            </button>
-          ))}
-        </div>
-        <p className="mb-1 max-w-[460px] text-[13px] text-[var(--text-secondary)]">
-          {inWorkspace
-            ? "What you set here shows only in this workspace. Anything you leave empty uses your profile for all workspaces."
-            : "Your starting point in every workspace. A workspace can override any of it."}
-        </p>
-
-        {inWorkspace ? (
-          <p className="mb-3 max-w-[460px] text-[13px] text-[var(--text-secondary)]">
-            Change the banner or your picture right on the card, or drop an image on the banner.
-            They’re stored in this workspace and count toward its storage.
-          </p>
-        ) : (
-          <SettingsSection title="Picture and banner">
-            <SettingsRow
-              label="Set per workspace"
-              description="Pictures and banners are stored in a workspace, so you add them from that workspace’s tab."
-              control={
-                <Button variant="outline" size="sm" onClick={() => setScope("workspace")}>
-                  Go to {workspace.name.length > 14 ? "this workspace" : workspace.name}
-                </Button>
-              }
-            />
-          </SettingsSection>
-        )}
-
-        <SettingsSection title="About">
-          <div className="flex flex-col gap-3 py-3" data-settings-row>
-            <label className="flex flex-col gap-1">
-              <span className="text-[13px] font-medium">Pronouns</span>
-              <Input
-                value={draft.pronouns}
-                maxLength={PRONOUNS_MAX}
-                placeholder={
-                  inWorkspace && data.base.pronouns ? data.base.pronouns : "e.g. she/her, they/them"
+    <div className="flex flex-col">
+      <div
+        className="easel-segmented mb-2 max-w-[360px]"
+        style={{ gridTemplateColumns: "repeat(2, 1fr)" }}
+        role="tablist"
+        aria-label="Which profile"
+      >
+        {(
+          [
+            ["workspace", "This workspace"],
+            ["base", "All workspaces"],
+          ] as const
+        ).map(([id, label]) => (
+          <button
+            key={id}
+            type="button"
+            role="tab"
+            aria-selected={scope === id}
+            className={cn("easel-segmented-item", scope === id && "is-active")}
+            onClick={() => setScope(id)}
+          >
+            <span className="truncate">{label}</span>
+          </button>
+        ))}
+      </div>
+      <p className="mb-4 max-w-[560px] text-[13px] text-[var(--text-secondary)]">
+        {inWorkspace
+          ? "This shows only in this workspace; anything you leave empty uses your profile for all workspaces. Change the banner or picture right on the card, or drop an image on the banner."
+          : "Your starting point in every workspace. A workspace can override any of it."}
+      </p>
+      <div className="easel-pe">
+        <div className="flex min-w-0 flex-col">
+          {inWorkspace ? null : (
+            <SettingsSection title="Picture and banner">
+              <SettingsRow
+                label="Set per workspace"
+                description="Pictures and banners are stored in a workspace, so you add them from that workspace’s tab."
+                control={
+                  <Button variant="outline" size="sm" onClick={() => setScope("workspace")}>
+                    Go to {workspace.name.length > 14 ? "this workspace" : workspace.name}
+                  </Button>
                 }
-                onChange={(e) => setDraft({ ...draft, pronouns: e.target.value })}
-                className="max-w-[260px]"
               />
-              <span className="flex flex-wrap gap-1.5">
-                {PRONOUN_SUGGESTIONS.map((p) => (
-                  <button
-                    key={p}
-                    type="button"
-                    className="easel-status-chip"
-                    onClick={() => setDraft({ ...draft, pronouns: p })}
-                  >
-                    {p}
-                  </button>
-                ))}
-              </span>
-            </label>
-            <label className="flex flex-col gap-1">
-              <span className="flex items-baseline justify-between text-[13px] font-medium">
-                About me
-                <span className="text-[12px] font-normal tabular-nums text-[var(--text-tertiary)]">
-                  {[...draft.bio].length}/{BIO_MAX}
+            </SettingsSection>
+          )}
+
+          <SettingsSection title="About">
+            <div className="flex flex-col gap-3 py-3" data-settings-row>
+              <label className="flex flex-col gap-1">
+                <span className="text-[13px] font-medium">Pronouns</span>
+                <Input
+                  value={draft.pronouns}
+                  maxLength={PRONOUNS_MAX}
+                  placeholder={
+                    inWorkspace && data.base.pronouns
+                      ? data.base.pronouns
+                      : "e.g. she/her, they/them"
+                  }
+                  onChange={(e) => setDraft({ ...draft, pronouns: e.target.value })}
+                  className="max-w-[260px]"
+                />
+                <span className="flex flex-wrap gap-1.5">
+                  {PRONOUN_SUGGESTIONS.map((p) => (
+                    <button
+                      key={p}
+                      type="button"
+                      aria-pressed={draft.pronouns === p}
+                      className={cn("easel-status-chip", draft.pronouns === p && "is-active")}
+                      onClick={() =>
+                        setDraft({ ...draft, pronouns: draft.pronouns === p ? "" : p })
+                      }
+                    >
+                      {p}
+                    </button>
+                  ))}
                 </span>
-              </span>
-              <Textarea
-                value={draft.bio}
-                rows={4}
-                maxLength={BIO_MAX * 2}
-                placeholder={
-                  inWorkspace && data.base.bio ? data.base.bio : "A line or two about you"
-                }
-                onChange={(e) => setDraft({ ...draft, bio: e.target.value })}
-                className="resize-none"
-              />
-            </label>
-          </div>
-        </SettingsSection>
-
-        <SettingsSection
-          title="Colours"
-          description="Tint your profile card, picture ring and badges. Easel keeps text readable whatever you pick."
-        >
-          <div className="flex flex-col gap-3 py-3" data-settings-row>
-            <div className="easel-pe-themes">
-              {PROFILE_THEMES.map((t) => {
-                const active = themeId === t.id;
-                return (
-                  <button
-                    key={t.id}
-                    type="button"
-                    aria-pressed={active}
-                    className={cn("easel-pe-theme", active && "is-active")}
-                    style={{
-                      background: `linear-gradient(135deg, ${t.accent}, ${t.accent2})`,
-                      color: readableOn(t.accent),
-                    }}
-                    onClick={() => setDraft({ ...draft, accent: t.accent, accent2: t.accent2 })}
-                  >
-                    {active ? (
-                      <span className="easel-pe-theme-check">
-                        <Check size={11} />
-                      </span>
-                    ) : null}
-                    {t.name}
-                  </button>
-                );
-              })}
+              </label>
+              <label className="flex flex-col gap-1">
+                <span className="flex items-baseline justify-between text-[13px] font-medium">
+                  About me
+                  <span className="text-[12px] font-normal tabular-nums text-[var(--text-tertiary)]">
+                    {[...draft.bio].length}/{BIO_MAX}
+                  </span>
+                </span>
+                <Textarea
+                  value={draft.bio}
+                  rows={4}
+                  maxLength={BIO_MAX * 2}
+                  placeholder={
+                    inWorkspace && data.base.bio ? data.base.bio : "A line or two about you"
+                  }
+                  onChange={(e) => setDraft({ ...draft, bio: e.target.value })}
+                  className="resize-none"
+                />
+              </label>
             </div>
-            <div className="flex flex-wrap items-center gap-3">
-              <ColourField
-                label="Main"
-                value={draft.accent}
-                onChange={(accent) =>
-                  setDraft({ ...draft, accent, accent2: accent ? (draft.accent2 ?? accent) : null })
-                }
-              />
-              <ColourField
-                label="Second"
-                value={draft.accent2}
-                disabled={!draft.accent}
-                onChange={(accent2) => setDraft({ ...draft, accent2 })}
-              />
-              <Button
-                variant="subtle"
-                size="sm"
-                onClick={() => {
-                  const pick = PROFILE_THEMES.filter((t) => t.id !== themeId);
-                  const t = pick[Math.floor(Math.random() * pick.length)]!;
-                  setDraft({ ...draft, accent: t.accent, accent2: t.accent2 });
-                }}
-              >
-                <Shuffle size={13} /> Surprise me
-              </Button>
-              {draft.accent ? (
+          </SettingsSection>
+
+          <SettingsSection
+            title="Colours"
+            description="Tint your profile card, picture ring and badges. Easel keeps text readable whatever you pick."
+          >
+            <div className="flex flex-col gap-3 py-3" data-settings-row>
+              <div className="easel-pe-themes">
+                {PROFILE_THEMES.map((t) => {
+                  const active = themeId === t.id;
+                  return (
+                    <button
+                      key={t.id}
+                      type="button"
+                      aria-pressed={active}
+                      className={cn("easel-pe-theme", active && "is-active")}
+                      style={{
+                        background: `linear-gradient(135deg, ${t.accent}, ${t.accent2})`,
+                        color: readableOn(t.accent),
+                      }}
+                      onClick={() => setDraft({ ...draft, accent: t.accent, accent2: t.accent2 })}
+                    >
+                      {active ? (
+                        <span className="easel-pe-theme-check">
+                          <Check size={11} />
+                        </span>
+                      ) : null}
+                      {t.name}
+                    </button>
+                  );
+                })}
+              </div>
+              <div className="flex flex-wrap items-center gap-3">
+                <ColourField
+                  label="Main"
+                  value={draft.accent}
+                  onChange={(accent) =>
+                    setDraft({
+                      ...draft,
+                      accent,
+                      accent2: accent ? (draft.accent2 ?? accent) : null,
+                    })
+                  }
+                />
+                <ColourField
+                  label="Second"
+                  value={draft.accent2}
+                  disabled={!draft.accent}
+                  onChange={(accent2) => setDraft({ ...draft, accent2 })}
+                />
                 <Button
                   variant="subtle"
                   size="sm"
-                  onClick={() => setDraft({ ...draft, accent: null, accent2: null })}
+                  onClick={() => {
+                    const pick = PROFILE_THEMES.filter((t) => t.id !== themeId);
+                    const t = pick[Math.floor(Math.random() * pick.length)]!;
+                    setDraft({ ...draft, accent: t.accent, accent2: t.accent2 });
+                  }}
                 >
-                  <RotateCcw size={13} /> {inWorkspace ? "Use my usual colours" : "No colours"}
+                  <Shuffle size={13} /> Surprise me
                 </Button>
-              ) : null}
+                {draft.accent ? (
+                  <Button
+                    variant="subtle"
+                    size="sm"
+                    onClick={() => setDraft({ ...draft, accent: null, accent2: null })}
+                  >
+                    <RotateCcw size={13} /> {inWorkspace ? "Use my usual colours" : "No colours"}
+                  </Button>
+                ) : null}
+              </div>
             </div>
+          </SettingsSection>
+
+          <div
+            className={cn(
+              "sticky bottom-3 z-10 mt-2 flex items-center justify-end gap-2 rounded-[10px] border border-[var(--border)] bg-[var(--bg-primary)] px-3 py-2 transition-all duration-(--dur-panel) ease-(--ease-spatial)",
+              dirty
+                ? "translate-y-0 opacity-100 shadow-[var(--shadow-popover)]"
+                : "pointer-events-none translate-y-2 opacity-0",
+            )}
+            aria-hidden={!dirty}
+          >
+            <span className="mr-auto text-[13px] text-[var(--text-secondary)]">
+              Unsaved changes
+            </span>
+            <Button variant="subtle" size="sm" onClick={() => setDraft(saved)} disabled={saving}>
+              Discard
+            </Button>
+            <Button variant="primary" size="sm" onClick={() => void save()} loading={saving}>
+              Save changes
+            </Button>
           </div>
-        </SettingsSection>
-
-        <div
-          className={cn(
-            "sticky bottom-3 z-10 mt-2 flex items-center justify-end gap-2 rounded-[10px] border border-[var(--border)] bg-[var(--bg-primary)] px-3 py-2 transition-all duration-(--dur-panel) ease-(--ease-spatial)",
-            dirty
-              ? "translate-y-0 opacity-100 shadow-[var(--shadow-popover)]"
-              : "pointer-events-none translate-y-2 opacity-0",
-          )}
-          aria-hidden={!dirty}
-        >
-          <span className="mr-auto text-[13px] text-[var(--text-secondary)]">Unsaved changes</span>
-          <Button variant="subtle" size="sm" onClick={() => setDraft(saved)} disabled={saving}>
-            Discard
-          </Button>
-          <Button variant="primary" size="sm" onClick={() => void save()} loading={saving}>
-            Save changes
-          </Button>
         </div>
+
+        <aside className="easel-pe-preview" aria-label="Preview">
+          <div className="mb-2 text-[12px] font-medium uppercase tracking-[0.04em] text-[var(--text-tertiary)]">
+            Preview
+          </div>
+          <div className="easel-pe-preview-card">
+            <ProfileCardView
+              card={preview}
+              known={{ ...preview }}
+              online
+              self
+              onEdit={undefined}
+              media={
+                inWorkspace
+                  ? {
+                      onPick: (kind, file) => void upload(kind, file),
+                      onRemove: (kind) => void removeMedia(kind),
+                      busy,
+                      hasBanner: !!layer.bannerFileId,
+                      hasAvatar: !!layer.avatarFileId,
+                      accept: PROFILE_IMAGE_TYPES.join(","),
+                    }
+                  : undefined
+              }
+            />
+          </div>
+        </aside>
       </div>
-
-      <aside className="easel-pe-preview" aria-label="Preview">
-        <div className="mb-2 text-[12px] font-medium uppercase tracking-[0.04em] text-[var(--text-tertiary)]">
-          Preview
-        </div>
-        <div className="easel-pe-preview-card">
-          <ProfileCardView
-            card={preview}
-            known={{ ...preview }}
-            online
-            self
-            onEdit={undefined}
-            media={
-              inWorkspace
-                ? {
-                    onPick: (kind, file) => void upload(kind, file),
-                    onRemove: (kind) => void removeMedia(kind),
-                    busy,
-                    hasBanner: !!layer.bannerFileId,
-                    hasAvatar: !!layer.avatarFileId,
-                    accept: PROFILE_IMAGE_TYPES.join(","),
-                  }
-                : undefined
-            }
-          />
-        </div>
-      </aside>
     </div>
   );
 }

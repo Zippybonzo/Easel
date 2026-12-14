@@ -159,7 +159,7 @@ async function payload(row: GameRow): Promise<ChessGamePayload> {
   const ids = [row.challenger_id, row.opponent_id, row.white_id, row.black_id].filter(
     (v): v is string => !!v,
   );
-  return { game: toGame(row), people: await peopleById(ids) };
+  return { game: toGame(row), people: await peopleById(ids, row.workspace_id) };
 }
 
 /** One guarded write: true when it changed the row (nobody else got there first). */
@@ -839,7 +839,10 @@ export async function myGames(ctx: ChatCtx): Promise<ChessTurns> {
       serverNow: now,
     };
   });
-  const people = await peopleById(games.map((g) => g.opponentId));
+  const people = await peopleById(
+    games.map((g) => g.opponentId),
+    ctx.workspaceId,
+  );
   return { games, people };
 }
 
@@ -878,7 +881,10 @@ export async function leaderboard(ctx: ChatCtx): Promise<ChessLeaderboard> {
   }));
   const me = standings.find((s) => s.userId === ctx.user.id) ?? null;
   const top = standings.slice(0, LEADERBOARD_SIZE);
-  const people = await peopleById([...top.map((s) => s.userId), ...(me ? [me.userId] : [])]);
+  const people = await peopleById(
+    [...top.map((s) => s.userId), ...(me ? [me.userId] : [])],
+    ctx.workspaceId,
+  );
   return { standings: top, me, people };
 }
 

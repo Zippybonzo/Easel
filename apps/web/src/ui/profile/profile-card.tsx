@@ -9,7 +9,7 @@ import { usePresence, useWorkspace } from "@/ui/app/providers";
 import { Avatar } from "@/ui/avatar";
 import { Button } from "@/ui/button";
 import { useOptionalChat } from "@/ui/chat/store";
-import { ImagePlus, MessageSquare, Pencil, SmilePlus, Trash2 } from "@/ui/icons";
+import { CalendarDays, ImagePlus, MessageSquare, Pencil, SmilePlus, Trash2 } from "@/ui/icons";
 import { Popover, PopoverContent, PopoverTrigger } from "@/ui/popover";
 import { useRouter } from "next/navigation";
 import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
@@ -266,9 +266,9 @@ export function ProfileCardView({
         ) : null}
 
         {since ? (
-          <div className="easel-pc-section">
-            <div className="easel-pc-label">In this workspace since</div>
-            <div className="text-[13px]">{since}</div>
+          <div className="easel-pc-since">
+            <CalendarDays size={13} aria-hidden />
+            Member since {since}
           </div>
         ) : null}
 
