@@ -10,4 +10,4 @@
  */
 export { flagContext, workspacePlanId } from "./context";
 export { enabledFlags, flagEnabled } from "./flags";
-export { experimentVariant, trackExperimentEvent } from "./experiments";
+export { ensureExperiment, experimentVariant, trackExperimentEvent } from "./experiments";

@@ -68,6 +68,11 @@ const KINDS: { key: string; label: string; description: string }[] = [
     label: "Workspace requests declined",
     description: "A workspace you asked for was turned down.",
   },
+  {
+    key: "theme_promo",
+    label: "Seasonal themes",
+    description: "A heads-up when a limited-time theme is available.",
+  },
 ];
 
 /** Only for platform admins, who are the ones asked. */
@@ -80,7 +85,12 @@ const ADMIN_KINDS: typeof KINDS = [
 ];
 
 /** Kinds that only ever show in the inbox, never as a Discord message. */
-const IN_APP_ONLY = new Set(["workspace_request", "workspace_approved", "workspace_declined"]);
+const IN_APP_ONLY = new Set([
+  "workspace_request",
+  "workspace_approved",
+  "workspace_declined",
+  "theme_promo",
+]);
 
 const DM_PRIMARY = ["mention", "date_reminder"];
 const OTHER_DM = KINDS.filter(

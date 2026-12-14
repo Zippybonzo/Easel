@@ -100,6 +100,51 @@ export async function trackExperimentEvent(event: string, ctx: FlagContext): Pro
   }
 }
 
+/**
+ * Makes sure a built-in experiment exists, running, the first time code needs it. A row that is
+ * already there (paused, concluded or edited by an admin) is left exactly as it is, and the
+ * cache is refreshed only when a row was added. Returns whether this call added it.
+ */
+export async function ensureExperiment(
+  key: string,
+  def: {
+    name: string;
+    description: string;
+    goal: string;
+    variants: Variant[];
+    unit: "user" | "workspace";
+  },
+): Promise<boolean> {
+  if (localGet(`exp-ensured:${key}`)) return false;
+  const existing = await db().query.experiments.findFirst({ where: eq(experiments.key, key) });
+  localSet(`exp-ensured:${key}`, true, 10 * 60_000);
+  if (existing) return false;
+  const now = nowIso();
+  await db()
+    .insert(experiments)
+    .values({
+      id: newId(),
+      key,
+      name: def.name,
+      description: def.description,
+      status: "running",
+      variantsJson: validateVariants(def.variants),
+      unit: def.unit,
+      planIds: [],
+      trafficPercent: 100,
+      goal: def.goal,
+      winner: null,
+      startedAt: now,
+      endedAt: null,
+      createdAt: now,
+      updatedAt: now,
+      createdBy: null,
+    })
+    .onConflictDoNothing();
+  localDelete(CACHE_KEY);
+  return true;
+}
+
 export async function listExperiments(): Promise<ExperimentRow[]> {
   const rows = await db().select().from(experiments);
   return rows.sort((a, b) => b.createdAt.localeCompare(a.createdAt));

@@ -95,6 +95,7 @@ export function Welcome({
   const notices = (status?.notifications ?? initialNotices).filter(
     (n) =>
       n.kind !== "workspace_request" &&
+      n.kind !== "theme_promo" &&
       !dismissed.has(n.id) &&
       // An approval for a workspace that has since been suspended or deleted has nothing to open;
       // the workspace list says why instead.

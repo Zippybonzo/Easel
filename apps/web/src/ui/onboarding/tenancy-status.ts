@@ -19,7 +19,7 @@ export type MyRequest = {
 /** An unread platform notification (a request, or the answer to one). */
 export type PlatformNotice = {
   id: string;
-  kind: "workspace_request" | "workspace_approved" | "workspace_declined";
+  kind: "workspace_request" | "workspace_approved" | "workspace_declined" | "theme_promo";
   payload_json: string;
   actor_id: string | null;
   created_at: string;
