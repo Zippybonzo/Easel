@@ -1,6 +1,7 @@
 "use client";
 
 import { parseActivityBody } from "@/lib/activities/registry";
+import { BOT_AGENT_ID } from "@/lib/chat/automations";
 import { excerpt, timeLabel } from "@/lib/chat/format";
 import { type ChatMessage, QUICK_REACTIONS } from "@/lib/chat/types";
 import { cn } from "@/lib/cn";
@@ -205,8 +206,10 @@ export const MessageRow = memo(function MessageRow({
                   <span className="truncate text-[14px] font-semibold text-[var(--text-primary)]">
                     {name}
                   </span>
-                  {agent ? <AgentBadge /> : null}
-                  {agent && person ? (
+                  {agent ? (
+                    <AgentBadge label={agent.id === BOT_AGENT_ID ? "Bot" : "Agent"} />
+                  ) : null}
+                  {agent && person && agent.id !== BOT_AGENT_ID ? (
                     <span className="truncate text-[12px] text-[var(--text-tertiary)]">
                       for {person.name}
                     </span>

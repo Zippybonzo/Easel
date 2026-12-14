@@ -409,3 +409,110 @@
   --mention-bg-strong: rgba(250, 186, 0, 0.3);
   --success: rgb(74, 190, 130);
 }
+
+/*
+ * Christmas: a limited-time skin on the dark theme (data-theme="dark" data-skin="christmas"),
+ * so everything that targets dark keeps working. It runs until 6 January (CHRISTMAS_ENDS_MS in
+ * src/lib/themes.ts); after that the picker no longer offers it and it falls back to system.
+ * Red is the accent, evergreen the surface, gold the highlight. Filled red under white text
+ * holds 4.5:1.
+ */
+:root[data-skin="christmas"] {
+  --text-primary: rgba(255, 248, 238, 0.9);
+  --text-secondary: rgba(255, 248, 238, 0.64);
+  --text-tertiary: rgba(255, 248, 238, 0.46);
+  --text-quaternary: rgba(255, 248, 238, 0.22);
+  --emoji-ink: rgb(255, 248, 238);
+  --bg-primary: #0f2219;
+  --bg-sidebar: #0b1a13;
+  --bg-secondary: #153024;
+  --bg-hover: rgba(255, 248, 238, 0.07);
+  --bg-active: rgba(255, 248, 238, 0.12);
+  --sidebar-text: rgba(255, 248, 238, 0.66);
+  --sidebar-hover: rgba(255, 248, 238, 0.06);
+  --sidebar-active: rgba(255, 248, 238, 0.1);
+  --border: rgba(255, 248, 238, 0.12);
+  --border-strong: rgba(255, 248, 238, 0.2);
+  --accent: rgb(236, 84, 92);
+  --accent-fill: rgb(190, 36, 50);
+  --accent-fill-hover: rgb(168, 30, 44);
+  --accent-text: rgb(255, 138, 144);
+  --accent-bg: rgba(236, 84, 92, 0.2);
+  --accent-bg-hover: rgba(236, 84, 92, 0.28);
+  --accent-ring: rgba(236, 84, 92, 0.5);
+  --selection: rgba(240, 190, 70, 0.32);
+  --search-highlight: rgba(240, 190, 70, 0.34);
+  --shadow-focus: var(--accent) 0 0 0 1px inset, rgba(236, 84, 92, 0.4) 0 0 0 2px;
+  --bg-input: rgba(255, 248, 238, 0.07);
+  --bg-tooltip: #1d3b2d;
+  --bg-overlay: rgba(4, 12, 8, 0.78);
+  --mention-text: rgb(245, 200, 90);
+  --success: rgb(110, 205, 140);
+
+  --color-bg-gray: #1f3328;
+  --color-bg-green: #1d4a32;
+  --color-bg-red: #5a2327;
+  --chip-gray: #3a5446;
+  --chip-green: #2c6544;
+  --chip-red: #7d2d33;
+}
+
+/* A thin garland along the top edge, and snow that drifts over everything, never catching a click. */
+:root[data-skin="christmas"] body::before,
+:root[data-skin="christmas"] body::after {
+  content: "";
+  position: fixed;
+  left: 0;
+  right: 0;
+  pointer-events: none;
+}
+
+:root[data-skin="christmas"] body::before {
+  top: 0;
+  height: 3px;
+  z-index: 2147483000;
+  background: repeating-linear-gradient(
+    90deg,
+    #d6333f 0 24px,
+    #f0be46 24px 36px,
+    #2f9e5f 36px 60px,
+    #f0be46 60px 72px
+  );
+  opacity: 0.9;
+}
+
+:root[data-skin="christmas"] body::after {
+  top: -400px;
+  bottom: 0;
+  z-index: 2147482999;
+  background-image: radial-gradient(circle, rgba(255, 255, 255, 0.9) 0 1.8px, transparent 2.6px),
+    radial-gradient(circle, rgba(255, 255, 255, 0.7) 0 1.3px, transparent 2px),
+    radial-gradient(circle, rgba(255, 255, 255, 0.8) 0 2.4px, transparent 3.2px),
+    radial-gradient(circle, rgba(255, 255, 255, 0.6) 0 1px, transparent 1.8px),
+    radial-gradient(circle, rgba(255, 255, 255, 0.75) 0 1.5px, transparent 2.3px),
+    radial-gradient(circle, rgba(255, 255, 255, 0.65) 0 2px, transparent 2.8px);
+  background-size: 400px 400px, 200px 200px, 400px 400px, 100px 100px, 400px 400px, 200px 200px;
+  background-position: 40px 60px, 120px 20px, 260px 230px, 37px 71px, 330px 120px, 63px 150px;
+  opacity: 0.6;
+  animation: easel-snow 26s linear infinite;
+  will-change: transform;
+}
+
+@keyframes easel-snow {
+  to {
+    transform: translateY(400px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root[data-skin="christmas"] body::after {
+    display: none;
+  }
+}
+
+@media print {
+  :root[data-skin="christmas"] body::before,
+  :root[data-skin="christmas"] body::after {
+    display: none;
+  }
+}

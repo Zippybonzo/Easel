@@ -337,6 +337,8 @@ All under `/api/chat`, all workspace-scoped (`requireChat`, `src/server/chat/con
 | `categories`                                    | GET, POST, PATCH `{order}` (admins) |
 | `categories/:id`                                | PATCH `{name}`, DELETE (admins) |
 | `search`                                        | GET `q, scope, kind, room, from, after, before, sort, limit, offset` |
+| `rooms/:id/automations`, `automations/:id`      | GET, POST / PATCH, DELETE |
+| `rooms/:id/whispers`                            | GET, DELETE `?id=` |
 | `browse`, `agents`, `people`                    | GET                |
 | `gifs`, `gifs/media`                            | GET                |
 | `rooms/:id/activities/chess`                    | POST (challenge)   |
@@ -345,3 +347,27 @@ All under `/api/chat`, all workspace-scoped (`requireChat`, `src/server/chat/con
 
 The room socket is `/ws/chat/<roomId>` in the Worker (`src/server/ws.ts`), checked with
 `admitChatRoom` before it reaches the object.
+
+## Automations
+
+Slackbot-style rules (`src/server/chat/automations.ts`, shared model in `src/lib/chat/automations.ts`,
+table `chat_automations`). A rule watches one conversation, or every channel (`room_id` NULL, admins
+only, never DMs or groups), for keywords and answers with text its author wrote (`{user}`,
+`{channel}`, `{keyword}` filled in) or an AI reply. It is a paid plan feature: the `automations`
+entitlement, same as database automations.
+
+- `postMessage` calls `respondToMessage` after the write. Matching ignores quotes, code, mentions
+  and pictures, never fires on the bot's, an agent's or a system line, and costs one isolate-cached
+  read (15 s) per workspace when nothing matches. What answers is re-read from D1 first, so a rule
+  switched off a moment ago stays quiet.
+- Each rule has a cooldown (`jobs_dedup` claims): per conversation when public, per person when
+  private. AI rules wait at least 30 s, at most three rules answer one message.
+- Public answers are messages from the bot (`agent_id = 'bot'`, shown as "Easel Bot", written
+  as the person who set it off, replying to them, pinging nobody). AI answers run in the queue
+  (`chat_automation`), single-shot through `generateText` (usage kind `chat_bot`, the workspace's
+  quick model, the room's last messages as context, no tools), under the "agent" AI feature and the
+  workspace's AI budget. Failures never post; the rule keeps `last_error` for the editor.
+- Private answers are *whispers* (`chat_whispers`): not messages, no sequence number, so nobody
+  else sees an unread. They ride along on the sender's `postMessage` response (text), arrive by
+  polling `rooms/:id/whispers` (AI; no socket carries them), come back with the first page when a
+  room opens, and are swept after a day. Dismiss deletes one.

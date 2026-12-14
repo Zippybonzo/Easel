@@ -1,4 +1,5 @@
 import { parseActivityBody } from "@/lib/activities/registry";
+import type { ChatWhisper } from "@/lib/chat/automations";
 import {
   type BodyMentions,
   CUSTOM_EMOJI_TOKEN,
@@ -553,6 +554,10 @@ export async function postMessage(
     woken: string[];
     /** People it mentions who aren't in the room, so weren't told (the sender may add them). */
     notInRoom: string[];
+    /** Private answers from automations, already written (for the sender's screen only). */
+    whispers: ChatWhisper[];
+    /** An automation is writing an answer only the sender will see. */
+    privateWait: boolean;
   } & ChatDirectory
 > {
   const typed = input.body.replace(/\r\n?/g, "\n").replace(/\s+$/, "").replace(/^\n+/, "");
@@ -578,6 +583,8 @@ export async function postMessage(
         agents: hydrated.agents,
         woken: [],
         notInRoom: [],
+        whispers: [],
+        privateWait: false,
       };
     }
   }
@@ -633,7 +640,17 @@ export async function postMessage(
     mentions,
     replyTo: replyPing ? replyTo : null,
   });
-  return { message, ...directory, woken, notInRoom };
+  // Automations answer too (keyword rules; an AI rule's answer comes later, like an agent's).
+  const { respondToMessage } = await import("./automations");
+  const bot = await respondToMessage({ ctx, room, message: row });
+  return {
+    message,
+    ...directory,
+    woken: [...woken, ...bot.woken],
+    notInRoom,
+    whispers: bot.whispers,
+    privateWait: bot.privateWoken,
+  };
 }
 
 export async function editMessage(
