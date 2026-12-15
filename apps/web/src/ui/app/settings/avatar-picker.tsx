@@ -4,6 +4,7 @@ import { ApiError, apiDelete, workspaceHeaders } from "@/lib/fetcher";
 import { Avatar } from "@/ui/avatar";
 import { Button } from "@/ui/button";
 import { ImagePlus } from "@/ui/icons";
+import { CropDialog } from "@/ui/profile/crop-dialog";
 import { useToast } from "@/ui/toast";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
@@ -63,6 +64,7 @@ export function ProfilePicture({
   useEffect(() => setSrc(user.avatarUrl), [user.avatarUrl]);
   const [busy, setBusy] = useState(false);
   const input = useRef<HTMLInputElement>(null);
+  const [cropping, setCropping] = useState<File | null>(null);
   const { toast } = useToast();
   const router = useRouter();
 
@@ -110,6 +112,15 @@ export function ProfilePicture({
 
   return (
     <div className="flex items-center gap-3 py-3" data-settings-row>
+      <CropDialog
+        file={cropping}
+        kind="avatar"
+        onCancel={() => setCropping(null)}
+        onDone={(cropped) => {
+          setCropping(null);
+          void upload(cropped);
+        }}
+      />
       {editable ? (
         <button
           type="button"
@@ -145,7 +156,7 @@ export function ProfilePicture({
             onChange={(e) => {
               const file = e.target.files?.[0];
               e.target.value = "";
-              if (file) void upload(file);
+              if (file) setCropping(file);
             }}
           />
         </div>

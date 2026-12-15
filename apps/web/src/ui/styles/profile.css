@@ -210,20 +210,13 @@
 }
 .easel-pc-avatar-ring {
   display: block;
-  padding: 3px;
+  padding: 4px;
   border-radius: 999px;
+  /* A plain gap in the card's own colour, so the picture sits cleanly over the banner. */
   background: var(--bg-primary);
-  box-shadow: 0 0 0 3px var(--bg-primary);
 }
 .easel-pc.has-accent .easel-pc-avatar-ring {
-  background: linear-gradient(135deg, var(--pc-a), var(--pc-b));
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--pc-a) 6%, var(--bg-primary));
-}
-.easel-pc-avatar-ring > * {
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--pc-a) 6%, var(--bg-primary));
-}
-.easel-pc:not(.has-accent) .easel-pc-avatar-ring > * {
-  box-shadow: none;
+  background: color-mix(in srgb, var(--pc-a) 6%, var(--bg-primary));
 }
 .easel-pc-dot {
   position: absolute;
@@ -568,7 +561,7 @@
     var(--ease-out);
 }
 .easel-chat-avatar-btn:hover {
-  box-shadow: 0 0 0 2px var(--bg-active);
+  opacity: 0.88;
 }
 .easel-chat-avatar-btn:active {
   transform: scale(0.96);
