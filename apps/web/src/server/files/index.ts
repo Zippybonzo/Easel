@@ -93,7 +93,11 @@ export async function presignUpload(input: {
       eq(files.uploadedBy, input.userId),
     ),
   });
-  if (existing) return { fileId: existing.id, deduped: true, key: existing.r2Key };
+  if (existing) {
+    // Keeps the orphan sweep away from a file that is about to be attached again.
+    await db().update(files).set({ updatedAt: nowIso() }).where(eq(files.id, existing.id));
+    return { fileId: existing.id, deduped: true, key: existing.r2Key };
+  }
 
   const id = newId();
   const name = sanitiseName(input.name);

@@ -14,6 +14,8 @@ export type TestEnv = EaselEnv & {
   objects: Map<string, Uint8Array>;
 };
 
+export const objectAges = new Map<string, Date>();
+
 function memoryBucket(objects: Map<string, Uint8Array>) {
   const toBytes = async (value: unknown): Promise<Uint8Array> => {
     if (value instanceof Uint8Array) return value;
@@ -57,14 +59,23 @@ function memoryBucket(objects: Map<string, Uint8Array>) {
       const bytes = objects.get(key);
       return bytes ? { key, size: bytes.byteLength } : null;
     },
-    async list(options: { prefix?: string; limit?: number } = {}) {
-      const keys = [...objects.keys()].filter((k) => k.startsWith(options.prefix ?? "")).sort();
+    async list(options: { prefix?: string; limit?: number; cursor?: string } = {}) {
+      const keys = [...objects.keys()]
+        .filter(
+          (k) => k.startsWith(options.prefix ?? "") && (!options.cursor || k > options.cursor),
+        )
+        .sort();
       const limit = options.limit ?? 1000;
+      const page = keys.slice(0, limit);
       return {
-        objects: keys
-          .slice(0, limit)
-          .map((key) => ({ key, size: objects.get(key)?.byteLength ?? 0 })),
+        objects: page.map((key) => ({
+          key,
+          size: objects.get(key)?.byteLength ?? 0,
+          // Tests set a key's age through `objectAges`; anything else is long-settled.
+          uploaded: objectAges.get(key) ?? new Date(0),
+        })),
         truncated: keys.length > limit,
+        cursor: page[page.length - 1],
       };
     },
     async delete(key: string | string[]) {
@@ -92,6 +103,7 @@ function memoryKv() {
 export function installTestEnv(): TestEnv {
   const jobs: SentJob[] = [];
   const objects = new Map<string, Uint8Array>();
+  objectAges.clear();
   const env = {
     DB: createD1(),
     FILES: memoryBucket(objects),

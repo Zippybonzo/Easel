@@ -339,18 +339,7 @@ async function checkMedia(
  * share by content) is left alone.
  */
 export async function releaseMedia(workspaceId: string, fileId: string): Promise<void> {
-  const used = await first<{ n: number }>(
-    `SELECT (SELECT COUNT(*) FROM user_profiles WHERE avatar_file_id = ?1 OR banner_file_id = ?1)
-          + (SELECT COUNT(*) FROM chat_members WHERE background_json LIKE '%' || ?1 || '%')
-          + (SELECT COUNT(*) FROM chat_rooms WHERE background_json LIKE '%' || ?1 || '%')
-          + (SELECT COUNT(*) FROM file_refs WHERE file_id = ?1)
-          + (SELECT COUNT(*) FROM chat_files WHERE file_id = ?1)
-          + (SELECT COUNT(*) FROM workspace WHERE icon_file_id = ?1)
-          + (SELECT COUNT(*) FROM workspace_emoji WHERE file_id = ?1)
-          + (SELECT COUNT(*) FROM workspace_stickers WHERE file_id = ?1) AS n`,
-    [fileId],
-  ).catch(() => ({ n: 1 }));
-  if (used && used.n > 0) return;
+  if (await (await import("../files/gc")).fileInUse(fileId)) return;
   const file = await first<{ workspace_id: string | null }>(
     "SELECT workspace_id FROM files WHERE id = ?",
     [fileId],
