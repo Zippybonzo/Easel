@@ -517,6 +517,16 @@ export async function applyPatch(
   await db().update(mailThreads).set(set).where(inArray(mailThreads.id, real));
   if (patch.unread === false)
     await db().update(mailMessages).set({ unread: 0 }).where(inArray(mailMessages.threadId, real));
+  else if (patch.unread === true)
+    // The thread flag is derived from its emails (and Mail's pages show them one by one), so
+    // "unread" has to land on an email: the newest one received, like Gmail does.
+    for (const id of real)
+      await run(
+        `UPDATE mail_messages SET unread = 1 WHERE id = (
+           SELECT id FROM mail_messages WHERE thread_id = ? AND outgoing = 0
+           ORDER BY sent_at DESC LIMIT 1)`,
+        [id],
+      );
   const now = nowIso();
   for (const labelId of patch.removeLabelIds ?? [])
     for (const slice of chunked(real))
