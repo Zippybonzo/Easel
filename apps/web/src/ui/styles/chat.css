@@ -221,6 +221,8 @@
   width: 36px;
   flex-shrink: 0;
   justify-content: center;
+  /* The picture stays at the top of a long message instead of stretching to its height. */
+  align-items: flex-start;
 }
 .easel-chat-stamp {
   font-size: 10.5px;
