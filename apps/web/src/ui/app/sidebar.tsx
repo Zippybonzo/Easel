@@ -328,6 +328,10 @@ const isPlainClick = (e: React.MouseEvent) =>
 
 function usePrefetchOnIntent(href: string, kind?: SidebarNode["kind"]) {
   const router = useRouter();
+  // Once the pointer or a finger reaches the row, its Link is switched to a full prefetch:
+  // the page's own data (not just the loading shell) is fetched then, so the click lands on
+  // it already there. Spread after `prefetch={false}`, so rows nobody reaches cost nothing.
+  const [hot, setHot] = useState(false);
   return useMemo(() => {
     let done = false;
     const prefetch = () => {
@@ -335,10 +339,16 @@ function usePrefetchOnIntent(href: string, kind?: SidebarNode["kind"]) {
       done = true;
       router.prefetch(href);
       warmPageBody(kind);
+      setHot(true);
     };
     // Touch has no hover: the finger-down moment is the earliest sign of a tap.
-    return { onPointerEnter: prefetch, onFocus: prefetch, onTouchStart: prefetch };
-  }, [router, href, kind]);
+    return {
+      onPointerEnter: prefetch,
+      onFocus: prefetch,
+      onTouchStart: prefetch,
+      ...(hot ? { prefetch: true as const } : {}),
+    };
+  }, [router, href, kind, hot]);
 }
 
 function useNavigateTo() {
