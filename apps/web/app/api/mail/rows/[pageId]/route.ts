@@ -47,10 +47,16 @@ export const GET = route(async (_request, { params }) => {
   const ctx = await requireMail();
   const detail = await rowDetail(ctx, pageId);
   if (!detail) throw notFound("That email isn’t here any more");
-  if (detail.kind === "message" && detail.message.unread) {
+  // Any unread email in the conversation counts: the one opened may already be read while a
+  // sibling keeps the whole conversation (and Gmail's copy of it) unread.
+  if (
+    detail.kind === "message" &&
+    (detail.message.unread || detail.thread.unread || detail.messages?.some((m) => m.unread))
+  ) {
     await patchThreads(ctx, [detail.thread.id], { unread: false });
     detail.thread = { ...detail.thread, unread: false };
     detail.message = { ...detail.message, unread: false };
+    detail.messages = detail.messages?.map((m) => ({ ...m, unread: false }));
   }
   return json(detail);
 });

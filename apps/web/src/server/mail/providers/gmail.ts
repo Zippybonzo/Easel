@@ -340,7 +340,7 @@ async function gmailPushPatch(
   flag("INBOX", patch.inInbox);
   flag("SPAM", patch.spam);
   if (patch.spam) remove.push("INBOX");
-  try {
+  const push = async () => {
     if (patch.trashed !== undefined)
       await gmail(account, `/threads/${externalId}/${patch.trashed ? "trash" : "untrash"}`, {
         method: "POST",
@@ -350,8 +350,20 @@ async function gmailPushPatch(
         method: "POST",
         json: { addLabelIds: add, removeLabelIds: remove },
       });
+  };
+  try {
+    await push();
   } catch (e) {
-    console.error("mail write-through failed", account.id, (e as Error)?.message);
+    // One more try: a lost write leaves Gmail unread, and the next sync would bring that back.
+    if (e instanceof GmailAuthError) {
+      console.error("mail write-through failed", account.id, (e as Error)?.message);
+      return;
+    }
+    try {
+      await push();
+    } catch (e2) {
+      console.error("mail write-through failed", account.id, (e2 as Error)?.message);
+    }
   }
 }
 
