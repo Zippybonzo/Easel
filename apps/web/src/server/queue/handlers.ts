@@ -106,6 +106,8 @@ export async function handleJob(job: Job): Promise<void> {
       return;
     case "gc_files":
       return handleGcFiles();
+    case "gc_r2":
+      return handleGcR2(job);
     case "webhook_deliver":
       return handleWebhookJob(job);
     case "repeat_templates":
@@ -422,8 +424,22 @@ async function handleBookmark(job: Extract<Job, { type: "fetch_bookmark_og" }>):
 }
 
 async function handleGcFiles(): Promise<void> {
-  const ids = [...(await unreferencedFiles()), ...(await expiredExports())];
+  const { orphanedReadyFiles } = await import("../files/gc");
+  const ids = [
+    ...new Set([
+      ...(await unreferencedFiles()),
+      ...(await expiredExports()),
+      ...(await orphanedReadyFiles()),
+    ]),
+  ];
   for (const id of ids) await deleteFile(id);
+}
+
+// One page of the R2 orphan sweep; chains itself until the prefix is walked.
+async function handleGcR2(job: Extract<Job, { type: "gc_r2" }>): Promise<void> {
+  const { sweepObjects } = await import("../files/gc");
+  const { next } = await sweepObjects(job.prefix, job.cursor);
+  if (next) await enqueue({ type: "gc_r2", prefix: job.prefix, cursor: next });
 }
 
 async function handleRepeatTemplates(): Promise<void> {

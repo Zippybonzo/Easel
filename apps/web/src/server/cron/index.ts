@@ -100,6 +100,8 @@ export async function runDailyCron(): Promise<Record<string, number>> {
   );
   for (const ws of purgeable) await enqueue({ type: "purge_workspace", workspaceId: ws.id });
   await enqueue({ type: "gc_files" });
+  await enqueue({ type: "gc_r2", prefix: "avatars/" });
+  await enqueue({ type: "gc_r2", prefix: "ws/" });
   await enqueue({ type: "usage_rollup", day: usageDayFor(new Date()) });
   await run("DELETE FROM jobs_dedup WHERE expires_at < ?", [nowIso()]);
   const basesPurged = await (await import("../bases/registry")).purgeDeletedBases().catch((e) => {

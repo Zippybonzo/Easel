@@ -280,3 +280,11 @@ JSON line (D1 statements and batches, rows read and written, KV reads and writes
 Object calls, the most frequent SQL) once its body and `waitUntil` work have finished, and the
 Durable Objects log `[perf-do]` lines for wakes, messages, alarms, compactions and snapshot
 writes. Unset, production pays one string comparison per request.
+
+## Orphaned file clean-up
+
+The daily cron (`gc_files`, `gc_r2` jobs; code in `apps/web/src/server/files/gc.ts`) keeps R2 from filling with dead files:
+
+- Pending/failed uploads with no references are deleted (existing behaviour).
+- Ready uploads that nothing uses for 14 days (no page ref, chat attachment, avatar/banner, backdrop, workspace icon, emoji, sticker or mail draft) are deleted along with their variants. When a feature starts storing file ids, add it to `fileInUse`.
+- `gc_r2` walks the `avatars/` and `ws/` prefixes a page at a time and deletes objects older than 2 days that no `files` row or user avatar points at. Other prefixes (mail, desktop releases, the Next.js cache) are never touched.

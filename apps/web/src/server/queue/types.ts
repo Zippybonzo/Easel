@@ -48,6 +48,7 @@ export type Job =
       format?: string;
     }
   | { type: "gc_files" }
+  | { type: "gc_r2"; prefix: "avatars/" | "ws/"; cursor?: string }
   | { type: "sync_workspace"; workspaceId: string }
   | { type: "usage_rollup"; day: string }
   | { type: "purge_workspace"; workspaceId: string }
@@ -209,6 +210,8 @@ export const dedupKey = (job: Job): string | null => {
       return `mail_autolabel:${job.threadId}`;
     case "gc_files":
       return "gc_files";
+    case "gc_r2":
+      return `gc_r2:${job.prefix}:${job.cursor ?? ""}`;
     case "repeat_templates":
       return "repeat_templates";
     default:
