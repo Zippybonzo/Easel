@@ -7,7 +7,7 @@ import { readStorage, writeStorage } from "@/lib/storage";
 import { uploadFile } from "@/lib/upload";
 import { ArrowLeft, Loader2, Search, Shuffle, Upload, X } from "@/ui/icons";
 import dynamic from "next/dynamic";
-import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { iconButtonClass } from "./button";
 import { EmptyState } from "./empty-state";
 import { EASEL_ICON, Icon, loadIconNames } from "./icon";
@@ -186,6 +186,7 @@ export function IconPicker({
   if (tab === "Emoji" && !emojiData)
     import("@emoji-mart/data").then((m) => setEmojiData(m.default));
   const customEmoji = useCustomEmoji(tab === "Emoji");
+  const flags = useMemo(() => (emojiData ? flagCategory(emojiData) : []), [emojiData]);
 
   const needle = query.trim().toLowerCase().replace(/\s+/g, "-");
   const icons = (iconNames ?? []).filter((n) => n.toLowerCase().includes(needle)).slice(0, 300);
@@ -464,15 +465,22 @@ export function IconPicker({
               skinTonePosition="search"
               navPosition="top"
               {...emojiGrid(width)}
-              custom={
-                customEmoji.length ? [{ id: "custom", name: "Custom", emojis: customEmoji }] : []
-              }
+              categories={PICKER_CATEGORIES}
+              custom={[
+                ...(customEmoji.length
+                  ? [{ id: "custom", name: "Custom", emojis: customEmoji }]
+                  : []),
+                { id: "flags", name: "Flags", emojis: flags },
+              ]}
+              categoryIcons={{ flags: { svg: FLAG_ICON } }}
               onEmojiSelect={(e: any) =>
                 e.native
                   ? onChange({ type: "emoji", emoji: e.native })
-                  : e.src
-                    ? onChange({ type: "file", fileId: String(e.id).replace(/^custom-/, "") })
-                    : undefined
+                  : typeof e.id === "string" && e.id.startsWith("flag-")
+                    ? onChange({ type: "emoji", emoji: flagNative(emojiData, e.id.slice(5)) })
+                    : e.src
+                      ? onChange({ type: "file", fileId: String(e.id).replace(/^custom-/, "") })
+                      : undefined
               }
             />
           </div>
@@ -535,6 +543,46 @@ if (typeof window !== "undefined")
   window.addEventListener("easel:custom-emoji-changed", () => {
     customEmojiCache = null;
   });
+
+const FLAG_CDN = "https://cdn.jsdelivr.net/gh/jdecked/twemoji@15.1.0/assets/svg";
+
+/**
+ * Windows draws flag emoji as letter pairs, so emoji-mart hides its native Flags category there.
+ * We drop that category everywhere and offer image flags instead, so every platform sees the same set.
+ */
+const PICKER_CATEGORIES = [
+  "frequent",
+  "people",
+  "nature",
+  "foods",
+  "activity",
+  "places",
+  "objects",
+  "symbols",
+];
+
+const FLAG_ICON =
+  '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 22V4M4 4h13l-2 4 2 4H4"/></svg>';
+
+const flagNative = (data: any, id: string): string => data.emojis[id].skins[0].native;
+
+function flagCategory(data: any): PickerCustomEmoji[] {
+  const ids: string[] = data?.categories?.find((c: any) => c.id === "flags")?.emojis ?? [];
+  return ids.flatMap((id) => {
+    const e = data.emojis[id];
+    const native: string | undefined = e?.skins?.[0]?.native;
+    if (!native) return [];
+    const code = [...native].map((c) => c.codePointAt(0)!.toString(16)).filter((c) => c !== "fe0f");
+    return [
+      {
+        id: `flag-${id}`,
+        name: e.name,
+        keywords: [...(e.keywords ?? []), "flag"],
+        skins: [{ src: `${FLAG_CDN}/${code.join("-")}.svg` }],
+      },
+    ];
+  });
+}
 
 /** The workspace's custom emoji, shaped for emoji-mart's `custom` categories. */
 function useCustomEmoji(enabled: boolean): PickerCustomEmoji[] {
