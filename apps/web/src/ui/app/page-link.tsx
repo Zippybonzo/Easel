@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { type CSSProperties, type ReactNode, useEffect, useMemo } from "react";
+import { type CSSProperties, type ReactNode, useEffect, useMemo, useState } from "react";
 import { type NavIntent, announceNavigation, shareCover } from "./nav-intent";
 import { PageContextMenu } from "./page-actions";
 import { warmPageBody } from "./warm";
@@ -18,6 +18,9 @@ export function useIntentPrefetch(
   kind?: "page" | "database" | "base" | null,
 ) {
   const router = useRouter();
+  // Reaching the link upgrades its Link to a full prefetch (the page's data, not only the
+  // loading shell), so the click finds it ready. Spread after `prefetch={false}`.
+  const [hot, setHot] = useState(false);
   return useMemo(() => {
     let done = false;
     const prefetch = () => {
@@ -25,10 +28,16 @@ export function useIntentPrefetch(
       done = true;
       router.prefetch(href);
       warmPageBody(kind);
+      setHot(true);
     };
     // Touch has no hover: the finger-down moment is the earliest sign of a tap.
-    return { onPointerEnter: prefetch, onFocus: prefetch, onTouchStart: prefetch };
-  }, [router, href, kind]);
+    return {
+      onPointerEnter: prefetch,
+      onFocus: prefetch,
+      onTouchStart: prefetch,
+      ...(hot ? { prefetch: true as const } : {}),
+    };
+  }, [router, href, kind, hot]);
 }
 
 export function PageLink({

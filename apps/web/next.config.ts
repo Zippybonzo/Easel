@@ -11,6 +11,9 @@ const nextConfig: NextConfig = {
   transpilePackages: ["@easel/desktop-bridge"],
   experimental: {
     serverActions: { bodySizeLimit: "8mb" },
+    // A link reached by the pointer is prefetched in full (see useIntentPrefetch) and kept for
+    // the minimum Next allows, so a click on it is served from the client's cache.
+    staleTimes: { dynamic: 0, static: 30 },
     optimizePackageImports: ["lucide-react", "date-fns", "recharts"],
   },
   typescript: { ignoreBuildErrors: process.env.EASEL_SKIP_BUILD_TYPECHECK === "1" },
