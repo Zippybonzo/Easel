@@ -26,9 +26,9 @@ import { Menu, MenuContent, MenuItem, MenuTrigger } from "@/ui/menu";
 import { PRESENCE_LABEL, StatusLine, presenceTone } from "@/ui/profile/bits";
 import { ProfileTrigger } from "@/ui/profile/profile-card";
 import { useToast } from "@/ui/toast";
-import { useRouter } from "next/navigation";
 import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { AgentBadge, AuthorAvatar } from "./bits";
+import { useChatRouter } from "./chat-router";
 import { useChat } from "./store";
 
 export type PanelKind = "members" | "pins" | "search";
@@ -84,7 +84,7 @@ function MembersList({ room, onAddPeople }: { room: ChatRoomSummary; onAddPeople
   const chat = useChat();
   const { user } = useWorkspace();
   const presence = usePresence();
-  const router = useRouter();
+  const router = useChatRouter();
   const { toast } = useToast();
   const [members, setMembers] = useState<Member[] | null>(null);
   const online = useMemo(() => new Set(presence.map((p) => p.userId)), [presence]);

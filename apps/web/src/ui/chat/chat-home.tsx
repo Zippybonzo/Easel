@@ -7,9 +7,9 @@ import { useWorkspace } from "@/ui/app/providers";
 import { PageChrome } from "@/ui/app/shell";
 import { Button } from "@/ui/button";
 import { Hash, MessageSquarePlus, Plus, Search } from "@/ui/icons";
-import { useRouter } from "next/navigation";
 import { useEffect } from "react";
 import { CountPill, RoomIcon } from "./bits";
+import { useChatRouter } from "./chat-router";
 import { openChatDialog } from "./dialog-host";
 import { SearchBox } from "./panels";
 import { groupByCategory, sortRooms, useChat } from "./store";
@@ -22,7 +22,7 @@ import { groupByCategory, sortRooms, useChat } from "./store";
 export function ChatHome() {
   const chat = useChat();
   const { workspace } = useWorkspace();
-  const router = useRouter();
+  const router = useChatRouter();
   const rooms = chat.rooms;
 
   useEffect(() => {

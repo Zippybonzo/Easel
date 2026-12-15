@@ -7,8 +7,8 @@ import { cn } from "@/lib/cn";
 import { ImagePlus, Knight, Medal, Plus } from "@/ui/icons";
 import { Popover, PopoverContent, PopoverTrigger } from "@/ui/popover";
 import { Tooltip } from "@/ui/tooltip";
-import { useRouter } from "next/navigation";
 import { useState } from "react";
+import { useChatRouter } from "../chat-router";
 import { useChat } from "../store";
 import { openChessRankings } from "./chess-rankings";
 import { ChessStartDialog } from "./chess-start";
@@ -35,7 +35,7 @@ export function ComposerPlus({
 }) {
   const host = useActivityHost();
   const chat = useChat();
-  const router = useRouter();
+  const router = useChatRouter();
   const turns = useChessTurns();
   const waiting = turns.games.filter((g) => g.yourMove);
   const [open, setOpen] = useState(false);

@@ -37,7 +37,6 @@ import { StatusLine } from "@/ui/profile/bits";
 import { ProfileTrigger } from "@/ui/profile/profile-card";
 import { useToast } from "@/ui/toast";
 import { Tooltip } from "@/ui/tooltip";
-import { useRouter } from "next/navigation";
 import {
   Fragment,
   useCallback,
@@ -52,6 +51,7 @@ import { ActivityHostProvider } from "./activities/host";
 import { AutomationsDialog } from "./automations-dialog";
 import { BackgroundDialog, ChatBackdrop, roomBackdropSrc } from "./backdrop";
 import { AuthorAvatar, RoomIcon, TypingDots } from "./bits";
+import { useChatRouter } from "./chat-router";
 import { Composer, type ComposerHandle } from "./composer";
 import { AddPeopleDialog, AgentsDialog, RoomSettingsDialog } from "./dialogs";
 import { toDisplay } from "./mentions";
@@ -90,7 +90,7 @@ export function RoomView({ roomId, focusId }: { roomId: string; focusId?: string
   const chat = useChat();
   const { user } = useWorkspace();
   const me = user.id;
-  const router = useRouter();
+  const router = useChatRouter();
   const { toast } = useToast();
   const confirm = useConfirm();
   const known = chat.room(roomId);

@@ -561,10 +561,13 @@ export const Sidebar = memo(function Sidebar({
   // Easel Chat for this person: a member, in a workspace that has it on.
   const chatOn = !!chat?.enabled;
   const hasChatPreset = chatOn && prefs.presets.some((p) => p.id === CHAT_PRESET_ID);
-  const [chatOverride, setChatOverride] = useState(() => onChatRoute && hasChatPreset);
+  // Derived from the address, so the chat layout swaps in the same render as the route does
+  // (a state set from an effect would show the wrong layout for a frame on every page change).
+  const [pickedInChat, setPickedInChat] = useState(false);
   useEffect(() => {
-    setChatOverride(onChatRoute && hasChatPreset);
-  }, [onChatRoute, hasChatPreset]);
+    if (!onChatRoute) setPickedInChat(false);
+  }, [onChatRoute]);
+  const chatOverride = onChatRoute && hasChatPreset && !pickedInChat;
   const viewPrefs = useMemo(
     () =>
       chatOverride && prefs.activePresetId !== CHAT_PRESET_ID
@@ -1736,12 +1739,12 @@ export const Sidebar = memo(function Sidebar({
                 }
                 activeId={preset.id}
                 onSelect={(activePresetId) => {
-                  setChatOverride(false);
+                  setPickedInChat(true);
                   updatePrefs({ activePresetId });
                 }}
                 onNew={newLayout}
                 onEdit={(activePresetId) => {
-                  setChatOverride(false);
+                  setPickedInChat(true);
                   updatePrefs({ activePresetId });
                   setEditing(true);
                 }}

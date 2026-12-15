@@ -18,9 +18,10 @@ import { PageChrome } from "@/ui/app/shell";
 import { Button } from "@/ui/button";
 import { Hash, Search, X } from "@/ui/icons";
 import { Select } from "@/ui/inputs";
-import { useRouter, useSearchParams } from "next/navigation";
+import { useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { RoomIcon } from "./bits";
+import { useChatRouter } from "./chat-router";
 import { Empty, ListSkeleton, MessageCard, Snippet } from "./panels";
 import { useChat } from "./store";
 
@@ -81,7 +82,7 @@ function writeFilters(f: Filters): string {
 export function ChatSearchScreen() {
   const chat = useChat();
   const { user, workspace } = useWorkspace();
-  const router = useRouter();
+  const router = useChatRouter();
   const params = useSearchParams();
   const [filters, setFilters] = useState<Filters>(() => readFilters(new URLSearchParams(params)));
   const [hits, setHits] = useState<ChatSearchHit[] | null>(null);

@@ -33,9 +33,9 @@ import {
 } from "@/ui/icons";
 import { Field, Input, Select, Switch, Textarea } from "@/ui/inputs";
 import { useToast } from "@/ui/toast";
-import { useRouter } from "next/navigation";
 import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { AgentBadge, AuthorAvatar, RoomIcon } from "./bits";
+import { useChatRouter } from "./chat-router";
 import { openChatDialog } from "./dialog-host";
 import { isComposingKey } from "./keys";
 import { groupByCategory, useChat } from "./store";
@@ -249,7 +249,7 @@ export function CreateChannelDialog({
   categoryId?: string | null;
 }) {
   const chat = useChat();
-  const router = useRouter();
+  const router = useChatRouter();
   const { toast } = useToast();
   const teamspaces = useTeamspaces(open);
   const [name, setName] = useState("");
@@ -474,7 +474,7 @@ export function NewMessageDialog({
 }) {
   const chat = useChat();
   const { user } = useWorkspace();
-  const router = useRouter();
+  const router = useChatRouter();
   const { toast } = useToast();
   const [selected, setSelected] = useState<ChatPerson[]>([]);
   const [name, setName] = useState("");
@@ -708,7 +708,7 @@ export function BrowseChannelsDialog({
   onCreate: () => void;
 }) {
   const chat = useChat();
-  const router = useRouter();
+  const router = useChatRouter();
   const { toast } = useToast();
   const [channels, setChannels] = useState<ChatRoomSummary[] | null>(null);
   const [categories, setCategories] = useState(chat.categories);
