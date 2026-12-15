@@ -15,6 +15,7 @@ import {
 } from "@/lib/sidebar-prefs";
 import type { SidebarTeamspace } from "@/server/db/queries/sidebar";
 import { CountPill, RoomIcon } from "@/ui/chat/bits";
+import { chatPush, isChatPath } from "@/ui/chat/chat-router";
 import { openChatDialog } from "@/ui/chat/dialog-host";
 import { groupByCategory, sortRooms, useOptionalChat } from "@/ui/chat/store";
 import {
@@ -320,7 +321,7 @@ function useRoomMenu(room: ChatRoomSummary, section: string): MenuInput[] {
         return;
       }
     }
-    if (pathname === href || pathname.startsWith(`${href}/`)) router.push(chat.href());
+    if (pathname === href || pathname.startsWith(`${href}/`)) chatPush(router, chat.href());
   };
 
   const target = (t: ChatSidebar["targets"][number]): MenuInput => ({
@@ -442,6 +443,7 @@ export function ChatRoomRow({
 }) {
   const chat = useOptionalChat();
   const pathname = usePathname();
+  const router = useRouter();
   const menu = useRoomMenu(room, section);
   const [over, setOver] = useState(false);
   const [dragged, setDragged] = useState(false);
@@ -455,6 +457,21 @@ export function ChatRoomRow({
       <Link
         href={href}
         prefetch={false}
+        onClick={(e) => {
+          // Room to room is only the address changing (chat-router.ts): no server round trip.
+          if (
+            e.defaultPrevented ||
+            e.button !== 0 ||
+            e.metaKey ||
+            e.ctrlKey ||
+            e.shiftKey ||
+            e.altKey
+          )
+            return;
+          if (!isChatPath(window.location.pathname)) return;
+          e.preventDefault();
+          chatPush(router, href);
+        }}
         draggable
         onDragStart={(e) => {
           e.dataTransfer.effectAllowed = "move";

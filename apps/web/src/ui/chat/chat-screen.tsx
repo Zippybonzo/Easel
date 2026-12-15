@@ -2,7 +2,9 @@
 
 import { isId } from "@/lib/ids";
 import { useWorkspace } from "@/ui/app/providers";
+import { usePathname } from "next/navigation";
 import { ChatHome } from "./chat-home";
+import { chatSegments } from "./chat-router";
 import { ChatNotificationPrompt } from "./notifications";
 import { RoomView } from "./room-view";
 import { ChatSearchScreen } from "./search-screen";
@@ -13,10 +15,14 @@ import { useOptionalChat } from "./store";
  * /w/[slug]/chat/[roomId]/[messageId]. One client
  * screen, so moving between rooms keeps the store, the composer drafts and the open stream.
  */
-export function ChatScreen({ path }: { path: string[] }) {
+export function ChatScreen({ path: initial }: { path: string[] }) {
   const chat = useOptionalChat();
   const { user } = useWorkspace();
-  const [roomId, messageId] = path;
+  // The address is the source of truth: room changes are a pushState (see chat-router.ts), so
+  // the server-rendered `initial` is only what the first paint used.
+  const pathname = usePathname();
+  const live = pathname ? chatSegments(pathname) : initial;
+  const [roomId, messageId] = live;
   if (!chat?.enabled)
     return (
       <div className="flex h-full items-center justify-center px-6 text-center text-[14px] text-[var(--text-secondary)]">

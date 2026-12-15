@@ -24,6 +24,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { chatPush } from "./chat-router";
 import { ChatDialogHost } from "./dialog-host";
 import { dndActive, lookingAtEasel, notifyChat, setDndUntil, syncPush } from "./notifications";
 
@@ -302,7 +303,7 @@ export function ChatProvider({ children }: { children: React.ReactNode }) {
         toast(`Your move: ${words}`, {
           action: {
             label: "Open",
-            onClick: () => router.push(href(event.roomId, event.messageId ?? undefined)),
+            onClick: () => chatPush(router, href(event.roomId, event.messageId ?? undefined)),
           },
         });
       else
@@ -313,7 +314,7 @@ export function ChatProvider({ children }: { children: React.ReactNode }) {
             title: "Your move in chess",
             body: words,
             url: href(event.roomId, event.messageId ?? undefined),
-            onOpen: () => router.push(href(event.roomId, event.messageId ?? undefined)),
+            onOpen: () => chatPush(router, href(event.roomId, event.messageId ?? undefined)),
           });
         });
       return;
@@ -352,7 +353,7 @@ export function ChatProvider({ children }: { children: React.ReactNode }) {
           title: known.kind === "dm" ? from : `${from} in ${where}`,
           body: event.preview || "Sent a message",
           url: href(event.roomId),
-          onOpen: () => router.push(href(event.roomId)),
+          onOpen: () => chatPush(router, href(event.roomId)),
         });
     });
   };
