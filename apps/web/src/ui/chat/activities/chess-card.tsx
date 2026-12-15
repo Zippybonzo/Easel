@@ -8,12 +8,24 @@ import { cn } from "@/lib/cn";
 import { ApiError, apiPost } from "@/lib/fetcher";
 import { Avatar } from "@/ui/avatar";
 import { Button } from "@/ui/button";
-import { Flag, Knight, Medal, RotateCw } from "@/ui/icons";
+import {
+  ChevronLeft,
+  ChevronRight,
+  ChevronsLeft,
+  ChevronsRight,
+  Flag,
+  Knight,
+  Maximize2,
+  Medal,
+  RotateCw,
+  X,
+} from "@/ui/icons";
 import { useToast } from "@/ui/toast";
 import { Chess } from "chess.js";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { useChat } from "../store";
-import { ChessBoard } from "./chess-board";
+import { ChessBoard, GLYPH } from "./chess-board";
 import { openChessRankings } from "./chess-rankings";
 import { clockSkew, pushGame, useChessGame } from "./chess-store";
 import { noteGame } from "./chess-turns";
@@ -83,6 +95,15 @@ export default function ChessCard({
   useEffect(() => {
     if (pending && game && game.ply !== pending.basePly) setPending(null);
   }, [game, pending]);
+
+  // Looking back through the game: null is the live position, a number is "after that many plies".
+  const [viewPly, setViewPly] = useState<number | null>(null);
+  const [full, setFull] = useState(false);
+  const timeline = useTimeline(game?.moves);
+  const total = game?.moves.length ?? 0;
+  useEffect(() => {
+    if (viewPly !== null && viewPly >= total) setViewPly(null);
+  }, [viewPly, total]);
 
   const person = (id: string | null): ChatPerson | undefined => (id ? chat.people[id] : undefined);
 
@@ -249,17 +270,26 @@ export default function ChessCard({
   const orientation: "white" | "black" =
     (myColor ?? "white") === "white" ? (flipped ? "black" : "white") : flipped ? "white" : "black";
   const finished = game.status === "finished";
-  const shownFen = pending && game.ply === pending.basePly ? pending.fen : game.fen;
-  const lastMove =
-    pending && game.ply === pending.basePly
+  const reviewing = viewPly !== null && viewPly < total && !!timeline[viewPly];
+  const frame = reviewing ? timeline[viewPly!]! : null;
+  const shownFen = frame
+    ? frame.fen
+    : pending && game.ply === pending.basePly
+      ? pending.fen
+      : game.fen;
+  const lastMove = frame
+    ? frame.last
+    : pending && game.ply === pending.basePly
       ? { from: pending.from, to: pending.to }
       : lastMoveOf(game.moves);
+  const goTo = (ply: number) => setViewPly(ply >= total ? null : Math.max(0, ply));
+  const at = reviewing ? viewPly! : total;
   const turn: "white" | "black" = game.ply % 2 === 0 ? "white" : "black";
-  const myTurn = !finished && myColor === turn && !pending;
+  const myTurn = !finished && myColor === turn && !pending && !reviewing;
   const top = orientation === "white" ? "black" : "white";
   const bottom = orientation;
 
-  const side = (color: "white" | "black") => {
+  const side = (color: "white" | "black", big = false) => {
     const id = color === "white" ? game.whiteId : game.blackId;
     const p = person(id);
     const start = color === "white" ? game.whiteRating : game.blackRating;
@@ -274,12 +304,22 @@ export default function ChessCard({
             : null;
     return (
       <div className="easel-chess-player">
-        <Avatar name={p?.name ?? "?"} src={p?.avatarUrl} userId={id ?? undefined} size={24} />
-        <span className="min-w-0 truncate text-[13px] font-medium text-[var(--text-primary)]">
-          {id === me ? "You" : (p?.name ?? "Someone")}
-        </span>
-        <span className="text-[12px] tabular-nums text-[var(--text-tertiary)]">
-          {game.rated && start !== null ? start : null}
+        <Avatar
+          name={p?.name ?? "?"}
+          src={p?.avatarUrl}
+          userId={id ?? undefined}
+          size={big ? 34 : 28}
+        />
+        <span className="easel-chess-who">
+          <span className="flex min-w-0 items-baseline gap-1.5">
+            <span className="min-w-0 truncate text-[13px] font-medium text-[var(--text-primary)]">
+              {id === me ? "You" : (p?.name ?? "Someone")}
+            </span>
+            <span className="text-[12px] tabular-nums text-[var(--text-tertiary)]">
+              {game.rated && start !== null ? start : null}
+            </span>
+          </span>
+          <Captured fen={shownFen} color={color} />
         </span>
         {finished && delta !== null && game.rated ? (
           <span
@@ -360,16 +400,236 @@ export default function ChessCard({
   }
   const offer = game.drawOfferBy;
 
+  const board = (
+    <ChessBoard
+      className={full ? "is-full" : "my-1.5"}
+      fen={shownFen}
+      orientation={orientation}
+      movable={myTurn && canPlay ? (myColor as "white" | "black") : null}
+      lastMove={lastMove}
+      disabled={busy}
+      onMove={(m) => {
+        let next: Chess;
+        try {
+          next = new Chess(game.fen);
+          next.move({ from: m.from, to: m.to, promotion: m.promotion });
+        } catch {
+          return;
+        }
+        setPending({ basePly: game.ply, fen: next.fen(), from: m.from, to: m.to });
+        void act({
+          action: "move",
+          from: m.from,
+          to: m.to,
+          promotion: m.promotion,
+          ply: game.ply,
+        });
+      }}
+    />
+  );
+
+  const statusLine = (
+    <div
+      className={cn("easel-chess-status", myTurn && "is-mine", finished && "is-done")}
+      role="status"
+      aria-live="polite"
+    >
+      {reviewing ? `Reviewing move ${at} of ${total}` : status}
+    </div>
+  );
+
+  const nav = total ? (
+    <div className="easel-chess-nav" role="group" aria-label="Review moves">
+      <Button
+        variant="subtle"
+        size="iconSm"
+        aria-label="First move"
+        disabled={at === 0}
+        onClick={() => goTo(0)}
+      >
+        <ChevronsLeft size={14} />
+      </Button>
+      <Button
+        variant="subtle"
+        size="iconSm"
+        aria-label="Previous move"
+        disabled={at === 0}
+        onClick={() => goTo(at - 1)}
+      >
+        <ChevronLeft size={14} />
+      </Button>
+      <Button
+        variant="subtle"
+        size="iconSm"
+        aria-label="Next move"
+        disabled={!reviewing}
+        onClick={() => goTo(at + 1)}
+      >
+        <ChevronRight size={14} />
+      </Button>
+      <Button
+        variant="subtle"
+        size="iconSm"
+        aria-label="Latest move"
+        disabled={!reviewing}
+        onClick={() => setViewPly(null)}
+      >
+        <ChevronsRight size={14} />
+      </Button>
+    </div>
+  ) : null;
+
+  const actions =
+    !finished && isPlayer && canPlay ? (
+      <div className="mt-2 flex flex-wrap items-center gap-1.5">
+        {offer && offer !== me ? (
+          <>
+            <span className="text-[12.5px] text-[var(--text-secondary)]">
+              {name(offer)} offers a draw
+            </span>
+            <Button
+              variant="softPrimary"
+              size="sm"
+              disabled={busy}
+              onClick={() => act({ action: "acceptDraw" })}
+            >
+              Accept
+            </Button>
+            <Button
+              variant="subtle"
+              size="sm"
+              disabled={busy}
+              onClick={() => act({ action: "declineDraw" })}
+            >
+              Decline
+            </Button>
+          </>
+        ) : offer === me ? (
+          <>
+            <span className="text-[12.5px] text-[var(--text-tertiary)]">Draw offered</span>
+            <Button
+              variant="subtle"
+              size="sm"
+              disabled={busy}
+              onClick={() => act({ action: "declineDraw" })}
+            >
+              Withdraw
+            </Button>
+          </>
+        ) : game.ply >= 2 ? (
+          <Button
+            variant="subtle"
+            size="sm"
+            disabled={busy}
+            onClick={() => act({ action: "offerDraw" })}
+          >
+            Offer draw
+          </Button>
+        ) : (
+          <Button
+            variant="subtle"
+            size="sm"
+            disabled={busy}
+            onClick={() => act({ action: "abort" })}
+          >
+            Abort
+          </Button>
+        )}
+        <Button
+          variant="danger"
+          size="sm"
+          disabled={busy}
+          className="ml-auto"
+          onClick={() => {
+            if (game.ply < 2 || window.confirm("Resign this game?")) void act({ action: "resign" });
+          }}
+        >
+          <Flag size={13} />
+          Resign
+        </Button>
+      </div>
+    ) : finished ? (
+      <div className="mt-2 flex flex-wrap items-center gap-1.5">
+        {isPlayer && canPlay && game.result ? (
+          <Button variant="softPrimary" size="sm" disabled={busy} onClick={rematch}>
+            Rematch
+          </Button>
+        ) : null}
+        {game.moves.length ? (
+          <CopyPgn
+            game={game}
+            white={person(game.whiteId)?.name ?? "White"}
+            black={person(game.blackId)?.name ?? "Black"}
+          />
+        ) : null}
+      </div>
+    ) : null;
+
+  const chips = (
+    <>
+      <span className="easel-chess-pill">{game.rated ? "Rated" : "Casual"}</span>
+      {game.clock ? (
+        <span className="easel-chess-pill">{shortClock(presetOfClock(game.clock))}</span>
+      ) : null}
+      {!isPlayer && !finished ? <span className="easel-chess-pill is-live">Live</span> : null}
+    </>
+  );
+
+  if (full)
+    return (
+      <>
+        <div ref={root} className="easel-chess-card is-quiet-hole" aria-hidden />
+        <FullScreen
+          onClose={() => setFull(false)}
+          onStep={(d) => goTo(at + d)}
+          onEdge={(end) => (end ? setViewPly(null) : goTo(0))}
+        >
+          <div className="easel-chess-stage">
+            {side(top, true)}
+            {board}
+            {side(bottom, true)}
+          </div>
+          <aside className="easel-chess-panel">
+            <div className="flex items-center gap-2">
+              <ChessMark />
+              <span className="text-[14px] font-semibold text-[var(--text-primary)]">Chess</span>
+              {chips}
+              <span className="ml-auto flex items-center gap-0.5">
+                <Button
+                  variant="subtle"
+                  size="iconSm"
+                  aria-label="Flip board"
+                  title="Flip board"
+                  onClick={() => setFlipped((f) => !f)}
+                >
+                  <RotateCw size={14} />
+                </Button>
+                <Button
+                  variant="subtle"
+                  size="iconSm"
+                  aria-label="Exit full screen"
+                  title="Exit full screen (Esc)"
+                  onClick={() => setFull(false)}
+                >
+                  <X size={15} />
+                </Button>
+              </span>
+            </div>
+            {statusLine}
+            <MoveList moves={game.moves} at={at} onPick={goTo} />
+            {nav}
+            {actions}
+          </aside>
+        </FullScreen>
+      </>
+    );
+
   return (
     <div ref={root} className="easel-chess-card">
       <div className="mb-2 flex items-center gap-2">
         <ChessMark />
         <span className="text-[13px] font-semibold text-[var(--text-primary)]">Chess</span>
-        <span className="easel-chess-pill">{game.rated ? "Rated" : "Casual"}</span>
-        {game.clock ? (
-          <span className="easel-chess-pill">{shortClock(presetOfClock(game.clock))}</span>
-        ) : null}
-        {!isPlayer && !finished ? <span className="easel-chess-pill is-live">Live</span> : null}
+        {chips}
         <span className="ml-auto flex items-center gap-0.5">
           <Button
             variant="subtle"
@@ -379,6 +639,15 @@ export default function ChessCard({
             onClick={() => setFlipped((f) => !f)}
           >
             <RotateCw size={14} />
+          </Button>
+          <Button
+            variant="subtle"
+            size="iconSm"
+            aria-label="Full screen"
+            title="Full screen"
+            onClick={() => setFull(true)}
+          >
+            <Maximize2 size={14} />
           </Button>
           <Button
             variant="subtle"
@@ -392,126 +661,14 @@ export default function ChessCard({
         </span>
       </div>
       {side(top)}
-      <ChessBoard
-        className="my-1.5"
-        fen={shownFen}
-        orientation={orientation}
-        movable={myTurn && canPlay ? (myColor as "white" | "black") : null}
-        lastMove={lastMove}
-        disabled={busy}
-        onMove={(m) => {
-          let next: Chess;
-          try {
-            next = new Chess(game.fen);
-            next.move({ from: m.from, to: m.to, promotion: m.promotion });
-          } catch {
-            return;
-          }
-          setPending({ basePly: game.ply, fen: next.fen(), from: m.from, to: m.to });
-          void act({
-            action: "move",
-            from: m.from,
-            to: m.to,
-            promotion: m.promotion,
-            ply: game.ply,
-          });
-        }}
-      />
+      {board}
       {side(bottom)}
-      <div
-        className={cn("easel-chess-status", myTurn && "is-mine", finished && "is-done")}
-        role="status"
-        aria-live="polite"
-      >
-        {status}
+      <div className="mt-1.5 flex items-center gap-2">
+        <div className="min-w-0 flex-1">{statusLine}</div>
+        {nav}
       </div>
-      <MoveStrip moves={game.moves} />
-      {!finished && isPlayer && canPlay ? (
-        <div className="mt-2 flex flex-wrap items-center gap-1.5">
-          {offer && offer !== me ? (
-            <>
-              <span className="text-[12.5px] text-[var(--text-secondary)]">
-                {name(offer)} offers a draw
-              </span>
-              <Button
-                variant="softPrimary"
-                size="sm"
-                disabled={busy}
-                onClick={() => act({ action: "acceptDraw" })}
-              >
-                Accept
-              </Button>
-              <Button
-                variant="subtle"
-                size="sm"
-                disabled={busy}
-                onClick={() => act({ action: "declineDraw" })}
-              >
-                Decline
-              </Button>
-            </>
-          ) : offer === me ? (
-            <>
-              <span className="text-[12.5px] text-[var(--text-tertiary)]">Draw offered</span>
-              <Button
-                variant="subtle"
-                size="sm"
-                disabled={busy}
-                onClick={() => act({ action: "declineDraw" })}
-              >
-                Withdraw
-              </Button>
-            </>
-          ) : game.ply >= 2 ? (
-            <Button
-              variant="subtle"
-              size="sm"
-              disabled={busy}
-              onClick={() => act({ action: "offerDraw" })}
-            >
-              Offer draw
-            </Button>
-          ) : (
-            <Button
-              variant="subtle"
-              size="sm"
-              disabled={busy}
-              onClick={() => act({ action: "abort" })}
-            >
-              Abort
-            </Button>
-          )}
-          <Button
-            variant="danger"
-            size="sm"
-            disabled={busy}
-            className="ml-auto"
-            onClick={() => {
-              if (game.ply < 2 || window.confirm("Resign this game?"))
-                void act({ action: "resign" });
-            }}
-          >
-            <Flag size={13} />
-            Resign
-          </Button>
-        </div>
-      ) : null}
-      {finished ? (
-        <div className="mt-2 flex flex-wrap items-center gap-1.5">
-          {isPlayer && canPlay && game.result ? (
-            <Button variant="softPrimary" size="sm" disabled={busy} onClick={rematch}>
-              Rematch
-            </Button>
-          ) : null}
-          {game.moves.length ? (
-            <CopyPgn
-              game={game}
-              white={person(game.whiteId)?.name ?? "White"}
-              black={person(game.blackId)?.name ?? "Black"}
-            />
-          ) : null}
-        </div>
-      ) : null}
+      <MoveStrip moves={game.moves} at={at} onPick={goTo} />
+      {actions}
     </div>
   );
 }
@@ -564,29 +721,214 @@ function ChessMark({ large }: { large?: boolean }) {
   );
 }
 
-/** The moves so far, numbered, kept scrolled to the latest. */
-function MoveStrip({ moves }: { moves: string[] }) {
-  const ref = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    const el = ref.current;
-    if (el) el.scrollLeft = el.scrollWidth;
-  }, [moves.length]);
-  const pairs = useMemo(() => {
-    const out: { n: number; w: string; b?: string }[] = [];
-    for (let i = 0; i < moves.length; i += 2)
-      out.push({ n: i / 2 + 1, w: moves[i]!, b: moves[i + 1] });
+/** Every position of a game, so any move can be looked back at. Index n is "after n plies". */
+type Frame = { fen: string; last: { from: string; to: string } | null };
+function useTimeline(moves: string[] | undefined): Frame[] {
+  return useMemo(() => {
+    const out: Frame[] = [];
+    try {
+      const chess = new Chess();
+      out.push({ fen: chess.fen(), last: null });
+      for (const san of moves ?? []) {
+        const m = chess.move(san);
+        out.push({ fen: chess.fen(), last: { from: m.from, to: m.to } });
+      }
+    } catch {
+      /* a bad move list just stops the timeline early */
+    }
     return out;
   }, [moves]);
+}
+
+const START: Record<string, number> = { p: 8, n: 2, b: 2, r: 2, q: 1 };
+const VALUE: Record<string, number> = { p: 1, n: 3, b: 3, r: 5, q: 9 };
+const ORDER = ["q", "r", "b", "n", "p"] as const;
+
+/** What each side has taken, read off the board, and who is ahead on material. */
+function materialOf(fen: string) {
+  const have = {
+    w: { p: 0, n: 0, b: 0, r: 0, q: 0 },
+    b: { p: 0, n: 0, b: 0, r: 0, q: 0 },
+  } as Record<"w" | "b", Record<string, number>>;
+  for (const ch of fen.split(" ")[0]!) {
+    const lower = ch.toLowerCase();
+    if (lower in START) have[ch === lower ? "b" : "w"]![lower]! += 1;
+  }
+  const taken = (by: "w" | "b") => {
+    const other = by === "w" ? "b" : "w";
+    const list: string[] = [];
+    for (const t of ORDER)
+      for (let i = 0; i < Math.max(0, START[t]! - have[other]![t]!); i++) list.push(t);
+    return list;
+  };
+  const score = (c: "w" | "b") => ORDER.reduce((n, t) => n + VALUE[t]! * have[c]![t]!, 0);
+  return { white: taken("w"), black: taken("b"), lead: score("w") - score("b") };
+}
+
+/** The pieces this side has captured, with a +N when they are ahead. */
+function Captured({ fen, color }: { fen: string; color: "white" | "black" }) {
+  const m = useMemo(() => materialOf(fen), [fen]);
+  const list = color === "white" ? m.white : m.black;
+  const lead = color === "white" ? m.lead : -m.lead;
+  // The pieces taken are the other side's: white takes black pieces.
+  const tone = color === "white" ? "is-black" : "is-white";
+  return (
+    <span className="easel-chess-captured" aria-label={`Captured: ${list.length} pieces`}>
+      {list.map((t, i) => (
+        <span key={i} className={cn("easel-chess-cap", tone)} aria-hidden>
+          {GLYPH[t as keyof typeof GLYPH]}
+        </span>
+      ))}
+      {lead > 0 ? <span className="easel-chess-lead">+{lead}</span> : null}
+    </span>
+  );
+}
+
+/** The moves so far in a strip under the board; click one to look at that position. */
+function MoveStrip({
+  moves,
+  at,
+  onPick,
+}: { moves: string[]; at: number; onPick: (ply: number) => void }) {
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const el = ref.current?.querySelector<HTMLElement>("[aria-current=true]");
+    el?.scrollIntoView({ block: "nearest", inline: "nearest" });
+  }, [at, moves.length]);
   if (!moves.length) return null;
   return (
     <div ref={ref} className="easel-chess-moves easel-scroll" aria-label="Moves so far">
-      {pairs.map((p) => (
-        <span key={p.n} className="easel-chess-move">
-          <span className="text-[var(--text-quaternary,var(--text-tertiary))]">{p.n}.</span> {p.w}
-          {p.b ? ` ${p.b}` : ""}
+      {moves.map((san, i) => (
+        <span key={i} className="easel-chess-move">
+          {i % 2 === 0 ? (
+            <span className="text-[var(--text-quaternary,var(--text-tertiary))]">
+              {i / 2 + 1}.{" "}
+            </span>
+          ) : null}
+          <button
+            type="button"
+            className="easel-chess-san"
+            aria-current={at === i + 1}
+            onClick={() => onPick(i + 1)}
+          >
+            {san}
+          </button>
         </span>
       ))}
     </div>
+  );
+}
+
+/** The full move list for the full-screen view: two columns of numbered moves. */
+function MoveList({
+  moves,
+  at,
+  onPick,
+}: { moves: string[]; at: number; onPick: (ply: number) => void }) {
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    ref.current
+      ?.querySelector<HTMLElement>("[aria-current=true]")
+      ?.scrollIntoView({ block: "nearest" });
+  }, [at, moves.length]);
+  const rows: number[] = [];
+  for (let i = 0; i < moves.length; i += 2) rows.push(i);
+  return (
+    <div ref={ref} className="easel-chess-list easel-scroll" aria-label="Moves">
+      {rows.length ? null : (
+        <div className="px-2 py-3 text-[12.5px] text-[var(--text-tertiary)]">No moves yet</div>
+      )}
+      {rows.map((i) => (
+        <div key={i} className="easel-chess-row">
+          <span className="easel-chess-num">{i / 2 + 1}</span>
+          {[i, i + 1].map((k) =>
+            moves[k] ? (
+              <button
+                key={k}
+                type="button"
+                className="easel-chess-san"
+                aria-current={at === k + 1}
+                onClick={() => onPick(k + 1)}
+              >
+                {moves[k]}
+              </button>
+            ) : (
+              <span key={k} />
+            ),
+          )}
+        </div>
+      ))}
+    </div>
+  );
+}
+
+/**
+ * A full-window view of the game: it covers the app, asks the browser for real full screen where
+ * it is allowed, and closes on Esc. Arrow keys step through the moves, Home and End jump.
+ */
+function FullScreen({
+  children,
+  onClose,
+  onStep,
+  onEdge,
+}: {
+  children: React.ReactNode;
+  onClose: () => void;
+  onStep: (delta: number) => void;
+  onEdge: (end: boolean) => void;
+}) {
+  const el = useRef<HTMLDivElement>(null);
+  const latest = useRef({ onClose, onStep, onEdge });
+  latest.current = { onClose, onStep, onEdge };
+  useEffect(() => {
+    const node = el.current;
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    let native = false;
+    if (node?.requestFullscreen) {
+      node
+        .requestFullscreen()
+        .then(() => {
+          native = true;
+        })
+        .catch(() => {});
+    }
+    const onKey = (e: KeyboardEvent) => {
+      const t = e.target as HTMLElement | null;
+      if (t && /^(input|textarea|select)$/i.test(t.tagName)) return;
+      if (e.key === "Escape") latest.current.onClose();
+      else if (e.key === "ArrowLeft") latest.current.onStep(-1);
+      else if (e.key === "ArrowRight") latest.current.onStep(1);
+      else if (e.key === "Home") latest.current.onEdge(false);
+      else if (e.key === "End") latest.current.onEdge(true);
+      else return;
+      e.preventDefault();
+    };
+    // Leaving real full screen (the browser's own Esc) closes the view too.
+    const onFs = () => {
+      if (native && !document.fullscreenElement) latest.current.onClose();
+    };
+    window.addEventListener("keydown", onKey);
+    document.addEventListener("fullscreenchange", onFs);
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      document.removeEventListener("fullscreenchange", onFs);
+      document.body.style.overflow = prev;
+      if (document.fullscreenElement === node) void document.exitFullscreen().catch(() => {});
+    };
+  }, []);
+  if (typeof document === "undefined") return null;
+  return createPortal(
+    <div
+      ref={el}
+      className="easel-chess-full"
+      role="dialog"
+      aria-modal
+      aria-label="Chess, full screen"
+    >
+      {children}
+    </div>,
+    document.body,
   );
 }
 

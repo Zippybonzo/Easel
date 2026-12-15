@@ -16,7 +16,7 @@ type Piece = { type: "p" | "n" | "b" | "r" | "q" | "k"; color: "w" | "b" };
 
 // The solid glyphs for both sides (so the shapes match), painted white or black. The
 // variation selector keeps phones from swapping in colour emoji for the pawn.
-const GLYPH: Record<Piece["type"], string> = {
+export const GLYPH: Record<Piece["type"], string> = {
   k: "♚",
   q: "♛",
   r: "♜",
