@@ -27,6 +27,7 @@ import { Input, Textarea } from "@/ui/inputs";
 import { useToast } from "@/ui/toast";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { StatusLine } from "./bits";
+import { CropDialog } from "./crop-dialog";
 import { ProfileCardView, forgetProfileCards } from "./profile-card";
 import { openStatusDialog } from "./status-dialog";
 
@@ -134,10 +135,17 @@ export function ProfileSettings() {
     }
   };
 
-  const upload = async (kind: "avatar" | "banner", file: File) => {
-    const max = kind === "avatar" ? AVATAR_MAX_BYTES : BANNER_MAX_BYTES;
+  const [cropping, setCropping] = useState<{ kind: "avatar" | "banner"; file: File } | null>(null);
+
+  /** A picked picture is cropped first; only the cropped result is uploaded. */
+  const pick = (kind: "avatar" | "banner", file: File) => {
     if (!(PROFILE_IMAGE_TYPES as readonly string[]).includes(file.type))
       return void toast("Use a PNG, JPEG, WebP or GIF", { tone: "error" });
+    setCropping({ kind, file });
+  };
+
+  const upload = async (kind: "avatar" | "banner", file: File) => {
+    const max = kind === "avatar" ? AVATAR_MAX_BYTES : BANNER_MAX_BYTES;
     if (file.size > max)
       return void toast(`Pick one under ${max / 1024 / 1024} MB`, { tone: "error" });
     setBusy(kind);
@@ -210,6 +218,16 @@ export function ProfileSettings() {
 
   return (
     <div className="flex flex-col">
+      <CropDialog
+        file={cropping?.file ?? null}
+        kind={cropping?.kind ?? "avatar"}
+        onCancel={() => setCropping(null)}
+        onDone={(cropped) => {
+          const kind = cropping?.kind;
+          setCropping(null);
+          if (kind) void upload(kind, cropped);
+        }}
+      />
       <div
         className="easel-segmented mb-2 max-w-[360px]"
         style={{ gridTemplateColumns: "repeat(2, 1fr)" }}
@@ -414,7 +432,7 @@ export function ProfileSettings() {
               media={
                 inWorkspace
                   ? {
-                      onPick: (kind, file) => void upload(kind, file),
+                      onPick: pick,
                       onRemove: (kind) => void removeMedia(kind),
                       busy,
                       hasBanner: !!layer.bannerFileId,
