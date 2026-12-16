@@ -9,7 +9,7 @@ import { viewerFormat } from "@/server/user-format";
 import { INSPECT_BANNER_HEIGHT, InspectBanner } from "@/ui/app/inspect-banner";
 import { WorkspaceProvider } from "@/ui/app/providers";
 import { Shell } from "@/ui/app/shell";
-import { RememberWorkspace } from "@/ui/auth/last-workspace";
+import { RememberWorkspace } from "@/ui/auth/remember-workspace";
 import { ChatProvider } from "@/ui/chat/store";
 import { StatusDialogHost } from "@/ui/profile/status-dialog-host";
 import { desktopBridgeVersion } from "@easel/desktop-bridge";
