@@ -5,6 +5,7 @@
   },
   "files": {
     "ignore": [
+      "apps/web/public/stockfish",
       ".next",
       ".next-*",
       ".open-next",
