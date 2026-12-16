@@ -20,8 +20,18 @@ const nextConfig: NextConfig = {
   serverExternalPackages: ["@cf-wasm/photon", "pdfjs-dist"],
   // Next 16 builds with Turbopack by default; Easel stays on webpack (`--webpack` in the dev and
   // build scripts) because this config loads @cf-wasm/photon's WebAssembly for image variants.
-  webpack: (config) => {
+  webpack: (config, ctx) => {
     config.experiments = { ...config.experiments, asyncWebAssembly: true, layers: true };
+    const split = config.optimization?.splitChunks;
+    if (!ctx.isServer && !ctx.dev && split) {
+      // Next caps a client entry at 25 initial chunks and leaves shared code under 20 kB inside
+      // each entry. A route loads its layouts and page as separate entries, and the workspace
+      // layout sits at that cap, so every workspace page shipped a few hundred kB (unminified) of
+      // modules the layout had already sent. A higher cap and a smaller minimum let webpack
+      // share those modules instead: about 45-55 kB less gzipped JS on a page's first load.
+      split.maxInitialRequests = 100;
+      split.minSize = 10_000;
+    }
     return config;
   },
   images: { unoptimized: true },
