@@ -38,7 +38,7 @@ export type CommentDTO = {
   reactions: { emoji: string; users: string[]; names: string[] }[];
 };
 
-export const MAX_EMOJI_LENGTH = 16;
+export const MAX_EMOJI_LENGTH = 64;
 
 const ICON_COLOUR = /^art:[a-z]{2,20}:([a-z]{2,20})$/;
 

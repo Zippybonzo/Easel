@@ -145,6 +145,8 @@ describe("reactions", () => {
     expect((await react(a, "👍")).body.added).toBe(true);
     expect((await react(a, "🎉")).body.added).toBe(true);
     expect((await react(b, "👍")).body.added).toBe(true);
+    // Long sequences (skin tones, ZWJ families, kissing couples) are still one emoji.
+    expect((await react(b, "👩🏽‍❤️‍💋‍👨🏿")).body.added).toBe(true);
 
     const listed = await listComments("open-page");
 
@@ -153,7 +155,7 @@ describe("reactions", () => {
     expect(thumbs.users.sort()).toEqual(["alice", "bob"]);
     expect(thumbs.names.sort()).toEqual(["alice", "bob"]);
     expect(first.reactions.find((r) => r.emoji === "🎉")!.users).toEqual(["alice"]);
-    expect(listed.find((c) => c.id === b)!.reactions).toHaveLength(1);
+    expect(listed.find((c) => c.id === b)!.reactions).toHaveLength(2);
 
     expect((await react(a, "👍")).body.added).toBe(false);
     const again = (await listComments("open-page")).find((c) => c.id === a)!;
@@ -166,7 +168,7 @@ describe("reactions", () => {
       (
         await call(reactionRoute.POST, {
           params: { commentId: id },
-          body: { emoji: "x".repeat(40) },
+          body: { emoji: "x".repeat(80) },
         })
       ).status,
     ).toBe(400);

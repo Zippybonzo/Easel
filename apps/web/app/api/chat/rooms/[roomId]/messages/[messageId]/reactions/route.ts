@@ -8,7 +8,7 @@ export const POST = route(async (request, { params }) => {
   const ctx = await requireChat();
   const { emoji, on } = await parseBody(
     request,
-    z.object({ emoji: z.string().min(1).max(32), on: z.boolean() }),
+    z.object({ emoji: z.string().min(1).max(96), on: z.boolean() }),
   );
   return json({ reactions: await toggleReaction(ctx, roomId, messageId, emoji, on) });
 });
