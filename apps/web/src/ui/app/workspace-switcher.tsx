@@ -35,7 +35,7 @@ import {
   Users,
 } from "@/ui/icons";
 import { StatusLine } from "@/ui/profile/bits";
-import { openStatusDialog } from "@/ui/profile/status-dialog";
+import { openStatusDialog } from "@/ui/profile/status-dialog-host";
 import type { DesktopAccount, DesktopSettingsInfo } from "@easel/desktop-bridge";
 import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";

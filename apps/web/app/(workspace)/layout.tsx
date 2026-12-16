@@ -11,7 +11,7 @@ import { WorkspaceProvider } from "@/ui/app/providers";
 import { Shell } from "@/ui/app/shell";
 import { RememberWorkspace } from "@/ui/auth/last-workspace";
 import { ChatProvider } from "@/ui/chat/store";
-import { StatusDialogHost } from "@/ui/profile/status-dialog";
+import { StatusDialogHost } from "@/ui/profile/status-dialog-host";
 import { desktopBridgeVersion } from "@easel/desktop-bridge";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";

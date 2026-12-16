@@ -27,23 +27,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/ui/popover";
 import { useToast } from "@/ui/toast";
 import { useEffect, useRef, useState } from "react";
 
-const EVENT = "easel:status-dialog";
-
-/** Opens the status dialog from anywhere (the account menu, a profile card, settings). */
-export function openStatusDialog(): void {
-  window.dispatchEvent(new Event(EVENT));
-}
-
-/** Mounted once in the app shell; listens for `openStatusDialog`. */
-export function StatusDialogHost() {
-  const [open, setOpen] = useState(false);
-  useEffect(() => {
-    const on = () => setOpen(true);
-    window.addEventListener(EVENT, on);
-    return () => window.removeEventListener(EVENT, on);
-  }, []);
-  return <StatusDialog open={open} onOpenChange={setOpen} />;
-}
+// Opened by `openStatusDialog` (./status-dialog-host), which also mounts it.
 
 type ClearChoice = StatusClear | "keep";
 

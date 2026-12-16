@@ -22,7 +22,7 @@ import { useToast } from "@/ui/toast";
 import { Tooltip } from "@/ui/tooltip";
 import { useEffect, useState } from "react";
 import { PRESENCE_LABEL, StatusLine, presenceTone } from "./bits";
-import { openStatusDialog } from "./status-dialog";
+import { openStatusDialog } from "./status-dialog-host";
 
 const DOT: Record<Availability, string> = { auto: "is-online", busy: "is-busy", away: "is-away" };
 
