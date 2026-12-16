@@ -13,7 +13,12 @@ import type { DesktopShellMode } from "./desktop-mode";
 import { FAVORITE_EVENT } from "./favorites";
 import { isInternalHref } from "./internal-links";
 import { type NavIntent, announceNavigation, clearNavigation, peekNavigation } from "./nav-intent";
-import { DESKTOP_INBOX_EVENT, TOAST_ACTION_EVENT, TOAST_EVENT } from "./shell-events";
+import {
+  CHAT_PREFETCH_EVENT,
+  DESKTOP_INBOX_EVENT,
+  TOAST_ACTION_EVENT,
+  TOAST_EVENT,
+} from "./shell-events";
 
 /**
  * Easel Desktop draws one sidebar per window, shared by its tabs (see packages/desktop-bridge).
@@ -57,6 +62,7 @@ const SIDEBAR_TO_TABS = new Set([
   FAVORITE_EVENT,
   MAIL_SIDEBAR_ACTION,
   TOAST_EVENT,
+  CHAT_PREFETCH_EVENT,
 ]);
 
 /**
@@ -66,6 +72,7 @@ const SIDEBAR_TO_TABS = new Set([
  */
 // Toasts too: a background tab has no one to show one to.
 const ACTIVE_ONLY = new Set([
+  CHAT_PREFETCH_EVENT,
   MAIL_SIDEBAR_STATE,
   MAIL_SIDEBAR_ACTION,
   TOAST_EVENT,

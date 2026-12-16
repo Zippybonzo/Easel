@@ -344,8 +344,21 @@ export function dayLabel(iso: string, now = new Date()): string {
   });
 }
 
-export const timeLabel = (iso: string): string =>
-  new Date(iso).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
+// Formatters are made once: `toLocale…String` builds a new one per call, and a room draws a
+// time (and a full date for its tooltip) for every message each time it opens.
+let timeFormat: Intl.DateTimeFormat | null = null;
+let fullFormat: Intl.DateTimeFormat | null = null;
+
+export function timeLabel(iso: string): string {
+  timeFormat ??= new Intl.DateTimeFormat(undefined, { hour: "numeric", minute: "2-digit" });
+  return timeFormat.format(new Date(iso));
+}
+
+/** A message's time in full ("Wednesday, 16 December 2026 at 14:05"), for its tooltip. */
+export function fullTimeLabel(iso: string): string {
+  fullFormat ??= new Intl.DateTimeFormat(undefined, { dateStyle: "full", timeStyle: "short" });
+  return fullFormat.format(new Date(iso));
+}
 
 const EMOJI_ONLY =
   /^(?:(?:\p{Extended_Pictographic}|\p{Regional_Indicator})(?:️|‍\p{Extended_Pictographic}|\p{Emoji_Modifier}|\p{Regional_Indicator})*\s*){0,6}$/u;

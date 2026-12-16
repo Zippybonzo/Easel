@@ -12,3 +12,10 @@ export const DESKTOP_INBOX_EVENT = "easel:desktop-inbox";
  */
 export const TOAST_EVENT = "easel:toast";
 export const TOAST_ACTION_EVENT = "easel:toast-action";
+
+/**
+ * Easel Desktop: the pointer reached a chat room's row in the sidebar's view. The sidebar has
+ * its own page (and its own message cache), so the hint travels to the tab on screen, which is
+ * where the room will open, and that tab loads the room's messages ahead of the click.
+ */
+export const CHAT_PREFETCH_EVENT = "easel:chat-prefetch";

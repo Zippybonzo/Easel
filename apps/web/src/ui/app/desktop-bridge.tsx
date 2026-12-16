@@ -6,10 +6,12 @@ import { parseWorkspacePath } from "@/lib/paths";
 import type { DesktopCommand, DesktopTabIcon, DesktopTheme } from "@easel/desktop-bridge";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef } from "react";
+import { chatPush } from "../chat/chat-router";
+import { prefetchMessages } from "../chat/message-cache";
 import { useOptionalChat } from "../chat/store";
 import { type DesktopShellMode, announceFromSidebar } from "./desktop-sidebar";
 import { useWorkspace } from "./providers";
-import { DESKTOP_INBOX_EVENT } from "./shell-events";
+import { CHAT_PREFETCH_EVENT, DESKTOP_INBOX_EVENT } from "./shell-events";
 import { CREATE_PAGE_EVENT } from "./sidebar";
 import type { PageMeta } from "./topbar";
 import { switchWorkspace } from "./workspace-switch";
@@ -74,11 +76,26 @@ export function useDesktopBridge(input: {
           }
           // From the sidebar: its row knew the page, so draw it pending while it loads.
           if (command.intent) announceFromSidebar(command.intent);
-          router.push(command.path);
+          // Chat room to chat room is only the address changing, as it is for a click inside
+          // the page (chat-router.ts). Through the router it would be a server render each time,
+          // with the room's messages waiting behind it.
+          chatPush(router, command.path);
           return;
       }
     });
   }, [router, sidebarView]);
+
+  // The pointer reached a chat room's row in the sidebar's view: load its messages here, where
+  // the room will open (see prefetchMessages).
+  useEffect(() => {
+    if (!desktop() || sidebarView) return;
+    const onPrefetch = (event: Event) => {
+      const roomId = (event as CustomEvent<{ roomId?: unknown }>).detail?.roomId;
+      if (typeof roomId === "string" && roomId) void prefetchMessages(roomId);
+    };
+    window.addEventListener(CHAT_PREFETCH_EVENT, onPrefetch);
+    return () => window.removeEventListener(CHAT_PREFETCH_EVENT, onPrefetch);
+  }, [sidebarView]);
 
   // The tab: a page names itself (live, as it's renamed); other screens leave the title to the
   // document's, which the app reads itself.
