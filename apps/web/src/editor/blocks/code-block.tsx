@@ -5,20 +5,16 @@ import { Check, ChevronDown, Copy, MessageSquareText, MoreHorizontal, WrapText }
 import { Menu, MenuCheckboxItem, MenuContent, MenuTrigger } from "@/ui/menu";
 import { Popover, PopoverContent, PopoverTrigger } from "@/ui/popover";
 import { useToast } from "@/ui/toast";
-import { codeBlockOptions } from "@blocknote/code-block";
 import { createCodeBlockSpec } from "@blocknote/core";
 import { createReactBlockSpec } from "@blocknote/react";
 import dynamic from "next/dynamic";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { SUPPORTED_LANGUAGES } from "../code-languages";
 import { BarButton, BlockBar, CaptionField } from "./block-chrome";
 import { withInputRules } from "./check-list";
 
-const options = {
-  ...(codeBlockOptions as unknown as {
-    supportedLanguages: Record<string, { name: string; aliases?: string[] }>;
-  }),
-  defaultLanguage: "text",
-};
+// Highlighting is Easel's own plugin (editor/code-highlight.ts); the spec only needs the list.
+const options = { supportedLanguages: SUPPORTED_LANGUAGES, defaultLanguage: "text" };
 const base = createCodeBlockSpec(options as any);
 
 export const CODE_LANGUAGES = Object.entries(options.supportedLanguages)
