@@ -37,6 +37,7 @@ import {
 import { StatusLine } from "@/ui/profile/bits";
 import { openStatusDialog } from "@/ui/profile/status-dialog";
 import type { DesktopAccount, DesktopSettingsInfo } from "@easel/desktop-bridge";
+import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
 import { type ReactElement, type ReactNode, useEffect, useRef, useState } from "react";
 import { Avatar } from "../avatar";
@@ -55,10 +56,10 @@ import {
 } from "../menu";
 import { ContextMenuEntries } from "../menu-entries";
 import { ShowGettingStartedItem } from "../onboarding/getting-started";
-import { RequestDetailsDialog, RequestWorkspaceHost } from "../onboarding/request-dialog";
 import {
   type MyRequest,
   type PlatformNotice,
+  REQUEST_WORKSPACE_EVENT,
   openRequestWorkspace,
   parsePayload,
   useTenancyStatus,
@@ -66,11 +67,38 @@ import {
 import { WorkspaceIcon } from "../onboarding/workspace-icon";
 import { Skeleton } from "../skeleton";
 import { useToast } from "../toast";
-import { ConnectAgentDialog } from "./connect-agent/connect-agent";
+import { useLatch } from "../use-latch";
 import { useLinkActions } from "./page-actions";
 import { type Theme, useTheme, useWorkspace } from "./providers";
 import { openShortcutsHelp } from "./shortcuts-help";
 import { prefetchWorkspace, switchWorkspace } from "./workspace-switch";
+
+// The menu's dialogs load the first time they open, not with the sidebar.
+const loadRequestDialogs = () => import("../onboarding/request-dialog");
+const RequestWorkspaceDialog = dynamic(
+  () => loadRequestDialogs().then((m) => m.RequestWorkspaceDialog),
+  { ssr: false },
+);
+const RequestDetailsDialog = dynamic(
+  () => loadRequestDialogs().then((m) => m.RequestDetailsDialog),
+  { ssr: false },
+);
+const ConnectAgentDialog = dynamic(
+  () => import("./connect-agent/connect-agent").then((m) => m.ConnectAgentDialog),
+  { ssr: false },
+);
+
+/** The request dialog's RequestWorkspaceHost, mounting the dialog once it is first asked for. */
+function RequestWorkspaceHost() {
+  const [open, setOpen] = useState(false);
+  const mounted = useLatch(open);
+  useEffect(() => {
+    const onOpen = () => setOpen(true);
+    window.addEventListener(REQUEST_WORKSPACE_EVENT, onOpen);
+    return () => window.removeEventListener(REQUEST_WORKSPACE_EVENT, onOpen);
+  }, []);
+  return mounted ? <RequestWorkspaceDialog open={open} onOpenChange={setOpen} /> : null;
+}
 
 export { WorkspaceIcon };
 
@@ -253,6 +281,8 @@ export function AccountMenu({
   const [filter, setFilter] = useState("");
   const [connectOpen, setConnectOpen] = useState(false);
   useTenancySignals(status, setDetails);
+  const connectMounted = useLatch(connectOpen);
+  const detailsMounted = useLatch(details !== null);
   const pendingRequests = status?.requests.filter((r) => r.status === "pending") ?? [];
   const reviewCount = status?.platformAdmin ? (status.pendingReview ?? 0) : 0;
   const many = (list?.length ?? 0) > 8;
@@ -566,9 +596,13 @@ export function AccountMenu({
           ) : null}
         </MenuContent>
       </Menu>
-      {app ? <ConnectAgentDialog open={connectOpen} onOpenChange={setConnectOpen} /> : null}
+      {app && connectMounted ? (
+        <ConnectAgentDialog open={connectOpen} onOpenChange={setConnectOpen} />
+      ) : null}
       <RequestWorkspaceHost />
-      <RequestDetailsDialog request={details} onOpenChange={(o) => !o && setDetails(null)} />
+      {detailsMounted ? (
+        <RequestDetailsDialog request={details} onOpenChange={(o) => !o && setDetails(null)} />
+      ) : null}
     </>
   );
 }
