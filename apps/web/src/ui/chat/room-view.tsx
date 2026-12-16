@@ -56,6 +56,7 @@ import { Composer, type ComposerHandle } from "./composer";
 import { AddPeopleDialog, AgentsDialog, RoomSettingsDialog } from "./dialogs";
 import { toDisplay } from "./mentions";
 import { type MessageActions, MessageRow, continues } from "./message";
+import { cachedMessages, loadNewestMessages } from "./message-cache";
 import { knownPageTitle } from "./page-refs";
 import { type PanelKind, RoomPanel } from "./panels";
 import { type LiveMode, useRoomLive } from "./realtime";
@@ -96,10 +97,12 @@ export function RoomView({ roomId, focusId }: { roomId: string; focusId?: string
   const known = chat.room(roomId);
   const [room, setRoom] = useState<ChatRoomSummary | null>(known ?? null);
   const [missing, setMissing] = useState(false);
-  const [rows, setRows] = useState<Row[]>([]);
-  const [hasOlder, setHasOlder] = useState(false);
+  // A room seen a moment ago (or reached by the pointer) opens with its messages already there.
+  const seen = useRef(focusId ? null : cachedMessages(roomId));
+  const [rows, setRows] = useState<Row[]>(() => (seen.current?.messages as Row[]) ?? []);
+  const [hasOlder, setHasOlder] = useState(() => seen.current?.hasOlder ?? false);
   const [hasNewer, setHasNewer] = useState(false);
-  const [loaded, setLoaded] = useState(false);
+  const [loaded, setLoaded] = useState(() => !!seen.current);
   const [loadingOlder, setLoadingOlder] = useState(false);
   const [replyTo, setReplyTo] = useState<ChatMessage | null>(null);
   // Replies ping whoever wrote the message unless switched off (and, for an agent, wake it).
@@ -170,8 +173,12 @@ export function RoomView({ roomId, focusId }: { roomId: string; focusId?: string
   // ----- Opening the room ---------------------------------------------------------------------
   useEffect(() => {
     let live = true;
-    setRows([]);
-    setLoaded(false);
+    // Mounted per room (key={roomId}), so the first run keeps what the cache drew.
+    if (!seen.current) {
+      setRows([]);
+      setLoaded(false);
+    }
+    seen.current = null;
     setMissing(false);
     setReplyTo(null);
     setEditing(null);
@@ -194,11 +201,20 @@ export function RoomView({ roomId, focusId }: { roomId: string; focusId?: string
       .then((res) => chat.learn({ agents: Object.fromEntries(res.agents.map((a) => [a.id, a])) }))
       .catch(() => {});
     const query = focusId ? `?around=${focusId}` : "";
-    apiGet<ChatMessagesPage>(`/api/chat/rooms/${roomId}/messages${query}`)
+    (focusId
+      ? apiGet<ChatMessagesPage>(`/api/chat/rooms/${roomId}/messages${query}`)
+      : loadNewestMessages(roomId)
+    )
       .then((page) => {
         if (!live) return;
         chat.learn(page);
-        setRows(page.messages);
+        // A page already on screen is only brought up to date, so nothing jumps.
+        setRows((prev) =>
+          merge(
+            prev.filter((r) => r.pending || r.failed),
+            page.messages,
+          ),
+        );
         setWhispers((page as ChatMessagesPage & { whispers?: ChatWhisper[] }).whispers ?? []);
         setHasOlder(page.hasOlder);
         setHasNewer(page.hasNewer);
