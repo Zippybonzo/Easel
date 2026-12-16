@@ -1,24 +1,9 @@
 "use client";
 
-import { LAST_WORKSPACE_COOKIE } from "@/lib/last-workspace";
 import { useEffect, useState } from "react";
 import { WorkspaceBadge } from "./fields";
+import { LAST_WORKSPACE_KEY as KEY } from "./remember-workspace";
 import { AuthHeading } from "./shell";
-
-const KEY = "easel:last-workspace";
-
-/** Records the workspace the user is in so the sign-in page can welcome them back to it. */
-export function RememberWorkspace({ name }: { name: string }) {
-  useEffect(() => {
-    try {
-      localStorage.setItem(KEY, JSON.stringify({ name }));
-      // The cookie lets the server render the welcome-back heading; localStorage stays as the
-      // fallback for sign-ins from before it existed.
-      document.cookie = `${LAST_WORKSPACE_COOKIE}=${encodeURIComponent(name.slice(0, 100))}; path=/; max-age=31536000; samesite=lax`;
-    } catch {}
-  }, [name]);
-  return null;
-}
 
 function readLastWorkspace(): string | null {
   try {

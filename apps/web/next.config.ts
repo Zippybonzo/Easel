@@ -2,6 +2,10 @@ import { initOpenNextCloudflareForDev } from "@opennextjs/cloudflare";
 import type { NextConfig } from "next";
 import { PHASE_DEVELOPMENT_SERVER } from "next/constants";
 
+/** Index files of src/ that contain nothing but re-exports. */
+const REEXPORT_ONLY =
+  /[\\/]src[\\/](ui[\\/]ai|database|database[\\/]ui|database[\\/]ui[\\/]automations|editor[\\/]blocks)[\\/]index\.ts$/;
+
 const nextConfig: NextConfig = {
   reactStrictMode: true,
   // Lets `next dev` and a preview build run side by side without sharing a build directory.
@@ -20,8 +24,22 @@ const nextConfig: NextConfig = {
   serverExternalPackages: ["@cf-wasm/photon", "pdfjs-dist"],
   // Next 16 builds with Turbopack by default; Easel stays on webpack (`--webpack` in the dev and
   // build scripts) because this config loads @cf-wasm/photon's WebAssembly for image variants.
-  webpack: (config) => {
+  webpack: (config, ctx) => {
     config.experiments = { ...config.experiments, asyncWebAssembly: true, layers: true };
+    // These index files only re-export. Marked free of side effects, an import through one pulls
+    // in just the modules it names: `import { AiMark } from "@/ui/ai"` no longer brings the
+    // markdown renderer, model picker and agent avatars along.
+    config.module.rules.push({ test: REEXPORT_ONLY, sideEffects: false });
+    const split = config.optimization?.splitChunks;
+    if (!ctx.isServer && !ctx.dev && split) {
+      // Next caps a client entry at 25 initial chunks and leaves shared code under 20 kB inside
+      // each entry. A route loads its layouts and page as separate entries, and the workspace
+      // layout sits at that cap, so every workspace page shipped a few hundred kB (unminified) of
+      // modules the layout had already sent. A higher cap and a smaller minimum let webpack
+      // share those modules instead: about 45-55 kB less gzipped JS on a page's first load.
+      split.maxInitialRequests = 100;
+      split.minSize = 10_000;
+    }
     return config;
   },
   images: { unoptimized: true },

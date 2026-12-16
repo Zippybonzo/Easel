@@ -14,7 +14,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/ui/popover";
 import { useRouter } from "next/navigation";
 import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { PRESENCE_LABEL, StatusLine, presenceTone, useLiveStatus } from "./bits";
-import { openStatusDialog } from "./status-dialog";
+import { openStatusDialog } from "./status-dialog-host";
 
 const ROLE_LABEL: Record<string, string> = {
   owner: "Workspace owner",

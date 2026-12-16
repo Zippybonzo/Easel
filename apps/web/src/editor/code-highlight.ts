@@ -1,18 +1,13 @@
-import { codeBlockOptions } from "@blocknote/code-block";
 import { createBlockNoteExtension } from "@blocknote/core";
 import type { Node as PMNode } from "@tiptap/pm/model";
 import { Plugin, PluginKey } from "@tiptap/pm/state";
 import { AttrStep, type Mapping, type Step } from "@tiptap/pm/transform";
 import { Decoration, DecorationSet, type EditorView } from "@tiptap/pm/view";
+import { SUPPORTED_LANGUAGES, createHighlighter } from "./code-languages";
 
 type Token = { from: number; to: number; style: string };
 type Range = [number, number];
 type HighlightState = { set: DecorationSet; dirty: Range[] };
-
-const options = codeBlockOptions as unknown as {
-  supportedLanguages: Record<string, { name: string; aliases?: string[] }>;
-  createHighlighter: () => Promise<any>;
-};
 
 const key = new PluginKey<HighlightState>("easel-code-highlight");
 const REBUILD = "rebuild";
@@ -31,7 +26,7 @@ let highlighterPromise: Promise<any> | null = null;
 export function resolveLanguage(language: string | undefined | null): string | null {
   const value = (language ?? "").toLowerCase();
   if (!value || value === "text") return null;
-  for (const [id, meta] of Object.entries(options.supportedLanguages)) {
+  for (const [id, meta] of Object.entries(SUPPORTED_LANGUAGES)) {
     if (id === value || meta.aliases?.includes(value)) return id === "text" ? null : id;
   }
   return null;
@@ -112,7 +107,7 @@ export async function highlightHtml(code: string, language: string): Promise<str
   const lang = resolveLanguage(language);
   if (!lang || code.length > MAX_CODE_LENGTH) return null;
   try {
-    highlighterPromise ??= options.createHighlighter();
+    highlighterPromise ??= createHighlighter();
     highlighter = await highlighterPromise;
     if (!highlighter.getLoadedLanguages().includes(lang)) await highlighter.loadLanguage(lang);
     return highlighter.codeToHtml(code, {
@@ -134,7 +129,7 @@ function ensure(lang: string, view: EditorView | null) {
   }
   if (loading.has(lang)) return;
   const job = (async () => {
-    highlighterPromise ??= options.createHighlighter();
+    highlighterPromise ??= createHighlighter();
     highlighter = await highlighterPromise;
     if (!highlighter.getLoadedLanguages().includes(lang)) await highlighter.loadLanguage(lang);
     loaded.add(lang);

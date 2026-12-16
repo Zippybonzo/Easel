@@ -29,7 +29,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { StatusLine } from "./bits";
 import { CropDialog } from "./crop-dialog";
 import { ProfileCardView, forgetProfileCards } from "./profile-card";
-import { openStatusDialog } from "./status-dialog";
+import { openStatusDialog } from "./status-dialog-host";
 
 type Scope = "workspace" | "base";
 

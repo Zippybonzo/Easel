@@ -7,10 +7,13 @@ import type { UsageSummary, UsageTotals } from "@/server/ai/usage";
 import { AiMark } from "@/ui/ai";
 import { Avatar } from "@/ui/avatar";
 import { ArrowDown, ArrowUp } from "@/ui/icons";
+import dynamic from "next/dynamic";
 import { type ReactNode, useMemo, useState } from "react";
-import { Bar, BarChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { SettingsEmpty, SettingsTabs } from "../primitives";
 import { remainderOf } from "./usage-logic";
+
+// recharts is most of this screen's weight; the chart box below keeps its size while it loads.
+const SpendBars = dynamic(() => import("./spend-chart").then((m) => m.SpendBars), { ssr: false });
 
 /**
  * The credits and usage dashboard: totals, a spend-per-day chart and breakdowns by feature,
@@ -27,7 +30,7 @@ export const USAGE_RANGES: { value: UsageRangeKey; label: string }[] = [
   { value: "month", label: "This month" },
 ];
 
-const shortDay = (day: string) =>
+export const shortDay = (day: string) =>
   new Date(`${day}T00:00:00Z`).toLocaleDateString("en-US", {
     day: "numeric",
     month: "short",
@@ -51,23 +54,8 @@ function fillDays(summary: UsageSummary): { day: string; costMicros: number; req
   return out;
 }
 
-type Point = { day: string; costMicros: number; requests: number };
-
-function ChartTooltip({ active, payload }: { active?: boolean; payload?: { payload: Point }[] }) {
-  const point = payload?.[0]?.payload;
-  if (!active || !point) return null;
-  return (
-    <div className="rounded-[6px] bg-[var(--bg-tooltip)] px-2 py-[5px] text-[12px] leading-[16px] tabular-nums text-white/90 shadow-[var(--shadow-popover)]">
-      <div className="text-white/60">{shortDay(point.day)}</div>
-      <div className="font-medium">
-        {formatMicros(point.costMicros)} · {formatCredits(point.costMicros)} credits
-      </div>
-      <div className="text-white/60">
-        {point.requests.toLocaleString("en-US")} {point.requests === 1 ? "request" : "requests"}
-      </div>
-    </div>
-  );
-}
+export type SpendPoint = { day: string; costMicros: number; requests: number };
+type Point = SpendPoint;
 
 function SpendChart({ days }: { days: Point[] }) {
   const last = days.length - 1;
@@ -81,26 +69,7 @@ function SpendChart({ days }: { days: Point[] }) {
       role="img"
       aria-label={`Daily spend from ${days[0] ? shortDay(days[0].day) : ""} to ${days[last] ? shortDay(days[last]!.day) : ""}, ${formatMicros(total)} in total`}
     >
-      <ResponsiveContainer width="100%" height="100%">
-        <BarChart
-          data={days}
-          margin={{ top: 6, right: 0, bottom: 0, left: 0 }}
-          barCategoryGap="22%"
-        >
-          <XAxis
-            dataKey="day"
-            axisLine={false}
-            tickLine={false}
-            interval="preserveStartEnd"
-            ticks={ticks}
-            tickFormatter={shortDay}
-            tick={{ fontSize: 11, fill: "var(--text-tertiary)" }}
-          />
-          <YAxis hide domain={[0, (max: number) => Math.max(max, 1000)]} />
-          <Tooltip content={<ChartTooltip />} cursor={{ fill: "var(--bg-hover)" }} />
-          <Bar dataKey="costMicros" fill="var(--accent)" radius={[2, 2, 0, 0]} minPointSize={1} />
-        </BarChart>
-      </ResponsiveContainer>
+      <SpendBars days={days} ticks={ticks} />
     </div>
   );
 }
