@@ -2,7 +2,7 @@
 
 import { parseActivityBody } from "@/lib/activities/registry";
 import { BOT_AGENT_ID } from "@/lib/chat/automations";
-import { excerpt, timeLabel } from "@/lib/chat/format";
+import { excerpt, fullTimeLabel, timeLabel } from "@/lib/chat/format";
 import { type ChatMessage, QUICK_REACTIONS } from "@/lib/chat/types";
 import { cn } from "@/lib/cn";
 import {
@@ -131,10 +131,7 @@ export const MessageRow = memo(function MessageRow({
 
   const name = agent?.name ?? person?.name ?? "Someone";
   const time = timeLabel(m.createdAt);
-  const full = new Date(m.createdAt).toLocaleString(undefined, {
-    dateStyle: "full",
-    timeStyle: "short",
-  });
+  const full = fullTimeLabel(m.createdAt);
 
   const quick = canPost && !m.deleted && !pending;
   const reacted = (emoji: string) =>
