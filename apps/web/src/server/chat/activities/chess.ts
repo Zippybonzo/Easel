@@ -261,10 +261,12 @@ export async function sweepFlaggedGames(now = Date.now()): Promise<number> {
 }
 
 /** Tells everyone connected to the room that the game changed. Free when nobody is. */
-function announce(row: GameRow): void {
+function announce(row: GameRow, ready?: Promise<ChessGamePayload>): void {
   later(
     (async () => {
-      const p = await payload(row);
+      // The caller usually has the payload in hand already (it is also the reply): reuse it
+      // rather than reading the same people again.
+      const p = await (ready ?? payload(row));
       await publishToRoom(row.room_id, { t: "chess", game: p.game, people: p.people });
     })(),
   );
@@ -518,8 +520,9 @@ async function update(
   );
   if (!ok) return stale();
   const fresh = (await loadGame(row.room_id, row.id))!;
-  announce(fresh);
-  return payload(fresh);
+  const reply = payload(fresh);
+  announce(fresh, reply);
+  return reply;
 }
 
 async function accept(
@@ -579,9 +582,10 @@ async function accept(
   );
   if (!ok) return stale();
   const fresh = (await loadGame(row.room_id, row.id))!;
-  announce(fresh);
+  const reply = payload(fresh);
+  announce(fresh, reply);
   notifyTurn(fresh, me);
-  return payload(fresh);
+  return reply;
 }
 
 async function move(
@@ -628,10 +632,25 @@ async function move(
     ],
   );
   if (!ok) return stale();
-  const fresh = (await loadGame(row.room_id, row.id))!;
-  announce(fresh);
+  // The row as the write left it, without a second read: the reply is on the critical path of
+  // every move, and the guarded write above already proved nobody else changed it.
+  const fresh: GameRow = {
+    ...row,
+    fen: played.chess.fen(),
+    moves: moves.join(" "),
+    ply: moves.length,
+    draw_offer_by: null,
+    last_move_at: now,
+    white_ms: next?.whiteMs ?? null,
+    black_ms: next?.blackMs ?? null,
+    turn_started_at: next?.turnStartedAt ?? null,
+    deadline_at: next?.deadlineAt ?? null,
+    rev: row.rev + 1,
+  };
+  const reply = payload(fresh);
+  announce(fresh, reply);
   notifyTurn(fresh, me);
-  return payload(fresh);
+  return reply;
 }
 
 // ---------------------------------------------------------------------------------------------

@@ -56,6 +56,10 @@ export type BoardProps = {
   /** The side that may move on this board right now, or null to just look. */
   movable: "white" | "black" | null;
   lastMove: { from: string; to: string } | null;
+  /** An arrow to draw (the engine's suggestion), from one square to another. */
+  arrow?: { from: string; to: string } | null;
+  /** A small mark on a square, such as how good the move that landed there was. */
+  badge?: { square: string; label: string; tone: string } | null;
   onMove: (move: { from: string; to: string; promotion?: "q" | "r" | "b" | "n" }) => void;
   disabled?: boolean;
   className?: string;
@@ -66,6 +70,8 @@ export function ChessBoard({
   orientation,
   movable,
   lastMove,
+  arrow,
+  badge,
   onMove,
   disabled,
   className,
@@ -248,9 +254,39 @@ export function ChessBoard({
                 </span>
               ) : null}
               {target && !piece ? <span className="easel-chess-dot" aria-hidden /> : null}
+              {badge && badge.square === sq ? (
+                <span
+                  key={`${badge.tone}${badge.label}`}
+                  className={cn("easel-chess-gradebadge", `is-${badge.tone}`)}
+                  aria-hidden
+                >
+                  {badge.label === "✓" ? (
+                    <svg viewBox="0 0 10 10" width="62%" height="62%" aria-hidden>
+                      <path
+                        d="M2.3 5.3 4.3 7.3 7.9 3.1"
+                        fill="none"
+                        stroke="currentColor"
+                        strokeWidth="1.8"
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                      />
+                    </svg>
+                  ) : (
+                    badge.label
+                  )}
+                </span>
+              ) : null}
             </div>
           );
         })}
+        {arrow ? (
+          <Arrow
+            key={`${arrow.from}${arrow.to}`}
+            from={arrow.from}
+            to={arrow.to}
+            orientation={orientation}
+          />
+        ) : null}
         {drag ? (
           <span
             className={cn(
@@ -319,3 +355,59 @@ const PIECE_NAMES: Record<Piece["type"], string> = {
   n: "knight",
   p: "pawn",
 };
+
+/** An arrow across the board, drawn in a 0–8 box so it scales with the board. */
+function Arrow({
+  from,
+  to,
+  orientation,
+}: { from: string; to: string; orientation: "white" | "black" }) {
+  const centre = (sq: string) => {
+    const f = FILES.indexOf(sq[0] as (typeof FILES)[number]);
+    const r = 8 - Number(sq[1]);
+    return orientation === "white"
+      ? { x: f + 0.5, y: r + 0.5 }
+      : { x: 7 - f + 0.5, y: 7 - r + 0.5 };
+  };
+  const a = centre(from);
+  const b = centre(to);
+  const dx = b.x - a.x;
+  const dy = b.y - a.y;
+  const len = Math.hypot(dx, dy) || 1;
+  const ux = dx / len;
+  const uy = dy / len;
+  // Start a little off the centre so the piece that moves stays readable, and stop the tip
+  // short of the far centre so it points at the square rather than covering it.
+  const tail = 0.18;
+  const tipBack = 0.12;
+  const head = 0.4;
+  const w = 0.27;
+  const ax = a.x + ux * tail;
+  const ay = a.y + uy * tail;
+  const tx = b.x - ux * tipBack;
+  const ty = b.y - uy * tipBack;
+  // The shaft stops where the head begins; a knight's L is drawn as the straight line too.
+  const sx = tx - ux * head;
+  const sy = ty - uy * head;
+  const px = -uy;
+  const py = ux;
+  return (
+    <svg className="easel-chess-arrow" viewBox="0 0 8 8" aria-hidden>
+      <g>
+        <line
+          x1={ax}
+          y1={ay}
+          x2={sx + ux * 0.02}
+          y2={sy + uy * 0.02}
+          strokeWidth="0.15"
+          strokeLinecap="round"
+        />
+        <polygon
+          points={`${tx},${ty} ${sx + px * w},${sy + py * w} ${sx - px * w},${sy - py * w}`}
+          strokeWidth="0.04"
+          strokeLinejoin="round"
+        />
+      </g>
+    </svg>
+  );
+}
