@@ -1,5 +1,7 @@
 import type { ChatMessagesPage } from "@/lib/chat/types";
 import { apiGet } from "@/lib/fetcher";
+import { isDesktopSidebarPath } from "@/ui/app/desktop-sidebar";
+import { CHAT_PREFETCH_EVENT } from "@/ui/app/shell-events";
 
 /**
  * The newest page of each room's messages, kept for a few minutes, so opening a room you were
@@ -39,6 +41,12 @@ export function forgetMessages(roomId: string): void {
 
 /** Start loading a room's newest messages (the pointer is on its row). Safe to call often. */
 export function prefetchMessages(roomId: string): Promise<ChatMessagesPage | null> {
+  // Easel Desktop's sidebar is a page of its own: a cache here would never be read, as rooms
+  // open in the tab beside it. Pass the hint over there instead (see useDesktopBridge).
+  if (typeof window !== "undefined" && isDesktopSidebarPath(window.location.pathname)) {
+    window.dispatchEvent(new CustomEvent(CHAT_PREFETCH_EVENT, { detail: { roomId } }));
+    return Promise.resolve(null);
+  }
   const hit = pages.get(roomId);
   if (hit && Date.now() - hit.at < FRESH_MS) return Promise.resolve(hit.page);
   const running = inflight.get(roomId);
