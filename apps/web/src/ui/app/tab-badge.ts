@@ -85,14 +85,24 @@ export function useTabBadge(count: number) {
     let dataUrl: string | null = null;
     const icons = () =>
       Array.from(document.head.querySelectorAll<HTMLLinkElement>('link[rel~="icon"]'));
-    const stash: HTMLLinkElement[] = [];
+    // Next/React own the icon <link>s in <head>: removing one behind React's back makes the
+    // next navigation's unmount throw ("removeChild of null") and freezes the whole app. So
+    // theirs are only repointed (href swapped in place, put back afterwards); a link of our
+    // own is added only when the page has none.
+    const originals = new Map<HTMLLinkElement, { href: string; type: string }>();
     const mine = () => document.head.querySelector<HTMLLinkElement>(`link[${LINK_ATTR}]`);
     const install = () => {
       if (!dataUrl) return;
-      for (const l of icons()) {
-        if (l.hasAttribute(LINK_ATTR)) continue;
-        l.remove();
-        stash.push(l);
+      const theirs = icons().filter((l) => !l.hasAttribute(LINK_ATTR));
+      for (const l of theirs) {
+        if (!originals.has(l))
+          originals.set(l, { href: l.getAttribute("href") ?? "", type: l.type });
+        if (l.href !== dataUrl) l.href = dataUrl;
+        if (l.type !== "image/png") l.type = "image/png";
+      }
+      if (theirs.length) {
+        mine()?.remove();
+        return;
       }
       let link = mine();
       if (!link) {
@@ -106,7 +116,13 @@ export function useTabBadge(count: number) {
     };
     const restore = () => {
       mine()?.remove();
-      for (const l of stash.splice(0)) if (!l.isConnected) document.head.appendChild(l);
+      for (const [l, o] of originals) {
+        if (!l.isConnected) continue;
+        l.setAttribute("href", o.href);
+        if (o.type) l.type = o.type;
+        else l.removeAttribute("type");
+      }
+      originals.clear();
     };
 
     if (n > 0) {
@@ -118,11 +134,16 @@ export function useTabBadge(count: number) {
         })
         .catch(() => {});
     }
-    // Navigations can put Next's own icon link back next to ours; keep ours the only one.
+    // A navigation can put Next's own icon link back, or rewrite its href; keep the badge on.
     const iconObserver = new MutationObserver(() => {
-      if (n > 0 && dataUrl && icons().some((l) => !l.hasAttribute(LINK_ATTR))) install();
+      if (n > 0 && dataUrl) install();
     });
-    iconObserver.observe(document.head, { childList: true });
+    iconObserver.observe(document.head, {
+      childList: true,
+      subtree: true,
+      attributes: true,
+      attributeFilter: ["href"],
+    });
 
     return () => {
       cancelled = true;

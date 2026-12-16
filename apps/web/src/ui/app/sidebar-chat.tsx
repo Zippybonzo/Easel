@@ -17,6 +17,7 @@ import type { SidebarTeamspace } from "@/server/db/queries/sidebar";
 import { CountPill, RoomIcon } from "@/ui/chat/bits";
 import { chatPush, isChatPath } from "@/ui/chat/chat-router";
 import { openChatDialog } from "@/ui/chat/dialog-host";
+import { prefetchMessages } from "@/ui/chat/message-cache";
 import { groupByCategory, sortRooms, useOptionalChat } from "@/ui/chat/store";
 import {
   Bell,
@@ -457,6 +458,11 @@ export function ChatRoomRow({
       <Link
         href={href}
         prefetch={false}
+        // The pointer (or a finger) reaching the row starts loading the room's messages, so the
+        // click finds them ready.
+        onPointerEnter={() => void prefetchMessages(room.id)}
+        onTouchStart={() => void prefetchMessages(room.id)}
+        onFocus={() => void prefetchMessages(room.id)}
         onClick={(e) => {
           // Room to room is only the address changing (chat-router.ts): no server round trip.
           if (

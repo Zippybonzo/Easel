@@ -26,6 +26,7 @@ import {
 } from "react";
 import { chatPush } from "./chat-router";
 import { ChatDialogHost } from "./dialog-host";
+import { prefetchMessages } from "./message-cache";
 import { dndActive, lookingAtEasel, notifyChat, setDndUntil, syncPush } from "./notifications";
 
 /** Whether what we hold of someone already says what a fresh copy does. */
@@ -168,21 +169,30 @@ export function ChatProvider({ children }: { children: React.ReactNode }) {
       setCategories(res.categories ?? []);
       setCanManageCategories(!!res.canManageCategories);
       const active = activeRef.current;
-      setRooms(
-        res.rooms.map((r) =>
-          r.id === active ? { ...r, unread: 0, mentions: 0, lastReadSeq: r.lastSeq } : r,
-        ),
+      const next = res.rooms.map((r) =>
+        r.id === active ? { ...r, unread: 0, mentions: 0, lastReadSeq: r.lastSeq } : r,
       );
+      setRooms(next);
+      saveSnapshot(workspace.id, next, res.categories ?? [], !!res.canManageCategories);
+      // The rooms with something new are the likeliest next click: have their messages ready.
+      for (const r of next.filter((r) => r.unread > 0 && r.id !== active).slice(0, 3))
+        void prefetchMessages(r.id);
       const found: Record<string, ChatPerson> = {};
       for (const r of res.rooms) for (const m of r.members) found[m.id] = m;
       learn({ people: found });
     } catch {
       // The list stays as it was; the next event or focus tries again.
     }
-  }, [enabled, learn]);
+  }, [enabled, learn, workspace.id]);
 
   useEffect(() => {
-    setRooms(null);
+    // Last visit's list draws at once; the request behind it brings it up to date.
+    const saved = readSnapshot(workspace.id);
+    setRooms(saved?.rooms ?? null);
+    if (saved) {
+      setCategories(saved.categories);
+      setCanManageCategories(saved.canManage);
+    }
     setExtra({});
     void refresh();
   }, [workspace.id, refresh]);
@@ -523,6 +533,33 @@ export function groupByCategory<T extends Pick<ChatRoomSummary, "categoryId" | "
 }
 
 /** Rooms in sidebar order: unread first within each group would jump about, so by recency. */
+const SNAPSHOT_KEY = (workspaceId: string) => `easel:chat-rooms:${workspaceId}`;
+type Snapshot = { rooms: ChatRoomSummary[]; categories: ChatCategory[]; canManage: boolean };
+
+function saveSnapshot(
+  workspaceId: string,
+  rooms: ChatRoomSummary[],
+  categories: ChatCategory[],
+  canManage: boolean,
+) {
+  try {
+    localStorage.setItem(
+      SNAPSHOT_KEY(workspaceId),
+      JSON.stringify({ rooms, categories, canManage } satisfies Snapshot),
+    );
+  } catch {}
+}
+
+function readSnapshot(workspaceId: string): Snapshot | null {
+  try {
+    const raw = localStorage.getItem(SNAPSHOT_KEY(workspaceId));
+    const parsed = raw ? (JSON.parse(raw) as Snapshot) : null;
+    return parsed && Array.isArray(parsed.rooms) ? parsed : null;
+  } catch {
+    return null;
+  }
+}
+
 export function sortRooms(rooms: ChatRoomSummary[]): ChatRoomSummary[] {
   return rooms.slice().sort((a, b) => {
     if (a.kind === "channel" && b.kind === "channel")
