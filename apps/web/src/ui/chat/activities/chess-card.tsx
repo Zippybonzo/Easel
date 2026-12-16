@@ -2,6 +2,7 @@
 
 import type { ChatPerson } from "@/lib/chat/types";
 import { CLOCK_LABELS, formatClock, isLow, presetOfClock, remainingMs } from "@/lib/chess/clock";
+import { GRADE_LABEL, type Grade, formatEval } from "@/lib/chess/review";
 import { lastMoveOf, toPgn } from "@/lib/chess/rules";
 import type { ChessAction, ChessGame, ChessGamePayload, ChessReason } from "@/lib/chess/types";
 import { cn } from "@/lib/cn";
@@ -15,9 +16,11 @@ import {
   ChevronsRight,
   Flag,
   Knight,
+  LineChart,
   Maximize2,
   Medal,
   RotateCw,
+  Sparkles,
   X,
 } from "@/ui/icons";
 import { useToast } from "@/ui/toast";
@@ -25,6 +28,20 @@ import { Chess } from "chess.js";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useChat } from "../store";
+import {
+  EvalBar,
+  type Frame,
+  GRADE_MARK,
+  GradeChip,
+  ReviewProgress,
+  ReviewSummary,
+  moveNumber,
+  showEval,
+  uciSquares,
+  uciToSan,
+  useGameReview,
+  useLiveEval,
+} from "./chess-analysis";
 import { ChessBoard, GLYPH } from "./chess-board";
 import { openChessRankings } from "./chess-rankings";
 import { clockSkew, pushGame, useChessGame } from "./chess-store";
@@ -106,6 +123,19 @@ export default function ChessCard({
   }, [viewPly, total]);
 
   const person = (id: string | null): ChatPerson | undefined => (id ? chat.people[id] : undefined);
+
+  // The engine (Stockfish, in this browser) is for looking back: a finished game, or one you are
+  // only watching. It is never offered to a player mid-game.
+  const analysable =
+    !!game &&
+    (game.status === "finished" ||
+      (game.status === "active" && game.whiteId !== me && game.blackId !== me));
+  const [engineOn, setEngineOn] = useState(false);
+  const review = useGameReview(`${gameId}:${total}`, timeline);
+  const reviewDone = review.state.status === "done" ? review.state : null;
+  const engineFrame = viewPly !== null && viewPly < total ? timeline[viewPly] : null;
+  const engineFen = engineFrame?.fen ?? game?.fen ?? "";
+  const live = useLiveEval(engineFen, engineOn && analysable && !reviewDone && !!engineFen);
 
   const act = async (action: ChessAction) => {
     if (!game) return;
@@ -289,6 +319,29 @@ export default function ChessCard({
   const top = orientation === "white" ? "black" : "white";
   const bottom = orientation;
 
+  const showEngine = analysable && (engineOn || !!reviewDone);
+  const scoredNow = reviewDone ? (reviewDone.scored[at] ?? null) : live.scored;
+  const moveReview = reviewDone && at > 0 ? (reviewDone.review.moves[at - 1] ?? null) : null;
+  const arrow = showEngine ? uciSquares(scoredNow?.best) : null;
+  const reviewedTo = moveReview ? (timeline[at]?.last?.to ?? null) : null;
+  const gradeBadge =
+    moveReview && reviewedTo && GRADE_MARK[moveReview.grade]
+      ? { square: reviewedTo, label: GRADE_MARK[moveReview.grade], tone: moveReview.grade }
+      : null;
+  const names = {
+    white: person(game.whiteId)?.name ?? "White",
+    black: person(game.blackId)?.name ?? "Black",
+  };
+  const grades: (Grade | null)[] = reviewDone ? reviewDone.review.moves.map((m) => m.grade) : [];
+  // Labels for the engine panel, in the notation the move list uses.
+  const betterSan = moveReview?.better ? uciToSan(timeline[at - 1]?.fen, moveReview.better) : null;
+  const pickSan = showEngine ? uciToSan(timeline[at]?.fen ?? shownFen, scoredNow?.best) : null;
+  const startReview = () => {
+    setFull(true);
+    setEngineOn(true);
+    if (review.state.status === "idle" || review.state.status === "error") review.start();
+  };
+
   const side = (color: "white" | "black", big = false) => {
     const id = color === "white" ? game.whiteId : game.blackId;
     const p = person(id);
@@ -402,7 +455,9 @@ export default function ChessCard({
 
   const board = (
     <ChessBoard
-      className={full ? "is-full" : "my-1.5"}
+      className={cn(full ? "is-full" : "my-1.5", "easel-chess-boardwrap")}
+      arrow={arrow}
+      badge={gradeBadge}
       fen={shownFen}
       orientation={orientation}
       movable={myTurn && canPlay ? (myColor as "white" | "black") : null}
@@ -426,6 +481,19 @@ export default function ChessCard({
         });
       }}
     />
+  );
+
+  const boardRow = showEngine ? (
+    <div className="easel-chess-boardrow">
+      <EvalBar
+        score={scoredNow?.eval ?? null}
+        orientation={orientation}
+        thinking={!reviewDone && !live.done}
+      />
+      {board}
+    </div>
+  ) : (
+    board
   );
 
   const statusLine = (
@@ -555,6 +623,12 @@ export default function ChessCard({
             Rematch
           </Button>
         ) : null}
+        {game.moves.length >= 2 && game.result && !reviewDone && !(full && showEngine) ? (
+          <Button variant="subtle" size="sm" onClick={startReview}>
+            <Sparkles size={13} />
+            Review game
+          </Button>
+        ) : null}
         {game.moves.length ? (
           <CopyPgn
             game={game}
@@ -564,6 +638,27 @@ export default function ChessCard({
         ) : null}
       </div>
     ) : null;
+
+  const engineToggle = analysable ? (
+    <Button
+      variant={engineOn || reviewDone ? "softPrimary" : "subtle"}
+      size="iconSm"
+      aria-label="Engine evaluation"
+      aria-pressed={engineOn || !!reviewDone}
+      title={
+        reviewDone
+          ? "Engine evaluation: on for the review"
+          : engineOn
+            ? "Hide engine evaluation"
+            : "Show engine evaluation (Stockfish, on this device)"
+      }
+      onClick={() => setEngineOn((v) => !v)}
+      disabled={!!reviewDone}
+      className="easel-chess-enginebtn disabled:opacity-100"
+    >
+      <LineChart size={14} />
+    </Button>
+  ) : null;
 
   const chips = (
     <>
@@ -586,7 +681,7 @@ export default function ChessCard({
         >
           <div className="easel-chess-stage">
             {side(top, true)}
-            {board}
+            {boardRow}
             {side(bottom, true)}
           </div>
           <aside className="easel-chess-panel">
@@ -595,6 +690,7 @@ export default function ChessCard({
               <span className="text-[14px] font-semibold text-[var(--text-primary)]">Chess</span>
               {chips}
               <span className="ml-auto flex items-center gap-0.5">
+                {engineToggle}
                 <Button
                   variant="subtle"
                   size="iconSm"
@@ -616,9 +712,27 @@ export default function ChessCard({
               </span>
             </div>
             {statusLine}
-            <MoveList moves={game.moves} at={at} onPick={goTo} />
-            {nav}
-            {actions}
+            {showEngine ? (
+              <EnginePanel
+                review={review}
+                scored={scoredNow}
+                moveReview={moveReview}
+                at={at}
+                names={names}
+                onPick={goTo}
+                canReview={game.moves.length >= 2}
+                thinking={!reviewDone && !live.done}
+                depth={reviewDone ? null : live.depth || null}
+                betterSan={betterSan}
+                pickSan={pickSan}
+                moves={game.moves}
+              />
+            ) : null}
+            <MoveList moves={game.moves} at={at} onPick={goTo} grades={grades} />
+            <div className="easel-chess-panel-foot">
+              {nav}
+              {actions}
+            </div>
           </aside>
         </FullScreen>
       </>
@@ -631,6 +745,7 @@ export default function ChessCard({
         <span className="text-[13px] font-semibold text-[var(--text-primary)]">Chess</span>
         {chips}
         <span className="ml-auto flex items-center gap-0.5">
+          {engineToggle}
           <Button
             variant="subtle"
             size="iconSm"
@@ -661,13 +776,31 @@ export default function ChessCard({
         </span>
       </div>
       {side(top)}
-      {board}
+      {boardRow}
       {side(bottom)}
       <div className="mt-1.5 flex items-center gap-2">
         <div className="min-w-0 flex-1">{statusLine}</div>
         {nav}
       </div>
-      <MoveStrip moves={game.moves} at={at} onPick={goTo} />
+      <MoveStrip moves={game.moves} at={at} onPick={goTo} grades={grades} />
+      {reviewDone && analysable ? (
+        <button
+          type="button"
+          className="easel-review-mini"
+          onClick={() => setFull(true)}
+          aria-label={`Open the game review. Accuracy: ${names.white} ${reviewDone.review.accuracy.white.toFixed(1)}, ${names.black} ${reviewDone.review.accuracy.black.toFixed(1)}`}
+        >
+          <span className="easel-review-mini-h">Accuracy</span>
+          <span className="easel-chess-swatch is-white" />
+          <span className="easel-review-mini-n">{reviewDone.review.accuracy.white.toFixed(1)}</span>
+          <span className="easel-chess-swatch is-black" />
+          <span className="easel-review-mini-n">{reviewDone.review.accuracy.black.toFixed(1)}</span>
+          <span className="easel-review-mini-go">
+            Open review
+            <Maximize2 size={12} />
+          </span>
+        </button>
+      ) : null}
       {actions}
     </div>
   );
@@ -721,8 +854,6 @@ function ChessMark({ large }: { large?: boolean }) {
   );
 }
 
-/** Every position of a game, so any move can be looked back at. Index n is "after n plies". */
-type Frame = { fen: string; last: { from: string; to: string } | null };
 function useTimeline(moves: string[] | undefined): Frame[] {
   return useMemo(() => {
     const out: Frame[] = [];
@@ -789,7 +920,13 @@ function MoveStrip({
   moves,
   at,
   onPick,
-}: { moves: string[]; at: number; onPick: (ply: number) => void }) {
+  grades,
+}: {
+  moves: string[];
+  at: number;
+  onPick: (ply: number) => void;
+  grades: (Grade | null)[];
+}) {
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const el = ref.current?.querySelector<HTMLElement>("[aria-current=true]");
@@ -807,11 +944,17 @@ function MoveStrip({
           ) : null}
           <button
             type="button"
-            className="easel-chess-san"
+            className={cn("easel-chess-san", grades[i] && `is-${grades[i]}`)}
             aria-current={at === i + 1}
             onClick={() => onPick(i + 1)}
           >
             {san}
+            {grades[i] &&
+            GRADE_MARK[grades[i]!] &&
+            grades[i] !== "best" &&
+            grades[i] !== "excellent" ? (
+              <span className="easel-chess-mark-sfx">{GRADE_MARK[grades[i]!]}</span>
+            ) : null}
           </button>
         </span>
       ))}
@@ -824,7 +967,13 @@ function MoveList({
   moves,
   at,
   onPick,
-}: { moves: string[]; at: number; onPick: (ply: number) => void }) {
+  grades,
+}: {
+  moves: string[];
+  at: number;
+  onPick: (ply: number) => void;
+  grades: (Grade | null)[];
+}) {
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
     ref.current
@@ -846,11 +995,17 @@ function MoveList({
               <button
                 key={k}
                 type="button"
-                className="easel-chess-san"
+                className={cn("easel-chess-san", grades[k] && `is-${grades[k]}`)}
                 aria-current={at === k + 1}
                 onClick={() => onPick(k + 1)}
               >
                 {moves[k]}
+                {grades[k] &&
+                GRADE_MARK[grades[k]!] &&
+                grades[k] !== "best" &&
+                grades[k] !== "excellent" ? (
+                  <span className="easel-chess-mark-sfx">{GRADE_MARK[grades[k]!]}</span>
+                ) : null}
               </button>
             ) : (
               <span key={k} />
@@ -954,5 +1109,136 @@ function CopyPgn({ game, white, black }: { game: ChessGame; white: string; black
     >
       Copy PGN
     </Button>
+  );
+}
+
+type ReviewHook = ReturnType<typeof useGameReview>;
+
+/** The engine's side of the full-screen panel: the score, the best move, then the review. */
+function EnginePanel({
+  review,
+  scored,
+  moveReview,
+  at,
+  names,
+  onPick,
+  canReview,
+  thinking,
+  depth,
+  betterSan,
+  pickSan,
+  moves,
+}: {
+  review: ReviewHook;
+  scored: { eval: { cp: number | null; mate: number | null }; best: string | null } | null;
+  moveReview: { grade: Grade; better: string | null; loss: number } | null;
+  at: number;
+  names: { white: string; black: string };
+  onPick: (ply: number) => void;
+  canReview: boolean;
+  thinking: boolean;
+  depth: number | null;
+  betterSan: string | null;
+  pickSan: string | null;
+  moves: string[];
+}) {
+  const st = review.state;
+  const label = scored ? showEval(scored.eval) || "0.0" : "";
+  const whiteAhead = !label.startsWith("−") && label !== "0-1";
+  const better = moveReview?.better
+    ? (betterSan ?? `${moveReview.better.slice(0, 2)}–${moveReview.better.slice(2, 4)}`)
+    : null;
+  return (
+    <section className="easel-engine" aria-label="Engine">
+      <div className="easel-engine-head">
+        <span
+          className={cn(
+            "easel-engine-score",
+            !scored ? "is-empty" : whiteAhead ? "is-white" : "is-black",
+          )}
+        >
+          {label || "–"}
+        </span>
+        <span className="easel-engine-src">
+          <span>Stockfish 19</span>
+          <span className="easel-engine-sub">
+            {thinking ? <span className="easel-engine-pulse" aria-hidden /> : null}
+            {thinking ? "Thinking" : "On this device"}
+            {depth ? ` · depth ${depth}` : ""}
+          </span>
+        </span>
+      </div>
+      {moveReview || pickSan ? (
+        <dl className="easel-engine-facts">
+          {moveReview ? (
+            <div className={cn("easel-engine-fact", `is-${moveReview.grade}`)}>
+              <dt>
+                <GradeChip grade={moveReview.grade} />
+                <span className="sr-only">This move</span>
+              </dt>
+              <dd>
+                <span className="easel-engine-grade">
+                  {moves[at - 1] ? (
+                    <span className="easel-engine-san">
+                      {moveNumber(at)} {moves[at - 1]}
+                    </span>
+                  ) : null}
+                  <span className="easel-engine-glabel">{GRADE_LABEL[moveReview.grade]}</span>
+                </span>
+                {better ? (
+                  <span className="easel-engine-dim">
+                    Best was <span className="easel-engine-san">{better}</span>
+                  </span>
+                ) : null}
+              </dd>
+            </div>
+          ) : null}
+          {pickSan ? (
+            <div className="easel-engine-fact">
+              <dt>
+                <span className="easel-engine-arrowkey" aria-hidden />
+                <span className="sr-only">Engine’s pick</span>
+              </dt>
+              <dd>
+                <span className="easel-engine-dim">Best here</span>
+                <span className="easel-engine-san">
+                  {moveNumber(at + 1)} {pickSan}
+                </span>
+              </dd>
+            </div>
+          ) : null}
+        </dl>
+      ) : null}
+      {st.status === "idle" && canReview ? (
+        <div className="easel-review-cta">
+          <p>See each player’s accuracy, every mistake and where the game turned.</p>
+          <Button variant="softPrimary" size="sm" onClick={review.start}>
+            <Sparkles size={13} />
+            Review game
+          </Button>
+        </div>
+      ) : null}
+      {st.status === "running" ? (
+        <ReviewProgress done={st.done} total={st.total} onStop={review.cancel} />
+      ) : null}
+      {st.status === "error" ? (
+        <div className="easel-review-error" role="alert">
+          <span className="min-w-0 flex-1">{st.message}</span>
+          <Button variant="subtle" size="xs" onClick={review.start}>
+            Try again
+          </Button>
+        </div>
+      ) : null}
+      {st.status === "done" ? (
+        <ReviewSummary
+          scored={st.scored}
+          review={st.review}
+          at={at}
+          onPick={onPick}
+          names={names}
+          moves={moves}
+        />
+      ) : null}
+    </section>
   );
 }
