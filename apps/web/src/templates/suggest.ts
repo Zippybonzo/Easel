@@ -1,4 +1,22 @@
-import { BUILT_IN_TEMPLATES } from "./index";
+/**
+ * The built-in templates a title can ask for, by name and emoji only: the full templates (their
+ * blocks and databases) stay out of the page bundle that offers the suggestion. Kept in step with
+ * BUILT_IN_TEMPLATES by tests/unit/suggest-template.test.ts.
+ */
+export const SUGGESTED_TEMPLATES: readonly { id: string; name: string; emoji: string }[] = [
+  { id: "meeting-notes", name: "Meeting notes", emoji: "📝" },
+  { id: "weekly-plan", name: "Weekly plan", emoji: "📅" },
+  { id: "project-tracker", name: "Project tracker", emoji: "🚀" },
+  { id: "reading-list", name: "Reading list", emoji: "📚" },
+  { id: "bug-tracker", name: "Bug tracker", emoji: "🐞" },
+  { id: "design-spec", name: "Design spec", emoji: "🎨" },
+  { id: "one-on-one", name: "1:1 notes", emoji: "🤝" },
+  { id: "retrospective", name: "Retrospective", emoji: "🔁" },
+  { id: "roadmap", name: "Roadmap", emoji: "🗺️" },
+  { id: "docs-home", name: "Docs home", emoji: "🏠" },
+  { id: "student-hub", name: "Student hub", emoji: "🍂" },
+  { id: "team-home", name: "Team home", emoji: "🏡" },
+];
 
 /**
  * The template a new page's title asks for, so the empty page can offer it first: "Weekly team
@@ -62,7 +80,7 @@ export function suggestTemplate(
   const lower = text.toLowerCase();
   for (const [pattern, id] of BY_WORDS) {
     if (!pattern.test(lower)) continue;
-    const template = BUILT_IN_TEMPLATES.find((t) => t.id === id);
+    const template = SUGGESTED_TEMPLATES.find((t) => t.id === id);
     if (template)
       return { kind: "page", id: template.id, name: template.name, emoji: template.emoji };
   }

@@ -1,10 +1,17 @@
-import { suggestTemplate } from "@/templates/suggest";
+import { BUILT_IN_TEMPLATES } from "@/templates";
+import { SUGGESTED_TEMPLATES, suggestTemplate } from "@/templates/suggest";
 import { describe, expect, it } from "vitest";
 
 const id = (title: string, workspace?: { id: string; title: string }[]) =>
   suggestTemplate(title, workspace)?.id ?? null;
 
 describe("suggestTemplate", () => {
+  it("knows every built-in template by its current name and emoji", () => {
+    expect(SUGGESTED_TEMPLATES).toEqual(
+      BUILT_IN_TEMPLATES.map(({ id, name, emoji }) => ({ id, name, emoji })),
+    );
+  });
+
   it("offers the built-in template a title asks for", () => {
     expect(id("Weekly team meeting")).toBe("meeting-notes");
     expect(id("Standup 13 Nov")).toBe("meeting-notes");
