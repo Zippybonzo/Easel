@@ -89,6 +89,13 @@ function orderComputed(props: PropertyDTO[], graph: Record<string, string[]>): P
 
 export type RecomputeJob = { databaseId: string; pageIds: string[]; propertyIds?: string[] };
 
+/** A database's schema the caller already has, so recomputing its rows doesn't read it again. */
+export type LoadedSchema = {
+  databaseId: string;
+  props: PropertyDTO[];
+  depGraph: Record<string, string[]>;
+};
+
 /** A change to this many rows or fewer has its formulas and rollups worked out at once. */
 export const INLINE_RECOMPUTE_ROWS = 25;
 
@@ -100,7 +107,7 @@ export const INLINE_RECOMPUTE_ROWS = 25;
  */
 export async function recomputeNow(
   jobs: RecomputeJob[],
-  options: { inline?: boolean } = {},
+  options: { inline?: boolean; loaded?: LoadedSchema } = {},
 ): Promise<void> {
   const queued: Job[] = [];
   for (const job of jobs) {
@@ -114,6 +121,7 @@ export async function recomputeNow(
       await recomputeRows(job.databaseId, job.pageIds, {
         propertyIds: job.propertyIds,
         inline: true,
+        loaded: options.loaded?.databaseId === job.databaseId ? options.loaded : undefined,
       });
     } catch (e) {
       console.error("recompute failed; queued instead", e);
@@ -126,14 +134,20 @@ export async function recomputeNow(
 export async function recomputeRows(
   databaseId: string,
   pageIds: string[],
-  options: { propertyIds?: string[]; depth?: number; inline?: boolean } = {},
+  options: {
+    propertyIds?: string[];
+    depth?: number;
+    inline?: boolean;
+    loaded?: LoadedSchema;
+  } = {},
 ): Promise<number> {
   if (!pageIds.length) return 0;
   const depth = options.depth ?? 0;
   if (depth > 3) return 0;
   // Own values first, so a rollup elsewhere that reads one of this row's formulas reads the
   // new result; and whatever was recomputed here counts as changed for those rollups too.
-  const { computed, touched } = await computeRows(databaseId, pageIds, options.propertyIds);
+  const loaded = options.loaded?.databaseId === databaseId ? options.loaded : undefined;
+  const { computed, touched } = await computeRows(databaseId, pageIds, options.propertyIds, loaded);
   const changed = options.propertyIds && [...options.propertyIds, ...touched];
   await propagateToRollups(databaseId, pageIds, changed, depth, options.inline);
   return computed;
@@ -143,11 +157,17 @@ async function computeRows(
   databaseId: string,
   pageIds: string[],
   propertyIds: string[] | undefined,
+  loaded?: LoadedSchema,
 ): Promise<{ computed: number; touched: string[] }> {
   const none = { computed: 0, touched: [] };
-  const props = await loadProperties(databaseId);
-  const dbRow = await db().query.databases.findFirst({ where: eq(databases.pageId, databaseId) });
-  const graph = dbRow?.depGraphJson ?? {};
+  const [props, graph] = loaded
+    ? [loaded.props, loaded.depGraph]
+    : await Promise.all([
+        loadProperties(databaseId),
+        db()
+          .query.databases.findFirst({ where: eq(databases.pageId, databaseId) })
+          .then((row) => row?.depGraphJson ?? {}),
+      ]);
   const typeMap = propTypeMap(props);
   const ordered = orderComputed(props, graph);
   if (!ordered.length) return none;

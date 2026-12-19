@@ -531,8 +531,15 @@ export function DatabaseSurface({
       });
   }, [store.rows, database?.properties]);
 
+  const whenCreated = store.whenCreated;
+  const isCreating = store.isCreating;
   const openRow = useCallback(
     (pageId: string, mode?: "side" | "center" | "full") => {
+      // A row added a moment ago opens once the server has it, so its page loads.
+      if (isCreating(pageId)) {
+        void whenCreated(pageId).then((ok) => ok && openRow(pageId, mode));
+        return;
+      }
       const openAs = mode ?? view?.options.openAs ?? "side";
       if (openAs === "full") {
         router.push(`/${pageId}`);
@@ -543,7 +550,7 @@ export function DatabaseSurface({
       url.searchParams.set("p", pageId);
       history.replaceState(null, "", url.toString());
     },
-    [router, view?.options.openAs],
+    [router, view?.options.openAs, whenCreated, isCreating],
   );
 
   useEffect(() => {

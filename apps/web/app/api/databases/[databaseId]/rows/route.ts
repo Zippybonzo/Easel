@@ -1,4 +1,5 @@
 import { notFound } from "@/lib/errors";
+import { isId } from "@/lib/ids";
 import { json, parseBody, requireAuthContext, route } from "@/server/api/handler";
 import { getAuth } from "@/server/auth/current-user";
 import { createRow, requireLinkedValues } from "@/server/db/queries/row-writes";
@@ -30,6 +31,8 @@ export const POST = route(async (request, { params }) => {
   const body = await parseBody(
     request,
     z.object({
+      // The client makes the id so the row shows (and can be typed into) before this returns.
+      id: z.string().refine(isId, "Not a valid id").optional(),
       values: z.record(z.any()).optional(),
       index: z.number().int().optional(),
       templateId: z.string().optional(),

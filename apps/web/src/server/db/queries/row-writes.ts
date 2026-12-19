@@ -30,8 +30,8 @@ import { chunked, placeholders } from "../in-list";
 import { databases, pages, propertyValues } from "../schema";
 import { loadProperties, propertyMap } from "./database";
 import { filesInWorkspace, inSameWorkspace, workspaceOfPage } from "./lookup";
-import { archivePage, createPage, duplicatePage } from "./pages";
-import { dependentsOf, recomputeNow } from "./recompute";
+import { archivePage, createPage, duplicatePage, resolveParent } from "./pages";
+import { type RecomputeJob, dependentsOf, recomputeNow } from "./recompute";
 import { loadRow, loadRowsWithProps, requireRowsOf } from "./rows";
 import { setPropertyValues } from "./values";
 
@@ -57,6 +57,8 @@ export async function createRow(input: {
   databaseId: string;
   values?: Record<string, unknown>;
   actorId: string;
+  /** A fresh id the client made, so it can show the row before this request returns. */
+  id?: string;
   index?: number;
   templateId?: string;
   isTemplate?: boolean;
@@ -74,11 +76,11 @@ export async function createRow(input: {
   /** Rows that mirror something outside the workspace's pages (Mail) don't count to quota. */
   skipQuota?: boolean;
 }): Promise<RowDTO> {
-  const row = await insertRow(input);
+  const { row, props } = await insertRow(input);
   if (input.notifyAssignees && !input.isTemplate && row) {
-    const props = await propertyMap(input.databaseId);
-    const assigned = rowAssignments(row.id, props, {}, row.values, input.actorId);
-    if (assigned) await queueAssignments(input.actorId, [assigned], props);
+    const map = props ?? (await propertyMap(input.databaseId));
+    const assigned = rowAssignments(row.id, map, {}, row.values, input.actorId);
+    if (assigned) await queueAssignments(input.actorId, [assigned], map);
   }
   if (!input.isTemplate && !input.skipPublish && row)
     publishRowsUpserted(input.actorId, input.databaseId, [fullRecord(row)]);
@@ -93,7 +95,9 @@ export async function createRow(input: {
   return row;
 }
 
-async function insertRow(input: Parameters<typeof createRow>[0]): Promise<RowDTO> {
+async function insertRow(
+  input: Parameters<typeof createRow>[0],
+): Promise<{ row: RowDTO; props?: Map<string, PropertyDTO> }> {
   if (input.templateId) {
     await requireRowsOf(input.databaseId, [input.templateId]);
     const copy = await duplicatePage(input.templateId, input.actorId, {
@@ -110,27 +114,35 @@ async function insertRow(input: Parameters<typeof createRow>[0]): Promise<RowDTO
         skipAutomations: true,
         inline: !input.skipPublish,
       });
-    return (await loadRow(copy.id, input.databaseId))!;
+    return { row: (await loadRow(copy.id, input.databaseId))! };
   }
 
+  // Everything this needs to read up front, read at once: each D1 query is a round trip, and
+  // a person adding a row waits for every one of them.
+  const [sortIndex, propList, dbRow, parent] = await Promise.all([
+    sortSlot(input.databaseId, input.index),
+    loadProperties(input.databaseId),
+    db().query.databases.findFirst({ where: eq(databases.pageId, input.databaseId) }),
+    resolveParent("database", input.databaseId),
+  ]);
+  let props = new Map(propList.map((p) => [p.id, p]));
+
   const page = await createPage({
+    id: input.id,
     parentType: "database",
     parentId: input.databaseId,
     kind: "page",
     title: input.title ?? "",
     actorId: input.actorId,
-    sortIndex: await sortSlot(input.databaseId, input.index),
+    sortIndex,
     isTemplate: input.isTemplate,
     skipQuota: input.skipQuota,
+    resolvedParent: parent,
   });
 
-  const props = await loadProperties(input.databaseId);
-  const dbRow = await db().query.databases.findFirst({
-    where: eq(databases.pageId, input.databaseId),
-  });
   const initial: Record<string, unknown> = { ...(input.values ?? {}) };
 
-  for (const prop of props) {
+  for (const prop of propList) {
     if (prop.id in initial) continue;
     if (prop.type === "status" && prop.config?.defaultOptionId)
       initial[prop.id] = prop.config.defaultOptionId;
@@ -139,28 +151,50 @@ async function insertRow(input: Parameters<typeof createRow>[0]): Promise<RowDTO
   if (dbRow && input.title)
     initial[dbRow.titlePropertyId] = [{ type: "text", text: input.title, styles: {} }];
 
-  if (Object.keys(initial).length)
-    await setPropertyValues(page.id, input.databaseId, initial, input.actorId, {
+  // A row added by hand shows its formulas and rollups (and counts in other databases'
+  // rollups) at once; imports leave it to the queue.
+  const inline = !input.skipPublish && !input.isTemplate;
+  const depGraph = dbRow?.depGraphJson ?? {};
+  let jobs: RecomputeJob[] = [];
+  if (Object.keys(initial).length) {
+    const set = await setPropertyValues(page.id, input.databaseId, initial, input.actorId, {
       skipAutomations: true,
-      // A row added by hand shows its formulas and rollups (and counts in other databases'
-      // rollups) at once; imports leave it to the queue.
-      inline: !input.skipPublish && !input.isTemplate,
+      skipRecompute: true,
+      inline,
+      props,
+      fresh: true,
+      previousCache: input.isTemplate ? { __is_template: true } : {},
     });
+    const applied = Object.keys(set.applied);
+    if (applied.length)
+      jobs = [{ databaseId: input.databaseId, pageIds: [page.id], propertyIds: applied }];
+    jobs.push(...set.synced);
+    // A new select option is part of the schema now: the row below should know its name.
+    if (set.createdOptions.length) props = await propertyMap(input.databaseId);
+  }
 
   // A formula or rollup that reads nothing this row was given (`1 + 1`, a rollup over no
   // links) still has its value from the start, rather than after the first edit.
-  if (!input.skipPublish && !input.isTemplate) {
-    const computed = props.filter((p) => p.type === "formula" || p.type === "rollup");
+  if (inline) {
+    const computed = propList.filter((p) => p.type === "formula" || p.type === "rollup");
     if (computed.length) {
-      const covered = new Set(dependentsOf(dbRow?.depGraphJson ?? {}, Object.keys(initial)));
-      if (computed.some((p) => !covered.has(p.id)))
-        await recomputeNow([{ databaseId: input.databaseId, pageIds: [page.id] }], {
-          inline: true,
-        });
+      const covered = new Set(dependentsOf(depGraph, Object.keys(initial)));
+      if (computed.some((p) => !covered.has(p.id))) {
+        // One pass over every formula and rollup of the row covers what the values touched.
+        const own = jobs.find((j) => j.databaseId === input.databaseId && j.pageIds[0] === page.id);
+        if (own) own.propertyIds = undefined;
+        else jobs.unshift({ databaseId: input.databaseId, pageIds: [page.id] });
+      }
     }
   }
+  if (jobs.length)
+    await recomputeNow(jobs, {
+      inline,
+      loaded: { databaseId: input.databaseId, props: [...props.values()], depGraph },
+    });
 
-  return (await loadRow(page.id, input.databaseId))!;
+  const [row] = await loadRowsWithProps([page.id], input.databaseId, props);
+  return { row: row!, props };
 }
 
 export async function updateRowValues(

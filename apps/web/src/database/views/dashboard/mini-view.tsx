@@ -101,8 +101,13 @@ export function MiniView({
         live.current.updateValues(pageId, values).finally(touch),
       writeCells: (...args: Parameters<DatabaseStore["writeCells"]>) =>
         live.current.writeCells(...args).finally(touch),
+      // The row is drawn before the server has it: the dashboard hears once it exists.
       createRow: (...args: Parameters<DatabaseStore["createRow"]>) =>
-        live.current.createRow(...args).finally(touch),
+        live.current.createRow(...args).then((row) => {
+          if (row) void live.current.whenCreated(row.id).finally(touch);
+          else touch();
+          return row;
+        }),
       moveCard: (...args: Parameters<DatabaseStore["moveCard"]>) =>
         live.current.moveCard(...args).finally(touch),
       reloadRows: () => live.current.reloadRows().finally(touch),
@@ -147,6 +152,10 @@ export function MiniView({
   const openAs = virtualView.options.openAs;
   const openRow = useCallback(
     (pageId: string, mode?: "side" | "center" | "full") => {
+      if (live.current.isCreating(pageId)) {
+        void live.current.whenCreated(pageId).then((ok) => ok && openRow(pageId, mode));
+        return;
+      }
       const as = mode ?? openAs ?? "side";
       if (as === "full") router.push(`/${pageId}`);
       else setPeek({ pageId, mode: expanded ? "center" : as });
