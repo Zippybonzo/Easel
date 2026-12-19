@@ -79,6 +79,14 @@ export type CreatePageInput = {
   isTemplate?: boolean;
   workspaceId?: string | null;
   skipQuota?: boolean;
+  /** Where the parent sits, when the caller already looked it up (saves a read). */
+  resolvedParent?: ResolvedParent;
+};
+
+export type ResolvedParent = {
+  teamspaceId: string | null;
+  databaseId: string | null;
+  workspaceId: string | null;
 };
 
 export const getPage = cache(async (pageId: string): Promise<PageRow | null> => {
@@ -91,11 +99,11 @@ export async function requirePage(pageId: string): Promise<PageRow> {
   return page;
 }
 
-async function resolveParent(
+export async function resolveParent(
   parentType: string,
   parentId: string | null,
   workspaceId: string | null = null,
-): Promise<{ teamspaceId: string | null; databaseId: string | null; workspaceId: string | null }> {
+): Promise<ResolvedParent> {
   if (parentType === "teamspace") {
     const row = parentId
       ? await first<{ workspace_id: string | null }>(
@@ -165,11 +173,9 @@ export async function requireNotTrashed(pageId: string): Promise<void> {
 export async function createPage(input: CreatePageInput): Promise<PageRow> {
   const id = input.id ?? newId();
   const now = nowIso();
-  const { teamspaceId, databaseId, workspaceId } = await resolveParent(
-    input.parentType,
-    input.parentId,
-    input.workspaceId ?? null,
-  );
+  const { teamspaceId, databaseId, workspaceId } =
+    input.resolvedParent ??
+    (await resolveParent(input.parentType, input.parentId, input.workspaceId ?? null));
   if (!workspaceId) throw badRequest("The destination does not belong to a workspace");
   if (!input.skipQuota) await assertPageCapacity(workspaceId);
   const sortIndex =
@@ -217,18 +223,22 @@ export async function createPage(input: CreatePageInput): Promise<PageRow> {
     }),
   ] as [any, ...any[]]);
 
-  await recordActivity({
-    actorId: input.actorId,
-    workspaceId,
-    pageId: id,
-    teamspaceId,
-    kind: "page.created",
-    payload: { title: row.title },
-  });
-  await enqueue({ type: "materialise_shares", pageId: input.parentId ?? id });
-  await enqueue({ type: "index_page", pageId: id });
+  // None of these depend on each other: one round trip's wait instead of four.
+  const [created] = await Promise.all([
+    getPage(id),
+    recordActivity({
+      actorId: input.actorId,
+      workspaceId,
+      pageId: id,
+      teamspaceId,
+      kind: "page.created",
+      payload: { title: row.title },
+    }),
+    enqueue({ type: "materialise_shares", pageId: input.parentId ?? id }),
+    enqueue({ type: "index_page", pageId: id }),
+  ]);
   if (input.parentType !== "database") notifyPagesChanged(workspaceId, [id], [input.parentId]);
-  return (await getPage(id))!;
+  return created!;
 }
 
 export type UpdatePageInput = Partial<{

@@ -349,8 +349,10 @@ function NewRowButton({ store }: { store: DatabaseStore }) {
   const menuButton = useRef<HTMLButtonElement>(null);
   // Like the table's own "+ New": a row added while the view filters on "Status is Doing"
   // starts as Doing instead of vanishing from the view the moment it's made.
-  const create = (templateId?: string) =>
-    store.createRow(
+  // The row shows at once; this resolves when the server has it, so the busy guard below
+  // still covers the whole request.
+  const create = async (templateId?: string) => {
+    const row = await store.createRow(
       valuesForFilter(
         store.localState.filter ?? store.view?.filter,
         store.database?.properties ?? [],
@@ -359,6 +361,9 @@ function NewRowButton({ store }: { store: DatabaseStore }) {
       undefined,
       templateId,
     );
+    if (row) await store.whenCreated(row.id);
+    return row;
+  };
 
   // Remembered per database and person, so a plain New repeats the template they last used here.
   const lastKey = databaseId ? `db-template:${databaseId}` : null;

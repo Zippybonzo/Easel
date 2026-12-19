@@ -65,11 +65,13 @@ export async function setPropertyValues(
     previousCache?: Record<string, unknown> | null;
     /** "mail": Mail mirroring its own state into a Mail database; not echoed back to Mail. */
     source?: "mail";
+    /** The row was made in this request and has no stored values yet: nothing to read back. */
+    fresh?: boolean;
   } = {},
 ): Promise<SetValuesResult> {
   const [props, existingRows, previousCache] = await Promise.all([
     options.props ?? propertyMap(databaseId),
-    storedValues(pageId),
+    options.fresh ? ([] as StoredValue[]) : storedValues(pageId),
     options.previousCache !== undefined ? options.previousCache : storedCache(pageId),
   ]);
   const now = nowIso();

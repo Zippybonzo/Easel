@@ -2,10 +2,20 @@
 
 import type { Room, RoomDelta } from "@/collab/room";
 import { apiGet, apiPatch, apiPost } from "@/lib/fetcher";
+import { newId } from "@/lib/ids";
 import { startTransition, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { type BoardMove, type CardDrop, applyBoardMove, planBoardMove, undoOf } from "./board-move";
 import { activeFilter } from "./filters";
 import { type LiveChange, applyDelta, createCoalescer } from "./live-delta";
+import {
+  type Placement,
+  draftRow,
+  findRow,
+  hasRow,
+  placeNewRow,
+  removeNewRow,
+  settleNewRow,
+} from "./new-row";
 import { peekDatabaseSeed, spendDatabaseSeed } from "./seed";
 import { sortRows } from "./sorts";
 import { sourceById, sourceDatabase, sourcesOf } from "./sources";
@@ -89,6 +99,7 @@ export const NO_ACCESS_MESSAGE = "You do not have access to this database";
 const QUERY_DEBOUNCE_MS = 220;
 const VIEW_SAVE_DEBOUNCE_MS = 350;
 const QUIET_RELOAD_MS = 900;
+const DRAFT_GRACE_MS = 5000;
 const ERROR_REPEAT_MS = 4000;
 const WINDOWED_LAYOUTS = new Set(["calendar", "timeline"]);
 const WINDOW_LIMIT = 1000;
@@ -291,6 +302,10 @@ export function useDatabaseData(databaseId: string, options: DatabaseDataOptions
   const saveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const viewSaveDenied = useRef(false);
   const inflightEdits = useRef(new Map<string, number>());
+  /** Rows added here that the server is still making, by id. */
+  const creating = useRef(new Map<string, Promise<boolean>>());
+  /** Stand-ins for rows being added, so a reload that doesn't have them yet keeps them. */
+  const drafts = useRef(new Map<string, { row: RowDTO; viewId: string; placement: Placement }>());
   const edits = useRef<EditLog>({ seq: 0, last: new Map() });
   const moves = useRef<MoveLog>({ active: 0, seq: 0 });
   const moveOwner = useRef(new Map<string, number>());
@@ -439,6 +454,17 @@ export function useDatabaseData(databaseId: string, options: DatabaseDataOptions
     };
   }, []);
 
+  /** A fresh result, still showing rows added here that it was read too early to have. */
+  const withDrafts = (res: QueryResult, viewId: string): QueryResult => {
+    let out = res;
+    for (const [id, draft] of drafts.current) {
+      if (draft.viewId !== viewId || hasRow(out, id)) continue;
+      const at = { ...draft.placement, index: undefined, bySortIndex: true };
+      out = placeNewRow(out, draft.row, at)?.result ?? out;
+    }
+    return out;
+  };
+
   const loadRows = useCallback(
     async (
       targetView: ViewDTO | null,
@@ -479,7 +505,7 @@ export function useDatabaseData(databaseId: string, options: DatabaseDataOptions
         const current = live.current.view;
         if (current && current.id !== targetView.id) return;
         resultQuery.current = body;
-        setResult(res);
+        setResult(withDrafts(res, targetView.id));
         setResultViewId(targetView.id);
         setFailure(null);
         setQueryError(null);
@@ -805,6 +831,10 @@ export function useDatabaseData(databaseId: string, options: DatabaseDataOptions
       );
       inflightEdits.current.set(pageId, (inflightEdits.current.get(pageId) ?? 0) + 1);
       try {
+        // A row still being made gets its first edits (its title) once it exists. If it
+        // couldn't be made it is gone from the view already, and said so.
+        const pending = creating.current.get(pageId);
+        if (pending && !(await pending)) return;
         const res = await apiPatch<{ row: RowDTO | null }>(`/api/rows/${pageId}/values`, {
           values,
         });
@@ -893,6 +923,8 @@ export function useDatabaseData(databaseId: string, options: DatabaseDataOptions
 
       const send = async () => {
         try {
+          const pending = creating.current.get(move.rowId);
+          if (pending && !(await pending)) return;
           const patched = move.values
             ? await apiPatch<{ row: RowDTO | null }>(`/api/rows/${move.rowId}/values`, {
                 values: move.values,
@@ -984,7 +1016,13 @@ export function useDatabaseData(databaseId: string, options: DatabaseDataOptions
       for (const values of creates) for (const key of Object.keys(values)) touched.add(key);
       try {
         const target = live.current.database?.pageId ?? databaseId;
-        for (const chunk of chunkBulk(flattenCells(updates), creates)) {
+        const waits = updates.flatMap((u) => {
+          const pending = creating.current.get(u.pageId);
+          return pending ? [pending.then((ok) => (ok ? null : u.pageId))] : [];
+        });
+        const gone = new Set((await Promise.all(waits)).filter((id) => id !== null));
+        const ready = gone.size ? updates.filter((u) => !gone.has(u.pageId)) : updates;
+        for (const chunk of chunkBulk(flattenCells(ready), creates)) {
           const res = await apiPost<{ rows: RowDTO[]; created: string[] }>(
             `/api/databases/${target}/rows/bulk`,
             chunk,
@@ -1050,13 +1088,26 @@ export function useDatabaseData(databaseId: string, options: DatabaseDataOptions
     [databaseId, loadRows, loadSchema, scheduleQuietReload, rollback],
   );
 
+  /** Where a new row goes in the view on screen, or null when the server should place it. */
+  const placementNow = (index?: number): Placement | null => {
+    const { database, view, localState } = live.current;
+    if (!database || !view) return null;
+    const properties = new Map(database.properties.map((p) => [p.id, p]));
+    const groupBy = localState.groupBy !== undefined ? localState.groupBy : view.group;
+    return {
+      sorts: localState.sorts ?? view.sorts,
+      properties,
+      groupProperty: groupBy ? (properties.get(groupBy.propertyId) ?? null) : null,
+      index,
+    };
+  };
+
   const createRow = useCallback(
     async (
       values: Record<string, unknown> = {},
       index?: number,
       templateId?: string,
     ): Promise<RowDTO | null> => {
-      let created: { row: RowDTO };
       const target = live.current.database?.pageId ?? databaseId;
       const suggest = live.current.suggest;
       if (suggest?.active()) {
@@ -1067,37 +1118,104 @@ export function useDatabaseData(databaseId: string, options: DatabaseDataOptions
         }
         return null;
       }
-      try {
-        created = await apiPost<{ row: RowDTO }>(`/api/databases/${target}/rows`, {
-          values,
-          index,
-          templateId,
-        });
-      } catch (e) {
-        reportError(messageOf(e, "The row could not be created"));
-        return null;
-      }
-      const { view, localState } = live.current;
+      const { view, localState, database } = live.current;
+      const grouped = !!resultRef.current?.groups;
+      const sorted = !!(view?.sorts.length || localState.sorts?.length);
+
+      // Drawn at once, before the server has it: the id is made here, so the row can be typed
+      // into straight away, and edits to it wait for it to exist (`whenCreated`).
+      const id = newId();
+      const at = templateId ? null : placementNow(index);
+      const draft = at && database ? draftRow(id, values, database.properties, null) : null;
       const current = resultRef.current;
-      // A quiet reload or a live update can bring the new row in before this request returns;
-      // adding it again would show it twice (and break React's keys).
-      if (current?.rows.some((row) => row.id === created.row.id)) return created.row;
-      if (current && !current.groups && !(view?.sorts.length || localState.sorts?.length)) {
-        const rows = [...current.rows];
-        const at = index === undefined ? rows.length : Math.min(index, rows.length);
-        if (index === undefined && current.nextCursor) {
-          setResult({ ...current, total: current.total + 1 });
-        } else {
-          rows.splice(at, 0, created.row);
-          setResult({ ...current, rows, total: current.total + 1 });
-        }
-      } else if (view) {
-        await loadRows(view, {}, "quiet");
+      const placed = draft && current && view ? placeNewRow(current, draft, at!) : null;
+      let settle: (ok: boolean) => void = () => {};
+      if (placed && draft && view) {
+        resultRef.current = placed.result;
+        setResult(placed.result);
+        const drawn = findRow(placed.result, id) ?? draft;
+        drafts.current.set(id, { row: drawn, viewId: view.id, placement: at! });
+        creating.current.set(
+          id,
+          new Promise<boolean>((resolve) => {
+            settle = resolve;
+          }),
+        );
       }
-      return created.row;
+
+      const request = apiPost<{ row: RowDTO }>(`/api/databases/${target}/rows`, {
+        id,
+        values,
+        index,
+        templateId,
+      });
+
+      const land = async (): Promise<RowDTO | null> => {
+        let created: { row: RowDTO };
+        try {
+          created = await request;
+        } catch (e) {
+          if (placed) {
+            drafts.current.delete(id);
+            setResult((prev) => (prev ? removeNewRow(prev, id) : prev));
+          }
+          reportError(messageOf(e, "The row could not be created"));
+          return null;
+        }
+        const row = created.row;
+        if (placed && draft) {
+          // Kept a moment longer: a reload that left before the row existed may land after it.
+          drafts.current.set(id, { ...drafts.current.get(id)!, row });
+          setTimeout(() => drafts.current.delete(id), DRAFT_GRACE_MS);
+          const latest = resultRef.current;
+          if (latest && hasRow(latest, id)) {
+            setResult((prev) => (prev ? settleNewRow(prev, draft, row) : prev));
+          } else if (latest) {
+            // A reload swapped the result while this was on its way: place the real row now.
+            const again = placeNewRow(latest, row, at!);
+            if (again) setResult(again.result);
+            else scheduleQuietReload();
+          }
+          // The server knows the groups' counts and footers; the row itself is already drawn.
+          if (grouped || sorted) scheduleQuietReload();
+          return row;
+        }
+        const latest = resultRef.current;
+        // A quiet reload or a live update can bring the new row in before this request returns;
+        // adding it again would show it twice (and break React's keys).
+        if (latest?.rows.some((r) => r.id === row.id)) return row;
+        if (latest && !latest.groups && !sorted) {
+          const rows = [...latest.rows];
+          const pos = index === undefined ? rows.length : Math.min(index, rows.length);
+          if (index === undefined && latest.nextCursor) {
+            setResult({ ...latest, total: latest.total + 1 });
+          } else {
+            rows.splice(pos, 0, row);
+            setResult({ ...latest, rows, total: latest.total + 1 });
+          }
+        } else if (view) {
+          await loadRows(view, {}, "quiet");
+        }
+        return row;
+      };
+
+      const landed = land().then((row) => {
+        creating.current.delete(id);
+        settle(!!row);
+        return row;
+      });
+      if (!placed || !draft) return landed;
+      return placed.shown ? draft : landed;
     },
-    [databaseId, loadRows, reportError],
+    [databaseId, loadRows, reportError, scheduleQuietReload],
   );
+
+  /** Resolves once a row added here exists on the server (false if it couldn't be made). */
+  const whenCreated = useCallback(
+    (pageId: string): Promise<boolean> => creating.current.get(pageId) ?? Promise.resolve(true),
+    [],
+  );
+  const isCreating = useCallback((pageId: string) => creating.current.has(pageId), []);
 
   const fetchPage = useCallback(
     async (extra: Record<string, unknown>, merge: (res: QueryResult) => void): Promise<boolean> => {
@@ -1230,6 +1348,8 @@ export function useDatabaseData(databaseId: string, options: DatabaseDataOptions
     moveCard,
     writeCells,
     createRow,
+    whenCreated,
+    isCreating,
     loadMore,
     loadMoreGroup,
     setDateWindow,

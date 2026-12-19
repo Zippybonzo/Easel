@@ -240,3 +240,13 @@ describe("date window", () => {
     expect(result.rows.map((r) => r.title).sort()).toEqual(["in", "spans"]);
   });
 });
+
+describe("creating a row with the client's id", () => {
+  it("uses the id the client made, so the row it drew is the row that exists", async () => {
+    const { newId } = await import("@/lib/ids");
+    const id = newId();
+    const row = await createRow({ databaseId, actorId: "alice", id, values: { [numberId]: 4 } });
+    expect(row.id).toBe(id);
+    expect(row.values[numberId]).toBe(4);
+  });
+});
