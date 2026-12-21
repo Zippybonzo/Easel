@@ -56,6 +56,8 @@ export type BoardProps = {
   /** The side that may move on this board right now, or null to just look. */
   movable: "white" | "black" | null;
   lastMove: { from: string; to: string } | null;
+  /** How many half-moves led to this position: a piece slides only when this goes up by one. */
+  ply: number;
   /** An arrow to draw (the engine's suggestion), from one square to another. */
   arrow?: { from: string; to: string } | null;
   /** A small mark on a square, such as how good the move that landed there was. */
@@ -70,6 +72,7 @@ export function ChessBoard({
   orientation,
   movable,
   lastMove,
+  ply,
   arrow,
   badge,
   onMove,
@@ -86,11 +89,20 @@ export function ChessBoard({
   }, [fen]);
   const [selected, setSelected] = useState<Square | null>(null);
   const [promotion, setPromotion] = useState<{ from: Square; to: Square } | null>(null);
+  // The piece being dragged. Its ghost follows the pointer by writing to the DOM, so a drag
+  // doesn't re-render the board on every pointer move.
   const [drag, setDrag] = useState<{ from: Square; x: number; y: number; piece: Piece } | null>(
     null,
   );
   const boardRef = useRef<HTMLDivElement>(null);
-  const dragged = useRef(false);
+  const ghostRef = useRef<HTMLSpanElement>(null);
+  const overRef = useRef<HTMLElement | null>(null);
+  const press = useRef({ x: 0, y: 0, moved: false, reselect: false });
+  // A move made by dragging is already where it was dropped: it doesn't slide there again.
+  const dropped = useRef<string | null>(null);
+  // Only a move that happens while you watch slides; opening a board or stepping back doesn't.
+  const [seen, setSeen] = useState({ ply, animate: false });
+  if (seen.ply !== ply) setSeen({ ply, animate: ply === seen.ply + 1 });
 
   // A new position clears whatever was half-done.
   useEffect(() => {
@@ -125,7 +137,21 @@ export function ChessBoard({
     return null;
   }, [chess, grid]);
 
-  const attempt = (from: Square, to: Square) => {
+  // Escape puts a piece back down (and doesn't also leave full screen).
+  const holding = !!selected || !!promotion;
+  useEffect(() => {
+    if (!holding) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      e.stopImmediatePropagation();
+      setSelected(null);
+      setPromotion(null);
+    };
+    window.addEventListener("keydown", onKey, true);
+    return () => window.removeEventListener("keydown", onKey, true);
+  }, [holding]);
+
+  const attempt = (from: Square, to: Square, byDrag = false) => {
     const options = (legal.get(from) ?? []).filter((m) => m.to === to);
     if (!options.length) return false;
     if (options.some((m) => m.promotion)) {
@@ -133,6 +159,7 @@ export function ChessBoard({
       return true;
     }
     setSelected(null);
+    dropped.current = byDrag ? `${from}${to}` : null;
     onMove({ from, to });
     return true;
   };
@@ -148,38 +175,65 @@ export function ChessBoard({
     return orientation === "white" ? squareName(col, row) : squareName(7 - col, 7 - row);
   };
 
+  const hover = (sq: Square | null) => {
+    const el = sq ? boardRef.current?.querySelector<HTMLElement>(`[data-square="${sq}"]`) : null;
+    if (el === overRef.current) return;
+    overRef.current?.removeAttribute("data-over");
+    el?.setAttribute("data-over", "");
+    overRef.current = el ?? null;
+  };
+
+  const endDrag = () => {
+    hover(null);
+    setDrag(null);
+  };
+
   const onPointerDown = (event: PointerEvent<HTMLDivElement>) => {
-    if (promotion) return;
+    if (promotion || event.button !== 0) return;
     const sq = squareAt(event.clientX, event.clientY);
     if (!sq) return;
-    dragged.current = false;
+    press.current = { x: event.clientX, y: event.clientY, moved: false, reselect: selected === sq };
     if (selected && selected !== sq && attempt(selected, sq)) return;
-    if (legal.has(sq)) {
-      setSelected(sq);
-      const f = FILES.indexOf(sq[0] as (typeof FILES)[number]);
-      const r = 8 - Number(sq[1]);
-      const piece = grid[r]![f];
-      if (piece && event.pointerType !== "touch") {
-        boardRef.current?.setPointerCapture(event.pointerId);
-        setDrag({ from: sq, x: event.clientX, y: event.clientY, piece });
-      }
-    } else setSelected(null);
+    if (!legal.has(sq)) return setSelected(null);
+    const touch = event.pointerType === "touch";
+    // Tapping the piece you already hold puts it down (a mouse does this on release).
+    if (touch && selected === sq) return setSelected(null);
+    setSelected(sq);
+    const f = FILES.indexOf(sq[0] as (typeof FILES)[number]);
+    const r = 8 - Number(sq[1]);
+    const piece = grid[r]![f];
+    const rect = boardRef.current?.getBoundingClientRect();
+    if (piece && rect && !touch) {
+      // Stops the browser starting a text selection or its own drag.
+      event.preventDefault();
+      boardRef.current?.setPointerCapture(event.pointerId);
+      setDrag({ from: sq, x: event.clientX - rect.left, y: event.clientY - rect.top, piece });
+    }
   };
 
   const onPointerMove = (event: PointerEvent<HTMLDivElement>) => {
     if (!drag) return;
-    dragged.current = true;
-    setDrag({ ...drag, x: event.clientX, y: event.clientY });
+    const p = press.current;
+    if (Math.hypot(event.clientX - p.x, event.clientY - p.y) > 4) p.moved = true;
+    const rect = boardRef.current?.getBoundingClientRect();
+    if (!rect || !ghostRef.current) return;
+    ghostRef.current.style.left = `${event.clientX - rect.left}px`;
+    ghostRef.current.style.top = `${event.clientY - rect.top}px`;
+    hover(p.moved ? squareAt(event.clientX, event.clientY) : null);
   };
 
   const onPointerUp = (event: PointerEvent<HTMLDivElement>) => {
     if (!drag) return;
     const from = drag.from;
-    setDrag(null);
+    endDrag();
     boardRef.current?.releasePointerCapture(event.pointerId);
-    if (!dragged.current) return; // a plain click: the piece stays selected
     const to = squareAt(event.clientX, event.clientY);
-    if (to && to !== from && attempt(from, to)) return;
+    // A plain click: the piece stays picked up, or is put down if it already was.
+    if (!press.current.moved) {
+      if (press.current.reselect && to === from) setSelected(null);
+      return;
+    }
+    if (to && to !== from && attempt(from, to, true)) return;
     // Dropped nowhere useful: let go of the piece.
     if (to !== from) setSelected(null);
   };
@@ -192,17 +246,25 @@ export function ChessBoard({
       cells.push({ sq: squareName(file, rank), file, rank, piece: grid[rank]![file] ?? null });
     }
 
-  // How far the piece that just moved travelled, so it can slide in.
-  const slide = (sq: string) => {
-    if (!lastMove || lastMove.to !== sq) return undefined;
+  // Where each piece that just moved came from (two of them when castling), so it slides in.
+  const slides = new Map<string, React.CSSProperties>();
+  if (seen.animate && lastMove && dropped.current !== `${lastMove.from}${lastMove.to}`) {
     const col = (s: string) => FILES.indexOf(s[0] as (typeof FILES)[number]);
     const row = (s: string) => 8 - Number(s[1]);
     const sign = orientation === "white" ? 1 : -1;
-    return {
-      "--dx": `${(col(lastMove.from) - col(lastMove.to)) * 100 * sign}%`,
-      "--dy": `${(row(lastMove.from) - row(lastMove.to)) * 100 * sign}%`,
-    } as React.CSSProperties;
-  };
+    const add = (from: string, to: string) =>
+      slides.set(to, {
+        "--dx": `${(col(from) - col(to)) * 100 * sign}%`,
+        "--dy": `${(row(from) - row(to)) * 100 * sign}%`,
+      } as React.CSSProperties);
+    add(lastMove.from, lastMove.to);
+    const moved = grid[row(lastMove.to)]?.[col(lastMove.to)];
+    const span = col(lastMove.to) - col(lastMove.from);
+    if (moved?.type === "k" && Math.abs(span) === 2) {
+      const rank = lastMove.to[1];
+      add(`${span > 0 ? "h" : "a"}${rank}`, `${span > 0 ? "f" : "d"}${rank}`);
+    }
+  }
 
   return (
     <div className={cn("easel-chess-wrap", className)}>
@@ -214,7 +276,7 @@ export function ChessBoard({
         onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}
         onPointerUp={onPointerUp}
-        onPointerCancel={() => setDrag(null)}
+        onPointerCancel={endDrag}
       >
         {cells.map(({ sq, file, rank, piece }, i) => {
           const dark = (file + rank) % 2 === 1;
@@ -242,12 +304,13 @@ export function ChessBoard({
               {row === 7 ? <span className="easel-chess-coord is-file">{sq[0]}</span> : null}
               {piece && !(drag && drag.from === sq) ? (
                 <span
+                  key={slides.has(sq) ? ply : "still"}
                   className={cn(
                     "easel-chess-piece",
                     piece.color === "w" ? "is-white" : "is-black",
-                    lastMove?.to === sq && "is-sliding",
+                    slides.has(sq) && "is-sliding",
                   )}
-                  style={slide(sq)}
+                  style={slides.get(sq)}
                   aria-hidden
                 >
                   {GLYPH[piece.type]}
@@ -289,6 +352,7 @@ export function ChessBoard({
         ) : null}
         {drag ? (
           <span
+            ref={ghostRef}
             className={cn(
               "easel-chess-piece easel-chess-ghost",
               drag.piece.color === "w" ? "is-white" : "is-black",

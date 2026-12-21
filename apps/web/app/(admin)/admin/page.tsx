@@ -165,7 +165,7 @@ export default async function AdminOverviewPage() {
             : "Usage · counted just now"
         }
       >
-        <div className="grid grid-cols-2 gap-3 md:grid-cols-3 lg:grid-cols-6">
+        <div className="grid grid-cols-2 gap-3 md:grid-cols-3 2xl:grid-cols-6">
           <Stat label="Pages" value={formatNumber(t.pages)} />
           <Stat label="Database rows" value={formatNumber(t.database_rows)} />
           <Stat label="Storage" value={formatBytes(t.storage_bytes)} />

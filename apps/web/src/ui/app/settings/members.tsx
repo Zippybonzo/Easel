@@ -293,7 +293,7 @@ export function MembersSettings({
             <span className="hidden w-[120px] sm:block">
               {canManage && filter === "paused" ? "Reason" : "Last active"}
             </span>
-            <span className="w-[112px] sm:w-[150px]">Role</span>
+            <span className="w-[136px] sm:w-[150px]">Role</span>
             <span className="w-7 shrink-0" />
           </div>
           {shown.map((m) => {
@@ -338,10 +338,10 @@ export function MembersSettings({
                         ? relativeTime(m.lastSeenAt)
                         : "Never"}
                   </span>
-                  <span className="w-[112px] sm:w-[150px]">
+                  <span className="w-[136px] sm:w-[150px]">
                     {canManage && !lockedOwner && !m.disabled ? (
                       <Select
-                        className="-ml-2"
+                        className="-ml-2 whitespace-nowrap"
                         value={m.role}
                         onValueChange={(role) => void setRole(m, role)}
                         options={ALL_ROLES.filter((o) => (o.value === "owner" ? isOwner : true))}

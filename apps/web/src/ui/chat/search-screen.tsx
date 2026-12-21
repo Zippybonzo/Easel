@@ -22,7 +22,7 @@ import { useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { RoomIcon } from "./bits";
 import { useChatRouter } from "./chat-router";
-import { Empty, ListSkeleton, MessageCard, Snippet } from "./panels";
+import { Empty, ListSkeleton, MessageCard, Snippet, recall, remember } from "./panels";
 import { useChat } from "./store";
 
 const PAGE = 25;
@@ -91,7 +91,11 @@ export function ChatSearchScreen() {
   const [loadingMore, setLoadingMore] = useState(false);
   const [failed, setFailed] = useState(false);
   const [people, setPeople] = useState<ChatPerson[]>([]);
-  const [channels, setChannels] = useState<ChatRoomSummary[]>([]);
+  const browseKey = `browse:${workspace.id}:${user.id}`;
+  const [channels, setChannels] = useState<ChatRoomSummary[]>(
+    () => recall<ChatRoomSummary[]>(browseKey) ?? [],
+  );
+  const typed = useRef<string | null>(null);
   const inputRef = useRef<HTMLInputElement | null>(null);
   const seq = useRef(0);
 
@@ -104,7 +108,7 @@ export function ChatSearchScreen() {
       .then(setPeople)
       .catch(() => {});
     apiGet<{ channels: ChatRoomSummary[] }>("/api/chat/browse")
-      .then((res) => setChannels(res.channels))
+      .then((res) => setChannels(remember(browseKey, res.channels)))
       .catch(() => {});
   }, []);
 
@@ -144,25 +148,25 @@ export function ChatSearchScreen() {
     }
     setBusy(true);
     setFailed(false);
-    const timer = setTimeout(
-      () => {
-        request(0)
-          .then((res) => {
-            if (mine !== seq.current) return;
-            chat.learn(res);
-            setHits(res.hits);
-            setMore(res.more);
-          })
-          .catch(() => {
-            if (mine !== seq.current) return;
-            setHits([]);
-            setMore(false);
-            setFailed(true);
-          })
-          .finally(() => mine === seq.current && setBusy(false));
-      },
-      filters.q ? 250 : 0,
-    );
+    // Only typing is worth waiting out; picking a filter searches at once.
+    const wait = filters.q && filters.q !== typed.current ? 140 : 0;
+    const timer = setTimeout(() => {
+      typed.current = filters.q;
+      request(0)
+        .then((res) => {
+          if (mine !== seq.current) return;
+          chat.learn(res);
+          setHits(res.hits);
+          setMore(res.more);
+        })
+        .catch(() => {
+          if (mine !== seq.current) return;
+          setHits([]);
+          setMore(false);
+          setFailed(true);
+        })
+        .finally(() => mine === seq.current && setBusy(false));
+    }, wait);
     return () => clearTimeout(timer);
   }, [filters]);
 
@@ -235,7 +239,7 @@ export function ChatSearchScreen() {
       />
       <div className="easel-scroll h-full overflow-y-auto">
         <div className="mx-auto w-full max-w-[860px] px-4 pb-16 pt-8 sm:px-10 sm:pt-10">
-          <header className="easel-chat-arrive flex flex-col gap-3">
+          <header className="flex flex-col gap-3">
             <h1 className="text-[24px] font-semibold leading-[1.2] tracking-[-0.01em]">
               Search Easel Chat
             </h1>
@@ -406,11 +410,16 @@ export function ChatSearchScreen() {
                     className="text-[13px] text-[var(--text-secondary)]"
                   />
                 </div>
-                <div className={cn("flex flex-col gap-1", busy && "opacity-60")}>
-                  {hits.map((hit, i) => (
+                {/* Dims only if the answer is slow, so typing doesn't flicker. */}
+                <div
+                  className={cn(
+                    "flex flex-col gap-1 transition-opacity",
+                    busy && "opacity-60 delay-300",
+                  )}
+                >
+                  {hits.map((hit) => (
                     <MessageCard
                       key={hit.message.id}
-                      index={i}
                       authorId={hit.message.authorId}
                       agentId={hit.message.agentId}
                       at={hit.message.createdAt}

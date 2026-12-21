@@ -63,6 +63,7 @@ export function QuickStatus() {
     if (me) chat?.learn({ people: { [user.id]: { ...me, status } } });
   };
 
+  /** Shows the choice at once, then saves it; a refusal puts the old one back. */
   const put = async (body: {
     emoji: string | null;
     text: string | null;
@@ -70,13 +71,14 @@ export function QuickStatus() {
     mode: Availability;
   }) => {
     setSaving(true);
+    const { expiresAt: until, ...shown } = body;
+    remember({ ...shown, until });
     try {
       const res = await apiPut<{ status: PersonStatus | null }>("/api/me/status", body);
       remember(res.status);
-      return true;
     } catch (e) {
+      remember(raw);
       toast(e instanceof ApiError ? e.message : "Couldn’t update your status", { tone: "error" });
-      return false;
     } finally {
       setSaving(false);
     }
@@ -92,34 +94,23 @@ export function QuickStatus() {
     });
   };
 
-  const applyPreset = async (p: { emoji: string; text: string; clear: StatusClear }) => {
-    if (await put({ emoji: p.emoji, text: p.text, expiresAt: clearAt(p.clear), mode })) {
-      setOpen(false);
-    }
+  const applyPreset = (p: { emoji: string; text: string; clear: StatusClear }) => {
+    setOpen(false);
+    void put({ emoji: p.emoji, text: p.text, expiresAt: clearAt(p.clear), mode });
   };
 
-  const clear = async () => {
+  const clear = () => {
+    setOpen(false);
+    // Keep a chosen availability; only the words go.
+    if (mode !== "auto") return void put({ emoji: null, text: null, expiresAt: null, mode });
     setSaving(true);
-    try {
-      // Keep a chosen availability; only the words go.
-      if (mode !== "auto") {
-        const res = await apiPut<{ status: PersonStatus | null }>("/api/me/status", {
-          emoji: null,
-          text: null,
-          expiresAt: null,
-          mode,
-        });
-        remember(res.status);
-      } else {
-        await apiDelete("/api/me/status");
-        remember(null);
-      }
-      setOpen(false);
-    } catch (e) {
-      toast(e instanceof ApiError ? e.message : "Couldn’t clear your status", { tone: "error" });
-    } finally {
-      setSaving(false);
-    }
+    remember(null);
+    apiDelete("/api/me/status")
+      .catch((e) => {
+        remember(raw);
+        toast(e instanceof ApiError ? e.message : "Couldn’t clear your status", { tone: "error" });
+      })
+      .finally(() => setSaving(false));
   };
 
   const label = hasStatus
@@ -156,7 +147,7 @@ export function QuickStatus() {
                 className="easel-quick-status-clear"
                 aria-label="Clear status"
                 disabled={saving}
-                onClick={() => void clear()}
+                onClick={clear}
               >
                 <X size={13} />
               </button>
@@ -195,7 +186,7 @@ export function QuickStatus() {
                 type="button"
                 className="easel-quick-status-row"
                 disabled={saving}
-                onClick={() => void applyPreset(p)}
+                onClick={() => applyPreset(p)}
               >
                 <span aria-hidden className="w-5 text-center text-[15px]">
                   {p.emoji}

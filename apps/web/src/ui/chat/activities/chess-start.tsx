@@ -17,6 +17,9 @@ import { useActivityHost } from "./host";
 
 const ANYONE = "__anyone__";
 type Color = "random" | "white" | "black";
+const COLORS = ["random", "white", "black"] as const;
+/** Who was in each channel last time, so the opponent list is there the moment it opens again. */
+const memberCache = new Map<string, ChatPerson[]>();
 
 /** Starts a chess game in the room: against the other person in a DM, or someone (or anyone) in a channel. */
 export function ChessStartDialog({
@@ -48,10 +51,15 @@ export function ChessStartDialog({
     setRated(true);
     setClock(DEFAULT_CLOCK);
     if (dm) return;
+    setPeople(memberCache.get(room.id) ?? []);
     let live = true;
     apiGet<{ members: ChatPerson[] }>(`/api/chat/rooms/${room.id}/members`)
-      .then((res) => live && setPeople(res.members.filter((m) => m.id !== user.id)))
-      .catch(() => live && setPeople([]));
+      .then((res) => {
+        const others = res.members.filter((m) => m.id !== user.id);
+        memberCache.set(room.id, others);
+        if (live) setPeople(others);
+      })
+      .catch(() => {});
     return () => {
       live = false;
     };
@@ -110,12 +118,21 @@ export function ChessStartDialog({
           <div className="flex flex-col gap-1.5">
             <span className="text-[13px] font-medium">You play</span>
             <div className="easel-chess-segment" role="radiogroup" aria-label="Your colour">
-              {(["random", "white", "black"] as const).map((c) => (
+              {COLORS.map((c, i) => (
                 <button
                   key={c}
                   type="button"
                   role="radio"
                   aria-checked={color === c}
+                  tabIndex={color === c ? 0 : -1}
+                  onKeyDown={(e) => {
+                    const step = { ArrowLeft: -1, ArrowUp: -1, ArrowRight: 1, ArrowDown: 1 }[e.key];
+                    if (!step) return;
+                    e.preventDefault();
+                    const next = (i + step + COLORS.length) % COLORS.length;
+                    setColor(COLORS[next]!);
+                    (e.currentTarget.parentElement?.children[next] as HTMLElement).focus();
+                  }}
                   className={cn(color === c && "is-on")}
                   onClick={() => setColor(c)}
                 >

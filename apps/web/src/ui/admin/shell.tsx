@@ -8,16 +8,19 @@ import { PageChrome } from "../app/shell";
 import { RequestWorkspaceHost } from "../onboarding/request-dialog";
 import { AdminNav } from "./nav";
 
-/** The console's column inside the app shell: its sections as tabs, then the screen. */
+/**
+ * The console's column inside the app shell: its sections beside the screen on a wide window,
+ * and as a row of tabs above it on a narrower one.
+ */
 export function AdminFrame({
   pending,
   mailPending,
   children,
 }: { pending: number; mailPending?: number; children: ReactNode }) {
   return (
-    <div className="mx-auto w-full max-w-[1080px] px-4 pb-16 pt-6 sm:px-12 sm:pt-10">
+    <div className="mx-auto w-full max-w-[1080px] px-4 pb-16 pt-6 sm:px-12 sm:pt-10 xl:flex xl:max-w-[1180px] xl:items-start xl:gap-6 xl:px-6">
       <AdminNav pending={pending} mailPending={mailPending} />
-      {children}
+      <div className="min-w-0 xl:flex-1">{children}</div>
     </div>
   );
 }
