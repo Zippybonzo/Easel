@@ -89,7 +89,7 @@ export function ExperimentsScreen({ experiments }: { experiments: ExperimentList
   return (
     <>
       <Section
-        title="A/B experiments"
+        title="All experiments"
         actions={
           <Can scope="experiments.write">
             <Button
@@ -126,7 +126,7 @@ export function ExperimentsScreen({ experiments }: { experiments: ExperimentList
             <tbody>
               {experiments.map((e) => (
                 <Tr key={e.id}>
-                  <Td className="max-w-[320px]">
+                  <Td className="max-w-[240px]">
                     <Link
                       href={`/admin/experiments/${e.id}`}
                       className="block truncate font-medium outline-none hover:underline focus-visible:shadow-[var(--shadow-focus)]"

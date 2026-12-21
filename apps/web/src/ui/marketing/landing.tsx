@@ -255,7 +255,7 @@ const AI_TOOLS: { icon: LucideIcon; title: string; body: string }[] = [
   {
     icon: Hash,
     title: "Agents in chat",
-    body: "Mention an agent in a channel or DM and it answers right there, in the thread of things.",
+    body: "Mention an agent in a channel or DM and it answers right there in the conversation.",
   },
   {
     icon: ShieldCheck,
