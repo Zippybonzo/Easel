@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { checkedSources } from "../../src/ui/calendar/model";
 import {
   DEFAULT_WORKSPACE,
   type TestEnv,
@@ -669,5 +670,18 @@ describe("calendar model", () => {
     )!;
     expect(timed.moved.start).toBe("2026-06-10T09:30:00.000Z");
     expect(timed.moved.end).toBe("2026-06-10T10:30:00.000Z");
+  });
+});
+
+describe("checkedSources", () => {
+  const databases = [{ id: "mail", optIn: true }, { id: "tasks" }, { id: "events" }];
+
+  it("leaves Mail unticked to begin with, and in choices saved while it started ticked", () => {
+    expect(checkedSources(databases, null, [])).toEqual(["tasks", "events"]);
+    expect(checkedSources(databases, ["mail", "tasks"], [])).toEqual(["tasks"]);
+  });
+
+  it("keeps Mail once it is ticked", () => {
+    expect(checkedSources(databases, ["tasks"], ["mail"])).toEqual(["tasks", "mail"]);
   });
 });

@@ -18,6 +18,7 @@ import {
   addDays,
   addMonths,
   applyMove,
+  checkedSources,
   fetchWindow,
   formatRangeTitle,
   gridFor,
@@ -29,8 +30,6 @@ import { MonthGrid } from "./month-grid";
 import { type CalendarPrefs, readPrefs, writePrefs } from "./prefs";
 import { type SourceDatabase, SourcePanel } from "./source-panel";
 import { WeekGrid } from "./week-grid";
-
-const DEFAULT_CHECKED = 5;
 
 export function CalendarScreen() {
   const { workspace, user } = useWorkspace();
@@ -69,9 +68,7 @@ export function CalendarScreen() {
 
   const checkedIds = useMemo(() => {
     if (!databases || !prefs) return new Set<string>();
-    const known = new Set(databases.map((d) => d.id));
-    const base = prefs.checked ?? databases.slice(0, DEFAULT_CHECKED).map((d) => d.id);
-    return new Set(base.filter((id) => known.has(id)).slice(0, MAX_SELECTED_SOURCES));
+    return new Set(checkedSources(databases, prefs.checked, prefs.optedIn));
   }, [databases, prefs]);
 
   const sources = useMemo(() => {
@@ -169,7 +166,12 @@ export function CalendarScreen() {
         const next = new Set(checkedIds);
         if (next.has(id)) next.delete(id);
         else if (next.size < MAX_SELECTED_SOURCES) next.add(id);
-        update({ ...prefs, checked: [...next] });
+        const optIn = new Set(databases.filter((d) => d.optIn).map((d) => d.id));
+        update({
+          ...prefs,
+          checked: [...next].filter((x) => !optIn.has(x)),
+          optedIn: [...next].filter((x) => optIn.has(x)),
+        });
       }}
       onPick={(id, propertyId) =>
         update({ ...prefs, picked: { ...prefs.picked, [id]: propertyId } })

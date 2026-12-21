@@ -8,6 +8,8 @@ export type CalendarSourceDatabase = {
   title: string;
   icon: unknown;
   properties: { id: string; name: string; type: string }[];
+  /** Left unticked until the member ticks it: somebody's Mail, where every email is a date. */
+  optIn?: boolean;
 };
 
 const MAX_DATABASES = 500;
@@ -23,8 +25,10 @@ export async function listCalendarSources(
     prop_id: string;
     prop_name: string;
     prop_type: string;
+    mail: number;
   }>(
-    `SELECT p.id, p.title, p.icon_json, pr.id AS prop_id, pr.name AS prop_name, pr.type AS prop_type
+    `SELECT p.id, p.title, p.icon_json, pr.id AS prop_id, pr.name AS prop_name, pr.type AS prop_type,
+       EXISTS (SELECT 1 FROM mail_users mu WHERE mu.database_id = p.id) AS mail
      FROM pages p
      JOIN properties pr ON pr.database_id = p.id AND pr.deleted_at IS NULL
        AND pr.type IN (${DATE_PROPERTY_TYPES.map((t) => `'${t}'`).join(",")})
@@ -44,7 +48,13 @@ export async function listCalendarSources(
       try {
         icon = row.icon_json ? JSON.parse(row.icon_json) : null;
       } catch {}
-      entry = { id: row.id, title: row.title || "Untitled", icon, properties: [] };
+      entry = {
+        id: row.id,
+        title: row.title || "Untitled",
+        icon,
+        properties: [],
+        optIn: !!row.mail,
+      };
       out.set(row.id, entry);
     }
     entry.properties.push({ id: row.prop_id, name: row.prop_name, type: row.prop_type });
