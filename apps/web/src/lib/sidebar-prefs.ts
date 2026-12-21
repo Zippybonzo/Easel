@@ -63,6 +63,8 @@ export const SIDEBAR_SECTION_IDS: SidebarSectionId[] = [
 ];
 
 const HIDDEN_BY_DEFAULT = new Set<SidebarBuiltInId>([
+  // The Home tab goes home, so a row saying the same thing is only there if someone adds it.
+  "home",
   // Easel Chat's rooms live in the Chat layout; Home keeps just the way in.
   "channels",
   "direct-messages",
@@ -162,9 +164,10 @@ export const CHAT_ITEMS: SidebarBuiltInId[] = [
  * How saved layouts are arranged. Older saves are brought forward once, keeping whatever the
  * person moved: before 2, the top items (Search, Home, Chat, Calendar, Inbox) go back in their
  * default order; before 3, Updates, Templates, Trash and Settings move to the foot; before 4,
- * the Chat layout is added (if there is room for it).
+ * the Chat layout is added (if there is room for it); before 5, the Home row is put away, as the
+ * Home tab does its job.
  */
-export const LAYOUT = 4;
+export const LAYOUT = 5;
 export const MAX_PRESETS = 6;
 /** Pages and teamspaces one layout can hold besides the built-ins. */
 export const MAX_ADDED = 30;
@@ -394,6 +397,7 @@ function bringForward(items: SidebarItem[], layout: number): SidebarItem[] {
   let next = items;
   if (layout < 2) next = reorderTabs(next);
   if (layout < 3) next = footLast(next);
+  if (layout < 5) next = next.map((i) => (i.id === "home" ? { ...i, visible: false } : i));
   return next;
 }
 

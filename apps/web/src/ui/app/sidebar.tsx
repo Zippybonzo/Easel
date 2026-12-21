@@ -1751,6 +1751,8 @@ export const Sidebar = memo(function Sidebar({
                 onSelect={(activePresetId) => {
                   setPickedInChat(true);
                   updatePrefs({ activePresetId });
+                  // The Home tab is also the way home.
+                  if (activePresetId === DEFAULT_PRESET_ID) router.push(homePath);
                 }}
                 onNew={newLayout}
                 onEdit={(activePresetId) => {
