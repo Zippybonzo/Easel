@@ -2,7 +2,7 @@
 
 import { prefetchComments } from "@/editor/comments-prefetch";
 import { useSyncExternalStore } from "react";
-import { warmPageBody } from "./warm";
+import { inDesktopSidebar, warmPageBody } from "./warm";
 
 export type NavIntent = {
   id: string;
@@ -56,6 +56,9 @@ export function announceNavigation(intent: NavIntent) {
       ? { ...intent, cover: knownCovers.get(intent.id) }
       : intent;
   emit();
+  // In Desktop's sidebar the page opens in a tab, which does all this for itself (see
+  // announceFromSidebar). Here it would open a second live connection to the page's document.
+  if (inDesktopSidebar()) return;
   // The page's body code starts loading with the navigation, beside its server render, and so
   // do its comments, which its editor waits on (a page being made has none).
   warmPageBody(intent.kind);

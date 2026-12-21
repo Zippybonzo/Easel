@@ -19,3 +19,6 @@ export const TOAST_ACTION_EVENT = "easel:toast-action";
  * where the room will open, and that tab loads the room's messages ahead of the click.
  */
 export const CHAT_PREFETCH_EVENT = "easel:chat-prefetch";
+
+/** Desktop's sidebar to the tab on screen: the pointer reached a link, fetch its page ahead. */
+export const PAGE_PREFETCH_EVENT = "easel:page-prefetch";

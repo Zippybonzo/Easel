@@ -16,6 +16,7 @@ import { type NavIntent, announceNavigation, clearNavigation, peekNavigation } f
 import {
   CHAT_PREFETCH_EVENT,
   DESKTOP_INBOX_EVENT,
+  PAGE_PREFETCH_EVENT,
   TOAST_ACTION_EVENT,
   TOAST_EVENT,
 } from "./shell-events";
@@ -63,6 +64,7 @@ const SIDEBAR_TO_TABS = new Set([
   MAIL_SIDEBAR_ACTION,
   TOAST_EVENT,
   CHAT_PREFETCH_EVENT,
+  PAGE_PREFETCH_EVENT,
 ]);
 
 /**
@@ -73,6 +75,7 @@ const SIDEBAR_TO_TABS = new Set([
 // Toasts too: a background tab has no one to show one to.
 const ACTIVE_ONLY = new Set([
   CHAT_PREFETCH_EVENT,
+  PAGE_PREFETCH_EVENT,
   MAIL_SIDEBAR_STATE,
   MAIL_SIDEBAR_ACTION,
   TOAST_EVENT,
@@ -191,8 +194,12 @@ export function DesktopSidebarFrame({ children }: { children: React.ReactNode })
         // Its own history is a single entry; there's nowhere for these to go.
         back: () => {},
         forward: () => {},
-        // Only pages are worth fetching ahead, and they load in tabs.
-        prefetch: () => {},
+        // Pages load in tabs, so the tab on screen does the fetching ahead.
+        prefetch: (href: string) => {
+          const path = toPath(href);
+          if (path === null) return;
+          window.dispatchEvent(new CustomEvent(PAGE_PREFETCH_EVENT, { detail: { path } }));
+        },
       },
     [real],
   );

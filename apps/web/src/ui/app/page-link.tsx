@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { type CSSProperties, type ReactNode, useEffect, useMemo, useState } from "react";
 import { type NavIntent, announceNavigation, shareCover } from "./nav-intent";
 import { PageContextMenu } from "./page-actions";
-import { warmPageBody } from "./warm";
+import { inDesktopSidebar, warmPageBody } from "./warm";
 
 /**
  * Prefetch a route when the pointer or focus reaches its link, not when the link scrolls
@@ -25,8 +25,11 @@ export function useIntentPrefetch(
     let done = false;
     const prefetch = () => {
       if (done || !href) return;
-      done = true;
       router.prefetch(href);
+      // Desktop's sidebar passes the address on to the tab, which keeps it for half a minute:
+      // every hover is worth passing on, and its own Link must not fetch the page here too.
+      if (inDesktopSidebar()) return;
+      done = true;
       warmPageBody(kind);
       setHot(true);
     };

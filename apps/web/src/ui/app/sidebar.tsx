@@ -190,7 +190,7 @@ import {
 } from "./teamspace-dialogs";
 import { TeamspaceTile, teamspaceHref } from "./teamspace-tile";
 import { TrashPopover } from "./trash-popover";
-import { warmPageBody } from "./warm";
+import { inDesktopSidebar, warmPageBody } from "./warm";
 import { AccountMenu, WorkspaceContextMenu } from "./workspace-switcher";
 
 const MIN_WIDTH = 180;
@@ -336,8 +336,11 @@ function usePrefetchOnIntent(href: string, kind?: SidebarNode["kind"]) {
     let done = false;
     const prefetch = () => {
       if (done) return;
-      done = true;
       router.prefetch(href);
+      // Desktop's sidebar passes the address on to the tab, which keeps it for half a minute:
+      // every hover is worth passing on, and its own Link must not fetch the page here too.
+      if (inDesktopSidebar()) return;
+      done = true;
       warmPageBody(kind);
       setHot(true);
     };
