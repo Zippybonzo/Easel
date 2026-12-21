@@ -46,7 +46,7 @@ export function ChatHome() {
       />
       <div className="easel-chat-home easel-scroll h-full overflow-y-auto">
         <div className="mx-auto w-full max-w-[1040px] px-4 pb-16 pt-8 sm:px-10 sm:pt-12">
-          <header className="easel-chat-arrive mb-8 flex flex-wrap items-end justify-between gap-4">
+          <header className="mb-8 flex flex-wrap items-end justify-between gap-4">
             <div>
               <h1 className="text-[28px] font-semibold leading-[1.2] tracking-[-0.01em]">
                 Easel Chat
@@ -85,18 +85,13 @@ export function ChatHome() {
                 {unread.length ? (
                   <HomeSection title="Unread">
                     <div className="grid gap-2 sm:grid-cols-2">
-                      {unread.slice(0, 8).map((r, i) => (
-                        <RoomCard
-                          key={r.id}
-                          room={r}
-                          index={i}
-                          onOpen={() => router.push(chat.href(r.id))}
-                        />
+                      {unread.slice(0, 8).map((r) => (
+                        <RoomCard key={r.id} room={r} onOpen={() => router.push(chat.href(r.id))} />
                       ))}
                     </div>
                   </HomeSection>
                 ) : (
-                  <div className="easel-chat-arrive easel-chat-caughtup">
+                  <div className="easel-chat-caughtup">
                     <span className="easel-chat-caughtup-mark" aria-hidden>
                       ✓
                     </span>
@@ -139,10 +134,7 @@ export function ChatHome() {
                   </HomeSection>
                 ) : null}
               </div>
-              <aside
-                className="easel-chat-arrive min-w-0 lg:sticky lg:top-4 lg:self-start"
-                style={{ animationDelay: "80ms" }}
-              >
+              <aside className="min-w-0 lg:sticky lg:top-4 lg:self-start">
                 <div className="overflow-hidden rounded-[10px] border border-[var(--border)]">
                   <div className="flex items-center gap-1.5 border-b border-[var(--border)] px-3 py-2 text-[13px] font-medium">
                     <Search size={14} className="text-[var(--text-tertiary)]" /> Search messages
@@ -179,7 +171,7 @@ function HomeSection({
   children: React.ReactNode;
 }) {
   return (
-    <section className="easel-chat-arrive">
+    <section>
       <div className="mb-2 flex items-center justify-between">
         <h2 className="text-[12px] font-medium uppercase tracking-[0.04em] text-[var(--text-tertiary)]">
           {title}
@@ -199,19 +191,10 @@ function HomeSection({
   );
 }
 
-function RoomCard({
-  room,
-  onOpen,
-  index,
-}: { room: ChatRoomSummary; onOpen: () => void; index: number }) {
+function RoomCard({ room, onOpen }: { room: ChatRoomSummary; onOpen: () => void }) {
   const label = roomLabel(room);
   return (
-    <button
-      type="button"
-      onClick={onOpen}
-      className="easel-chat-roomcard"
-      style={{ animationDelay: `${Math.min(index, 8) * 30}ms` }}
-    >
+    <button type="button" onClick={onOpen} className="easel-chat-roomcard">
       <RoomIcon room={room} size={18} className="text-[var(--text-secondary)]" />
       <span className="min-w-0 flex-1 text-left">
         <span className="block truncate text-[14px] font-semibold">{label}</span>

@@ -21,10 +21,8 @@ const missing = new Set<string>();
 const listeners = new Set<() => void>();
 const skews = new Map<string, number>();
 let lastPushAt = 0;
-let version = 0;
 
 const notify = () => {
-  version++;
   for (const l of listeners) l();
 };
 
@@ -83,12 +81,17 @@ export function useChessGame(
   gameId: string,
   opts: { watch: boolean; learn: (people: Record<string, ChatPerson>) => void },
 ): { game: ChessGame | null; missing: boolean; refresh: () => Promise<void> } {
-  useSyncExternalStore(
+  // Each card follows its own game, so a move in one doesn't re-render every board in the room.
+  const game = useSyncExternalStore(
     subscribe,
-    () => version,
-    () => 0,
+    () => games.get(gameId) ?? null,
+    () => null,
   );
-  const game = games.get(gameId) ?? null;
+  const gone = useSyncExternalStore(
+    subscribe,
+    () => missing.has(gameId),
+    () => false,
+  );
   const learn = useRef(opts.learn);
   learn.current = opts.learn;
 
@@ -149,7 +152,7 @@ export function useChessGame(
     };
   }, [opts.watch, gameId, refresh]);
 
-  return { game, missing: missing.has(gameId) && !game, refresh };
+  return { game, missing: gone && !game, refresh };
 }
 
 /** For tests. */

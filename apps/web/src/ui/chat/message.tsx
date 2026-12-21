@@ -33,6 +33,7 @@ import {
 import { Menu, MenuContent, MenuItem, MenuSeparator, MenuTrigger } from "@/ui/menu";
 import { Popover, PopoverContent, PopoverTrigger } from "@/ui/popover";
 import { ProfileTrigger } from "@/ui/profile/profile-card";
+import { useToast } from "@/ui/toast";
 import { Tooltip } from "@/ui/tooltip";
 import { memo, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { ActivityCard } from "./activities/card";
@@ -67,6 +68,8 @@ export type MessageActions = {
   react: (m: ChatMessage, emoji: string, on: boolean) => void;
   pin: (m: ChatMessage, pinned: boolean) => void;
   remove: (m: ChatMessage) => void;
+  /** Drops a message that couldn't be sent. */
+  discard: (m: ChatMessage) => void;
   markUnread: (m: ChatMessage) => void;
   jump: (messageId: string) => void;
   copyLink: (m: ChatMessage) => void;
@@ -103,13 +106,28 @@ export const MessageRow = memo(function MessageRow({
   onRetry?: () => void;
 }) {
   const chat = useChat();
+  const { toast } = useToast();
   const person = chat.people[m.authorId];
   const agent = m.agentId ? (chat.agents[m.agentId] ?? null) : null;
   const mine = m.authorId === me && !m.agentId;
   // An activity's card is the server's: it can be deleted but not edited.
   const editable = mine && !parseActivityBody(m.body);
   const [menuOpen, setMenuOpen] = useState(false);
-  const [pickerOpen, setPickerOpen] = useState(false);
+  // Which of the two "Add reaction" buttons (toolbar, or beside the reactions) has its picker open.
+  const [picker, setPicker] = useState<"bar" | "row" | null>(null);
+  const pickerOpen = picker !== null;
+  // Menu choices that move focus (reply, edit, the picker) run once the menu has let go of it.
+  const afterClose = useRef<(() => void) | null>(null);
+  const later = (run: () => void) => () => {
+    afterClose.current = run;
+  };
+  const onCloseAutoFocus = (event: Event) => {
+    const run = afterClose.current;
+    if (!run) return;
+    afterClose.current = null;
+    event.preventDefault();
+    run();
+  };
   const [contextOpen, setContextOpen] = useState(false);
   // No hover on a touch screen: a tap on the message shows its toolbar, a tap elsewhere hides it.
   const [tapped, setTapped] = useState(false);
@@ -136,6 +154,10 @@ export const MessageRow = memo(function MessageRow({
   const quick = canPost && !m.deleted && !pending;
   const reacted = (emoji: string) =>
     m.reactions.some((r) => r.emoji === emoji && r.users.includes(me));
+  const copy = () => {
+    void navigator.clipboard?.writeText(copyText(m.body, chat));
+    toast("Text copied");
+  };
 
   return (
     <ContextMenu onOpenChange={setContextOpen}>
@@ -283,13 +305,20 @@ export const MessageRow = memo(function MessageRow({
                 </div>
               )}
               {failed ? (
-                <button
-                  type="button"
-                  onClick={onRetry}
-                  className="mt-0.5 text-[12px] text-[var(--danger-text)] hover:underline"
-                >
-                  Couldn’t send. Try again
-                </button>
+                <div className="mt-0.5 flex items-center gap-1.5 text-[12px] text-[var(--danger-text)]">
+                  <span>Couldn’t send.</span>
+                  <button type="button" onClick={onRetry} className="font-medium hover:underline">
+                    Try again
+                  </button>
+                  <span aria-hidden>·</span>
+                  <button
+                    type="button"
+                    onClick={() => actions.discard(m)}
+                    className="text-[var(--text-secondary)] hover:underline"
+                  >
+                    Delete
+                  </button>
+                </div>
               ) : null}
               {m.reactions.length && !m.deleted ? (
                 <div className="mt-1 flex flex-wrap gap-1">
@@ -323,8 +352,8 @@ export const MessageRow = memo(function MessageRow({
                   })}
                   {canPost ? (
                     <ReactionPicker
-                      open={pickerOpen}
-                      onOpenChange={setPickerOpen}
+                      open={picker === "row"}
+                      onOpenChange={(open) => setPicker(open ? "row" : null)}
                       onPick={(picked) => actions.react(m, reactionOf(picked), true)}
                     >
                       <button
@@ -364,9 +393,10 @@ export const MessageRow = memo(function MessageRow({
                 : null}
               {canPost ? (
                 <ReactionPicker
-                  open={pickerOpen}
-                  onOpenChange={setPickerOpen}
+                  open={picker === "bar"}
+                  onOpenChange={(open) => setPicker(open ? "bar" : null)}
                   onPick={(picked) => actions.react(m, reactionOf(picked), true)}
+                  tooltip="Add reaction"
                 >
                   <button type="button" className="easel-chat-tool" aria-label="Add reaction">
                     <SmilePlus size={16} />
@@ -405,19 +435,19 @@ export const MessageRow = memo(function MessageRow({
                     </button>
                   </MenuTrigger>
                 </Tooltip>
-                <MenuContent align="end" className="w-[210px]">
+                <MenuContent align="end" className="w-[210px]" onCloseAutoFocus={onCloseAutoFocus}>
                   {canPost ? (
-                    <MenuItem icon={<Reply size={15} />} onSelect={() => actions.reply(m)}>
+                    <MenuItem icon={<Reply size={15} />} onSelect={later(() => actions.reply(m))}>
                       Reply
                     </MenuItem>
                   ) : null}
                   {editable && canPost ? (
-                    <MenuItem icon={<Pencil size={15} />} onSelect={() => actions.edit(m)}>
+                    <MenuItem icon={<Pencil size={15} />} onSelect={later(() => actions.edit(m))}>
                       Edit message
                     </MenuItem>
                   ) : null}
                   {canPost && actions.quote ? (
-                    <MenuItem icon={<Quote size={15} />} onSelect={() => actions.quote?.(m)}>
+                    <MenuItem icon={<Quote size={15} />} onSelect={later(() => actions.quote?.(m))}>
                       Quote
                     </MenuItem>
                   ) : null}
@@ -433,10 +463,7 @@ export const MessageRow = memo(function MessageRow({
                     Mark unread
                   </MenuItem>
                   <MenuSeparator />
-                  <MenuItem
-                    icon={<Copy size={15} />}
-                    onSelect={() => void navigator.clipboard?.writeText(copyText(m.body, chat))}
-                  >
+                  <MenuItem icon={<Copy size={15} />} onSelect={copy}>
                     Copy text
                   </MenuItem>
                   <MenuItem icon={<LinkIcon size={15} />} onSelect={() => actions.copyLink(m)}>
@@ -460,7 +487,7 @@ export const MessageRow = memo(function MessageRow({
           )}
         </div>
       </ContextMenuTrigger>
-      <ContextMenuContent className="w-[230px]">
+      <ContextMenuContent className="w-[230px]" onCloseAutoFocus={onCloseAutoFocus}>
         {quick ? (
           <div className="flex items-center justify-between gap-0.5 px-1.5 pb-1 pt-1">
             {QUICK_REACTIONS.slice(0, 6).map((emoji) => (
@@ -475,22 +502,22 @@ export const MessageRow = memo(function MessageRow({
           </div>
         ) : null}
         {quick ? (
-          <ContextMenuItem icon={<SmilePlus size={15} />} onSelect={() => setPickerOpen(true)}>
+          <ContextMenuItem icon={<SmilePlus size={15} />} onSelect={later(() => setPicker("bar"))}>
             Add reaction
           </ContextMenuItem>
         ) : null}
         {canPost ? (
-          <ContextMenuItem icon={<Reply size={15} />} onSelect={() => actions.reply(m)}>
+          <ContextMenuItem icon={<Reply size={15} />} onSelect={later(() => actions.reply(m))}>
             Reply
           </ContextMenuItem>
         ) : null}
         {canPost && actions.quote ? (
-          <ContextMenuItem icon={<Quote size={15} />} onSelect={() => actions.quote?.(m)}>
+          <ContextMenuItem icon={<Quote size={15} />} onSelect={later(() => actions.quote?.(m))}>
             Quote
           </ContextMenuItem>
         ) : null}
         {editable && canPost ? (
-          <ContextMenuItem icon={<Pencil size={15} />} onSelect={() => actions.edit(m)}>
+          <ContextMenuItem icon={<Pencil size={15} />} onSelect={later(() => actions.edit(m))}>
             Edit message
           </ContextMenuItem>
         ) : null}
@@ -506,10 +533,7 @@ export const MessageRow = memo(function MessageRow({
           Mark unread
         </ContextMenuItem>
         <ContextMenuSeparator />
-        <ContextMenuItem
-          icon={<Copy size={15} />}
-          onSelect={() => void navigator.clipboard?.writeText(copyText(m.body, chat))}
-        >
+        <ContextMenuItem icon={<Copy size={15} />} onSelect={copy}>
           Copy text
         </ContextMenuItem>
         <ContextMenuItem icon={<LinkIcon size={15} />} onSelect={() => actions.copyLink(m)}>
@@ -648,20 +672,26 @@ export function ReactionPicker({
   onOpenChange,
   onPick,
   withIcons,
+  tooltip,
   children,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   onPick: (picked: PickedEmoji) => void;
   withIcons?: boolean;
+  tooltip?: string;
   children: React.ReactNode;
 }) {
   const [adding, setAdding] = useState(false);
+  // Every message has a picker: the dialog is only built once someone asks for it.
+  const [addUsed, setAddUsed] = useState(false);
+  const trigger = <PopoverTrigger asChild>{children}</PopoverTrigger>;
   return (
     <>
       <Popover open={open} onOpenChange={onOpenChange}>
-        <PopoverTrigger asChild>{children}</PopoverTrigger>
-        <PopoverContent align="end" side="top" className="w-[352px] p-0">
+        {tooltip ? <Tooltip label={tooltip}>{trigger}</Tooltip> : trigger}
+        {/* As wide as the picker inside it, or its last column is cut off. */}
+        <PopoverContent align="end" side="top" className="w-[400px] p-0">
           <IconPicker
             allowedTabs={withIcons ? ["Emoji", "Icons"] : ["Emoji"]}
             onChange={(icon) => {
@@ -693,6 +723,7 @@ export function ReactionPicker({
               className="easel-chat-picker-add"
               onClick={() => {
                 onOpenChange(false);
+                setAddUsed(true);
                 setAdding(true);
               }}
             >
@@ -702,13 +733,15 @@ export function ReactionPicker({
           </div>
         </PopoverContent>
       </Popover>
-      <AddEmojiDialog
-        open={adding}
-        onOpenChange={setAdding}
-        onAdded={(e) =>
-          onPick({ kind: "custom", label: `:${e.name}:`, token: `<:${e.name}:${e.fileId}>` })
-        }
-      />
+      {addUsed ? (
+        <AddEmojiDialog
+          open={adding}
+          onOpenChange={setAdding}
+          onAdded={(e) =>
+            onPick({ kind: "custom", label: `:${e.name}:`, token: `<:${e.name}:${e.fileId}>` })
+          }
+        />
+      ) : null}
     </>
   );
 }
@@ -744,8 +777,10 @@ function EditBox({
   useEffect(() => {
     const el = ref.current;
     if (!el) return;
-    el.focus();
+    el.focus({ preventScroll: true });
     el.setSelectionRange(el.value.length, el.value.length);
+    // Editing the last message makes it taller: keep the box and its hints in view.
+    el.closest(".easel-chat-editbox")?.scrollIntoView({ block: "nearest" });
   }, []);
   return (
     <div className="easel-chat-editbox">
@@ -759,10 +794,10 @@ function EditBox({
             onCancel();
           } else if (e.key === "Enter" && !e.shiftKey && !isComposingKey(e)) {
             e.preventDefault();
-            if (value.trim()) onSave(value);
+            onSave(value);
           }
         }}
-        className="w-full resize-none bg-transparent text-[14px] leading-[21px] outline-none"
+        className="easel-chat-editinput w-full resize-none bg-transparent text-[14px] leading-[21px] outline-none"
         aria-label="Edit message"
       />
       <div className="mt-1 text-[11px] text-[var(--text-tertiary)]">
@@ -778,7 +813,7 @@ function EditBox({
         <button
           type="button"
           className="text-[var(--accent-text)] hover:underline"
-          onClick={() => value.trim() && onSave(value)}
+          onClick={() => onSave(value)}
         >
           save
         </button>
