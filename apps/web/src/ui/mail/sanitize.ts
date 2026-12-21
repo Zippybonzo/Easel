@@ -83,10 +83,34 @@ export function prepareEmailHtml(
   const host = document.createElement("div");
   host.appendChild(fragment);
   const quotes = host.querySelectorAll(
-    ".gmail_quote, blockquote[type=cite], .yahoo_quoted, #divRplyFwdMsg",
+    ".gmail_quote, blockquote[type=cite], .yahoo_quoted, #divRplyFwdMsg, .easel-quote",
   );
   for (const q of quotes) q.classList.add("easel-quote");
   return { html: host.innerHTML, blockedImages: blockedCount, hasQuote: quotes.length > 0 };
+}
+
+/**
+ * Where a plain-text reply starts repeating the mail it answers: the "On … wrote:" line (or the
+ * first ">" line) from which everything to the end is quoted. -1 when there's nothing to fold,
+ * including a message that is all quote, or one answered in between the quoted lines.
+ */
+export function quoteStart(lines: string[]): number {
+  let start = lines.length;
+  for (let i = lines.length - 1; i >= 0; i--) {
+    const line = lines[i]!.trim();
+    if (line.startsWith(">")) start = i;
+    else if (line) break;
+  }
+  if (start === lines.length) return -1;
+  let above = start - 1;
+  while (above >= 0 && !lines[above]!.trim()) above--;
+  if (above >= 0 && /\bwrote:$/.test(lines[above]!.trim())) {
+    start = above;
+    // Gmail wraps a long attribution over two lines.
+    const wrapped = !/^On\b/.test(lines[start]!.trim());
+    if (wrapped && /^On\b/.test(lines[start - 1]?.trim() ?? "")) start--;
+  }
+  return lines.slice(0, start).some((l) => l.trim()) ? start : -1;
 }
 
 /** Plain-text mail as safe HTML: escaped, links made clickable, line breaks kept. */
@@ -96,7 +120,15 @@ export function textToHtml(text: string): string {
       /[&<>"']/g,
       (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!,
     );
-  return esc(text)
-    .replace(/(https?:\/\/[^\s<]+[^\s<.,;:!?)"'])/g, '<a href="$1">$1</a>')
-    .replace(/\r?\n/g, "<br>");
+  const html = (lines: string[]) =>
+    esc(lines.join("\n"))
+      .replace(/(https?:\/\/[^\s<]+[^\s<.,;:!?)"'])/g, '<a href="$1">$1</a>')
+      .replace(/\n/g, "<br>");
+  const lines = text.split(/\r?\n/);
+  const at = quoteStart(lines);
+  if (at === -1) return html(lines);
+  // The blank lines above the fold would only push the "•••" button down.
+  const shown = lines.slice(0, at);
+  while (shown.length && !shown[shown.length - 1]!.trim()) shown.pop();
+  return `${html(shown)}<div class="easel-quote">${html(lines.slice(at))}</div>`;
 }

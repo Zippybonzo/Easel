@@ -3,8 +3,7 @@
 import type { AccountDTO, MailBootstrap, MailFolder } from "@/lib/mail/types";
 import { Button } from "@/ui/button";
 import { EmptyState } from "@/ui/empty-state";
-import { Inbox, Mail, PenLine, Search, Star, Trash2 } from "@/ui/icons";
-import { Archive } from "@/ui/icons";
+import { Archive, ArrowLeft, Inbox, Mail, PenLine, Search, Star, Trash2 } from "@/ui/icons";
 import { openCompose } from "./compose/compose-store";
 import { AddressCard, GmailCard } from "./connect";
 import { ConnectOutlookButton, ImapAccountForm } from "./connect-providers";
@@ -12,7 +11,15 @@ import { ConnectOutlookButton, ImapAccountForm } from "./connect-providers";
 /** First run: nothing is connected, so the whole screen is an invitation. */
 export function Onboarding({ boot, onAdded }: { boot: MailBootstrap; onAdded: () => void }) {
   return (
-    <div className="easel-fade mx-auto flex h-full w-full max-w-[760px] flex-col justify-center px-6 py-10">
+    // min-h, not h: a centred column taller than a phone would otherwise lose its top.
+    <div className="easel-fade mx-auto flex min-h-full w-full max-w-[760px] flex-col justify-center px-6 py-10">
+      {/* The sidebar is hidden on a phone, so the way out has to be here. */}
+      <a
+        href="/"
+        className="mb-6 flex items-center gap-1.5 self-start text-[13px] text-[var(--text-secondary)] md:hidden"
+      >
+        <ArrowLeft size={15} /> Back to Easel
+      </a>
       <span className="flex h-12 w-12 items-center justify-center rounded-[12px] bg-[var(--accent-bg)] text-[var(--accent-text)]">
         <Mail size={24} />
       </span>
@@ -31,7 +38,6 @@ export function Onboarding({ boot, onAdded }: { boot: MailBootstrap; onAdded: ()
       <div className="mt-3 flex flex-wrap items-center gap-2 text-[13px] text-[var(--text-secondary)]">
         <span>Or connect</span>
         <ConnectOutlookButton configured={boot.outlookConfigured} />
-        <span>·</span>
         <details className="group">
           <summary className="cursor-pointer select-none text-[var(--text-secondary)] underline decoration-[var(--border-strong)] underline-offset-2 hover:text-[var(--text-primary)]">
             any other mailbox (IMAP)

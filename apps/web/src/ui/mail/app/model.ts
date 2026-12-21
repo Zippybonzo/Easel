@@ -205,7 +205,7 @@ export function lineDate(iso: string | null, now = new Date()): string {
   if (d.toDateString() === now.toDateString())
     return d.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
   if (d.getFullYear() === now.getFullYear())
-    return d.toLocaleDateString(undefined, { month: "long", day: "numeric" });
+    return d.toLocaleDateString(undefined, { month: "short", day: "numeric" });
   return d.toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" });
 }
 

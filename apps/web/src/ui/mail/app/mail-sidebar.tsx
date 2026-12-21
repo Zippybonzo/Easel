@@ -184,7 +184,9 @@ export function MailSidebar(props: SidebarProps) {
       )}
 
       <div className="-mx-2 mt-2 min-h-0 flex-1 overflow-y-auto px-2 easel-scroll">
-        <SectionTitle title="Views" onAdd={props.onAddView} addLabel="New view" />
+        {views.length ? (
+          <SectionTitle title="Views" onAdd={props.onAddView} addLabel="New view" />
+        ) : null}
         <SortableList
           items={views}
           disabled={!props.store && !props.reorderable}
@@ -199,7 +201,7 @@ export function MailSidebar(props: SidebarProps) {
           }
         />
 
-        <SectionTitle title="Mail" />
+        {folders.size ? <SectionTitle title="Mail" /> : null}
         <ul>
           {FOLDER_ORDER.map((key) => {
             const v = folders.get(key);

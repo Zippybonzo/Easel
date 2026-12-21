@@ -3,6 +3,7 @@
 import { cn } from "@/lib/cn";
 import { apiGet } from "@/lib/fetcher";
 import type { ContactDTO, Recipient } from "@/lib/mail/types";
+import { avatarColor } from "@/lib/mail/ui";
 import { X } from "@/ui/icons";
 import { useEffect, useId, useRef, useState } from "react";
 import { isValidAddress, mergeRecipients, parseRecipients, recipientLabel } from "./recipients";
@@ -264,19 +265,5 @@ export function RecipientField({
   );
 }
 
-/** A steady colour per address for the initial on a chip (the app's avatar palette). */
-const AVATAR_COLOURS = [
-  "#e16259",
-  "#d9730d",
-  "#cb912f",
-  "#448361",
-  "#337ea9",
-  "#9065b0",
-  "#c14c8a",
-  "#787774",
-];
-export function avatarColour(address: string): string {
-  let h = 0;
-  for (const ch of address.toLowerCase()) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
-  return AVATAR_COLOURS[h % AVATAR_COLOURS.length]!;
-}
+/** The same colour the reader gives this address. */
+export const avatarColour = (address: string): string => avatarColor(address.toLowerCase());
