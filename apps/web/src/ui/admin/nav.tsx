@@ -1,7 +1,7 @@
 "use client";
 
 import { useScrollEdges } from "@/database/ui/use-scroll-edges";
-import type { AdminScope } from "@/lib/admin-rbac";
+import { type AdminScope, roleCan } from "@/lib/admin-rbac";
 import { cn } from "@/lib/cn";
 import { AiMark } from "@/ui/ai";
 import {
@@ -19,50 +19,81 @@ import {
 } from "@/ui/icons";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { type ComponentType, useEffect, useRef } from "react";
-import { useAdminCan } from "./access";
+import { type ComponentType, Fragment, useEffect, useRef } from "react";
+import { useAdminRole } from "./access";
 
 /** The AI mark drawn like the console's other icons: one colour, sized by the nav. */
 const AiIcon = ({ size, className }: { size?: number; className?: string }) => (
   <AiMark size={size} tone="current" className={className} />
 );
 
-const ITEMS: {
+type Item = {
   href: string;
   label: string;
   icon: ComponentType<{ size?: number; className?: string; "aria-hidden"?: boolean }>;
   scope: AdminScope;
   exact?: boolean;
   badge?: "requests" | "mail";
-}[] = [
-  { href: "/admin", label: "Overview", icon: LayoutDashboard, exact: true, scope: "overview.read" },
+};
+
+const GROUPS: { label?: string; items: Item[] }[] = [
   {
-    href: "/admin/requests",
-    label: "Requests",
-    icon: Inbox,
-    badge: "requests",
-    scope: "requests.read",
+    items: [
+      {
+        href: "/admin",
+        label: "Overview",
+        icon: LayoutDashboard,
+        exact: true,
+        scope: "overview.read",
+      },
+    ],
   },
-  { href: "/admin/mail", label: "Mail", icon: Mail, badge: "mail", scope: "mail.read" },
-  { href: "/admin/workspaces", label: "Workspaces", icon: Building2, scope: "workspaces.read" },
-  { href: "/admin/plans", label: "Plans", icon: Sparkles, scope: "plans.read" },
-  { href: "/admin/users", label: "Users", icon: Users, scope: "users.read" },
-  { href: "/admin/admins", label: "Admins", icon: ShieldCheck, scope: "admins.read" },
-  { href: "/admin/flags", label: "Flags", icon: Flag, scope: "flags.read" },
   {
-    href: "/admin/experiments",
-    label: "Experiments",
-    icon: SplitSquareVertical,
-    scope: "experiments.read",
+    label: "Customers",
+    items: [
+      {
+        href: "/admin/requests",
+        label: "Requests",
+        icon: Inbox,
+        badge: "requests",
+        scope: "requests.read",
+      },
+      { href: "/admin/workspaces", label: "Workspaces", icon: Building2, scope: "workspaces.read" },
+      { href: "/admin/users", label: "Users", icon: Users, scope: "users.read" },
+      { href: "/admin/mail", label: "Mail", icon: Mail, badge: "mail", scope: "mail.read" },
+    ],
   },
-  { href: "/admin/ai", label: "AI", icon: AiIcon, scope: "ai.read" },
-  { href: "/admin/audit", label: "Audit log", icon: ScrollText, scope: "audit.read" },
-  { href: "/admin/jobs", label: "Jobs", icon: Activity, scope: "jobs.read" },
+  {
+    label: "Product",
+    items: [
+      { href: "/admin/plans", label: "Plans", icon: Sparkles, scope: "plans.read" },
+      { href: "/admin/flags", label: "Flags", icon: Flag, scope: "flags.read" },
+      {
+        href: "/admin/experiments",
+        label: "Experiments",
+        icon: SplitSquareVertical,
+        scope: "experiments.read",
+      },
+      { href: "/admin/ai", label: "AI", icon: AiIcon, scope: "ai.read" },
+    ],
+  },
+  {
+    label: "System",
+    items: [
+      { href: "/admin/admins", label: "Admins", icon: ShieldCheck, scope: "admins.read" },
+      { href: "/admin/audit", label: "Audit log", icon: ScrollText, scope: "audit.read" },
+      { href: "/admin/jobs", label: "Jobs", icon: Activity, scope: "jobs.read" },
+    ],
+  },
 ];
 
-/** The console's sections, as a row of tabs that scrolls sideways on a phone. */
+/**
+ * The console's sections: a grouped list beside the screen on a wide window, a row of tabs that
+ * scrolls sideways where there isn't room for one.
+ */
 export function AdminNav({ pending, mailPending = 0 }: { pending: number; mailPending?: number }) {
   const pathname = usePathname();
+  const role = useAdminRole();
   const activeRef = useRef<HTMLAnchorElement | null>(null);
   const navRef = useRef<HTMLElement | null>(null);
   // On a phone the row scrolls: the current tab sits in the middle, clear of the faded edges.
@@ -74,18 +105,31 @@ export function AdminNav({ pending, mailPending = 0 }: { pending: number; mailPe
     <nav
       ref={navRef}
       aria-label="Admin console"
-      className="easel-scroll easel-edge-fade -mx-4 mb-8 flex gap-0.5 overflow-x-auto border-b border-[var(--border)] px-4 sm:mx-0 sm:px-0 [scrollbar-width:none]"
+      className="easel-scroll easel-edge-fade -mx-4 mb-8 flex gap-0.5 overflow-x-auto border-b border-[var(--border)] px-4 sm:mx-0 sm:px-0 [scrollbar-width:none] xl:sticky xl:top-6 xl:mb-0 xl:w-[152px] xl:shrink-0 xl:flex-col xl:overflow-visible xl:border-b-0"
     >
-      {ITEMS.map((item) => (
-        <NavItem
-          key={item.href}
-          item={item}
-          pathname={pathname}
-          activeRef={activeRef}
-          pending={pending}
-          mailPending={mailPending}
-        />
-      ))}
+      {GROUPS.map((group) => {
+        const items = group.items.filter((item) => roleCan(role, item.scope));
+        if (!items.length) return null;
+        return (
+          <Fragment key={group.label ?? "top"}>
+            {group.label ? (
+              <span className="hidden px-2 pb-1 pt-4 text-[12px] font-medium text-[var(--text-tertiary)] xl:block">
+                {group.label}
+              </span>
+            ) : null}
+            {items.map((item) => (
+              <NavItem
+                key={item.href}
+                item={item}
+                pathname={pathname}
+                activeRef={activeRef}
+                pending={pending}
+                mailPending={mailPending}
+              />
+            ))}
+          </Fragment>
+        );
+      })}
     </nav>
   );
 }
@@ -97,14 +141,12 @@ function NavItem({
   pending,
   mailPending,
 }: {
-  item: (typeof ITEMS)[number];
+  item: Item;
   pathname: string;
   activeRef: React.MutableRefObject<HTMLAnchorElement | null>;
   pending: number;
   mailPending: number;
 }) {
-  const allowed = useAdminCan(item.scope);
-  if (!allowed) return null;
   const active = item.exact
     ? pathname === item.href
     : pathname === item.href || pathname.startsWith(`${item.href}/`);
@@ -116,16 +158,16 @@ function NavItem({
       href={item.href}
       aria-current={active ? "page" : undefined}
       className={cn(
-        "easel-hover relative -mb-px flex h-9 shrink-0 items-center gap-1.5 border-b-2 px-2 text-[14px] outline-none focus-visible:shadow-[var(--shadow-focus)]",
+        "easel-hover relative -mb-px flex h-9 shrink-0 items-center gap-1.5 border-b-2 px-2 text-[14px] outline-none focus-visible:shadow-[var(--shadow-focus)] xl:mb-0 xl:h-[30px] xl:gap-2 xl:rounded-[6px] xl:border-b-0",
         active
-          ? "border-[var(--text-primary)] font-medium text-[var(--text-primary)]"
-          : "border-transparent text-[var(--text-secondary)] hover:text-[var(--text-primary)]",
+          ? "border-[var(--text-primary)] font-medium text-[var(--text-primary)] xl:bg-[var(--bg-active)]"
+          : "border-transparent text-[var(--text-secondary)] hover:text-[var(--text-primary)] xl:hover:bg-[var(--bg-hover)]",
       )}
     >
       <Icon size={15} aria-hidden className="shrink-0" />
       <span className="whitespace-nowrap">{item.label}</span>
       {count > 0 ? (
-        <span className="flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-[var(--accent-fill)] px-1.5 text-[11px] font-semibold tabular-nums text-white">
+        <span className="flex h-[18px] min-w-[18px] xl:ml-auto items-center justify-center rounded-full bg-[var(--accent-fill)] px-1.5 text-[11px] font-semibold tabular-nums text-white">
           {count}
           <span className="sr-only"> pending</span>
         </span>

@@ -26,6 +26,7 @@ import {
   ShieldCheck,
   SlidersHorizontal,
   Smile,
+  Sparkles,
   Sticker,
   User,
   UserPlus,
@@ -58,6 +59,7 @@ import { JobsSettings } from "./jobs";
 import { MembersSettings } from "./members";
 import { SettingsNavProvider } from "./nav-context";
 import { NotificationSettings } from "./notifications";
+import { PlanPane } from "./plan";
 import { SettingsPage, SettingsSkeleton } from "./primitives";
 import { PublicPagesSettings } from "./public-pages";
 import { SecuritySettings } from "./security";
@@ -78,6 +80,7 @@ export type TabId =
   | "sidebar"
   | "desktop"
   | "workspace"
+  | "plan"
   | "members"
   | "guests"
   | "teamspaces"
@@ -204,6 +207,15 @@ const TABS: Tab[] = [
       "export",
     ],
     roles: PEOPLE,
+  },
+  {
+    id: "plan",
+    label: "Plan",
+    group: "Workspace",
+    icon: <Sparkles size={16} />,
+    description: "What this workspace is on, how much it has used, and how to ask for more.",
+    keywords: ["billing", "upgrade", "limits", "pricing", "seats", "free", "business"],
+    roles: ADMINS,
   },
   {
     id: "members",
@@ -385,6 +397,8 @@ const ALIASES: Record<string, TabId> = {
   accounts: "desktop",
   app: "desktop",
   theme: "preferences",
+  billing: "plan",
+  upgrade: "plan",
   general: "workspace",
   people: "members",
   "invite-links": "members",
@@ -626,6 +640,8 @@ export function SettingsDialog({
         ) : (
           <SettingsSkeleton />
         );
+      case "plan":
+        return <PlanPane />;
       case "members":
         return data.members ? (
           <MembersSettings

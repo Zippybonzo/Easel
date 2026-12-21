@@ -1,21 +1,29 @@
 "use client";
 
-import { ApiError, apiDelete } from "@/lib/fetcher";
+import { ApiError, apiDelete, apiGet } from "@/lib/fetcher";
 import { type PlanDto, QUOTA_META, formatPrice, formatQuota } from "@/server/plans/catalog";
 import type { planOverview } from "@/server/plans/requests";
 import { Button } from "@/ui/button";
+import { PanelError } from "@/ui/panel-error";
 import { Meter } from "@/ui/plans/meter";
 import { PlanCards } from "@/ui/plans/plan-cards";
 import { UpgradeDialog } from "@/ui/plans/upgrade-dialog";
 import { useToast } from "@/ui/toast";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
-import { SettingsNote, SettingsSection } from "./primitives";
+import { useCallback, useEffect, useState } from "react";
+import { SettingsNote, SettingsSection, SettingsSkeleton } from "./primitives";
 
 type Overview = Awaited<ReturnType<typeof planOverview>>;
 
 /** Settings → Plan: where the workspace stands, and the way to ask for more. */
-export function PlanSettings({ overview }: { overview: Overview }) {
+export function PlanSettings({
+  overview,
+  onChanged,
+}: {
+  overview: Overview;
+  /** Reload the overview, where it wasn't server-rendered (the settings dialog). */
+  onChanged?: () => void;
+}) {
   const { plan, plans, limits, usage, pending, custom } = overview;
   const router = useRouter();
   const { toast } = useToast();
@@ -31,6 +39,7 @@ export function PlanSettings({ overview }: { overview: Overview }) {
       await apiDelete("/api/workspace/plan");
       toast("Request withdrawn");
       router.refresh();
+      onChanged?.();
     } catch (e) {
       toast(e instanceof ApiError ? e.message : "Couldn't withdraw the request", { tone: "error" });
     } finally {
@@ -112,11 +121,31 @@ export function PlanSettings({ overview }: { overview: Overview }) {
             if (!open) {
               setTarget(null);
               router.refresh();
+              onChanged?.();
             }
           }}
           ask={{ planId: target.id }}
         />
       ) : null}
     </>
+  );
+}
+
+/** The dialog's Plan tab: the same screen, with the overview fetched in the browser. */
+export function PlanPane() {
+  const [overview, setOverview] = useState<Overview | null>(null);
+  const [failed, setFailed] = useState(false);
+  const load = useCallback(() => {
+    setFailed(false);
+    apiGet<Overview>("/api/workspace/plan")
+      .then(setOverview)
+      .catch(() => setFailed(true));
+  }, []);
+  useEffect(load, [load]);
+  if (overview) return <PlanSettings overview={overview} onChanged={load} />;
+  return failed ? (
+    <PanelError title="Couldn’t load the plan" onRetry={load} />
+  ) : (
+    <SettingsSkeleton />
   );
 }
