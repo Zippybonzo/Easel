@@ -40,7 +40,7 @@ export function EventBar({
         onClick={() => onOpen(event)}
         title={event.title}
         className={cn(
-          "flex h-[22px] transition-[filter] duration-[var(--dur-hover)] ease-[var(--ease-out)] min-w-0 items-center gap-1 px-1.5 max-sm:px-1 text-left text-[12px] text-[var(--text-primary)] hover:brightness-95 active:brightness-90",
+          "@container flex h-[22px] transition-[filter] duration-[var(--dur-hover)] ease-[var(--ease-out)] min-w-0 items-center gap-1 px-1.5 max-sm:px-1 text-left text-[12px] text-[var(--text-primary)] hover:brightness-95 active:brightness-90",
           event.canEdit && "cursor-grab active:cursor-grabbing",
           continuesBefore ? "rounded-l-none" : "rounded-l-[4px]",
           continuesAfter ? "rounded-r-none" : "rounded-r-[4px]",
@@ -52,10 +52,10 @@ export function EventBar({
           ...style,
         }}
       >
-        {/* On a phone a day is about 50px wide, so the title keeps the room. */}
+        {/* A narrow day keeps its room for the title: the time only shows when both fit. */}
         <PageIcon icon={event.icon as never} size={12} fallback={false} className="max-sm:hidden" />
         {showTime && !event.allDay ? (
-          <span className="shrink-0 tabular-nums text-[var(--text-secondary)] max-sm:hidden">
+          <span className="hidden shrink-0 tabular-nums text-[var(--text-secondary)] @min-[150px]:inline">
             {formatTime(event.start)}
           </span>
         ) : null}

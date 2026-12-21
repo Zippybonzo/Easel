@@ -1,8 +1,10 @@
 "use client";
 
+import { mod } from "@/lib/keyboard";
 import { Dialog, DialogBody, DialogContent, DialogHeader } from "@/ui/dialog";
 import { Kbd } from "./bits";
 
+// "Mod" is shown as ⌘ or Ctrl, whichever this computer sends with.
 const GROUPS: { title: string; rows: [string[], string][] }[] = [
   {
     title: "Move around",
@@ -37,7 +39,7 @@ const GROUPS: { title: string; rows: [string[], string][] }[] = [
     title: "Write",
     rows: [
       [["C"], "New email"],
-      [["⌘", "Enter"], "Send"],
+      [["Mod", "Enter"], "Send"],
       [["/"], "Blocks and snippets (in the editor)"],
     ],
   },
@@ -63,7 +65,7 @@ export function ShortcutsDialog({ open, onClose }: { open: boolean; onClose: () 
                     <span>{label}</span>
                     <span className="flex gap-1">
                       {keys.map((k) => (
-                        <Kbd key={k}>{k}</Kbd>
+                        <Kbd key={k}>{k === "Mod" ? mod() : k}</Kbd>
                       ))}
                     </span>
                   </li>

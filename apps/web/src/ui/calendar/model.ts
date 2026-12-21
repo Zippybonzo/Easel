@@ -1,6 +1,7 @@
 export const DAY_MS = 86400000;
 export const HOUR_HEIGHT = 48;
 export const SNAP_MINUTES = 15;
+const DEFAULT_CHECKED = 5;
 export const MAX_SELECTED_SOURCES = 20;
 
 export type CalendarEventDTO = {
@@ -228,4 +229,20 @@ export function formatRangeTitle(mode: "month" | "week", grid: Grid, cursor: str
   return sameMonth
     ? `${d(grid.start, { day: "numeric" })} – ${d(last, { day: "numeric", month: "long", year: "numeric" })}`
     : `${d(grid.start, { day: "numeric", month: "short" })} – ${d(last, { day: "numeric", month: "short", year: "numeric" })}`;
+}
+
+/**
+ * The ticked calendars: the saved choice, or the first few. An opt-in one (Mail) is only ticked
+ * when the member ticked it themselves.
+ */
+export function checkedSources(
+  databases: { id: string; optIn?: boolean }[],
+  saved: string[] | null,
+  optedIn: string[],
+): string[] {
+  const usual = databases.filter((d) => !d.optIn).map((d) => d.id);
+  const base = saved ?? usual.slice(0, DEFAULT_CHECKED);
+  const known = new Set(usual);
+  const extra = databases.filter((d) => d.optIn && optedIn.includes(d.id)).map((d) => d.id);
+  return [...base.filter((id) => known.has(id)), ...extra].slice(0, MAX_SELECTED_SOURCES);
 }

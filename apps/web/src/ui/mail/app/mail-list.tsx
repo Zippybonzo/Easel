@@ -625,7 +625,7 @@ function SectionHeader({
   const all = picked > 0 && picked === section.lines.length;
   return (
     <div
-      className="group/section mb-1 mt-6 flex items-center gap-1 border-b border-[var(--divider,var(--border))] pb-1.5 pl-1 first:mt-1"
+      className="group/section mb-1 mt-6 flex items-center gap-2 border-b border-[var(--divider,var(--border))] pb-1.5 pl-1 first:mt-1 md:gap-4"
       data-no-marquee
     >
       <span
@@ -640,34 +640,40 @@ function SectionHeader({
           aria-label={`Select everything in ${section.label}`}
         />
       </span>
+      {/* The heading starts where the senders do, with the fold arrow after it. */}
       <button
         type="button"
         onClick={onFold}
         aria-expanded={!folded}
         aria-label={folded ? `Show ${section.label}` : `Hide ${section.label}`}
-        className="flex h-6 w-5 items-center justify-center rounded-[4px] text-[var(--text-tertiary)] opacity-0 hover:bg-[var(--bg-hover)] group-hover/section:opacity-100 data-[folded=true]:opacity-100"
-        data-folded={folded}
+        className="flex h-6 items-center gap-1.5 rounded-[4px]"
       >
-        <ChevronRight size={13} className={cn("transition-transform", !folded && "rotate-90")} />
+        {section.chip ? (
+          <span
+            className="inline-flex h-[22px] items-center rounded-[4px] px-1.5 text-[14px] leading-none"
+            style={{
+              background: chipVar(section.color ?? "gray"),
+              color: chipTextVar(section.color ?? "gray"),
+            }}
+          >
+            {section.label}
+          </span>
+        ) : (
+          <span className="text-[14px] font-semibold text-[var(--text-primary)]">
+            {section.label}
+          </span>
+        )}
+        <span className="text-[12px] tabular-nums text-[var(--text-tertiary)]">
+          {section.lines.length}
+        </span>
+        <ChevronRight
+          size={13}
+          className={cn(
+            "text-[var(--text-tertiary)] transition-[transform,opacity]",
+            folded ? "opacity-100" : "rotate-90 opacity-0 group-hover/section:opacity-100",
+          )}
+        />
       </button>
-      {section.chip ? (
-        <span
-          className="inline-flex h-[22px] items-center rounded-[4px] px-1.5 text-[14px] leading-none"
-          style={{
-            background: chipVar(section.color ?? "gray"),
-            color: chipTextVar(section.color ?? "gray"),
-          }}
-        >
-          {section.label}
-        </span>
-      ) : (
-        <span className="text-[14px] font-semibold text-[var(--text-primary)]">
-          {section.label}
-        </span>
-      )}
-      <span className="ml-1.5 text-[12px] tabular-nums text-[var(--text-tertiary)]">
-        {section.lines.length}
-      </span>
     </div>
   );
 }

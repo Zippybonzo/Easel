@@ -11,6 +11,7 @@ export type SourceDatabase = {
   title: string;
   icon: unknown;
   properties: { id: string; name: string; type: string }[];
+  optIn?: boolean;
 };
 
 export function SourcePanel({
