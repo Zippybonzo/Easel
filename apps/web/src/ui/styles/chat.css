@@ -206,8 +206,14 @@
 .easel-chat-message.is-mention:hover {
   background: var(--mention-bg-hover);
 }
-.easel-chat-message.is-pending .easel-chat-body {
-  opacity: 0.55;
+/* Dimmed only if sending is slow: a quick send should look sent from the first frame. */
+.easel-chat-message.is-pending:not(.is-failed) .easel-chat-body {
+  animation: easel-chat-pending var(--dur-fade) var(--ease-out) 600ms forwards;
+}
+@keyframes easel-chat-pending {
+  to {
+    opacity: 0.55;
+  }
 }
 .easel-chat-message.is-failed .easel-chat-body {
   color: var(--danger-text);
@@ -400,6 +406,16 @@ a.easel-chat-mention:hover {
 .easel-chat-tool:active {
   transform: scale(0.9);
 }
+/* Fingers need more than a pointer does. */
+@media (pointer: coarse) {
+  .easel-chat-toolbar {
+    top: -22px;
+  }
+  .easel-chat-tool {
+    height: 36px;
+    min-width: 36px;
+  }
+}
 
 /* Reactions. */
 .easel-chat-reaction {
@@ -436,6 +452,8 @@ a.easel-chat-mention:hover {
   animation: none;
 }
 .easel-chat-message:hover .easel-chat-reaction.is-add,
+.easel-chat-message.is-active .easel-chat-reaction.is-add,
+.easel-chat-reaction.is-add:focus-visible,
 .easel-chat-reaction.is-add[data-state="open"] {
   opacity: 1;
 }
@@ -456,6 +474,11 @@ a.easel-chat-mention:hover {
   background: var(--bg-input);
   padding: 8px 10px 6px;
   box-shadow: var(--shadow-focus);
+}
+
+/* The box around it already shows focus. */
+.easel-chat-editinput.easel-chat-editinput:focus-visible {
+  box-shadow: none;
 }
 
 .easel-chat-system {
@@ -733,7 +756,6 @@ a.easel-chat-mention:hover {
   padding: 0 8px;
   border-radius: 6px;
   font-size: 14px;
-  animation: easel-chat-rise var(--dur-panel) var(--ease-spatial) both;
 }
 .easel-chat-person:hover {
   background: var(--bg-hover);
@@ -759,7 +781,6 @@ a.easel-chat-mention:hover {
   padding: 8px;
   border-radius: 8px;
   text-align: left;
-  animation: easel-chat-rise var(--dur-panel) var(--ease-spatial) both;
   transition: background-color var(--dur-hover) var(--ease-out);
 }
 .easel-chat-card:hover {
@@ -800,7 +821,6 @@ a.easel-chat-mention:hover {
   gap: 6px;
   padding: 36px 24px;
   text-align: center;
-  animation: easel-chat-rise var(--dur-panel) var(--ease-spatial) both;
 }
 .easel-chat-empty-icon {
   display: flex;
@@ -850,7 +870,6 @@ a.easel-chat-mention:hover {
   border-radius: 10px;
   border: 1px solid var(--border);
   background: var(--bg-primary);
-  animation: easel-chat-rise var(--dur-arrive) var(--ease-spatial) both;
   transition: box-shadow var(--dur-fade) var(--ease-out), transform var(--dur-fade) var(--ease-out),
     border-color var(--dur-fade) var(--ease-out);
 }
@@ -1038,7 +1057,6 @@ button.easel-chat-pick:hover {
   gap: 8px;
   padding: 8px 10px;
   border-radius: 8px;
-  animation: easel-chat-rise var(--dur-panel) var(--ease-spatial) both;
   transition: background-color var(--dur-hover) var(--ease-out);
 }
 .easel-chat-browse-row:hover {

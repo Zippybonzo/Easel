@@ -1,7 +1,14 @@
 "use client";
 
 import type { ChatPerson } from "@/lib/chat/types";
-import { CLOCK_LABELS, formatClock, isLow, presetOfClock, remainingMs } from "@/lib/chess/clock";
+import {
+  CLOCK_LABELS,
+  type ClockState,
+  formatClock,
+  isLow,
+  presetOfClock,
+  remainingMs,
+} from "@/lib/chess/clock";
 import { GRADE_LABEL, type Grade, formatEval } from "@/lib/chess/review";
 import { lastMoveOf, toPgn } from "@/lib/chess/rules";
 import type { ChessAction, ChessGame, ChessGamePayload, ChessReason } from "@/lib/chess/types";
@@ -83,13 +90,20 @@ export default function ChessCard({
     io.observe(el);
     return () => io.disconnect();
   }, []);
-  const { game, missing, refresh } = useChessGame(roomId, gameId, {
+  const {
+    game: stored,
+    missing,
+    refresh,
+  } = useChessGame(roomId, gameId, {
     watch: onScreen,
     learn: (people) => chat.learn({ people }),
   });
   useEffect(() => {
-    if (game) noteGame(game, me);
-  }, [game, me]);
+    if (stored) noteGame(stored, me);
+  }, [stored, me]);
+  // What you just did that needs no rules to predict, shown while the server confirms it.
+  const [acting, setActing] = useState<ChessAction["action"] | null>(null);
+  const game = useMemo(() => stored && expected(stored, acting, me), [stored, acting, me]);
   const now = useClockNow(game, onScreen);
   const flaggedNow =
     !!game && game.status === "active" && game.deadlineAt !== null && now >= game.deadlineAt;
@@ -102,12 +116,15 @@ export default function ChessCard({
   }, [flaggedNow, refresh]);
   const [flipped, setFlipped] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [confirmResign, setConfirmResign] = useState(false);
   // The move just made, shown at once while the server confirms it.
   const [pending, setPending] = useState<{
     basePly: number;
     fen: string;
     from: string;
     to: string;
+    /** When it was made, in the server's time, for the clocks. */
+    at: number;
   } | null>(null);
   useEffect(() => {
     if (pending && game && game.ply !== pending.basePly) setPending(null);
@@ -139,7 +156,11 @@ export default function ChessCard({
 
   const act = async (action: ChessAction) => {
     if (!game) return;
-    setBusy(true);
+    // A move is already on the board: nothing else needs to grey out while it travels.
+    if (action.action !== "move") {
+      setBusy(true);
+      setActing(action.action);
+    }
     try {
       const res = await apiPost<ChessGamePayload>(
         `/api/chat/rooms/${roomId}/activities/chess/${game.id}`,
@@ -158,7 +179,10 @@ export default function ChessCard({
         toast(e.message, { tone: "error" });
       } else toast("Couldn’t reach the game. Try again", { tone: "error" });
     } finally {
-      setBusy(false);
+      if (action.action !== "move") {
+        setBusy(false);
+        setActing(null);
+      }
     }
   };
 
@@ -307,6 +331,7 @@ export default function ChessCard({
     : pending && game.ply === pending.basePly
       ? pending.fen
       : game.fen;
+  const sending = !!pending && game.ply === pending.basePly;
   const lastMove = frame
     ? frame.last
     : pending && game.ply === pending.basePly
@@ -314,8 +339,25 @@ export default function ChessCard({
       : lastMoveOf(game.moves);
   const goTo = (ply: number) => setViewPly(ply >= total ? null : Math.max(0, ply));
   const at = reviewing ? viewPly! : total;
-  const turn: "white" | "black" = game.ply % 2 === 0 ? "white" : "black";
-  const myTurn = !finished && myColor === turn && !pending && !reviewing;
+  // Your move counts at once: the turn, the clocks and the words move on with the piece.
+  const turn: "white" | "black" = (game.ply + (sending ? 1 : 0)) % 2 === 0 ? "white" : "black";
+  const myTurn = !finished && myColor === turn && !sending && !reviewing;
+  const clockState: ClockState = {
+    whiteMs: game.whiteMs,
+    blackMs: game.blackMs,
+    turnStartedAt: null,
+    deadlineAt: game.deadlineAt,
+  };
+  if (sending && pending && game.clock && game.deadlineAt !== null) {
+    if (game.clock.kind === "daily") clockState.deadlineAt = pending.at + game.clock.baseMs;
+    else {
+      const left = Math.max(0, game.deadlineAt - pending.at) + game.clock.incMs;
+      if (turn === "black") clockState.whiteMs = left;
+      else clockState.blackMs = left;
+      clockState.deadlineAt =
+        pending.at + ((turn === "white" ? game.whiteMs : game.blackMs) ?? game.clock.baseMs);
+    }
+  }
   const top = orientation === "white" ? "black" : "white";
   const bottom = orientation;
 
@@ -349,11 +391,11 @@ export default function ChessCard({
     const delta = color === "white" ? game.whiteDelta : game.blackDelta;
     const winner =
       game.result === (color === "white" ? "1-0" : "0-1")
-        ? "won"
+        ? "Won"
         : game.result === "1/2-1/2"
-          ? "drew"
+          ? "Draw"
           : game.result
-            ? "lost"
+            ? "Lost"
             : null;
     return (
       <div className="easel-chess-player">
@@ -371,38 +413,27 @@ export default function ChessCard({
             <span className="text-[12px] tabular-nums text-[var(--text-tertiary)]">
               {game.rated && start !== null ? start : null}
             </span>
+            {finished && delta !== null && game.rated ? (
+              <span
+                className={cn(
+                  "text-[12px] font-medium tabular-nums",
+                  delta > 0
+                    ? "text-[var(--success)]"
+                    : delta < 0
+                      ? "text-[var(--danger-text)]"
+                      : "text-[var(--text-tertiary)]",
+                )}
+              >
+                {signed(delta)}
+              </span>
+            ) : null}
           </span>
           <Captured fen={shownFen} color={color} />
         </span>
-        {finished && delta !== null && game.rated ? (
-          <span
-            className={cn(
-              "text-[12px] font-medium tabular-nums",
-              delta > 0
-                ? "text-[var(--success-text,#2f9e60)]"
-                : delta < 0
-                  ? "text-[var(--danger-text)]"
-                  : "text-[var(--text-tertiary)]",
-            )}
-          >
-            {signed(delta)}
-          </span>
-        ) : null}
         <span className="ml-auto flex items-center gap-1.5">
           {!finished && game.clock && game.deadlineAt !== null
             ? (() => {
-                const ms = remainingMs(
-                  game.clock,
-                  {
-                    whiteMs: game.whiteMs,
-                    blackMs: game.blackMs,
-                    turnStartedAt: null,
-                    deadlineAt: game.deadlineAt,
-                  },
-                  color,
-                  turn,
-                  now,
-                );
+                const ms = remainingMs(game.clock, clockState, color, turn, now);
                 return ms === null ? null : (
                   <span
                     className={cn(
@@ -418,7 +449,7 @@ export default function ChessCard({
               })()
             : null}
           {finished && winner ? (
-            <span className={cn("easel-chess-pill", winner === "won" && "is-win")}>{winner}</span>
+            <span className={cn("easel-chess-pill", winner === "Won" && "is-win")}>{winner}</span>
           ) : null}
           {!finished && turn === color ? (
             <span className="easel-chess-turn" title="To move" aria-label="To move" />
@@ -441,13 +472,14 @@ export default function ChessCard({
         : `${name(game.result === "1-0" ? game.whiteId : game.blackId)} won ${game.reason === "timeout" ? "on" : "by"} ${REASONS[game.reason ?? "checkmate"]}`
       : `Game ${game.reason === "abandoned" ? "abandoned" : "called off"}`;
   } else if (isPlayer) {
-    status = pending
-      ? "Sending…"
-      : myTurn
-        ? check
-          ? "Your move. You’re in check"
-          : "Your move"
-        : `Waiting for ${name(turn === "white" ? game.whiteId : game.blackId)}`;
+    status =
+      sending && isMate(shownFen)
+        ? "Checkmate"
+        : myTurn
+          ? check
+            ? "Your move. You’re in check"
+            : "Your move"
+          : `Waiting for ${name(turn === "white" ? game.whiteId : game.blackId)}`;
   } else {
     status = `Watching · ${turn === "white" ? "White" : "Black"} to move${check ? ", in check" : ""}`;
   }
@@ -462,6 +494,7 @@ export default function ChessCard({
       orientation={orientation}
       movable={myTurn && canPlay ? (myColor as "white" | "black") : null}
       lastMove={lastMove}
+      ply={at + (sending && !reviewing ? 1 : 0)}
       disabled={busy}
       onMove={(m) => {
         let next: Chess;
@@ -471,7 +504,13 @@ export default function ChessCard({
         } catch {
           return;
         }
-        setPending({ basePly: game.ply, fen: next.fen(), from: m.from, to: m.to });
+        setPending({
+          basePly: game.ply,
+          fen: next.fen(),
+          from: m.from,
+          to: m.to,
+          at: Date.now() + clockSkew(game.id),
+        });
         void act({
           action: "move",
           from: m.from,
@@ -603,18 +642,36 @@ export default function ChessCard({
             Abort
           </Button>
         )}
-        <Button
-          variant="danger"
-          size="sm"
-          disabled={busy}
-          className="ml-auto"
-          onClick={() => {
-            if (game.ply < 2 || window.confirm("Resign this game?")) void act({ action: "resign" });
-          }}
-        >
-          <Flag size={13} />
-          Resign
-        </Button>
+        {confirmResign ? (
+          <span className="ml-auto flex items-center gap-1.5">
+            <Button variant="subtle" size="sm" autoFocus onClick={() => setConfirmResign(false)}>
+              Keep playing
+            </Button>
+            <Button
+              variant="danger"
+              size="sm"
+              loading={busy}
+              onClick={() => void act({ action: "resign" }).then(() => setConfirmResign(false))}
+            >
+              <Flag size={13} />
+              Confirm resign
+            </Button>
+          </span>
+        ) : (
+          <Button
+            variant="danger"
+            size="sm"
+            disabled={busy}
+            className="ml-auto"
+            onClick={() => {
+              if (game.ply < 2) void act({ action: "resign" });
+              else setConfirmResign(true);
+            }}
+          >
+            <Flag size={13} />
+            Resign
+          </Button>
+        )}
       </div>
     ) : finished ? (
       <div className="mt-2 flex flex-wrap items-center gap-1.5">
@@ -626,7 +683,9 @@ export default function ChessCard({
         {game.moves.length >= 2 && game.result && !reviewDone && !(full && showEngine) ? (
           <Button variant="subtle" size="sm" onClick={startReview}>
             <Sparkles size={13} />
-            Review game
+            <span>
+              Review<span className="easel-chess-wide"> game</span>
+            </span>
           </Button>
         ) : null}
         {game.moves.length ? (
@@ -742,8 +801,10 @@ export default function ChessCard({
     <div ref={root} className="easel-chess-card">
       <div className="mb-2 flex items-center gap-2">
         <ChessMark />
-        <span className="text-[13px] font-semibold text-[var(--text-primary)]">Chess</span>
-        {chips}
+        <span className="easel-chess-wide text-[13px] font-semibold text-[var(--text-primary)]">
+          Chess
+        </span>
+        <span className="flex min-w-0 flex-wrap items-center gap-1.5">{chips}</span>
         <span className="ml-auto flex items-center gap-0.5">
           {engineToggle}
           <Button
@@ -807,11 +868,7 @@ export default function ChessCard({
 }
 
 const shortClock = (id: ReturnType<typeof presetOfClock>) =>
-  id === "none"
-    ? ""
-    : id.endsWith("d")
-      ? `${id.slice(0, -1)} day${id === "1d" ? "" : "s"}/move`
-      : id;
+  id === "none" ? "" : id.endsWith("d") ? `${id}/move` : id;
 
 /**
  * The time on this machine as the server sees it, ticking while a clocked game is on screen:
@@ -836,6 +893,23 @@ function useClockNow(game: ChessGame | null, visible: boolean): number {
     return () => clearTimeout(timer);
   }, [running, game]);
   return tick + skew;
+}
+
+/** The game as it will be once the server has your draw offer, or your "no" to a challenge. */
+function expected(game: ChessGame, action: ChessAction["action"] | null, me: string): ChessGame {
+  if (action === "cancel") return { ...game, status: "cancelled" };
+  if (action === "decline") return { ...game, status: "declined" };
+  if (action === "offerDraw") return { ...game, drawOfferBy: me };
+  if (action === "declineDraw") return { ...game, drawOfferBy: null };
+  return game;
+}
+
+function isMate(fen: string): boolean {
+  try {
+    return new Chess(fen).isCheckmate();
+  } catch {
+    return false;
+  }
 }
 
 function inCheck(fen: string): boolean {
@@ -1040,8 +1114,10 @@ function FullScreen({
     const prev = document.body.style.overflow;
     document.body.style.overflow = "hidden";
     let native = false;
-    if (node?.requestFullscreen) {
-      node
+    // The whole page goes full screen, not just this view, so toasts still show over it.
+    const page = document.documentElement;
+    if (node && page.requestFullscreen && !document.fullscreenElement) {
+      page
         .requestFullscreen()
         .then(() => {
           native = true;
@@ -1069,7 +1145,7 @@ function FullScreen({
       window.removeEventListener("keydown", onKey);
       document.removeEventListener("fullscreenchange", onFs);
       document.body.style.overflow = prev;
-      if (document.fullscreenElement === node) void document.exitFullscreen().catch(() => {});
+      if (native && document.fullscreenElement) void document.exitFullscreen().catch(() => {});
     };
   }, []);
   if (typeof document === "undefined") return null;

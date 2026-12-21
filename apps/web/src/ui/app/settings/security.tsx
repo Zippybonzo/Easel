@@ -54,13 +54,19 @@ export function SecuritySettings({ canManage }: { canManage: boolean }) {
   const [entries, setEntries] = useState<AuditEntry[] | null>(null);
   const { policy, update } = usePolicy();
   const [loadError, setLoadError] = useState(false);
+  const [locked, setLocked] = useState(false);
   const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
     if (!canManage) return;
     setLoadError(false);
-    apiGet("/api/workspace/audit")
-      .then((data) => setEntries(entriesOf(data)))
+    // Not apiGet: a 402 here is part of the screen, not a reason to open the upgrade dialog.
+    fetch("/api/workspace/audit")
+      .then(async (res) => {
+        if (res.status === 402) return setLocked(true);
+        if (!res.ok) throw new Error(res.statusText);
+        setEntries(entriesOf(await res.json()));
+      })
       .catch(() => setLoadError(true));
   }, [canManage, attempt]);
 
@@ -125,7 +131,21 @@ export function SecuritySettings({ canManage }: { canManage: boolean }) {
         title="Platform access"
         description="Recorded here whenever a platform admin looks at your workspace to help with a problem. Inspection is read-only, time-limited and needs a reason."
       >
-        {entries === null && loadError ? (
+        {locked ? (
+          <SettingsNote>
+            Platform access history is part of the Business plan. See{" "}
+            <button
+              type="button"
+              className="underline underline-offset-2 hover:text-[var(--text-primary)]"
+              onClick={() =>
+                window.dispatchEvent(new CustomEvent("easel:open-settings", { detail: "plan" }))
+              }
+            >
+              Plan
+            </button>
+            .
+          </SettingsNote>
+        ) : entries === null && loadError ? (
           <PanelError
             title="Couldn’t load platform access"
             onRetry={() => setAttempt((n) => n + 1)}

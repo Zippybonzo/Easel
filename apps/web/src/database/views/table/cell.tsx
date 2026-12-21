@@ -110,7 +110,7 @@ export const stickyStyle = (left: number): CSSProperties => ({
 });
 
 export const gutterClass =
-  "z-[6] shrink-0 bg-[var(--bg-primary)] [background-image:linear-gradient(var(--row-tint),var(--row-tint)),linear-gradient(var(--row-color,transparent),var(--row-color,transparent))] lg:group-data-[hang]/table:mb-[-1px] lg:group-data-[hang]/table:[background-image:none]";
+  "z-[6] shrink-0 bg-[var(--bg-primary)] [background-image:linear-gradient(var(--row-tint),var(--row-tint)),linear-gradient(var(--row-color,transparent),var(--row-color,transparent))] md:group-data-[hang]/table:mb-[-1px] md:group-data-[hang]/table:[background-image:none]";
 
 // Phones have no hover, so the gutter of row controls folds away there (see useGutterWidth).
 export const gutterStyle: CSSProperties = {
@@ -404,7 +404,7 @@ function GridCell({
         lines && "border-r border-[var(--border)]",
         wrap ? "items-start py-[6px]" : "items-center overflow-hidden",
         left !== undefined && "z-[5] bg-[var(--bg-primary)]",
-        lastFrozen && "shadow-[1px_0_0_var(--border-strong)]",
+        lastFrozen && "group-data-[scrolled-x]/table:shadow-[1px_0_0_var(--border-strong)]",
         editing && "z-[7]",
       )}
       style={{ width, ...(left !== undefined ? stickyStyle(left) : {}) }}

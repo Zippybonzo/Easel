@@ -27,7 +27,11 @@ export function CropDialog({
   onCancel: () => void;
   onDone: (cropped: File) => void;
 }) {
-  const shape = SHAPE[kind];
+  // On a phone the frame is narrower than usual. The maths below has to use the size actually
+  // drawn, or the saved picture isn't the part that was shown.
+  const full = SHAPE[kind];
+  const fit = typeof window === "undefined" ? 1 : Math.min(1, (window.innerWidth - 48) / full.w);
+  const shape = { ...full, w: full.w * fit, h: full.h * fit };
   const url = useMemo(() => (file ? URL.createObjectURL(file) : null), [file]);
   useEffect(() => () => void (url && URL.revokeObjectURL(url)), [url]);
   const [natural, setNatural] = useState<{ w: number; h: number } | null>(null);
@@ -96,7 +100,6 @@ export function CropDialog({
               style={{
                 width: shape.w,
                 height: shape.h,
-                maxWidth: "100%",
                 borderRadius: kind === "avatar" ? 999 : 10,
                 cursor: drag.current ? "grabbing" : "grab",
               }}
@@ -109,6 +112,9 @@ export function CropDialog({
                 if (d) setPos(clamp({ x: d.px + e.clientX - d.x, y: d.py + e.clientY - d.y }));
               }}
               onPointerUp={() => {
+                drag.current = null;
+              }}
+              onPointerCancel={() => {
                 drag.current = null;
               }}
               onWheel={(e) => setZoomTo(zoom - e.deltaY / 400)}

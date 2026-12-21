@@ -24,7 +24,7 @@ import {
 } from "@/ui/icons";
 import { Menu, MenuContent, MenuItem, MenuTrigger } from "@/ui/menu";
 import { PRESENCE_LABEL, StatusLine, presenceTone } from "@/ui/profile/bits";
-import { ProfileTrigger } from "@/ui/profile/profile-card";
+import { ProfileTrigger, findDm } from "@/ui/profile/profile-card";
 import { useToast } from "@/ui/toast";
 import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { AgentBadge, AuthorAvatar } from "./bits";
@@ -32,6 +32,17 @@ import { useChatRouter } from "./chat-router";
 import { useChat } from "./store";
 
 export type PanelKind = "members" | "pins" | "search";
+
+/**
+ * What a list last showed, so opening it again paints at once and refreshes underneath. Keys
+ * carry an id that is unique everywhere (a room, or workspace and viewer).
+ */
+const remembered = new Map<string, unknown>();
+export const recall = <T,>(key: string): T | null => (remembered.get(key) as T | undefined) ?? null;
+export const remember = <T,>(key: string, value: T): T => {
+  remembered.set(key, value);
+  return value;
+};
 
 const TITLES: Record<PanelKind, string> = {
   members: "Members",
@@ -86,7 +97,10 @@ function MembersList({ room, onAddPeople }: { room: ChatRoomSummary; onAddPeople
   const presence = usePresence();
   const router = useChatRouter();
   const { toast } = useToast();
-  const [members, setMembers] = useState<Member[] | null>(null);
+  const key = `members:${room.id}`;
+  const [members, setMembers] = useState<Member[] | null>(() => recall<Member[]>(key));
+  const [failed, setFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
   const online = useMemo(() => new Set(presence.map((p) => p.userId)), [presence]);
 
   useEffect(() => {
@@ -94,14 +108,15 @@ function MembersList({ room, onAddPeople }: { room: ChatRoomSummary; onAddPeople
     apiGet<{ members: Member[] }>(`/api/chat/rooms/${room.id}/members`)
       .then((res) => {
         if (!live) return;
-        setMembers(res.members);
+        setFailed(false);
+        setMembers(remember(key, res.members));
         chat.learn({ people: Object.fromEntries(res.members.map((m) => [m.id, m])) });
       })
-      .catch(() => live && setMembers([]));
+      .catch(() => live && setFailed(true));
     return () => {
       live = false;
     };
-  }, [room.id, room.memberCount]);
+  }, [room.id, room.memberCount, attempt]);
 
   // Statuses change while the list is open; fetching again quietly keeps it honest.
   useEffect(() => {
@@ -109,7 +124,7 @@ function MembersList({ room, onAddPeople }: { room: ChatRoomSummary; onAddPeople
       if (document.visibilityState !== "visible") return;
       apiGet<{ members: Member[] }>(`/api/chat/rooms/${room.id}/members`)
         .then((res) => {
-          setMembers(res.members);
+          setMembers(remember(key, res.members));
           chat.learn({ people: Object.fromEntries(res.members.map((m) => [m.id, m])) });
         })
         .catch(() => undefined);
@@ -123,6 +138,9 @@ function MembersList({ room, onAddPeople }: { room: ChatRoomSummary; onAddPeople
   }, [room.id]);
 
   const openDm = async (id: string) => {
+    // A conversation you already have open is one address change away; no need to ask.
+    const known = findDm(chat.rooms, id);
+    if (known) return router.push(chat.href(known.id));
     try {
       const res = await apiPost<{ room: ChatRoomSummary }>("/api/chat/rooms", {
         kind: "dm",
@@ -138,10 +156,18 @@ function MembersList({ room, onAddPeople }: { room: ChatRoomSummary; onAddPeople
   };
 
   const remove = async (id: string) => {
+    const before = members;
+    if (before)
+      setMembers(
+        remember(
+          key,
+          before.filter((m) => m.id !== id),
+        ),
+      );
     try {
       await apiDelete(`/api/chat/rooms/${room.id}/members?userId=${id}`);
-      setMembers((prev) => prev?.filter((m) => m.id !== id) ?? prev);
     } catch (e) {
+      if (before) setMembers(remember(key, before));
       toast(e instanceof ApiError ? e.message : "Couldn’t remove them", { tone: "error" });
     }
   };
@@ -179,14 +205,17 @@ function MembersList({ room, onAddPeople }: { room: ChatRoomSummary; onAddPeople
       <PanelLabel>
         {members ? `${members.length} ${members.length === 1 ? "person" : "people"}` : "People"}
       </PanelLabel>
-      {members === null
+      {members === null && failed ? (
+        <LoadFailed what="the members" onRetry={() => setAttempt((n) => n + 1)} />
+      ) : null}
+      {members === null && !failed
         ? [0, 1, 2].map((i) => (
             <div key={i} className="easel-chat-person">
               <div className="h-6 w-6 animate-pulse rounded-full bg-[var(--bg-hover)]" />
               <div className="h-3 w-24 animate-pulse rounded bg-[var(--bg-hover)]" />
             </div>
           ))
-        : sorted.map((m, i) => {
+        : sorted.map((m) => {
             const person = chat.people[m.id] ?? m;
             const tone = presenceTone(online.has(m.id), person.status);
             return (
@@ -196,7 +225,6 @@ function MembersList({ room, onAddPeople }: { room: ChatRoomSummary; onAddPeople
                   "easel-chat-person group/person",
                   person.status && (person.status.emoji || person.status.text) && "has-status",
                 )}
-                style={{ animationDelay: `${Math.min(i, 12) * 18}ms` }}
               >
                 <ProfileTrigger person={{ ...m, ...person }} side="left" align="start">
                   <button
@@ -273,24 +301,26 @@ function PanelLabel({ children }: { children: ReactNode }) {
 function PinsList({ room, onJump }: { room: ChatRoomSummary; onJump: (id: string) => void }) {
   const chat = useChat();
   const { user } = useWorkspace();
-  const [page, setPage] = useState<ChatMessagesPage | null>(null);
+  const key = `pins:${room.id}`;
+  const [page, setPage] = useState<ChatMessagesPage | null>(() => recall<ChatMessagesPage>(key));
+  const [failed, setFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
   useEffect(() => {
     let live = true;
+    setFailed(false);
     apiGet<ChatMessagesPage>(`/api/chat/rooms/${room.id}/pins`)
       .then((res) => {
         if (!live) return;
         chat.learn(res);
-        setPage(res);
+        setPage(remember(key, res));
       })
-      .catch(
-        () =>
-          live &&
-          setPage({ messages: [], people: {}, agents: {}, hasNewer: false, hasOlder: false }),
-      );
+      .catch(() => live && setFailed(true));
     return () => {
       live = false;
     };
-  }, [room.id]);
+  }, [room.id, attempt]);
+  if (!page && failed)
+    return <LoadFailed what="pinned messages" onRetry={() => setAttempt((n) => n + 1)} />;
   if (!page) return <ListSkeleton />;
   if (!page.messages.length)
     return (
@@ -300,10 +330,9 @@ function PinsList({ room, onJump }: { room: ChatRoomSummary; onJump: (id: string
     );
   return (
     <div className="flex flex-col gap-1 p-2">
-      {page.messages.map((m, i) => (
+      {page.messages.map((m) => (
         <MessageCard
           key={m.id}
-          index={i}
           authorId={m.authorId}
           agentId={m.agentId}
           at={m.createdAt}
@@ -329,7 +358,6 @@ export function MessageCard({
   onClick,
   children,
   context,
-  index = 0,
 }: {
   authorId: string;
   agentId: string | null;
@@ -338,18 +366,12 @@ export function MessageCard({
   onClick: () => void;
   children: ReactNode;
   context?: ReactNode;
-  index?: number;
 }) {
   const chat = useChat();
   const person = chat.people[authorId];
   const agent = agentId ? chat.agents[agentId] : null;
   return (
-    <button
-      type="button"
-      onClick={onClick}
-      className="easel-chat-card"
-      style={{ animationDelay: `${Math.min(index, 10) * 24}ms` }}
-    >
+    <button type="button" onClick={onClick} className="easel-chat-card">
       <AuthorAvatar person={person} agent={agent} size={24} />
       <span className="min-w-0 flex-1">
         <span className="flex items-baseline gap-1.5">
@@ -385,13 +407,17 @@ export function SearchBox({
   const [q, setQ] = useState("");
   const [results, setResults] = useState<ChatSearchHit[] | null>(null);
   const [busy, setBusy] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const router = useChatRouter();
   const seq = useRef(0);
   const everywhere = `${chat.href()}/search?${new URLSearchParams({ q: q.trim() })}`;
 
   useEffect(() => {
     const query = q.trim();
     if (!query) {
+      seq.current++;
       setResults(null);
+      setBusy(false);
       return;
     }
     const mine = ++seq.current;
@@ -403,13 +429,25 @@ export function SearchBox({
         .then((res) => {
           if (mine !== seq.current) return;
           chat.learn(res);
+          setFailed(false);
           setResults(res.hits);
         })
-        .catch(() => mine === seq.current && setResults([]))
+        .catch(() => {
+          if (mine !== seq.current) return;
+          setFailed(true);
+          setResults([]);
+        })
         .finally(() => mine === seq.current && setBusy(false));
-    }, 220);
+    }, 120);
     return () => clearTimeout(timer);
   }, [q, roomId]);
+
+  // Kept as a real link (open in a new tab works); a plain click stays in the app.
+  const goEverywhere = (e: React.MouseEvent) => {
+    if (e.button || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+    e.preventDefault();
+    router.push(everywhere);
+  };
 
   return (
     <div className="flex flex-col">
@@ -437,11 +475,18 @@ export function SearchBox({
         busy ? (
           <ListSkeleton />
         ) : (
-          <Empty icon={<Search size={20} />} title="No messages found">
-            Try fewer or different words.
-            {roomId ? (
+          <Empty
+            icon={<Search size={20} />}
+            title={failed ? "Search didn’t work" : "No messages found"}
+          >
+            {failed ? "Check your connection and type again." : "Try fewer or different words."}
+            {roomId && !failed ? (
               <span className="mt-2 block">
-                <a href={everywhere} className="text-[var(--accent-text)] hover:underline">
+                <a
+                  href={everywhere}
+                  onClick={goEverywhere}
+                  className="text-[var(--accent-text)] hover:underline"
+                >
                   Search all channels for “{q.trim()}”
                 </a>
               </span>
@@ -450,10 +495,9 @@ export function SearchBox({
         )
       ) : (
         <div className="flex flex-col gap-1 px-2 pb-2">
-          {results.map((hit, i) => (
+          {results.map((hit) => (
             <MessageCard
               key={hit.message.id}
-              index={i}
               authorId={hit.message.authorId}
               agentId={hit.message.agentId}
               at={hit.message.createdAt}
@@ -474,9 +518,8 @@ export function SearchBox({
             </MessageCard>
           ))}
           <a
-            href={
-              roomId ? everywhere : `${chat.href()}/search?${new URLSearchParams({ q: q.trim() })}`
-            }
+            href={everywhere}
+            onClick={goEverywhere}
             className="easel-hover mt-1 flex h-8 items-center justify-center gap-1.5 rounded-[6px] text-[13px] text-[var(--text-secondary)] hover:bg-[var(--bg-hover)]"
           >
             <Search size={13} />
@@ -538,6 +581,18 @@ export function ListSkeleton() {
           </div>
         </div>
       ))}
+    </div>
+  );
+}
+
+/** A list that couldn't be fetched says so, rather than passing for an empty one. */
+export function LoadFailed({ what, onRetry }: { what: string; onRetry: () => void }) {
+  return (
+    <div className="flex flex-col items-center gap-2 px-4 py-6 text-center text-[13px] text-[var(--text-secondary)]">
+      Couldn’t load {what}.
+      <Button variant="outline" size="sm" onClick={onRetry}>
+        Try again
+      </Button>
     </div>
   );
 }

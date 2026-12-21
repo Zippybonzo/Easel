@@ -64,7 +64,7 @@ export default async function PlansPage({
           />
         </Section>
       ) : (
-        <Section title="Plans">
+        <Section title="Limits and features">
           <SectionNote>
             Changing a plan's limits changes every workspace on it, except those with custom limits.
           </SectionNote>

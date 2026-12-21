@@ -431,6 +431,19 @@ export function TableView({ store, hang }: { store: DatabaseStore; hang?: boolea
     };
   }, [selecting, stickyTop]);
 
+  // The frozen columns cast a line only once something has scrolled under them; at rest it
+  // would sit on the cell border and read as a thicker rule.
+  const ready = !!database && !!view;
+  useEffect(() => {
+    const scroller = scrollerRef.current;
+    const root = rootRef.current;
+    if (!ready || !scroller || !root) return;
+    const update = () => root.toggleAttribute("data-scrolled-x", scroller.scrollLeft > 0);
+    update();
+    scroller.addEventListener("scroll", update, { passive: true });
+    return () => scroller.removeEventListener("scroll", update);
+  }, [ready]);
+
   const measureObserver = useRef<ResizeObserver | null>(null);
   const measureNodes = useRef(new Map<string, HTMLElement>());
   const measurePending = useRef(new Map<string, number>());
@@ -1826,7 +1839,7 @@ export function TableView({ store, hang }: { store: DatabaseStore; hang?: boolea
           resolved && !dropping && "outline-none",
           dropping && "rounded-[4px] outline outline-2 outline-offset-2 outline-[var(--accent)]",
           hang &&
-            "lg:ml-[calc(min(64px,var(--editor-gutter))*-1)] lg:w-[calc(100%_+_min(64px,var(--editor-gutter)))]",
+            "md:ml-[calc(min(64px,var(--editor-gutter))*-1)] md:w-[calc(100%_+_min(64px,var(--editor-gutter)))]",
         )}
         role="grid"
         aria-label={database.title || "Untitled"}
@@ -1892,7 +1905,7 @@ export function TableView({ store, hang }: { store: DatabaseStore; hang?: boolea
               onClear={() => setSelected(new Set())}
               onSelectAll={() => setSelected(new Set(allIds))}
               className={cn(
-                "absolute left-0 z-30 max-w-[calc(100%-8px)] lg:group-data-[hang]/table:left-[64px] lg:group-data-[hang]/table:max-w-[calc(100%-72px)]",
+                "absolute left-0 z-30 max-w-[calc(100%-8px)] md:group-data-[hang]/table:left-[64px] md:group-data-[hang]/table:max-w-[calc(100%-72px)]",
                 stuck ? "top-px" : "bottom-full mb-1",
               )}
             />
@@ -1958,7 +1971,7 @@ function GroupHeader({
         style={gutterStyle}
         data-gutter
       >
-        <span className="flex h-[36px] items-center lg:group-data-[hang]/table:mb-px">
+        <span className="flex h-[36px] items-center md:group-data-[hang]/table:mb-px">
           <button
             type="button"
             className="easel-hover easel-press flex h-6 w-6 items-center justify-center rounded-[6px] text-[var(--text-tertiary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-secondary)] active:bg-[var(--bg-active)]"

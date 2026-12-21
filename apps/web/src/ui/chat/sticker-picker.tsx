@@ -4,9 +4,20 @@ import { stickerToken } from "@/lib/chat/format";
 import { apiGet } from "@/lib/fetcher";
 import type { Sticker } from "@/lib/stickers";
 import { fileSrc } from "@/lib/upload";
+import { useWorkspace } from "@/ui/app/providers";
 import { Search, Sticker as StickerIcon } from "@/ui/icons";
 import { Popover, PopoverContent, PopoverTrigger } from "@/ui/popover";
+import { Tooltip } from "@/ui/tooltip";
 import { useEffect, useState } from "react";
+
+/** The last list seen per workspace: the picker opens with it while it checks for new ones. */
+const seen = new Map<string, Sticker[]>();
+
+const fetchStickers = (workspaceId: string) =>
+  apiGet<{ stickers: Sticker[] }>("/api/workspace/stickers").then((r) => {
+    seen.set(workspaceId, r.stickers);
+    return r.stickers;
+  });
 
 /**
  * The composer's sticker picker. Stickers are the workspace's own pictures (Settings → Stickers);
@@ -20,8 +31,13 @@ export function StickerPicker({
   /** Called with the message body to send: a sticker token. */
   onPick: (token: string) => void;
 }) {
+  const workspaceId = useWorkspace().workspace.id;
   const [open, setOpen] = useState(false);
-  const [stickers, setStickers] = useState<Sticker[] | null>(null);
+  const [stickers, setStickers] = useState<Sticker[] | null>(() => seen.get(workspaceId) ?? null);
+  // Fetched as the pointer reaches the button, so the list is usually there on the click.
+  const prefetch = () => {
+    if (!seen.has(workspaceId)) void fetchStickers(workspaceId).then(setStickers, () => {});
+  };
   const [failed, setFailed] = useState(false);
   const [query, setQuery] = useState("");
 
@@ -29,11 +45,13 @@ export function StickerPicker({
     if (!open) return;
     setQuery("");
     let stale = false;
+    const known = seen.get(workspaceId);
+    if (known) setStickers(known);
     const load = () =>
-      apiGet<{ stickers: Sticker[] }>("/api/workspace/stickers")
-        .then((r) => {
+      fetchStickers(workspaceId)
+        .then((list) => {
           if (stale) return;
-          setStickers(r.stickers);
+          setStickers(list);
           setFailed(false);
         })
         .catch(() => {
@@ -45,24 +63,27 @@ export function StickerPicker({
       stale = true;
       window.removeEventListener("easel:stickers-changed", load);
     };
-  }, [open]);
+  }, [open, workspaceId]);
 
   const q = query.trim().toLowerCase();
   const shown = (stickers ?? []).filter((s) => !q || s.name.toLowerCase().includes(q));
 
   return (
     <Popover open={open} onOpenChange={setOpen}>
-      <PopoverTrigger asChild>
-        <button
-          type="button"
-          disabled={disabled}
-          className="easel-chat-composer-btn"
-          aria-label="Send a sticker"
-          title="Stickers"
-        >
-          <StickerIcon size={18} />
-        </button>
-      </PopoverTrigger>
+      <Tooltip label="Stickers">
+        <PopoverTrigger asChild>
+          <button
+            type="button"
+            disabled={disabled}
+            className="easel-chat-composer-btn"
+            aria-label="Send a sticker"
+            onPointerEnter={prefetch}
+            onFocus={prefetch}
+          >
+            <StickerIcon size={18} />
+          </button>
+        </PopoverTrigger>
+      </Tooltip>
       <PopoverContent
         align="end"
         side="top"
@@ -116,9 +137,11 @@ export function StickerPicker({
               </div>
             ) : (
               <div className="easel-chat-gif-empty">
-                {failed ? (
+                {failed && stickers === null ? (
                   <p>Couldn’t load stickers</p>
-                ) : stickers === null ? null : q ? (
+                ) : stickers === null ? (
+                  <p>Loading stickers…</p>
+                ) : q ? (
                   <p>No stickers for “{query.trim()}”</p>
                 ) : (
                   <>
