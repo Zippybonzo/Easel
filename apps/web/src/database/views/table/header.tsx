@@ -164,7 +164,7 @@ export const TableHeader = forwardRef<
             className={cn(
               gutterClass,
               // In the margin, the gutter covers the header's top rule as it does every bottom one.
-              "group/all flex items-center justify-end pr-1 lg:group-data-[hang]/table:mt-[-1px]",
+              "group/all flex items-center justify-end pr-1 md:group-data-[hang]/table:mt-[-1px]",
             )}
             style={gutterStyle}
             data-gutter
@@ -304,7 +304,7 @@ function ColumnHeader({
             "group/col relative flex shrink-0 items-center px-1",
             lines && "border-r border-[var(--border)]",
             left !== undefined && "z-[5] bg-[var(--bg-primary)]",
-            lastFrozen && "shadow-[1px_0_0_var(--border-strong)]",
+            lastFrozen && "group-data-[scrolled-x]/table:shadow-[1px_0_0_var(--border-strong)]",
             dragOffset !== null &&
               "z-30 bg-[var(--bg-primary)] opacity-90 shadow-[0_4px_12px_rgba(0,0,0,0.15)]",
           )}
