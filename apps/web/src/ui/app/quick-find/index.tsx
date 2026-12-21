@@ -1090,29 +1090,34 @@ export function QuickFind({
                   ) : null}
                 </span>
                 <div className="hidden shrink-0 items-center gap-0.5 sm:flex">
-                  <button
-                    type="button"
-                    className={toolButton}
-                    disabled={!historyBack}
-                    onMouseDown={(e) => e.preventDefault()}
-                    onClick={() => stepHistory(1)}
-                    aria-label="Previous search"
-                    title="Previous search"
-                  >
-                    <ArrowLeft size={17} />
-                  </button>
-                  <button
-                    type="button"
-                    className={toolButton}
-                    disabled={!historyForward}
-                    onMouseDown={(e) => e.preventDefault()}
-                    onClick={() => stepHistory(-1)}
-                    aria-label="Next search"
-                    title="Next search"
-                  >
-                    <ArrowRight size={17} />
-                  </button>
-                  <span className="mx-1.5 h-5 w-px bg-[var(--border)]" aria-hidden />
+                  {/* Only once there's a recent search to step to: two dead arrows are noise. */}
+                  {historyBack || historyForward ? (
+                    <>
+                      <button
+                        type="button"
+                        className={toolButton}
+                        disabled={!historyBack}
+                        onMouseDown={(e) => e.preventDefault()}
+                        onClick={() => stepHistory(1)}
+                        aria-label="Previous search"
+                        title="Previous search"
+                      >
+                        <ArrowLeft size={17} />
+                      </button>
+                      <button
+                        type="button"
+                        className={toolButton}
+                        disabled={!historyForward}
+                        onMouseDown={(e) => e.preventDefault()}
+                        onClick={() => stepHistory(-1)}
+                        aria-label="Next search"
+                        title="Next search"
+                      >
+                        <ArrowRight size={17} />
+                      </button>
+                      <span className="mx-1.5 h-5 w-px bg-[var(--border)]" aria-hidden />
+                    </>
+                  ) : null}
                   <button
                     type="button"
                     className={cn(
@@ -1343,10 +1348,6 @@ export function QuickFind({
                     <>
                       {filterCount && !input ? <Hint keys={["⌫"]}>Remove filter</Hint> : null}
                       <Hint keys={["Tab"]}>Type</Hint>
-                      <span className="hidden lg:flex">
-                        <Hint keys={[alt(), "F"]}>Filters</Hint>
-                      </span>
-                      {!input ? <Hint keys={[">"]}>Commands</Hint> : null}
                     </>
                   ) : null}
                   <Hint keys={["esc"]}>Close</Hint>

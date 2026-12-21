@@ -611,7 +611,8 @@
 }
 .quick-find-pop {
   transform-origin: 50% 0;
-  animation: quick-find-in var(--dur-modal) var(--ease-out) both;
+  /* Quicker than other dialogs: it's opened all day, usually with typing right behind. */
+  animation: quick-find-in var(--dur-pop-in) var(--ease-out) both;
 }
 .quick-find-pop[data-state="closed"] {
   animation: quick-find-out var(--dur-modal-out) var(--ease-exit) both;
@@ -641,6 +642,15 @@
  */
 .easel-tooltip {
   transform-origin: var(--radix-popper-transform-origin, center);
+}
+/*
+ * A finger has no hover: on touch a tooltip only ever appears because focus landed on a button
+ * (a drawer opening, say) and then sits over what's underneath.
+ */
+@media (hover: none) {
+  .easel-tooltip {
+    display: none;
+  }
 }
 .easel-tooltip[data-side="top"] {
   --easel-slide-y: 2px;
@@ -949,6 +959,19 @@ body:has(.easel-tooltip[data-state="instant-open"]) .easel-tooltip[data-state="c
 }
 .easel-press:not(:disabled):active {
   transform: scale(0.96);
+}
+
+/*
+ * Pointing at something lights it at once; only letting go eases. Fading in over even 90ms
+ * reads as the app lagging behind the pointer. The press dip keeps its own timing.
+ */
+@media (hover: hover) {
+  .easel-hover:hover {
+    transition-duration: 0s;
+  }
+  .easel-press:hover {
+    transition-duration: 0s, 0s, 0s, var(--dur-press);
+  }
 }
 
 /* Disclosure chevrons turn a quarter; the sidebar tree and sections animate height with collapseClass(). */

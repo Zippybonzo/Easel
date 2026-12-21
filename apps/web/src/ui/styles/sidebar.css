@@ -16,6 +16,12 @@
   transition: background-color var(--dur-hover) var(--ease-out), color var(--dur-hover)
     var(--ease-out), opacity var(--dur-fade) var(--ease-out);
 }
+/* Lit the moment it's pointed at, like every other row (globals.css, .easel-hover). */
+@media (hover: hover) {
+  .easel-sidebar .easel-sidebar-row:hover {
+    transition-duration: 0s, 0s, var(--dur-fade);
+  }
+}
 /* A row darkens while pressed, as Notion's do; not when the press is on one of its own buttons. */
 .easel-sidebar .easel-sidebar-row:active:not(:has(button:active)) {
   background-color: var(--sidebar-active);

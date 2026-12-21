@@ -30,9 +30,10 @@ describe("normalizeSidebarPrefs", () => {
     }
   });
 
-  it("hides settings by default and shows everything else", () => {
+  it("hides settings and the Home row by default and shows everything else", () => {
     const items = defaultSidebarPrefs().presets[0]!.items;
     expect(items.filter((i) => !i.visible).map((i) => i.id)).toEqual([
+      "home",
       "new-page",
       "new-chat",
       "new-database",
@@ -202,15 +203,7 @@ describe("layouts", () => {
 
   it("starts with shortcuts, then sections, then the quieter rows, and no Bases", () => {
     const shown = ids(defaultSidebarPrefs().presets[0]!.items);
-    expect(shown.slice(0, 7)).toEqual([
-      "search",
-      "home",
-      "chat",
-      "calendar",
-      "mail",
-      "messages",
-      "inbox",
-    ]);
+    expect(shown.slice(0, 6)).toEqual(["search", "chat", "calendar", "mail", "messages", "inbox"]);
     expect(shown.slice(-3)).toEqual(["updates", "templates", "trash"]);
     expect(shown).not.toContain("new-page");
     expect(Object.keys(SIDEBAR_ITEMS)).not.toContain("bases");
@@ -244,13 +237,21 @@ describe("layouts", () => {
     expect(all.indexOf("private")).toBeLessThan(all.indexOf("updates"));
     expect(all.indexOf("updates")).toBeLessThan(all.indexOf("trash"));
     expect(old.presets[0]!.items.find((i) => i.id === "calendar")!.visible).toBe(false);
-    expect(old.layout).toBe(4);
+    expect(old.presets[0]!.items.find((i) => i.id === "home")!.visible).toBe(false);
+    expect(old.layout).toBe(5);
     // A current save keeps its order as it is.
     const mine = normalizeSidebarPrefs({
       ...old,
       presets: [{ ...old.presets[0]!, items: [{ id: "trash" }, ...old.presets[0]!.items] }],
     });
     expect(mine.presets[0]!.items[0]!.id).toBe("trash");
+  });
+
+  it("keeps a Home row someone added back after it was put away", () => {
+    const base = defaultSidebarPrefs();
+    const items = addItem(base.presets[0]!.items, "home");
+    const saved = normalizeSidebarPrefs({ ...base, presets: [{ ...base.presets[0]!, items }] });
+    expect(ids(saved.presets[0]!.items)).toContain("home");
   });
 
   it("adds a shortcut after the other shortcuts and a section after the other sections", () => {
