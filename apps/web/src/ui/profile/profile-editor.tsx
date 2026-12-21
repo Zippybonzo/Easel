@@ -405,6 +405,7 @@ export function ProfileSettings() {
                 : "pointer-events-none translate-y-2 opacity-0",
             )}
             aria-hidden={!dirty}
+            inert={!dirty}
           >
             <span className="mr-auto text-[13px] text-[var(--text-secondary)]">
               Unsaved changes
@@ -474,6 +475,7 @@ function ColourField({
           onChange={(e) => onChange(normaliseHex(e.target.value))}
         />
         <input
+          data-bare
           type="text"
           value={text}
           disabled={disabled}

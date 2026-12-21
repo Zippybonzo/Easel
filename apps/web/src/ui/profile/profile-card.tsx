@@ -5,13 +5,14 @@ import { cn } from "@/lib/cn";
 import { apiGet, apiPost } from "@/lib/fetcher";
 import { workspacePath } from "@/lib/paths";
 import { type PersonStatus, type ProfileCard, accentGradient, untilLabel } from "@/lib/profile";
+import { useIsMobile } from "@/lib/use-media-query";
 import { usePresence, useWorkspace } from "@/ui/app/providers";
 import { Avatar } from "@/ui/avatar";
 import { Button } from "@/ui/button";
+import { useChatRouter } from "@/ui/chat/chat-router";
 import { useOptionalChat } from "@/ui/chat/store";
 import { CalendarDays, ImagePlus, MessageSquare, Pencil, SmilePlus, Trash2 } from "@/ui/icons";
 import { Popover, PopoverContent, PopoverTrigger } from "@/ui/popover";
-import { useRouter } from "next/navigation";
 import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { PRESENCE_LABEL, StatusLine, presenceTone, useLiveStatus } from "./bits";
 import { openStatusDialog } from "./status-dialog-host";
@@ -291,6 +292,10 @@ export function ProfileCardView({
   );
 }
 
+/** The direct message you already have open with someone, if the sidebar is showing one. */
+export const findDm = (rooms: ChatRoomSummary[] | null | undefined, userId: string) =>
+  rooms?.find((r) => r.kind === "dm" && !r.hidden && r.members[0]?.id === userId);
+
 const cache = new Map<string, { at: number; card: ProfileCard }>();
 const TTL_MS = 30_000;
 
@@ -346,7 +351,9 @@ export function ProfileTrigger({
   const { user, workspace } = useWorkspace();
   const presence = usePresence();
   const chat = useOptionalChat();
-  const router = useRouter();
+  const router = useChatRouter();
+  // A phone has no room beside a name for a 300px card; it goes under it instead.
+  const mobile = useIsMobile();
   const { card, failed } = useProfileCard(person.id, open);
   const online = useMemo(() => presence.some((p) => p.userId === person.id), [presence, person.id]);
   const self = person.id === user.id;
@@ -357,6 +364,11 @@ export function ProfileTrigger({
 
   const message = async () => {
     if (!chat) return;
+    const known = findDm(chat.rooms, person.id);
+    if (known) {
+      setOpen(false);
+      return router.push(chat.href(known.id));
+    }
     try {
       const res = await apiPost<{ room: ChatRoomSummary }>("/api/chat/rooms", {
         kind: "dm",
@@ -374,7 +386,7 @@ export function ProfileTrigger({
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild={asChild}>{children}</PopoverTrigger>
       <PopoverContent
-        side={side}
+        side={mobile ? "bottom" : side}
         align={align}
         sideOffset={8}
         className="easel-pc-pop w-[300px] border border-[var(--border)] p-0"

@@ -87,6 +87,29 @@ function merge(list: Row[], incoming: ChatMessage[], fresh = false): Row[] {
   });
 }
 
+/** A message's reactions with mine added or taken off. */
+function withReaction(
+  reactions: ChatMessage["reactions"],
+  emoji: string,
+  me: string,
+  on: boolean,
+): ChatMessage["reactions"] {
+  const existing = reactions.find((x) => x.emoji === emoji);
+  if (!!existing?.users.includes(me) === on) return reactions;
+  if (!existing) return [...reactions, { emoji, count: 1, users: [me] }];
+  return reactions
+    .map((x) =>
+      x.emoji === emoji
+        ? {
+            ...x,
+            count: x.count + (on ? 1 : -1),
+            users: on ? [...x.users, me] : x.users.filter((u) => u !== me),
+          }
+        : x,
+    )
+    .filter((x) => x.count > 0);
+}
+
 export function RoomView({ roomId, focusId }: { roomId: string; focusId?: string | null }) {
   const chat = useChat();
   const { user } = useWorkspace();
@@ -270,21 +293,27 @@ export function RoomView({ roomId, focusId }: { roomId: string; focusId?: string
   }, [lastId, loaded, scrollToBottom]);
 
   // Things that finish loading below the last message (a chess board, a picture) make the list
-  // taller after it was scrolled; if you were at the bottom, stay there.
+  // taller after it was scrolled, and a growing composer (more lines, a reply bar, pictures)
+  // makes the view shorter; if you were at the bottom, stay there.
   const contentRef = useRef<HTMLDivElement | null>(null);
   useEffect(() => {
     const content = contentRef.current;
     if (!loaded || !content || typeof ResizeObserver === "undefined") return;
+    const view = scrollRef.current;
     let height = content.offsetHeight;
+    let room = view?.clientHeight ?? 0;
     const observer = new ResizeObserver(() => {
       const next = content.offsetHeight;
-      const grew = next > height;
+      const visible = view?.clientHeight ?? 0;
+      const hidden = next > height || visible < room;
       height = next;
-      if (grew && atBottomRef.current && !firstScroll.current && !hasNewerRef.current) {
+      room = visible;
+      if (hidden && atBottomRef.current && !firstScroll.current && !hasNewerRef.current) {
         scrollToBottom(false);
       }
     });
     observer.observe(content);
+    if (view) observer.observe(view);
     return () => observer.disconnect();
   }, [loaded, scrollToBottom]);
 
@@ -353,7 +382,7 @@ export function RoomView({ roomId, focusId }: { roomId: string; focusId?: string
       setHasOlder(page.hasOlder);
       setHasNewer(false);
       requestAnimationFrame(() => scrollToBottom());
-    } else scrollToBottom(true);
+    } else scrollToBottom();
     setNewBelow(0);
   }, [roomId, hasNewer, chat.learn, scrollToBottom]);
 
@@ -743,7 +772,8 @@ export function RoomView({ roomId, focusId }: { roomId: string; focusId?: string
         pinnedAt: null,
         reactions: [],
         pending: true,
-        fresh: true,
+        // Your own words appear at once, without the rise that marks arrivals.
+        fresh: false,
       };
       setRows((prev) => [...prev.filter((r) => r.id !== id), optimistic]);
       // Viewing an old window drops live messages, so a new one would land under a gap: go to the
@@ -752,7 +782,7 @@ export function RoomView({ roomId, focusId }: { roomId: string; focusId?: string
       if (!retryId && hasNewerRef.current) void jumpToPresent().catch(() => {});
       setReplyTo(null);
       setAtBottom(true);
-      requestAnimationFrame(() => scrollToBottom(true));
+      requestAnimationFrame(() => scrollToBottom());
       try {
         const res = await apiPost<{
           message: ChatMessage;
@@ -773,7 +803,6 @@ export function RoomView({ roomId, focusId }: { roomId: string; focusId?: string
           merge(
             prev.filter((r) => r.id !== id),
             [res.message],
-            true,
           ),
         );
         const current = chat.room(roomId);
@@ -820,16 +849,61 @@ export function RoomView({ roomId, focusId }: { roomId: string; focusId?: string
     ],
   );
 
+  const reactTurns = useRef(new Map<string, number>());
+
+  const remove = useCallback(
+    async (m: ChatMessage) => {
+      if (
+        !(await confirm({
+          title: "Delete this message?",
+          description: "It’s gone for everyone in the conversation.",
+        }))
+      )
+        return;
+      const before = rowsRef.current.find((r) => r.id === m.id);
+      setRows((prev) =>
+        prev.map((r) =>
+          r.id === m.id ? { ...r, deleted: true, body: "", reactions: [], pinnedAt: null } : r,
+        ),
+      );
+      apiDelete(`/api/chat/rooms/${roomId}/messages/${m.id}`).catch((e) => {
+        if (before)
+          setRows((prev) =>
+            prev.map((r) =>
+              r.id === m.id
+                ? {
+                    ...r,
+                    deleted: before.deleted,
+                    body: before.body,
+                    reactions: before.reactions,
+                    pinnedAt: before.pinnedAt,
+                  }
+                : r,
+            ),
+          );
+        toast(e instanceof ApiError ? e.message : "Couldn’t delete that", { tone: "error" });
+      });
+    },
+    [roomId, confirm, toast],
+  );
+
   const actions = useMemo<MessageActions>(
     () => ({
       reply: (m) => {
         setReplyTo(m);
         setReplyPing(true);
         setEditing(null);
+        composerRef.current?.focus();
       },
-      edit: (m) => setEditing(m?.id ?? null),
+      edit: (m) => {
+        setEditing(m?.id ?? null);
+        if (!m) requestAnimationFrame(() => composerRef.current?.focus());
+      },
       save: (m, body) => {
         setEditing(null);
+        // Saved empty: that's deleting it, which asks first (and the question takes the focus).
+        if (!body.trim()) return void remove(m);
+        requestAnimationFrame(() => composerRef.current?.focus());
         if (body === m.body) return;
         const before = m.body;
         setRows((prev) =>
@@ -843,43 +917,32 @@ export function RoomView({ roomId, focusId }: { roomId: string; focusId?: string
             setRows((prev) => prev.map((r) => (r.id === m.id ? { ...r, body: before } : r)));
             toast(e instanceof ApiError ? e.message : "Couldn’t save that", { tone: "error" });
           });
-        composerRef.current?.focus();
       },
       react: (m, emoji, on) => {
-        const before = rowsRef.current.find((r) => r.id === m.id)?.reactions ?? m.reactions;
         setRows((prev) =>
-          prev.map((r) => {
-            if (r.id !== m.id) return r;
-            const existing = r.reactions.find((x) => x.emoji === emoji);
-            let reactions = r.reactions;
-            if (on && !existing?.users.includes(me))
-              reactions = existing
-                ? r.reactions.map((x) =>
-                    x.emoji === emoji ? { ...x, count: x.count + 1, users: [...x.users, me] } : x,
-                  )
-                : [...r.reactions, { emoji, count: 1, users: [me] }];
-            if (!on && existing?.users.includes(me))
-              reactions = r.reactions
-                .map((x) =>
-                  x.emoji === emoji
-                    ? { ...x, count: x.count - 1, users: x.users.filter((u) => u !== me) }
-                    : x,
-                )
-                .filter((x) => x.count > 0);
-            return { ...r, reactions };
-          }),
+          prev.map((r) =>
+            r.id === m.id ? { ...r, reactions: withReaction(r.reactions, emoji, me, on) } : r,
+          ),
         );
+        // Quick clicks overlap: only the newest answer may redraw, or an older one flickers back.
+        const turn = (reactTurns.current.get(m.id) ?? 0) + 1;
+        reactTurns.current.set(m.id, turn);
         apiPost<{ reactions: ChatMessage["reactions"] }>(
           `/api/chat/rooms/${roomId}/messages/${m.id}/reactions`,
           { emoji, on },
         )
-          .then((res) =>
+          .then((res) => {
+            if (reactTurns.current.get(m.id) !== turn) return;
             setRows((prev) =>
               prev.map((r) => (r.id === m.id ? { ...r, reactions: res.reactions } : r)),
-            ),
-          )
+            );
+          })
           .catch((e) => {
-            setRows((prev) => prev.map((r) => (r.id === m.id ? { ...r, reactions: before } : r)));
+            setRows((prev) =>
+              prev.map((r) =>
+                r.id === m.id ? { ...r, reactions: withReaction(r.reactions, emoji, me, !on) } : r,
+              ),
+            );
             toast(e instanceof ApiError ? e.message : "Couldn’t react", { tone: "error" });
           });
       },
@@ -895,35 +958,8 @@ export function RoomView({ roomId, focusId }: { roomId: string; focusId?: string
           toast(e instanceof ApiError ? e.message : "Couldn’t pin that", { tone: "error" });
         });
       },
-      remove: async (m) => {
-        if (
-          !(await confirm({
-            title: "Delete this message?",
-            description: "It’s gone for everyone in the conversation.",
-          }))
-        )
-          return;
-        const before = rowsRef.current.find((r) => r.id === m.id);
-        setRows((prev) =>
-          prev.map((r) => (r.id === m.id ? { ...r, deleted: true, body: "", reactions: [] } : r)),
-        );
-        apiDelete(`/api/chat/rooms/${roomId}/messages/${m.id}`).catch((e) => {
-          if (before)
-            setRows((prev) =>
-              prev.map((r) =>
-                r.id === m.id
-                  ? {
-                      ...r,
-                      deleted: before.deleted,
-                      body: before.body,
-                      reactions: before.reactions,
-                    }
-                  : r,
-              ),
-            );
-          toast(e instanceof ApiError ? e.message : "Couldn’t delete that", { tone: "error" });
-        });
-      },
+      remove,
+      discard: (m) => setRows((prev) => prev.filter((r) => r.id !== m.id)),
       markUnread: (m) => {
         const seq = m.seq;
         const current = chat.room(roomId);
@@ -963,7 +999,7 @@ export function RoomView({ roomId, focusId }: { roomId: string; focusId?: string
         composerRef.current?.insert(`${quoted}\n`);
       },
     }),
-    [roomId, me, chat, toast, confirm, router, lastSeq],
+    [roomId, me, chat, toast, remove, router, lastSeq],
   );
 
   useEffect(() => {
@@ -1003,7 +1039,9 @@ export function RoomView({ roomId, focusId }: { roomId: string; focusId?: string
     return () => clearTimeout(timer);
   }, [canWrite]);
 
+  const [joining, setJoining] = useState(false);
   const join = async () => {
+    setJoining(true);
     try {
       const res = await apiPost<{ room: ChatRoomSummary }>(`/api/chat/rooms/${roomId}/join`);
       setRoom(res.room);
@@ -1012,6 +1050,8 @@ export function RoomView({ roomId, focusId }: { roomId: string; focusId?: string
       composerRef.current?.focus();
     } catch (e) {
       toast(e instanceof ApiError ? e.message : "Couldn’t join", { tone: "error" });
+    } finally {
+      setJoining(false);
     }
   };
 
@@ -1175,7 +1215,7 @@ export function RoomView({ roomId, focusId }: { roomId: string; focusId?: string
                   <ProfileTrigger person={dmPartner} side="bottom">
                     <button
                       type="button"
-                      className="easel-hover flex min-w-0 items-center gap-2 rounded-[6px] px-1.5 py-1 hover:bg-[var(--bg-hover)]"
+                      className="easel-hover flex min-w-0 max-w-[55%] shrink-0 items-center gap-2 rounded-[6px] px-1.5 py-1 hover:bg-[var(--bg-hover)]"
                     >
                       <RoomIcon room={room} size={18} className="text-[var(--text-secondary)]" />
                       <span className="truncate text-[15px] font-semibold">{label}</span>
@@ -1185,7 +1225,7 @@ export function RoomView({ roomId, focusId }: { roomId: string; focusId?: string
                   <button
                     type="button"
                     onClick={() => room.kind !== "dm" && setDialog("settings")}
-                    className="easel-hover flex min-w-0 items-center gap-2 rounded-[6px] px-1.5 py-1 hover:bg-[var(--bg-hover)]"
+                    className="easel-hover flex min-w-0 max-w-[55%] shrink-0 items-center gap-2 rounded-[6px] px-1.5 py-1 hover:bg-[var(--bg-hover)]"
                   >
                     <RoomIcon room={room} size={18} className="text-[var(--text-secondary)]" />
                     <span className="truncate text-[15px] font-semibold">{label}</span>
@@ -1412,7 +1452,11 @@ export function RoomView({ roomId, focusId }: { roomId: string; focusId?: string
             {!atBottom || hasNewer ? (
               <button
                 type="button"
-                onClick={() => void jumpToPresent()}
+                onClick={() =>
+                  void jumpToPresent().catch(() =>
+                    toast("Couldn’t load the newest messages", { tone: "error" }),
+                  )
+                }
                 className="easel-chat-jump"
               >
                 <ArrowDown size={14} />
@@ -1431,7 +1475,7 @@ export function RoomView({ roomId, focusId }: { roomId: string; focusId?: string
                   You’re looking at <strong className="text-[var(--text-primary)]">#{label}</strong>
                   {room?.topic ? ` · ${room.topic}` : ""}
                 </span>
-                <Button variant="primary" size="sm" onClick={() => void join()}>
+                <Button variant="primary" size="sm" loading={joining} onClick={() => void join()}>
                   Join channel
                 </Button>
               </div>
@@ -1488,7 +1532,10 @@ export function RoomView({ roomId, focusId }: { roomId: string; focusId?: string
                   canBroadcast={canBroadcast}
                 />
               </>
-            ) : null}
+            ) : (
+              // Holds the composer's place while the room loads, so nothing jumps.
+              <div className="h-[46px] rounded-[10px] shadow-[inset_0_0_0_1px_var(--border)]" />
+            )}
             <div className="easel-chat-status" aria-live="polite">
               {typingNames.length ? (
                 <>

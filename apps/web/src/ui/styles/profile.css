@@ -402,6 +402,9 @@
   background: var(--bg-input);
   box-shadow: inset 0 0 0 1px var(--border);
 }
+.easel-colour-input:focus-within {
+  box-shadow: var(--shadow-focus);
+}
 .easel-colour-input input[type="color"] {
   height: 24px;
   width: 24px;

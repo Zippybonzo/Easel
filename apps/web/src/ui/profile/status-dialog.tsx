@@ -189,7 +189,8 @@ export function StatusDialog({
               }}
               placeholder="What’s happening?"
               aria-label="Status"
-              className="h-9 flex-1 shadow-none"
+              data-bare
+              className="h-9 flex-1 bg-transparent shadow-none focus:shadow-none"
               autoFocus
             />
             {emoji || text ? (
