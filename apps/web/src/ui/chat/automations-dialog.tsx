@@ -20,6 +20,7 @@ import { Check, EyeOff, Pencil, Plus, Sparkles, Trash2, X, Zap } from "@/ui/icon
 import { Input, Select, Switch, Textarea } from "@/ui/inputs";
 import { useToast } from "@/ui/toast";
 import { useEffect, useState } from "react";
+import { recall, remember } from "./panels";
 
 type View = {
   automations: ChatAutomation[];
@@ -67,17 +68,19 @@ export function AutomationsDialog({
   const [editing, setEditing] = useState<{ id: string | null; draft: Draft } | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
 
+  const cacheKey = `automations:${room.id}`;
   const load = () =>
     apiGet<View>(`/api/chat/rooms/${room.id}/automations`)
       .then((v) => {
-        setView(v);
+        setView(remember(cacheKey, v));
         setFailed(false);
       })
       .catch(() => setFailed(true));
 
   useEffect(() => {
     if (!open) return;
-    setView(null);
+    setView(recall<View>(cacheKey));
+    setFailed(false);
     setEditing(null);
     void load();
   }, [open, room.id]);
@@ -92,17 +95,23 @@ export function AutomationsDialog({
       }),
     );
 
+  /** Change the list on screen and what's remembered of it. */
+  const change = (next: (list: ChatAutomation[]) => ChatAutomation[]) =>
+    setView((v) => v && remember(cacheKey, { ...v, automations: next(v.automations) }));
+  const replace = (a: ChatAutomation) => change((list) => list.map((x) => (x.id === a.id ? a : x)));
+
   const toggle = async (a: ChatAutomation, enabled: boolean) => {
     setBusy(a.id);
+    // The switch moves at once and goes back if the server says no.
+    replace({ ...a, enabled });
     try {
       const { automation } = await apiPatch<{ automation: ChatAutomation }>(
         `/api/chat/automations/${a.id}`,
         { enabled },
       );
-      setView((v) =>
-        v ? { ...v, automations: v.automations.map((x) => (x.id === a.id ? automation : x)) } : v,
-      );
+      replace(automation);
     } catch (e) {
+      replace(a);
       toast(errorText(e, "Couldn’t change that"), { tone: "error" });
     } finally {
       setBusy(null);
@@ -120,7 +129,7 @@ export function AutomationsDialog({
     setBusy(a.id);
     try {
       await apiDelete(`/api/chat/automations/${a.id}`);
-      setView((v) => (v ? { ...v, automations: v.automations.filter((x) => x.id !== a.id) } : v));
+      change((list) => list.filter((x) => x.id !== a.id));
     } catch (e) {
       toast(errorText(e, "Couldn’t delete that"), { tone: "error" });
     } finally {
@@ -129,16 +138,9 @@ export function AutomationsDialog({
   };
 
   const saved = (a: ChatAutomation) => {
-    setView((v) => {
-      if (!v) return v;
-      const has = v.automations.some((x) => x.id === a.id);
-      return {
-        ...v,
-        automations: has
-          ? v.automations.map((x) => (x.id === a.id ? a : x))
-          : [...v.automations, a],
-      };
-    });
+    change((list) =>
+      list.some((x) => x.id === a.id) ? list.map((x) => (x.id === a.id ? a : x)) : [...list, a],
+    );
     setEditing(null);
   };
 
@@ -161,7 +163,7 @@ export function AutomationsDialog({
               description="The bot answers when a message mentions a keyword: with text you write, or a reply an AI writes from your instructions. It can answer everyone, or only the person who set it off."
             />
             <DialogBody className="flex flex-col gap-2 px-3 sm:px-4">
-              {failed ? (
+              {failed && !view ? (
                 <div className="p-3 text-[13px] text-[var(--danger-text)]">
                   Couldn’t load automations.{" "}
                   <button type="button" className="underline" onClick={() => void load()}>
@@ -438,6 +440,7 @@ function Editor({
               </span>
             ))}
             <input
+              data-bare
               value={word}
               maxLength={AUTOMATION_LIMITS.keyword}
               placeholder={draft.keywords.length ? "" : "wifi, password"}

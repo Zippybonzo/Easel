@@ -608,6 +608,14 @@ export const Composer = forwardRef<
   ]);
 
   useEffect(() => setIndex(0), [trigger?.kind, trigger?.query]);
+  // Results arrive late and can shorten the list; keep the pick on it, and in view.
+  const picked = Math.min(index, suggestions.length - 1);
+  const suggestRef = useRef<HTMLDivElement | null>(null);
+  useEffect(() => {
+    suggestRef.current
+      ?.querySelector('[aria-selected="true"]')
+      ?.scrollIntoView({ block: "nearest" });
+  }, [picked]);
 
   const insertAtCaret = (value: string) => {
     const el = ref.current;
@@ -715,7 +723,12 @@ export const Composer = forwardRef<
   return (
     <div ref={wrapRef} className="easel-chat-composer-wrap">
       {open && suggestions.length ? (
-        <div className="easel-chat-suggest easel-popper" role="listbox" aria-label="Suggestions">
+        <div
+          ref={suggestRef}
+          className="easel-chat-suggest easel-popper"
+          role="listbox"
+          aria-label="Suggestions"
+        >
           {suggestions.map((s, i) => {
             const section = sectionOf(s);
             const head = i === 0 || sectionOf(suggestions[i - 1]!) !== section;
@@ -732,7 +745,7 @@ export const Composer = forwardRef<
                 <button
                   type="button"
                   role="option"
-                  aria-selected={i === index}
+                  aria-selected={i === picked}
                   onMouseEnter={() => setIndex(i)}
                   onMouseDown={(e) => {
                     e.preventDefault();
@@ -740,7 +753,7 @@ export const Composer = forwardRef<
                   }}
                   className={cn(
                     "easel-chat-suggest-row",
-                    i === index && "is-active",
+                    i === picked && "is-active",
                     s.kind === "person" && !s.inRoom && "is-away",
                   )}
                 >
@@ -988,17 +1001,17 @@ export const Composer = forwardRef<
               if (open && suggestions.length) {
                 if (e.key === "ArrowDown") {
                   e.preventDefault();
-                  setIndex((i) => (i + 1) % suggestions.length);
+                  setIndex((picked + 1) % suggestions.length);
                   return;
                 }
                 if (e.key === "ArrowUp") {
                   e.preventDefault();
-                  setIndex((i) => (i - 1 + suggestions.length) % suggestions.length);
+                  setIndex((picked - 1 + suggestions.length) % suggestions.length);
                   return;
                 }
                 if (e.key === "Enter" || e.key === "Tab") {
                   e.preventDefault();
-                  choose(suggestions[index]!);
+                  choose(suggestions[picked]!);
                   return;
                 }
                 if (e.key === "Escape") {
@@ -1060,6 +1073,7 @@ export const Composer = forwardRef<
             open={emojiOpen}
             onOpenChange={setEmojiOpen}
             withIcons
+            tooltip="Emoji and icons"
             onPick={insertPicture}
           >
             <button

@@ -8,7 +8,7 @@ import { createPortal } from "react-dom";
 /**
  * The shell of the AI bar, shared by a page's bar (./dock) and a database's: where it sits (centred
  * under the column it is about, following it as sidebars and panels open and close) and how it
- * looks closed (a wide capsule) and open (whatever the caller puts inside).
+ * looks closed (a small capsule) and open (whatever the caller puts inside).
  *
  * On a page it floats over the viewport. Inside a centred row dialog or a side peek it is placed
  * in that surface instead: a dialog traps focus and makes everything outside it inert, so a bar
@@ -92,7 +92,7 @@ export function DockFrame({
   open: boolean;
   hidden: boolean;
   rootRef: RefObject<HTMLDivElement | null>;
-  /** The closed bar's accessible name (it shows only the mark). */
+  /** The closed capsule's accessible name, which says more than its label. */
   idle: string;
   onExpand: () => void;
   /** The open panel's contents. */
@@ -100,7 +100,6 @@ export function DockFrame({
 }) {
   // The starters may run a little wider than the prompt (capped in CSS) before they scroll.
   const width = Math.max(280, Math.min(720, place.width - 32));
-  const closedWidth = Math.max(240, Math.min(400, place.width - 32));
   return createPortal(
     <div
       ref={rootRef}
@@ -109,7 +108,7 @@ export function DockFrame({
       data-hosted={place.host ? "" : undefined}
       data-hidden={hidden || undefined}
       aria-hidden={hidden || undefined}
-      style={{ left: place.left, width: open ? width : closedWidth }}
+      style={{ left: place.left, width: open ? width : undefined }}
     >
       {open ? (
         <div
@@ -133,6 +132,7 @@ export function DockFrame({
           onClick={onExpand}
         >
           <AiMark size={16} />
+          <span>Ask AI</span>
         </button>
       )}
     </div>,

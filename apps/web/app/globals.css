@@ -741,6 +741,26 @@ body:has(.easel-tooltip[data-state="instant-open"]) .easel-tooltip[data-state="c
   pointer-events: none;
 }
 
+/*
+ * A small desktop window (the app allows 720px) has no room for the page and a panel side by
+ * side: 240px of sidebar and 320px of panel left the page a sliver. There the panel lies over
+ * the page instead. Phones have their own full-screen layout.
+ */
+@media (min-width: 768px) and (max-width: 999px) {
+  div:has(> .easel-panel-slot) {
+    position: relative;
+  }
+  .easel-panel-slot {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    right: 0;
+    z-index: 40;
+    background: var(--bg-primary);
+    box-shadow: var(--shadow-popover);
+  }
+}
+
 /* Easel Agent as a floating card over the bottom-right corner (the "Floating window" mode). */
 .easel-agent-float {
   transform-origin: bottom right;

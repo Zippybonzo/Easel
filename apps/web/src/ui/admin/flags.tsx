@@ -266,7 +266,7 @@ export function FlagsScreen({ flags }: { flags: FlagRow[] }) {
   return (
     <>
       <Section
-        title="Feature flags"
+        title="Active flags"
         actions={
           <Can scope="flags.write">
             <Button size="sm" variant="outline" onClick={openCreate}>

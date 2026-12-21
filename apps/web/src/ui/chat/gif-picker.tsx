@@ -7,6 +7,7 @@ import { readStorage, writeStorage } from "@/lib/storage";
 import { useWorkspace } from "@/ui/app/providers";
 import { Search, Star } from "@/ui/icons";
 import { Popover, PopoverContent, PopoverTrigger } from "@/ui/popover";
+import { Tooltip } from "@/ui/tooltip";
 import { type KeyboardEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { gifSrc } from "./body";
 
@@ -31,6 +32,10 @@ type GifPage = { provider: Provider | null; results: Gif[]; next: string | null 
 const DEBOUNCE_MS = 250;
 const MAX_FAVOURITES = 48;
 const GAP = 6;
+
+/** Trending GIFs from a moment ago, so reopening the picker draws them at once. */
+const TRENDING_KEPT_MS = 5 * 60_000;
+let trending: { page: GifPage; at: number } | null = null;
 
 // ----- Favourites -----------------------------------------------------------------------------
 
@@ -150,19 +155,20 @@ export function GifPicker({
   const [open, setOpen] = useState(false);
   return (
     <Popover open={open} onOpenChange={setOpen}>
-      <PopoverTrigger asChild>
-        <button
-          type="button"
-          disabled={disabled}
-          className="easel-chat-composer-btn"
-          aria-label="Send a GIF"
-          title="GIFs"
-        >
-          <span className="easel-chat-gif-pill" aria-hidden>
-            GIF
-          </span>
-        </button>
-      </PopoverTrigger>
+      <Tooltip label="GIFs">
+        <PopoverTrigger asChild>
+          <button
+            type="button"
+            disabled={disabled}
+            className="easel-chat-composer-btn"
+            aria-label="Send a GIF"
+          >
+            <span className="easel-chat-gif-pill" aria-hidden>
+              GIF
+            </span>
+          </button>
+        </PopoverTrigger>
+      </Tooltip>
       <PopoverContent
         align="end"
         side="top"
@@ -208,6 +214,7 @@ function GifPanel({ onPick }: { onPick: (gif: Gif) => void }) {
       if (next) params.set("next", next);
       const res = await apiGet<GifPage>(`/api/chat/gifs?${params}`);
       if (id !== request.current) return;
+      if (!q && !next && res.provider) trending = { page: res, at: Date.now() };
       setPage((prev) =>
         next && prev
           ? {
@@ -229,9 +236,16 @@ function GifPanel({ onPick }: { onPick: (gif: Gif) => void }) {
   }, []);
 
   useEffect(() => {
-    setPage(null);
     setActive(-1);
     scroller.current?.scrollTo({ top: 0 });
+    if (!query && trending && Date.now() - trending.at < TRENDING_KEPT_MS) {
+      request.current++;
+      setPage(trending.page);
+      setLoading(false);
+      setError(null);
+      return;
+    }
+    setPage(null);
     void load(query, null);
   }, [query, load]);
 

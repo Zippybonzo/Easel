@@ -32,12 +32,14 @@ import {
   X,
 } from "@/ui/icons";
 import { Field, Input, Select, Switch, Textarea } from "@/ui/inputs";
+import { findDm } from "@/ui/profile/profile-card";
 import { useToast } from "@/ui/toast";
 import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { AgentBadge, AuthorAvatar, RoomIcon } from "./bits";
 import { useChatRouter } from "./chat-router";
 import { openChatDialog } from "./dialog-host";
 import { isComposingKey } from "./keys";
+import { LoadFailed, recall, remember } from "./panels";
 import { groupByCategory, useChat } from "./store";
 
 type Teamspace = { id: string; name: string };
@@ -50,13 +52,22 @@ const LEVELS: { value: ChatTeamspaceLevel; label: string }[] = [
 ];
 
 function useTeamspaces(open: boolean): Teamspace[] {
-  const [list, setList] = useState<Teamspace[]>([]);
+  const { user, workspace } = useWorkspace();
+  const key = `teamspaces:${workspace.id}:${user.id}`;
+  const [list, setList] = useState<Teamspace[]>(() => recall<Teamspace[]>(key) ?? []);
   useEffect(() => {
     if (!open) return;
     apiGet<{ teamspaces: Teamspace[] }>("/api/teamspaces")
-      .then((res) => setList(res.teamspaces.map((t) => ({ id: t.id, name: t.name }))))
-      .catch(() => setList([]));
-  }, [open]);
+      .then((res) =>
+        setList(
+          remember(
+            key,
+            res.teamspaces.map((t) => ({ id: t.id, name: t.name })),
+          ),
+        ),
+      )
+      .catch(() => {});
+  }, [open, key]);
   return list;
 }
 
@@ -421,6 +432,7 @@ function PeoplePicker({
           </span>
         ))}
         <input
+          data-bare
           autoFocus
           value={q}
           onChange={(e) => setQ(e.target.value)}
@@ -489,6 +501,12 @@ export function NewMessageDialog({
 
   const start = async () => {
     if (!selected.length) return;
+    const known = selected.length === 1 ? findDm(chat.rooms, selected[0]!.id) : undefined;
+    if (known) {
+      onOpenChange(false);
+      router.push(chat.href(known.id));
+      return;
+    }
     setBusy(true);
     try {
       const res = await apiPost<{ room: ChatRoomSummary }>(
@@ -576,6 +594,8 @@ export function AddPeopleDialog({
     if (!open) return;
     setSelected([]);
     setName("");
+    const last = recall<{ id: string }[]>(`members:${room.id}`);
+    setExisting(new Set((last ?? room.members).map((m) => m.id)));
     apiGet<{ members: { id: string }[] }>(`/api/chat/rooms/${room.id}/members`)
       .then((res) => setExisting(new Set(res.members.map((m) => m.id))))
       .catch(() => {});
@@ -710,7 +730,11 @@ export function BrowseChannelsDialog({
   const chat = useChat();
   const router = useChatRouter();
   const { toast } = useToast();
+  const { user, workspace } = useWorkspace();
+  const cacheKey = `browse:${workspace.id}:${user.id}`;
   const [channels, setChannels] = useState<ChatRoomSummary[] | null>(null);
+  const [failed, setFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
   const [categories, setCategories] = useState(chat.categories);
   const [q, setQ] = useState("");
   const [filter, setFilter] = useState<BrowseFilter>("all");
@@ -724,14 +748,19 @@ export function BrowseChannelsDialog({
     setQ("");
     setFilter("all");
     setActive(0);
-    setChannels(null);
+  }, [open]);
+
+  useEffect(() => {
+    if (!open) return;
+    setFailed(false);
+    setChannels(recall<ChatRoomSummary[]>(cacheKey));
     apiGet<{ channels: ChatRoomSummary[]; categories: typeof chat.categories }>("/api/chat/browse")
       .then((res) => {
-        setChannels(res.channels);
+        setChannels(remember(cacheKey, res.channels));
         setCategories(res.categories ?? []);
       })
-      .catch(() => setChannels([]));
-  }, [open]);
+      .catch(() => setFailed(true));
+  }, [open, cacheKey, attempt]);
 
   const query = q.trim().toLowerCase().replace(/^#/, "");
   const matching = useMemo(
@@ -787,7 +816,14 @@ export function BrowseChannelsDialog({
     try {
       const res = await apiPost<{ room: ChatRoomSummary }>(`/api/chat/rooms/${c.id}/join`);
       chat.upsertRoom(res.room);
-      setChannels((prev) => prev?.map((x) => (x.id === c.id ? res.room : x)) ?? prev);
+      setChannels((prev) =>
+        prev
+          ? remember(
+              cacheKey,
+              prev.map((x) => (x.id === c.id ? res.room : x)),
+            )
+          : prev,
+      );
       toast(`Joined #${c.name}`, { tone: "success" });
     } catch (e) {
       toast(errorText(e, "Couldn’t join"), { tone: "error" });
@@ -877,9 +913,12 @@ export function BrowseChannelsDialog({
             />
           </div>
         </div>
-        <DialogBody className="max-h-[min(520px,60vh)] px-2 py-1.5 sm:px-2">
+        {/* The search bar and footer take their share, so the list gets what's left. */}
+        <DialogBody className="max-h-[min(520px,calc(92dvh-15rem))] px-2 py-1.5 sm:max-h-[min(520px,calc(85vh-14rem))] sm:px-2">
           <div id="easel-chat-browse-list" ref={listRef} role="listbox" aria-label="Channels">
-            {channels === null ? (
+            {channels === null && failed ? (
+              <LoadFailed what="channels" onRetry={() => setAttempt((n) => n + 1)} />
+            ) : channels === null ? (
               <BrowseSkeleton />
             ) : flat.length ? (
               groups.map(({ category, rooms }) => (
@@ -899,7 +938,6 @@ export function BrowseChannelsDialog({
                           "easel-chat-browse-row group/row",
                           i === active && "is-active",
                         )}
-                        style={{ animationDelay: `${Math.min(i, 12) * 18}ms` }}
                         onMouseMove={() => i !== active && setActive(i)}
                       >
                         <button
@@ -1043,7 +1081,8 @@ export function RoomSettingsDialog({
     setName(room.name ?? "");
     setTopic(room.topic ?? "");
     setGates(gatesOf(room));
-  }, [open, room]);
+    // Not on every change to `room`: a new message would wipe what's being typed.
+  }, [open, room.id]);
 
   const editable = room.kind === "channel" ? room.canManage : room.kind === "group";
   const dirty =
@@ -1148,6 +1187,7 @@ export function RoomSettingsDialog({
                   <button
                     key={value}
                     type="button"
+                    aria-pressed={room.notify === value}
                     onClick={() => void setNotify(value)}
                     className={cn("easel-chat-seg", room.notify === value && "is-on")}
                   >
@@ -1270,27 +1310,34 @@ export function AgentsDialog({
 }) {
   const chat = useChat();
   const { toast } = useToast();
+  const cacheKey = `agents:${room.id}`;
   const [available, setAvailable] = useState<ChatAgent[] | null>(null);
   const [here, setHere] = useState<ChatAgent[]>([]);
+  const [failed, setFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
   const [busy, setBusy] = useState<string | null>(null);
   const canChange = room.kind === "channel" ? room.canManage : room.joined;
 
   useEffect(() => {
     if (!open) return;
-    setAvailable(null);
+    const last = recall<{ all: ChatAgent[]; here: ChatAgent[] }>(cacheKey);
+    setAvailable(last?.all ?? null);
+    setHere(last?.here ?? []);
+    setFailed(false);
     Promise.all([
       apiGet<{ agents: ChatAgent[] }>("/api/chat/agents"),
       apiGet<{ agents: ChatAgent[] }>(`/api/chat/rooms/${room.id}/agents`),
     ])
       .then(([all, inRoom]) => {
+        remember(cacheKey, { all: all.agents, here: inRoom.agents });
         setAvailable(all.agents);
         setHere(inRoom.agents);
         chat.learn({
           agents: Object.fromEntries([...all.agents, ...inRoom.agents].map((a) => [a.id, a])),
         });
       })
-      .catch(() => setAvailable([]));
-  }, [open, room.id]);
+      .catch(() => setFailed(true));
+  }, [open, room.id, attempt]);
 
   const change = async (agent: ChatAgent, add: boolean) => {
     setBusy(agent.id);
@@ -1303,6 +1350,7 @@ export function AgentsDialog({
             `/api/chat/rooms/${room.id}/agents?agentId=${agent.id}`,
           );
       setHere(res.agents);
+      if (available) remember(cacheKey, { all: available, here: res.agents });
       onChanged();
     } catch (e) {
       toast(errorText(e, "Couldn’t change that"), { tone: "error" });
@@ -1322,7 +1370,9 @@ export function AgentsDialog({
           description="Mention an agent, or reply to one, to ask it something. It answers in the conversation, using only what the asker can see."
         />
         <DialogBody className="flex flex-col gap-1 px-2 sm:px-3">
-          {available === null ? (
+          {available === null && failed ? (
+            <LoadFailed what="agents" onRetry={() => setAttempt((n) => n + 1)} />
+          ) : available === null ? (
             <div className="p-3 text-[13px] text-[var(--text-tertiary)]">Loading agents…</div>
           ) : (
             <>

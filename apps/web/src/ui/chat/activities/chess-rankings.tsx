@@ -4,6 +4,7 @@ import type { ChessLeaderboard } from "@/lib/chess/types";
 import { apiGet } from "@/lib/fetcher";
 import { useWorkspace } from "@/ui/app/providers";
 import { Avatar } from "@/ui/avatar";
+import { Button } from "@/ui/button";
 import { Dialog, DialogBody, DialogContent, DialogHeader } from "@/ui/dialog";
 import { Knight } from "@/ui/icons";
 import { useEffect, useState } from "react";
@@ -34,6 +35,7 @@ export function ChessRankingsDialog({
   const chat = useChat();
   const [board, setBoard] = useState<ChessLeaderboard | null>(null);
   const [failed, setFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
   useEffect(() => {
     if (!open) return;
     setFailed(false);
@@ -48,7 +50,7 @@ export function ChessRankingsDialog({
     return () => {
       live = false;
     };
-  }, [open, chat.learn]);
+  }, [open, chat.learn, attempt]);
 
   const inTop = board?.me && board.standings.some((s) => s.userId === board.me!.userId);
   return (
@@ -59,10 +61,13 @@ export function ChessRankingsDialog({
           description="Elo for rated games in this workspace. Everyone starts at 1200."
         />
         <DialogBody className="max-h-[60vh] overflow-y-auto easel-scroll">
-          {failed ? (
-            <p className="py-6 text-center text-[13px] text-[var(--text-tertiary)]">
-              Couldn’t load the rankings.
-            </p>
+          {failed && !board ? (
+            <div className="flex flex-col items-center gap-2 py-6">
+              <p className="text-[13px] text-[var(--text-tertiary)]">Couldn’t load the rankings.</p>
+              <Button variant="subtle" size="sm" onClick={() => setAttempt((n) => n + 1)}>
+                Try again
+              </Button>
+            </div>
           ) : !board ? (
             <div className="flex flex-col gap-2 py-1" aria-busy>
               {[0, 1, 2, 3].map((i) => (
