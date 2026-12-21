@@ -127,8 +127,8 @@ utilities default to `--dur-hover` / `--ease-out`, so a bare `transition-colors`
 | Surface | Motion |
 |---|---|
 | Menus, dropdowns, popovers, selects, context menus (`.easel-popper`) | fade and scale .96 to 1 in 110ms from the trigger side (`--radix-popper-transform-origin`) with a 4px slide away from the trigger; exit 80ms fade and scale .98. BlockNote's own shadcn menus are bridged onto the same rule. |
-| Dialogs, quick find, template gallery (`.easel-overlay`, `.easel-modal`) | overlay fades 150ms; content fades, rises 6px and scales .985 to 1 in 160ms; exit 100ms. Phones: bottom sheet / drawer 200ms, exit 100ms. |
-| Tooltips (`.easel-tooltip`) | 500ms open delay, then a 110ms fade. Moving to a neighbouring trigger within 500ms opens it with no animation (`instant-open`) and drops the closing one, so there is no flicker. |
+| Dialogs, quick find, template gallery (`.easel-overlay`, `.easel-modal`) | overlay fades 150ms; content fades, rises 6px and scales .985 to 1 in 160ms (quick find in 110ms); exit 100ms. Phones: bottom sheet / drawer 200ms, exit 100ms. |
+| Tooltips (`.easel-tooltip`) | 500ms open delay, then a 110ms fade. Moving to a neighbouring trigger within 500ms opens it with no animation (`instant-open`) and drops the closing one, so there is no flicker. Never shown on touch screens. |
 | Toasts | rise 8px and fade in 200ms; the slot grows from 0 so the stack glides up; exit 120ms fade while the slot collapses in 160ms. |
 | Sidebar | collapsing eases the margin so the page widens with it (240ms) while the sidebar fades in 150ms. Collapsed, hovering the left edge peeks a floating, rounded sidebar that slides in from the left and out again after a 220ms grace (unless the user turned "Open on hover when closed" off). Nothing animates until the stored state has painted. Tree children, teamspaces and sections open with a 180ms height and fade (`collapseClass` in `sidebar.tsx`); chevrons rotate 90deg (`.easel-chevron`). Row actions (`…`, `+`) and section actions fade in on hover and stay visible on touch. Every `+` (section, teamspace, page row) makes a page in one click; a database, base or template comes from the `…` and right-click menus, which carry the same "New … inside" entries. The resize hairline appears 120ms after hover. |
 | Editor toggles | the chevron turns 180ms; children transition `height` and `opacity` (`interpolate-size`, `display ... allow-discrete`). Only while `<html data-toggling>` is set, so documents that load with open toggles do not animate. |
@@ -139,7 +139,7 @@ utilities default to `--dur-hover` / `--ease-out`, so a bare `transition-colors`
 | Disclosures (login "Trouble signing in?") | the chevron turns over `--dur-collapse` (`.easel-chevron`); the content opens with a `grid-template-rows` 0fr to 1fr height and a `--dur-fade` fade, same as the sidebar tree. |
 | Share dialog | skeleton rows shaped like the final content reserve its height; the loaded body fades in (`easel-fade`) so nothing jumps. The panel slot is `contain: layout paint` with `will-change: width` so the page beside it reflows once per frame at most. |
 | Not-found and error screens (`StatusScreen`) | fade in with `easel-fade`; the brand mark, a short message and a neutral outline button. |
-| Buttons | hover background over `--dur-hover`; pressed buttons dip to scale .97 and darken (`.easel-press`). |
+| Buttons and rows | hover background appears at once and eases out over `--dur-hover`; pressed buttons dip to scale .96 and darken (`.easel-press`). |
 
 Hover states never move layout; space is always reserved. The one deliberate exception to the
 200ms ceiling besides the sidebar is the comment-jump highlight (600ms), which is an attention
