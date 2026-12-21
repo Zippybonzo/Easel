@@ -1,9 +1,11 @@
 "use client";
 
+import { prefetchComments } from "@/editor/comments-prefetch";
 import { desktop } from "@/lib/desktop";
 import { pageTitleText } from "@/lib/page-title";
 import { parseWorkspacePath } from "@/lib/paths";
 import type { DesktopCommand, DesktopTabIcon, DesktopTheme } from "@easel/desktop-bridge";
+import { PrefetchKind } from "next/dist/client/components/router-reducer/router-reducer-types";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef } from "react";
 import { chatPush } from "../chat/chat-router";
@@ -11,9 +13,10 @@ import { prefetchMessages } from "../chat/message-cache";
 import { useOptionalChat } from "../chat/store";
 import { type DesktopShellMode, announceFromSidebar } from "./desktop-sidebar";
 import { useWorkspace } from "./providers";
-import { CHAT_PREFETCH_EVENT, DESKTOP_INBOX_EVENT } from "./shell-events";
+import { CHAT_PREFETCH_EVENT, DESKTOP_INBOX_EVENT, PAGE_PREFETCH_EVENT } from "./shell-events";
 import { CREATE_PAGE_EVENT } from "./sidebar";
 import type { PageMeta } from "./topbar";
+import { warmDatabase, warmEditor, warmRowPage } from "./warm";
 import { switchWorkspace } from "./workspace-switch";
 
 /**
@@ -95,6 +98,45 @@ export function useDesktopBridge(input: {
     };
     window.addEventListener(CHAT_PREFETCH_EVENT, onPrefetch);
     return () => window.removeEventListener(CHAT_PREFETCH_EVENT, onPrefetch);
+  }, [sidebarView]);
+
+  // The pointer reached a link in the sidebar's view: fetch that page here, where it will open,
+  // so the click finds it waiting instead of asking the server then.
+  useEffect(() => {
+    if (!desktop() || sidebarView) return;
+    const onPrefetch = (event: Event) => {
+      const path = (event as CustomEvent<{ path?: unknown }>).detail?.path;
+      if (typeof path !== "string" || !path.startsWith("/") || path.startsWith("//")) return;
+      // Chat rooms switch without the server (see chatPush); their messages are fetched ahead.
+      if (path.includes("/chat/")) return;
+      router.prefetch(path, { kind: PrefetchKind.FULL });
+      // The editor waits on a page's comments before it opens, so those come ahead too.
+      const pageId = /^\/([0-9A-HJKMNP-TV-Z]{26})$/.exec(path)?.[1];
+      if (pageId) prefetchComments(pageId);
+    };
+    window.addEventListener(PAGE_PREFETCH_EVENT, onPrefetch);
+    return () => window.removeEventListener(PAGE_PREFETCH_EVENT, onPrefetch);
+  }, [router, sidebarView]);
+
+  // A desktop window stays open for days, so the page bodies' code is loaded once the first
+  // screen has settled: the first database or page opened then has nothing left to download.
+  useEffect(() => {
+    if (!desktop() || sidebarView) return;
+    let idle = 0;
+    const timer = setTimeout(() => {
+      idle = window.requestIdleCallback(
+        () => {
+          warmEditor();
+          warmDatabase();
+          warmRowPage();
+        },
+        { timeout: 3000 },
+      );
+    }, 1500);
+    return () => {
+      clearTimeout(timer);
+      window.cancelIdleCallback(idle);
+    };
   }, [sidebarView]);
 
   // The tab: a page names itself (live, as it's renamed); other screens leave the title to the

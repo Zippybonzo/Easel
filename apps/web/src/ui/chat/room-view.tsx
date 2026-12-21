@@ -39,6 +39,7 @@ import { useToast } from "@/ui/toast";
 import { Tooltip } from "@/ui/tooltip";
 import {
   Fragment,
+  startTransition,
   useCallback,
   useEffect,
   useLayoutEffect,
@@ -73,6 +74,8 @@ type Row = ChatMessage & Local;
 const TYPING_SHOWN_MS = 6_000;
 const AGENT_WAIT_MS = 120_000;
 const NEAR_BOTTOM_PX = 120;
+/** How many of the newest messages a room draws first; the rest follow a frame later. */
+const FIRST_ROWS = 30;
 
 function merge(list: Row[], incoming: ChatMessage[], fresh = false): Row[] {
   if (!incoming.length) return list;
@@ -123,6 +126,9 @@ export function RoomView({ roomId, focusId }: { roomId: string; focusId?: string
   const [whispers, setWhispers] = useState<ChatWhisper[]>([]);
   const freshWhispers = useRef(new Set<string>());
   const [atBottom, setAtBottom] = useState(true);
+  // Older loaded messages are drawn once the newest are on screen (this view is one room's: it
+  // is keyed by the room's id).
+  const [allDrawn, setAllDrawn] = useState(false);
   const [newBelow, setNewBelow] = useState(0);
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const composerRef = useRef<ComposerHandle | null>(null);
@@ -262,6 +268,14 @@ export function RoomView({ roomId, focusId }: { roomId: string; focusId?: string
     } else scrollToBottom();
   }, [loaded, focusId, readMark, me, scrollToBottom]);
 
+  // Draw the rest after the first frame, as work that gives way to typing and clicks. The list
+  // grows above the reader, so what they're looking at stays put.
+  useEffect(() => {
+    if (!loaded || allDrawn) return;
+    const frame = requestAnimationFrame(() => startTransition(() => setAllDrawn(true)));
+    return () => cancelAnimationFrame(frame);
+  }, [loaded, allDrawn]);
+
   // New rows stick to the bottom if you were there.
   const lastId = rows.at(-1)?.id;
   useLayoutEffect(() => {
@@ -296,7 +310,7 @@ export function RoomView({ roomId, focusId }: { roomId: string; focusId?: string
     if (bottom) setNewBelow(0);
     // Scrolling away and back is a fresh read, so a mark-unread hold ends here.
     if (!bottom) unreadHold.current = null;
-    if (el.scrollTop < 240 && hasOlder && !loadingOlder) void loadOlder();
+    if (el.scrollTop < 240 && allDrawn && hasOlder && !loadingOlder) void loadOlder();
     if (bottom && hasNewerRef.current) void loadNewer();
     if (loaded) markRead();
   };
@@ -1071,6 +1085,13 @@ export function RoomView({ roomId, focusId }: { roomId: string; focusId?: string
   const thinkingAgents = Object.keys(thinking)
     .map((id) => chat.agents[id])
     .filter(Boolean);
+  // The first frame: the newest messages, or everything from the one being opened on.
+  const unreadAt =
+    readMark === null ? -1 : rows.findIndex((m) => m.seq > readMark && m.authorId !== me);
+  const drawFrom =
+    allDrawn || focusId
+      ? 0
+      : Math.max(0, Math.min(rows.length - FIRST_ROWS, unreadAt < 0 ? rows.length : unreadAt));
   const readers = live.readers
     .map((id) => chat.people[id])
     .filter((p): p is NonNullable<typeof p> => !!p);
@@ -1327,6 +1348,7 @@ export function RoomView({ roomId, focusId }: { roomId: string; focusId?: string
                       />
                     ) : null}
                     {rows.map((m, i) => {
+                      if (i < drawFrom) return null;
                       const prev = rows[i - 1];
                       const newDay =
                         !prev ||
