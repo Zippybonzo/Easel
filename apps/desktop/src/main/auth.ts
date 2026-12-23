@@ -1,4 +1,4 @@
-import { net, BrowserWindow } from "electron";
+import { net, BrowserWindow, shell } from "electron";
 import type { ChromeUser, SignInError } from "../shared/ipc";
 import { type MeResponse, userFromMe } from "./me";
 import { configureSession, wipeSession } from "./session";
@@ -268,4 +268,42 @@ export async function signOut(origin: string, partition: string): Promise<void> 
   // The next account on this machine gets none of this one's local data either: its own session
   // partition goes whole (cookies, the page's storage, databases, caches, service workers).
   await wipeSession(partition);
+}
+
+/** Path of the server's "Connect with Google" (Mail) link. */
+export const GOOGLE_CONNECT_PATH = "/api/mail/google/connect";
+
+/**
+ * Connects Gmail in the system browser. An embedded window can't use passkeys or the browser's
+ * Google sessions (and Google refuses some embedded sign-ins), so the server hands us the
+ * Google URL (state sealed, since that browser has no Easel cookies) and the round trip ends at
+ * `easel://open?path=/mail?connected=…`, which brings the app back to Mail.
+ */
+export async function connectGoogleInBrowser(
+  origin: string,
+  partition: string,
+): Promise<{ ok: true } | { ok: false; message: string }> {
+  try {
+    const response = await fetchWithTimeout(
+      partition,
+      `${origin}${GOOGLE_CONNECT_PATH}?desktop=1`,
+      { headers: { accept: "application/json" }, redirect: "manual" },
+    );
+    if (!response.ok) {
+      return {
+        ok: false,
+        message:
+          response.status === 0 || response.status >= 300
+            ? "Sign in to Easel again, then try connecting Google."
+            : `The server answered ${response.status}.`,
+      };
+    }
+    const { url } = (await response.json()) as { url?: string };
+    if (!url || new URL(url).origin !== "https://accounts.google.com")
+      return { ok: false, message: "Google sign-in isn’t set up on this server." };
+    await shell.openExternal(url);
+    return { ok: true };
+  } catch {
+    return { ok: false, message: "Couldn’t reach the server. Check your connection." };
+  }
 }

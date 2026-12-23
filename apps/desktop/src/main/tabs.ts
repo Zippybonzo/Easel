@@ -7,8 +7,9 @@ import {
   type DesktopTabIcon,
   WEB_CHANNELS,
 } from "@easel/desktop-bridge";
-import { type WebContents, WebContentsView, app, shell } from "electron";
+import { type WebContents, WebContentsView, app, dialog, shell } from "electron";
 import type { ChromeTab, Theme } from "../shared/ipc";
+import { GOOGLE_CONNECT_PATH, connectGoogleInBrowser } from "./auth";
 import { pageContextMenu } from "./context-menu";
 import { configureSession, dropSnapshot, saveSnapshot, snapshotUrl } from "./session";
 import { isExternalUrl, isLoginPath, pathOnServer, tabTitle } from "./urls";
@@ -286,7 +287,23 @@ export class Tab {
       this.host.changed(this);
     });
 
+    // Gmail's Google sign-in goes to the system browser (passkeys work there), never in here.
+    const googleConnect = (url: string): boolean => {
+      const path = pathOnServer(url, origin);
+      if (path === null || new URL(path, origin).pathname !== GOOGLE_CONNECT_PATH) return false;
+      void connectGoogleInBrowser(origin, this.host.partition()).then((result) => {
+        if (!result.ok)
+          void dialog.showMessageBox({
+            type: "error",
+            message: "Couldn’t start Google sign-in",
+            detail: result.message,
+          });
+      });
+      return true;
+    };
+
     contents.setWindowOpenHandler(({ url, disposition }) => {
+      if (googleConnect(url)) return { action: "deny" };
       const path = pathOnServer(url, origin);
       if (path !== null) {
         this.host.openTab(path, { background: disposition === "background-tab", after: this });
@@ -296,6 +313,10 @@ export class Tab {
       return { action: "deny" };
     });
     contents.on("will-navigate", (event, url) => {
+      if (googleConnect(url)) {
+        event.preventDefault();
+        return;
+      }
       if (!/^https?:/i.test(url)) {
         event.preventDefault();
         if (/^mailto:|^tel:/i.test(url)) void shell.openExternal(url);
