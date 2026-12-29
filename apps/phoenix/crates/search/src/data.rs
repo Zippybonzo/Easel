@@ -104,21 +104,6 @@ pub struct Spaces {
     pub teamspaces: Vec<Space>,
 }
 
-/// A conversation with an agent.
-#[derive(Clone, Debug, Default, PartialEq, Deserialize)]
-#[serde(rename_all = "camelCase", default)]
-pub struct Thread {
-    pub id: Arc<str>,
-    pub title: Option<Arc<str>>,
-    pub last_message_at: Arc<str>,
-}
-
-#[derive(Default, Deserialize)]
-#[serde(default)]
-pub struct Threads {
-    pub threads: Vec<Thread>,
-}
-
 /// `/api/pages/:id/preview`.
 #[derive(Clone, Debug, Default, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
