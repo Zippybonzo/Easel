@@ -1,7 +1,7 @@
 use crate::{Route, Saved};
 use futures::StreamExt;
 use gpui_kit::{
-    App, AppContext, AsyncApp, Context, Entity, EventEmitter, Global, SharedString, Task,
+    App, AppContext, AsyncApp, Context, Entity, EventEmitter, Global, Modifiers, SharedString, Task,
 };
 use phoenix_client::{Client, Error, Socket, SocketEvent};
 use phoenix_model::{
@@ -22,6 +22,11 @@ const KEEP_WARM: usize = 60;
 pub enum StoreEvent {
     /// Someone asked to go somewhere.
     Go(Route),
+    /// Or to go there in a tab of its own.
+    Open {
+        route: Route,
+        show: bool,
+    },
     SidebarChanged,
     /// A page's title, icon, cover or settings.
     PageChanged(Arc<str>),
@@ -88,6 +93,21 @@ pub fn try_store(cx: &App) -> Option<Entity<Store>> {
 pub fn go(route: Route, cx: &mut App) {
     if let Some(store) = try_store(cx) {
         store.update(cx, |_, cx| cx.emit(StoreEvent::Go(route)));
+    }
+}
+
+pub fn go_in_new_tab(route: Route, show: bool, cx: &mut App) {
+    if let Some(store) = try_store(cx) {
+        store.update(cx, |_, cx| cx.emit(StoreEvent::Open { route, show }));
+    }
+}
+
+/// What clicking a link does: ⌘ (Ctrl) opens it in a tab behind this one, ⌘⇧ in one that shows.
+pub fn follow(route: Route, held: Modifiers, cx: &mut App) {
+    if held.secondary(cx) {
+        go_in_new_tab(route, held.shift, cx);
+    } else {
+        go(route, cx);
     }
 }
 
