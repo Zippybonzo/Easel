@@ -1,16 +1,16 @@
 //! The sidebar, laid out as the web app's (src/ui/app/sidebar.tsx).
 
 use gpui_kit::{
-    Anchor, AnyElement, App, ClickEvent, Context, DismissEvent, Div, Entity, EventEmitter,
-    FontWeight, Hsla, InteractiveElement, IntoElement, ListAlignment, ListState, MouseButton,
-    ParentElement, Pixels, Point, Render, Role, SharedString, Stateful, StatefulInteractiveElement,
-    Styled, Subscription, Window, WindowControlArea, div, list, prelude::FluentBuilder, px,
-    relative,
+    AnyElement, App, ClickEvent, Context, Div, Entity, EventEmitter, FontWeight, Hsla,
+    InteractiveElement, IntoElement, ListAlignment, ListState, MouseButton, ParentElement, Render,
+    Role, SharedString, Stateful, StatefulInteractiveElement, Styled, Subscription, Window,
+    WindowControlArea, div, list, prelude::FluentBuilder, px, relative,
 };
 use phoenix_core::{Children, Route, Saved, Store, StoreEvent, go, open_in_browser};
 use phoenix_model::{PageIcon, SidebarNode, Teamspace};
 use phoenix_ui::{
-    ActiveTheme, Avatar, IconButton, IconName, Menu, Mode, Skeleton, icon, page_icon, scrollbar,
+    ActiveTheme, Avatar, IconButton, IconName, MarksSpot, Menu, Mode, Place, Skeleton, Spot, icon,
+    page_icon, scrollbar,
 };
 use std::collections::BTreeSet;
 use std::sync::Arc;
@@ -48,7 +48,8 @@ pub struct Sidebar {
     list: ListState,
     folded: BTreeSet<Arc<str>>,
     unfolded: BTreeSet<Arc<str>>,
-    menu: Option<(Entity<Menu>, Subscription)>,
+    person: Spot,
+    more: Spot,
     _subscription: Subscription,
 }
 
@@ -68,7 +69,8 @@ impl Sidebar {
             list: ListState::new(0, ListAlignment::Top, px(300.)),
             folded: saved.folded.clone(),
             unfolded: saved.unfolded.clone(),
-            menu: None,
+            person: Spot::default(),
+            more: Spot::default(),
             _subscription: subscription,
         };
         this.lay_out(cx);
@@ -548,8 +550,9 @@ impl Sidebar {
                                 .color(tint.unwrap_or(theme.color_text_blue)),
                         ),
                     )
-                    .on_click(cx.listener(|this, event: &ClickEvent, window, cx| {
-                        this.open_menu(event.position(), window, cx);
+                    .spot(&self.person)
+                    .on_click(cx.listener(|this, _, window, cx| {
+                        this.open_menu(this.person.clone(), window, cx);
                     })),
             )
             .child(
@@ -557,15 +560,15 @@ impl Sidebar {
                     IconButton::new("more", "MoreHorizontal", "More")
                         .size(px(28.), px(16.))
                         .color(theme.text_tertiary)
-                        .open(self.menu.is_some())
-                        .on_click(cx.listener(|this, event: &ClickEvent, window, cx| {
-                            this.open_menu(event.position(), window, cx);
+                        .spot(&self.more)
+                        .on_click(cx.listener(|this, _, window, cx| {
+                            this.open_menu(this.more.clone(), window, cx);
                         })),
                 ),
             )
     }
 
-    fn open_menu(&mut self, at: Point<Pixels>, window: &mut Window, cx: &mut Context<Self>) {
+    fn open_menu(&mut self, from: Spot, window: &mut Window, cx: &mut Context<Self>) {
         let store = self.store.read(cx);
         let (name, username) = (store.user.name.clone(), store.user.username.clone());
         let (mode, route, this) = (cx.theme().mode, self.route.clone(), cx.weak_entity());
@@ -576,7 +579,7 @@ impl Sidebar {
             }
         };
         let to = |route: Route| move |_: &mut Window, cx: &mut App| go(route.clone(), cx);
-        let menu = Menu::open(at, Anchor::BottomLeft, window, cx, |menu| {
+        Menu::show(Place::above(&from), window, cx, |menu| {
             menu.heading(name.to_string(), Some(format!("@{username}").into()))
                 .rule()
                 .item("Clock", "Updates", to(Route::Updates))
@@ -598,12 +601,6 @@ impl Sidebar {
                 })
                 .item("LogOut", "Sign out", tell(|| SideEvent::SignOut))
         });
-        let closed = cx.subscribe(&menu, |this, _, _: &DismissEvent, cx| {
-            this.menu = None;
-            cx.notify();
-        });
-        self.menu = Some((menu, closed));
-        cx.notify();
     }
 }
 
@@ -704,6 +701,5 @@ impl Render for Sidebar {
                     .child(scrollbar("sidebar-scroll", &self.list)),
             )
             .child(self.foot(cx))
-            .children(self.menu.as_ref().map(|(menu, _)| Menu::layer(menu, cx)))
     }
 }

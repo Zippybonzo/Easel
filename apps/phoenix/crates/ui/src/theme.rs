@@ -128,6 +128,17 @@ impl Theme {
         (name != "default").then(|| self.named(&format!("color-bg-{name}"))).flatten()
     }
 
+    /// What shows that the keyboard is on a button. It's `shadow_focus` drawn inside the edge: a
+    /// shadow around something see-through would fill it.
+    pub fn focus_ring(&self) -> Vec<BoxShadow> {
+        let ring = |width: f32, color: Hsla| BoxShadow {
+            spread_radius: px(width),
+            inset: true,
+            ..BoxShadow::new(px(0.), px(0.), color)
+        };
+        vec![ring(1., self.accent), ring(3., self.accent_ring)]
+    }
+
     pub fn sans(&self) -> SharedString {
         crate::SANS.into()
     }
