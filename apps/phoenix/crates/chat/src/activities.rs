@@ -412,7 +412,11 @@ impl Render for PlusMenu {
             )
             .on_click(cx.listener(|this, _, window, cx| {
                 cx.emit(DismissEvent);
-                open_room_dialog(RoomDialog::Chess, &this.room, window, cx);
+                // After the menu has closed, or closing it would take the dialog too.
+                let room = this.room.clone();
+                window.defer(cx, move |window, cx| {
+                    open_room_dialog(RoomDialog::Chess, &room, window, cx);
+                });
             }));
         let rankings = self
             .row("rankings", cx)
@@ -423,7 +427,9 @@ impl Render for PlusMenu {
             .child("Chess rankings")
             .on_click(cx.listener(|_, _, window, cx| {
                 cx.emit(DismissEvent);
-                open_dialog(ChatDialog::ChessRankings, window, cx);
+                window.defer(cx, |window, cx| {
+                    open_dialog(ChatDialog::ChessRankings, window, cx);
+                });
             }));
         div()
             .track_focus(&self.focus)

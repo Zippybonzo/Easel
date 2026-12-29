@@ -895,6 +895,11 @@ impl Render for FullScreen {
             .occlude()
             .on_key_down(cx.listener(|this, event: &KeyDownEvent, _, cx| {
                 let key = event.keystroke.key.as_str();
+                // A cover doesn't close by itself.
+                if key == "escape" {
+                    cx.emit(DismissEvent);
+                    return;
+                }
                 this.card.update(cx, |card, cx| match key {
                     "left" => card.step(-1, cx),
                     "right" => card.step(1, cx),
