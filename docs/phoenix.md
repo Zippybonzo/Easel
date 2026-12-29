@@ -37,15 +37,18 @@ Each feature crate exports a function that makes a `Screen`. Until it's built it
 
 - Read and change data through `store(cx)`, an `Entity<Store>`. Subscribe to `StoreEvent` to hear
   about changes. Data only your feature needs belongs in your own crate.
-- Go somewhere with `go(Route::…, cx)`. Never reach for the window's code.
+- Go somewhere with `go(Route::…, cx)`, or `follow(route, event.modifiers(), cx)` for a click on a
+  link, which opens a tab when ⌘ is held. Never reach for the window's code.
 - Take every colour from `cx.theme()`. The tokens are generated from the web app's
   `src/ui/tokens.css` at build time (`crates/ui/build.rs`), so a change there changes both apps.
-- Start a top bar at `bar_inset(cx)` with `sidebar_button(cx)` first, so there's a way back when
-  the sidebar is hidden.
+- The title bar (tabs, back and forward, hiding the sidebar) is the window's. A screen starts below
+  it and fills the rest.
+- `Screen::with_sidebar` puts a view where the workspace's sidebar goes, as Mail does.
+  `Screen::on_command` gets a screen asked first about ⌘K, ⌘⇧N and ⌘/.
 - Give anything clickable a `role` and an `aria_label`.
 - Lists that can be long use `list` or `uniform_list`, which lay out only what's on screen.
 - Implement `Screen::on_shown` to let go of connections when the screen is left. The window keeps
-  the last twelve screens alive, which is why going back is instant.
+  the last sixteen screens alive, which is why going back is instant.
 - Draw what's in `store.cache` first, then ask the server. A screen shouldn't open on a spinner
   twice.
 
@@ -63,6 +66,30 @@ below its top bar.
 
 Edits are saved to the cache within a second and when quitting. An edit made offline is sent the
 next time that page is open and online. Signing out deletes the cache, unsent edits included.
+
+## Shared parts
+
+`crates/ui` has every small piece, so screens don't draw their own. `cargo run -p phoenix-ui
+--example gallery` shows them all in one window (add `dark` for the dark theme), and
+`examples/gallery.rs` is how each is asked for.
+
+- **Overlays.** Keep a `Spot` for each button that opens something and mark the button with it
+  (`.spot(&self.more)`). `Menu::show(&self.more, …)`, `open_popover(&self.more, view, …)` and
+  `open_dialog(view, width, …)` do the rest: placing, flipping, the keyboard, Escape, presses
+  outside and the animations. The window draws them, so the view that opened one holds nothing.
+  `Place` is for anything finer: above, beside, over a cell, at a caret, at the pointer.
+- **Views that go in one** implement `Focusable` and emit `DismissEvent` when they're finished.
+  Suggestions that follow typing use `open_popover_unfocused`, which leaves the keyboard alone.
+- **`Confirm`** asks before something that can't be undone. **`Toast`** says what happened, with an
+  Undo that ⌘Z also presses.
+- **Pickers:** `PickList` (search, sections, several at once, create), `DatePicker`, `EmojiPicker`,
+  `IconPicker`, `ColorGrid`. `dates` reads dates as people type them.
+- **Fields:** `TextInput`, `TextArea`, `Select`, `Checkbox`, `Switch`, `Slider`, `Segments`,
+  `RadioGroup`, with `labelled` and `setting` for laying them out.
+- **`open_cover`** fills the whole window, over everything.
+- Observe the `OverlayOpen` global to know that something is open. A system webview always
+  covers what the app draws, so it has to hide or leave gaps meanwhile: `overlays_on_screen` says
+  where menus are and whether a dialog is open, and `Toast::on_screen` where toasts are.
 
 ## Signing in
 
@@ -114,8 +141,8 @@ run it under `Xvfb` and take screenshots of that; the driver's own `screenshot` 
 the app for all three systems, the Mac one for both chips. The builds are workflow artifacts,
 unsigned, and not released.
 
-## Icons and fonts
+## Icons, fonts and emoji
 
-`scripts/build-icons.tsx` and `scripts/build-fonts.py` make what's in `crates/ui/assets`. The two
+`scripts/build-emoji.ts` writes the emoji picker's list from the web app's. `scripts/build-icons.tsx` and `scripts/build-fonts.py` make what's in `crates/ui/assets`. The two
 extra faces exist because GPUI can't space letters: one is Inter set 1% tighter for headings, the
 other JetBrains Mono at the size of inline code.

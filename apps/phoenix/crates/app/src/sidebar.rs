@@ -1,23 +1,21 @@
 //! The sidebar, laid out as the web app's (src/ui/app/sidebar.tsx).
 
 use gpui_kit::{
-    Anchor, AnyElement, App, ClickEvent, Context, DismissEvent, Div, Entity, EventEmitter,
-    FontWeight, Hsla, InteractiveElement, IntoElement, ListAlignment, ListState, MouseButton,
-    ParentElement, Pixels, Point, Render, Role, SharedString, Stateful, StatefulInteractiveElement,
-    Styled, Subscription, Window, WindowControlArea, div, list, prelude::FluentBuilder, px,
-    relative,
+    AnyElement, App, ClickEvent, Context, Div, Entity, EventEmitter, FontWeight, Hsla,
+    InteractiveElement, IntoElement, ListAlignment, ListState, MouseButton, ParentElement, Render,
+    Role, SharedString, Stateful, StatefulInteractiveElement, Styled, Subscription, Window, div,
+    list, prelude::FluentBuilder, px, relative,
 };
 use phoenix_core::{Children, Route, Saved, Store, StoreEvent, go, open_in_browser};
 use phoenix_model::{PageIcon, SidebarNode, Teamspace};
 use phoenix_ui::{
-    ActiveTheme, Avatar, IconButton, IconName, Menu, Mode, Skeleton, icon, page_icon, scrollbar,
+    ActiveTheme, Avatar, IconButton, IconName, MarksSpot, Menu, Mode, Place, Skeleton, Spot, icon,
+    page_icon, scrollbar,
 };
 use std::collections::BTreeSet;
 use std::sync::Arc;
 
 pub enum SideEvent {
-    Hide,
-    NewPage,
     SignOut,
     Theme(Mode),
     Folded { folded: BTreeSet<Arc<str>>, unfolded: BTreeSet<Arc<str>> },
@@ -48,7 +46,8 @@ pub struct Sidebar {
     list: ListState,
     folded: BTreeSet<Arc<str>>,
     unfolded: BTreeSet<Arc<str>>,
-    menu: Option<(Entity<Menu>, Subscription)>,
+    person: Spot,
+    more: Spot,
     _subscription: Subscription,
 }
 
@@ -68,7 +67,8 @@ impl Sidebar {
             list: ListState::new(0, ListAlignment::Top, px(300.)),
             folded: saved.folded.clone(),
             unfolded: saved.unfolded.clone(),
-            menu: None,
+            person: Spot::default(),
+            more: Spot::default(),
             _subscription: subscription,
         };
         this.lay_out(cx);
@@ -424,73 +424,16 @@ impl Sidebar {
     }
 
     fn top(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
-        let theme = cx.theme();
-        let faint = theme.text_tertiary;
-        let hover = theme.sidebar_hover;
-        let modifier = if cfg!(target_os = "macos") { "⌘K" } else { "Ctrl+K" };
         let home = !matches!(self.route, Route::Chat(_));
-        div()
-            .flex_none()
-            .px(px(8.))
-            .child(
-                div()
-                    .h(px(45.))
-                    .flex()
-                    .items_center()
-                    .justify_between()
-                    .window_control_area(WindowControlArea::Drag)
-                    .when(cfg!(target_os = "macos"), |this| this.pl(px(72.)))
-                    .child(
-                        IconButton::new("hide-sidebar", "PanelLeft", "Close sidebar")
-                            .size(px(28.), px(16.))
-                            .color(faint)
-                            .on_click(cx.listener(|_, _, _, cx| cx.emit(SideEvent::Hide))),
-                    )
-                    .child(
-                        IconButton::new("new-page", "SquarePen", "New page")
-                            .size(px(28.), px(16.))
-                            .color(faint)
-                            .on_click(cx.listener(|_, _, _, cx| cx.emit(SideEvent::NewPage))),
-                    ),
-            )
-            .child(
-                div()
-                    .id("search")
-                    .h(px(30.))
-                    .pl(px(8.))
-                    .pr(px(8.))
-                    .flex()
-                    .items_center()
-                    .gap(px(8.))
-                    .rounded(px(8.))
-                    .border_1()
-                    .border_color(theme.border_strong)
-                    .cursor_pointer()
-                    .hover(move |style| style.bg(hover))
-                    .text_color(faint)
-                    .child(icon("Search").size(px(15.)).color(faint))
-                    .child(div().flex_1().child("Search"))
-                    .child(
-                        div()
-                            .h(px(20.))
-                            .px(px(5.))
-                            .rounded(px(4.))
-                            .bg(theme.bg_hover)
-                            .text_size(px(12.))
-                            .line_height(px(20.))
-                            .child(modifier),
-                    )
-                    .on_click(|_, _, cx| go(Route::Search, cx)),
-            )
-            .child(
-                div()
-                    .mt(px(6.))
-                    .mb(px(8.))
-                    .flex()
-                    .gap(px(2.))
-                    .child(tab("home-tab", "Home", "Home", home, Route::Home, cx))
-                    .child(tab("chat-tab", "MessageSquare", "Chat", !home, Route::Chat(None), cx)),
-            )
+        div().flex_none().px(px(8.)).child(
+            div()
+                .mt(px(6.))
+                .mb(px(8.))
+                .flex()
+                .gap(px(2.))
+                .child(tab("home-tab", "Home", "Home", home, Route::Home, cx))
+                .child(tab("chat-tab", "MessageSquare", "Chat", !home, Route::Chat(None), cx)),
+        )
     }
 
     fn foot(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
@@ -548,8 +491,9 @@ impl Sidebar {
                                 .color(tint.unwrap_or(theme.color_text_blue)),
                         ),
                     )
-                    .on_click(cx.listener(|this, event: &ClickEvent, window, cx| {
-                        this.open_menu(event.position(), window, cx);
+                    .spot(&self.person)
+                    .on_click(cx.listener(|this, _, window, cx| {
+                        this.open_menu(this.person.clone(), window, cx);
                     })),
             )
             .child(
@@ -557,15 +501,15 @@ impl Sidebar {
                     IconButton::new("more", "MoreHorizontal", "More")
                         .size(px(28.), px(16.))
                         .color(theme.text_tertiary)
-                        .open(self.menu.is_some())
-                        .on_click(cx.listener(|this, event: &ClickEvent, window, cx| {
-                            this.open_menu(event.position(), window, cx);
+                        .spot(&self.more)
+                        .on_click(cx.listener(|this, _, window, cx| {
+                            this.open_menu(this.more.clone(), window, cx);
                         })),
                 ),
             )
     }
 
-    fn open_menu(&mut self, at: Point<Pixels>, window: &mut Window, cx: &mut Context<Self>) {
+    fn open_menu(&mut self, from: Spot, window: &mut Window, cx: &mut Context<Self>) {
         let store = self.store.read(cx);
         let (name, username) = (store.user.name.clone(), store.user.username.clone());
         let (mode, route, this) = (cx.theme().mode, self.route.clone(), cx.weak_entity());
@@ -576,7 +520,7 @@ impl Sidebar {
             }
         };
         let to = |route: Route| move |_: &mut Window, cx: &mut App| go(route.clone(), cx);
-        let menu = Menu::open(at, Anchor::BottomLeft, window, cx, |menu| {
+        Menu::show(Place::above(&from), window, cx, |menu| {
             menu.heading(name.to_string(), Some(format!("@{username}").into()))
                 .rule()
                 .item("Clock", "Updates", to(Route::Updates))
@@ -598,12 +542,6 @@ impl Sidebar {
                 })
                 .item("LogOut", "Sign out", tell(|| SideEvent::SignOut))
         });
-        let closed = cx.subscribe(&menu, |this, _, _: &DismissEvent, cx| {
-            this.menu = None;
-            cx.notify();
-        });
-        self.menu = Some((menu, closed));
-        cx.notify();
     }
 }
 
@@ -704,6 +642,5 @@ impl Render for Sidebar {
                     .child(scrollbar("sidebar-scroll", &self.list)),
             )
             .child(self.foot(cx))
-            .children(self.menu.as_ref().map(|(menu, _)| Menu::layer(menu, cx)))
     }
 }

@@ -1,19 +1,20 @@
 use crate::cover::cover_height;
-use crate::header::{PageHost, ROOM_ABOVE};
+use crate::header::{PageHost, ROOM_ABOVE, is_database};
 use futures::StreamExt;
 use gpui_kit::{
-    AnyView, App, AppContext, AsyncApp, Context, Entity, Focusable, FontWeight, Hsla,
-    InteractiveElement, IntoElement, ParentElement, Render, SharedString,
-    StatefulInteractiveElement, StyleRefinement, Styled, Subscription, Task, Window, div,
-    linear_color_stop, linear_gradient, prelude::FluentBuilder, px,
+    App, AppContext, AsyncApp, Context, Entity, Focusable, FontWeight, Hsla, InteractiveElement,
+    IntoElement, ParentElement, Render, SharedString, StatefulInteractiveElement, StyleRefinement,
+    Styled, Subscription, Task, Window, div, linear_color_stop, linear_gradient,
+    prelude::FluentBuilder, px,
 };
 use phoenix_client::{Close, Error, Socket, SocketEvent};
 use phoenix_core::{
-    Config, Route, Screen, StoreEvent, WarmPage, bar_inset, go, now, open_in_browser, parse_time,
-    relative_time, sidebar_button, store,
+    Config, Route, Screen, StoreEvent, WarmPage, go, now, open_in_browser, parse_time,
+    relative_time, store,
 };
+use phoenix_databases::Body;
 use phoenix_doc::{PageDoc, blocks_from_json};
-use phoenix_editor::{Editor, EditorEvent, Setup};
+use phoenix_editor::{Editor, EditorEvent, Host, Setup};
 use phoenix_model::{OpenPage, TrailStep};
 use phoenix_ui::{ActiveTheme, Button, IconButton, icon, page_icon};
 use std::rc::Rc;
@@ -49,7 +50,8 @@ struct PageScreen {
     id: Arc<str>,
     editor: Entity<Editor>,
     /// For a page that is a database.
-    body: Option<AnyView>,
+    body: Option<Body>,
+    on_screen: bool,
     link: Link,
     socket: Option<Socket>,
     listen: Task<()>,
@@ -85,6 +87,7 @@ impl PageScreen {
             id,
             editor,
             body: None,
+            on_screen: false,
             link: Link::Connecting,
             socket: None,
             listen: Task::ready(()),
@@ -146,6 +149,13 @@ impl PageScreen {
         let Some(open) = self.page(cx) else {
             return;
         };
+        if is_database(&open.page.kind) {
+            // Asked for before anyone knew what kind of page it was.
+            (self.socket, self.listen, self.link) = (None, Task::ready(()), Link::Live);
+            self.filled = true;
+            cx.notify();
+            return;
+        }
         let setup = Setup {
             full_width: open.page.full_width,
             small_text: open.page.small_text,
@@ -161,6 +171,10 @@ impl PageScreen {
     }
 
     fn shown(&mut self, on: bool, window: &mut Window, cx: &mut Context<Self>) {
+        self.on_screen = on;
+        if let Some(body) = &self.body {
+            (body.shown)(on, window, cx);
+        }
         if !on {
             self.save_now(cx);
             self.leave = cx.spawn(async move |this, cx: &mut AsyncApp| {
@@ -176,7 +190,27 @@ impl PageScreen {
         if self.socket.is_none() && !matches!(self.trouble, Some(Trouble::Gone)) {
             self.connect(cx);
         }
-        window.focus(&self.editor.focus_handle(cx), cx);
+        if self.body.is_none() {
+            window.focus(&self.editor.focus_handle(cx), cx);
+        }
+    }
+
+    fn is_database(&self, cx: &App) -> bool {
+        self.page(cx).is_some_and(|open| is_database(&open.page.kind))
+    }
+
+    /// The database that fills this page, made the first time it's drawn.
+    fn database(&mut self, window: &mut Window, cx: &mut Context<Self>) -> &Body {
+        self.body.get_or_insert_with(|| {
+            let host = PageHost { id: self.id.clone() };
+            let head = Rc::new(move |window: &mut Window, cx: &mut App| host.header(window, cx));
+            let body = phoenix_databases::body(self.id.clone(), head, window, cx);
+            if self.on_screen {
+                let shown = body.shown.clone();
+                window.defer(cx, move |window, cx| shown(true, window, cx));
+            }
+            body
+        })
     }
 
     fn connect(&mut self, cx: &mut Context<Self>) {
@@ -204,6 +238,11 @@ impl PageScreen {
             });
         })
         .detach();
+        if self.is_database(cx) {
+            // It has no document, and listens for its own changes.
+            self.link = Link::Live;
+            return;
+        }
         if !self.filled {
             // One round trip, where the live document takes three.
             let snapshot = client.page_document(&id);
@@ -425,7 +464,7 @@ impl PageScreen {
             .left_0()
             .right_0()
             .h(px(ROOM_ABOVE))
-            .pl(bar_inset(cx))
+            .pl(px(12.))
             .pr(px(12.))
             .flex()
             .items_center()
@@ -442,9 +481,6 @@ impl PageScreen {
                     ),
                 ))
             })
-            .children(sidebar_button(cx).map(|button| {
-                div().relative().flex_none().child(button.color(color).hover_color(hover))
-            }))
             .child(div().flex_1().min_w_0().flex().items_center().relative().children(crumbs))
             .when(self.link == Link::Lost, |this| {
                 this.child(
@@ -541,20 +577,13 @@ impl Render for PageScreen {
             return root.child(self.notice(trouble, cx)).child(self.bar(None, false, cx));
         }
         let open = self.page(cx);
-        if let Some(open) =
-            open.as_ref().filter(|open| !matches!(open.page.kind.as_ref(), "page" | ""))
-        {
-            let body = self
-                .body
-                .get_or_insert_with(|| phoenix_databases::body(self.id.clone(), window, cx))
-                .clone();
-            return root.child(div().size_full().pt(px(ROOM_ABOVE)).child(body)).child(self.bar(
-                Some(open),
-                false,
-                cx,
-            ));
-        }
         let cover = open.as_ref().and_then(|open| cover_height(&open.page, window));
+        if open.as_ref().is_some_and(|open| is_database(&open.page.kind)) {
+            let body = self.database(window, cx);
+            let (view, scrolled) = (body.view.clone(), body.scrolled.clone());
+            let over_cover = cover.is_some_and(|height| scrolled(cx) < height - px(ROOM_ABOVE));
+            return root.child(view).child(self.bar(open.as_ref(), over_cover, cx));
+        }
         let over_cover = cover.is_some_and(|height| {
             let at = self.editor.read(cx).scroll_position();
             at.item_ix == 0 && at.offset_in_item < height - px(ROOM_ABOVE)

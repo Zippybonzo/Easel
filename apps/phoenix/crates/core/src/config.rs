@@ -1,6 +1,7 @@
 use gpui_kit::{App, Global};
+use phoenix_model::PageIcon;
 use serde::{Deserialize, Serialize};
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
 use std::sync::Arc;
 use url::Url;
@@ -65,7 +66,8 @@ pub struct Saved {
     /// Who was signed in, so what's cached for them can be drawn straight away.
     pub user: Option<Arc<str>>,
     pub workspace: Option<Arc<str>>,
-    pub route: Option<String>,
+    /// What was open in each workspace, under [`Saved::place`].
+    pub places: BTreeMap<String, SavedTabs>,
     pub theme: String,
     pub window: Option<WindowPlace>,
     pub sidebar_width: Option<f32>,
@@ -74,6 +76,21 @@ pub struct Saved {
     pub folded: BTreeSet<Arc<str>>,
     /// Pages unfolded in it.
     pub unfolded: BTreeSet<Arc<str>>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct SavedTabs {
+    pub tabs: Vec<SavedTab>,
+    pub active: usize,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct SavedTab {
+    pub path: String,
+    pub title: String,
+    #[serde(default)]
+    pub icon: Option<PageIcon>,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -87,6 +104,11 @@ pub struct WindowPlace {
 }
 
 impl Saved {
+    /// Which of `places` is this person's in this workspace.
+    pub fn place(user: &str, workspace: &str) -> String {
+        format!("{user}/{workspace}")
+    }
+
     pub fn save(&self, cx: &App) {
         cx.global::<Config>().save(self);
     }
