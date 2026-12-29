@@ -6,10 +6,12 @@ mod screens;
 mod shell;
 mod sidebar;
 mod sign_in;
+mod tabs;
+mod title_bar;
 
 use gpui_kit::{
-    App, AsyncApp, Bounds, SharedString, TitlebarOptions, WindowBounds, WindowOptions, point, px,
-    size,
+    App, AsyncApp, Bounds, SharedString, TitlebarOptions, WindowBounds, WindowDecorations,
+    WindowOptions, point, px, size,
 };
 use phoenix_client::Client;
 use phoenix_core::Config;
@@ -63,7 +65,7 @@ fn window_options(saved: &phoenix_core::Saved, cx: &App) -> WindowOptions {
         Some(place) => {
             let bounds = Bounds::new(
                 point(px(place.x), px(place.y)),
-                size(px(place.width.max(480.)), px(place.height.max(360.))),
+                size(px(place.width.max(640.)), px(place.height.max(420.))),
             );
             // The screen it was on may be gone.
             let on_screen = cx.displays().iter().any(|d| d.bounds().intersects(&bounds));
@@ -80,10 +82,12 @@ fn window_options(saved: &phoenix_core::Saved, cx: &App) -> WindowOptions {
         window_bounds: Some(bounds),
         titlebar: Some(TitlebarOptions {
             title: Some(SharedString::from("Easel Phoenix")),
-            appears_transparent: cfg!(target_os = "macos"),
-            traffic_light_position: Some(point(px(14.), px(15.))),
+            appears_transparent: true,
+            traffic_light_position: Some(point(px(16.), px(15.))),
         }),
-        window_min_size: Some(size(px(480.), px(360.))),
+        app_owns_titlebar_drag: true,
+        window_decorations: Some(WindowDecorations::Client),
+        window_min_size: Some(size(px(640.), px(420.))),
         app_id: Some("me.zippee.easel.phoenix".into()),
         ..Default::default()
     }

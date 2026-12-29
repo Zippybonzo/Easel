@@ -1,39 +1,82 @@
-//! The window: who's signed in, the sidebar, and the screen beside it.
+//! The window: who's signed in, the tabs, the sidebar, and the screen beside it.
 
 use crate::screens;
 use crate::sidebar::{SideEvent, Sidebar};
 use crate::sign_in::{SignIn, SignedIn};
+use crate::tabs::{TabId, Tabs};
+use crate::title_bar::{self, BarEvent, BarState, BarTab, TitleBar};
+use gpui_kit::base::{Transition, transition};
 use gpui_kit::{
-    AnyView, App, AppContext, AsyncApp, Context, CursorStyle, Entity, FocusHandle,
+    Action, AnyView, App, AppContext, AsyncApp, Context, CursorStyle, Entity, FocusHandle,
     InteractiveElement, IntoElement, KeyBinding, MouseButton, MouseDownEvent, MouseMoveEvent,
-    MouseUpEvent, NavigationDirection, ParentElement, Pixels, Render, SharedString,
-    StyleRefinement, Styled, Subscription, Task, Window, WindowBounds, actions, canvas, div,
-    prelude::FluentBuilder, px,
+    MouseUpEvent, NavigationDirection, ParentElement, Pixels, Point, Render, SharedString,
+    StatefulInteractiveElement, StyleRefinement, Styled, Subscription, Task, Window, WindowBounds,
+    actions, canvas, div, prelude::FluentBuilder, px,
 };
 use phoenix_client::{Cache, Client};
 use phoenix_core::{
-    Config, Route, Saved, Screen, SidebarHidden, Store, StoreEvent, ToggleSidebar, WindowPlace,
-    load_session, save_session,
+    Command, Config, Route, Saved, SavedTabs, Screen, Store, StoreEvent, WindowPlace, load_session,
+    save_session,
 };
-use phoenix_ui::{ActiveTheme, Images, Mode, Theme, keys};
+use phoenix_ui::{ActiveTheme, Images, Menu, Mode, OverlayOpen, Place, Spot, Theme, keys, motion};
 use std::time::{Duration, Instant};
 
 /// Screens kept alive after they're left.
-const KEEP: usize = 12;
-const NARROWEST: Pixels = px(200.);
+const KEEP: usize = 16;
+const NARROWEST: Pixels = px(180.);
 const WIDEST: Pixels = px(480.);
+/// How long the sidebar waits after the pointer has left it before it goes back into hiding.
+const PEEK: Duration = Duration::from_millis(220);
+/// The gap around the sidebar while it floats over the screen.
+const FLOAT: f32 = 8.;
 
-actions!(easel, [Back, Forward, NewPage, Quit, CloseWindow]);
+actions!(
+    easel,
+    [
+        Back,
+        Forward,
+        NewPage,
+        Quit,
+        CloseWindow,
+        NewTab,
+        CloseTab,
+        ReopenTab,
+        NextTab,
+        PreviousTab,
+        ToggleSidebar,
+        Find,
+        Shortcuts,
+        OpenInbox,
+        OpenSettings
+    ]
+);
+
+/// ⌘1 to ⌘8 go by place; ⌘9 is always the last, as in a browser.
+#[derive(Clone, PartialEq, Action)]
+#[action(namespace = easel, no_json)]
+struct ShowTab(usize);
 
 pub fn bind_keys(cx: &mut App) {
     cx.bind_keys([
         KeyBinding::new(keys("mod-["), Back, None),
         KeyBinding::new(keys("mod-]"), Forward, None),
         KeyBinding::new(keys("mod-\\"), ToggleSidebar, None),
-        KeyBinding::new(keys("mod-n"), NewPage, None),
+        KeyBinding::new(keys("mod-shift-n"), NewPage, None),
         KeyBinding::new(keys("mod-q"), Quit, None),
-        KeyBinding::new(keys("mod-w"), CloseWindow, None),
+        KeyBinding::new(keys("mod-t"), NewTab, None),
+        KeyBinding::new(keys("mod-w"), CloseTab, None),
+        KeyBinding::new(keys("mod-shift-w"), CloseWindow, None),
+        KeyBinding::new(keys("mod-shift-t"), ReopenTab, None),
+        KeyBinding::new("ctrl-tab", NextTab, None),
+        KeyBinding::new("ctrl-shift-tab", PreviousTab, None),
+        KeyBinding::new(keys("mod-k"), Find, None),
+        KeyBinding::new(keys("mod-,"), OpenSettings, None),
+        KeyBinding::new(keys("mod-/"), Shortcuts, None),
     ]);
+    cx.bind_keys((1..=9).map(|nth| {
+        let to = if nth == 9 { usize::MAX } else { nth - 1 };
+        KeyBinding::new(keys(&format!("mod-{nth}")), ShowTab(to), None)
+    }));
     if !cfg!(target_os = "macos") {
         cx.bind_keys([
             KeyBinding::new("alt-left", Back, None),
@@ -47,16 +90,17 @@ enum Stage {
     /// Nothing kept from last time, and the keychain or the server hasn't answered.
     Starting,
     SignedOut(Entity<SignIn>),
-    Ready(Workspace),
+    Ready(Box<Workspace>),
 }
 
 struct Workspace {
     store: Entity<Store>,
+    bar: Entity<TitleBar>,
     sidebar: Entity<Sidebar>,
-    screens: Vec<(Route, Screen)>,
-    history: Vec<Route>,
-    at: usize,
-    _subscriptions: [Subscription; 2],
+    tabs: Tabs,
+    /// Those opened lately, the one on screen last.
+    screens: Vec<((TabId, Route), Screen)>,
+    _subscriptions: [Subscription; 4],
 }
 
 pub struct Shell {
@@ -64,6 +108,9 @@ pub struct Shell {
     saved: Saved,
     stage: Stage,
     resizing: bool,
+    /// The sidebar's out over the screen because the pointer went to the window's edge.
+    peeking: bool,
+    unpeek: Task<()>,
     focus: FocusHandle,
     started: Option<Instant>,
     save: Task<()>,
@@ -103,18 +150,25 @@ impl Shell {
                     });
                     this.save_soon(cx);
                 }),
+                cx.observe_global_in::<OverlayOpen>(window, |_: &mut Self, window, cx| {
+                    let this = cx.weak_entity();
+                    window.on_next_frame(move |window, cx| {
+                        let _ = this.update(cx, |this, cx| this.hold_keyboard(window, cx));
+                    });
+                }),
                 cx.on_app_quit(|this: &mut Self, cx| {
                     // Each screen saves what it has to itself, so they have to outlive this.
                     this.saved.save(cx);
                     async {}
                 }),
             ];
-            cx.set_global(SidebarHidden(saved.sidebar_hidden));
             let mut this = Self {
                 client,
                 saved,
                 stage: Stage::Starting,
                 resizing: false,
+                peeking: false,
+                unpeek: Task::ready(()),
                 focus: cx.focus_handle(),
                 started: Some(started),
                 save: Task::ready(()),
@@ -148,7 +202,7 @@ impl Shell {
     fn session_ready(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if let Stage::Ready(workspace) = &self.stage {
             workspace.store.update(cx, |store, cx| store.connect(cx));
-            if let Some((_, screen)) = workspace.current() {
+            if let Some(screen) = workspace.current() {
                 (screen.shown.clone())(true, window, cx);
             }
             return;
@@ -190,18 +244,26 @@ impl Shell {
 
     fn enter(&mut self, store: Entity<Store>, window: &mut Window, cx: &mut Context<Self>) {
         let sidebar = cx.new(|cx| Sidebar::new(store.clone(), &self.saved, cx));
+        let bar = cx.new(|cx| TitleBar::new(window, cx));
         let subscriptions = [
+            cx.observe_in(&store, window, |this, _, window, cx| this.label_tabs(window, cx)),
+            cx.subscribe_in(&bar, window, Self::bar_event),
             cx.subscribe_in(&store, window, |this, _, event, window, cx| match event {
-                StoreEvent::Go(route) => this.go(route.clone(), window, cx),
+                StoreEvent::Go(route) => {
+                    this.change_tabs(|tabs| tabs.go(route.clone()), window, cx);
+                }
+                StoreEvent::Open { route, show } => {
+                    let open = |tabs: &mut Tabs| tabs.open(route.clone(), true, *show);
+                    this.change_tabs(open, window, cx);
+                }
                 StoreEvent::SignedOut => {
                     this.sign_out(Some("You’ve been signed out.".into()), window, cx)
                 }
-                StoreEvent::PageChanged(_) => this.name_window(window, cx),
-                StoreEvent::SidebarChanged => {}
+                StoreEvent::PageChanged(_) | StoreEvent::SidebarChanged => {
+                    this.label_tabs(window, cx)
+                }
             }),
             cx.subscribe_in(&sidebar, window, |this, _, event, window, cx| match event {
-                SideEvent::Hide => this.toggle_sidebar(cx),
-                SideEvent::NewPage => this.new_page(cx),
                 SideEvent::SignOut => this.sign_out(None, window, cx),
                 SideEvent::Theme(mode) => this.set_theme(*mode, cx),
                 SideEvent::Folded { folded, unfolded } => {
@@ -211,17 +273,18 @@ impl Shell {
                 }
             }),
         ];
-        let route = self.saved.route.as_deref().and_then(Route::parse);
-        let route = route.or_else(|| first_page(&store, cx)).unwrap_or_default();
-        self.stage = Stage::Ready(Workspace {
+        let kept = self.saved.places.get(&place(&store, cx));
+        let tabs = kept.and_then(|kept| Tabs::restore(&kept.tabs, kept.active));
+        let tabs = tabs.unwrap_or_else(|| Tabs::new(Route::Home));
+        self.stage = Stage::Ready(Box::new(Workspace {
             store,
+            bar,
             sidebar,
+            tabs,
             screens: Vec::new(),
-            history: Vec::new(),
-            at: 0,
             _subscriptions: subscriptions,
-        });
-        self.go(route, window, cx);
+        }));
+        self.show(window, cx);
     }
 
     fn show_sign_in(
@@ -249,10 +312,10 @@ impl Shell {
 
     fn sign_out(&mut self, why: Option<SharedString>, window: &mut Window, cx: &mut Context<Self>) {
         if let Some(user) = self.saved.user.take() {
+            self.saved.places.retain(|place, _| !place.starts_with(user.as_ref()));
             Cache::forget(&cx.global::<Config>().data, &user);
         }
         self.saved.workspace = None;
-        self.saved.route = None;
         self.saved.save(cx);
         save_session(None, cx).detach();
         Images::clear(cx);
@@ -263,89 +326,308 @@ impl Shell {
         self.show_sign_in(why, window, cx);
     }
 
-    fn go(&mut self, route: Route, window: &mut Window, cx: &mut Context<Self>) {
+    /// Every change to the tabs goes through here: what's on screen, the bar and what's kept for
+    /// next time all follow from it.
+    fn change_tabs<R>(
+        &mut self,
+        change: impl FnOnce(&mut Tabs) -> R,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         let Stage::Ready(workspace) = &mut self.stage else {
             return;
         };
-        if workspace.history.get(workspace.at) == Some(&route) {
-            return;
-        }
-        if !workspace.history.is_empty() {
-            workspace.at += 1;
-        }
-        workspace.history.truncate(workspace.at);
-        workspace.history.push(route.clone());
-        self.show(route, window, cx);
+        change(&mut workspace.tabs);
+        let tabs = &workspace.tabs;
+        workspace.screens.retain(|((tab, _), _)| tabs.index(*tab).is_some());
+        self.show(window, cx);
     }
 
-    fn step(&mut self, back: bool, window: &mut Window, cx: &mut Context<Self>) {
+    /// Puts the tab that's on in front.
+    fn show(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let Stage::Ready(workspace) = &mut self.stage else {
             return;
         };
-        let to = if back { workspace.at.checked_sub(1) } else { Some(workspace.at + 1) };
-        let Some((to, route)) = to.and_then(|to| Some((to, workspace.history.get(to)?.clone())))
-        else {
-            return;
-        };
-        workspace.at = to;
-        self.show(route, window, cx);
-    }
-
-    fn show(&mut self, route: Route, window: &mut Window, cx: &mut Context<Self>) {
-        let Stage::Ready(workspace) = &mut self.stage else {
-            return;
-        };
-        let asked = Instant::now();
-        // The next frame draws it, and the one after knows that it's been shown.
-        window.on_next_frame(move |window, _| {
-            window.on_next_frame(move |_, _| {
-                tracing::debug!(us = asked.elapsed().as_micros() as u64, "switched");
+        let tab = workspace.tabs.active();
+        let (key, route) = ((tab.id, tab.route().clone()), tab.route().clone());
+        if workspace.screens.last().is_none_or(|(have, _)| *have != key) {
+            let asked = Instant::now();
+            // The next frame draws it, and the one after knows that it's been shown.
+            let this = cx.weak_entity();
+            window.on_next_frame(move |window, _| {
+                window.on_next_frame(move |window, cx| {
+                    tracing::debug!(us = asked.elapsed().as_micros() as u64, "switched");
+                    let _ = this.update(cx, |this, cx| this.hold_keyboard(window, cx));
+                });
             });
-        });
-        if let Some((_, screen)) = workspace.current() {
-            (screen.shown.clone())(false, window, cx);
+            if let Some(screen) = workspace.current() {
+                (screen.shown.clone())(false, window, cx);
+            }
+            let place = workspace.screens.iter().position(|(have, _)| *have == key);
+            // The one on screen is last, so the first is the one longest unseen.
+            let entry = match place {
+                Some(place) => workspace.screens.remove(place),
+                None => (key, screens::open(&route, window, cx)),
+            };
+            let shown = entry.1.shown.clone();
+            workspace.screens.push(entry);
+            if workspace.screens.len() > KEEP {
+                workspace.screens.remove(0);
+            }
+            workspace.sidebar.update(cx, |sidebar, cx| sidebar.set_route(route, cx));
+            // What had the keyboard may have just gone. A screen that wants it takes it.
+            window.focus(&self.focus, cx);
+            shown(true, window, cx);
+            cx.notify();
         }
-        let place = workspace.screens.iter().position(|(have, _)| *have == route);
-        // The one on screen is last, so the first is the one longest unseen.
-        let entry = match place {
-            Some(place) => workspace.screens.remove(place),
-            None => (route.clone(), screens::open(&route, window, cx)),
-        };
-        let shown = entry.1.shown.clone();
-        workspace.screens.push(entry);
-        if workspace.screens.len() > KEEP {
-            workspace.screens.remove(0);
-        }
-        workspace.sidebar.update(cx, |sidebar, cx| sidebar.set_route(route.clone(), cx));
-        let slug = workspace.store.read(cx).workspace.slug.clone();
-        self.saved.route = Some(route.path(&slug));
-        shown(true, window, cx);
-        self.name_window(window, cx);
+        self.label_tabs(window, cx);
         self.save_soon(cx);
-        cx.notify();
     }
 
-    fn name_window(&self, window: &mut Window, cx: &App) {
+    /// Shortcuts go to whatever has the keyboard, so something on screen always has to have it.
+    fn hold_keyboard(&self, window: &mut Window, cx: &mut Context<Self>) {
+        let open = cx.try_global::<OverlayOpen>().is_some_and(|open| open.0);
+        if !open && !self.focus.contains_focused(window, cx) {
+            window.focus(&self.focus, cx);
+        }
+    }
+
+    /// Names the tabs and the window after what's in them, as far as that's known.
+    fn label_tabs(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Stage::Ready(workspace) = &mut self.stage else {
+            return;
+        };
+        let store = workspace.store.read(cx);
+        for tab in workspace.tabs.iter_mut() {
+            match tab.route() {
+                Route::Page(id) => match store.known(id) {
+                    Some((title, icon)) => {
+                        tab.title = if title.is_empty() { "Untitled".into() } else { title };
+                        tab.icon = icon;
+                    }
+                    // Whatever it was called last time is the best guess until it arrives.
+                    None if tab.title == Route::Page(id.clone()).name() => {
+                        tab.title = "Untitled".into();
+                    }
+                    None => {}
+                },
+                route => (tab.title, tab.icon) = (route.name().into(), None),
+            }
+        }
+        let active = workspace.tabs.active();
+        let state = BarState {
+            tabs: workspace
+                .tabs
+                .iter()
+                .map(|tab| BarTab {
+                    id: tab.id,
+                    title: tab.title.clone(),
+                    icon: tab.icon.clone(),
+                    plain: tab.route().icon(),
+                })
+                .collect(),
+            active: active.id,
+            back: active.can_step(true),
+            forward: active.can_step(false),
+            unread: store.unread,
+            sidebar: self.saved.sidebar_width.map_or(px(240.), px),
+            hidden: self.saved.sidebar_hidden,
+        };
+        window.set_window_title(&format!("{} – Easel", active.title));
+        workspace.bar.update(cx, |bar, cx| bar.set(state, cx));
+    }
+
+    fn bar_event(
+        &mut self,
+        _: &Entity<TitleBar>,
+        event: &BarEvent,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        match event {
+            BarEvent::Menu(spot) => self.app_menu(spot, window, cx),
+            BarEvent::ToggleSidebar => self.toggle_sidebar(window, cx),
+            BarEvent::Search => self.command(Command::Find, window, cx),
+            BarEvent::Inbox => phoenix_core::go(Route::Inbox, cx),
+            BarEvent::NewPage => self.command(Command::New, window, cx),
+            BarEvent::Step { back } => self.change_tabs(|tabs| tabs.step(*back), window, cx),
+            BarEvent::NewTab => {
+                self.change_tabs(|tabs| tabs.open(Route::Home, false, true), window, cx)
+            }
+            BarEvent::Select(id) => self.change_tabs(|tabs| tabs.select(*id), window, cx),
+            BarEvent::Close(id) => self.change_tabs(|tabs| tabs.close(*id), window, cx),
+            BarEvent::Move(id, to) => self.change_tabs(|tabs| tabs.move_to(*id, *to), window, cx),
+            BarEvent::TabMenu(id, at) => self.tab_menu(*id, *at, window, cx),
+        }
+    }
+
+    fn tab_menu(
+        &mut self,
+        id: TabId,
+        at: Point<Pixels>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         let Stage::Ready(workspace) = &self.stage else {
             return;
         };
-        let name = match workspace.history.get(workspace.at) {
-            Some(Route::Page(id)) => match workspace.store.read(cx).known(id) {
-                Some((title, _)) if !title.is_empty() => title,
-                _ => "Untitled".into(),
-            },
-            Some(route) => route.name().into(),
-            None => return,
+        let tabs = &workspace.tabs;
+        let (Some(ix), count, closed) = (tabs.index(id), tabs.len(), tabs.has_closed()) else {
+            return;
         };
-        window.set_window_title(&format!("{name} – Easel"));
+        let this = cx.weak_entity();
+        let change = |change: fn(&mut Tabs, TabId)| {
+            let this = this.clone();
+            move |window: &mut Window, cx: &mut App| {
+                let _ = this.update(cx, |this, cx| {
+                    this.change_tabs(|tabs| change(tabs, id), window, cx);
+                });
+            }
+        };
+        let reload = {
+            let this = this.clone();
+            move |window: &mut Window, cx: &mut App| {
+                let _ = this.update(cx, |this, cx| this.reload(id, window, cx));
+            }
+        };
+        Menu::show(Place::at(at), window, cx, |menu| {
+            menu.item(
+                "Plus",
+                "New tab",
+                change(|tabs, id| {
+                    tabs.select(id);
+                    tabs.open(Route::Home, true, true);
+                }),
+            )
+            .keys("mod+t")
+            .item("CopyPlus", "Duplicate", change(|tabs, id| tabs.duplicate(id)))
+            .item("RotateCw", "Reload", reload)
+            .rule()
+            .item("X", "Close tab", change(|tabs, id| tabs.close(id)))
+            .keys("mod+w")
+            .plain(
+                "Close tabs to the left",
+                change(|tabs, id| tabs.close_where(id, |ix, at| ix < at)),
+            )
+            .disabled(ix == 0)
+            .plain(
+                "Close tabs to the right",
+                change(|tabs, id| tabs.close_where(id, |ix, at| ix > at)),
+            )
+            .disabled(ix + 1 == count)
+            .plain("Close other tabs", change(|tabs, id| tabs.close_where(id, |_, _| true)))
+            .disabled(count == 1)
+            .rule()
+            .plain(
+                "Reopen closed tab",
+                change(|tabs, _| {
+                    tabs.reopen();
+                }),
+            )
+            .keys("mod+shift+t")
+            .disabled(!closed)
+        });
     }
 
-    fn toggle_sidebar(&mut self, cx: &mut Context<Self>) {
+    /// Opens what's in a tab again from scratch.
+    fn reload(&mut self, id: TabId, window: &mut Window, cx: &mut Context<Self>) {
+        let Stage::Ready(workspace) = &mut self.stage else {
+            return;
+        };
+        if workspace.tabs.active().id == id
+            && let Some(screen) = workspace.current()
+        {
+            (screen.shown.clone())(false, window, cx);
+        }
+        workspace.screens.retain(|((tab, _), _)| *tab != id);
+        workspace.store.update(cx, |store, cx| store.connect(cx));
+        self.show(window, cx);
+        cx.notify();
+    }
+
+    /// Stands in for the menu bar where there isn't one.
+    fn app_menu(&mut self, from: &Spot, window: &mut Window, cx: &mut Context<Self>) {
+        let host = cx.global::<Config>().server.host_str().unwrap_or_default().to_string();
+        let this = cx.weak_entity();
+        let route = match &self.stage {
+            Stage::Ready(workspace) => workspace.tabs.active().route().clone(),
+            _ => Route::Home,
+        };
+        Menu::show(from, window, cx, |menu| {
+            menu.label(format!("Signed in to {host}"))
+                .item("Settings", "Settings", |_, cx| phoenix_core::go(Route::Settings, cx))
+                .keys("mod+,")
+                .item("ExternalLink", "Open in browser", move |_, cx| {
+                    phoenix_core::open_in_browser(&route, cx)
+                })
+                .rule()
+                .item("LogOut", "Sign out", move |window, cx| {
+                    let _ = this.update(cx, |this, cx| this.sign_out(None, window, cx));
+                })
+        });
+    }
+
+    /// The screen has first say. Outside a workspace there's nothing to find or make.
+    fn command(&mut self, command: Command, window: &mut Window, cx: &mut Context<Self>) {
+        let Stage::Ready(workspace) = &self.stage else {
+            return;
+        };
+        let commands = workspace.current().map(|screen| screen.commands.clone());
+        let this = cx.weak_entity();
+        window.defer(cx, move |window, cx| {
+            if commands.is_some_and(|commands| commands(command, window, cx)) {
+                return;
+            }
+            let _ = this.update(cx, |this, cx| match command {
+                Command::Find => phoenix_core::go(Route::Search, cx),
+                Command::New => this.new_page(cx),
+                Command::Shortcuts => {}
+            });
+        });
+    }
+
+    fn toggle_sidebar(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.saved.sidebar_hidden = !self.saved.sidebar_hidden;
-        cx.set_global(SidebarHidden(self.saved.sidebar_hidden));
-        cx.refresh_windows();
+        self.peeking = false;
+        self.label_tabs(window, cx);
         self.save_soon(cx);
         cx.notify();
+    }
+
+    fn peek(&mut self, on: bool, window: &Window, cx: &mut Context<Self>) {
+        if on {
+            self.unpeek = Task::ready(());
+            if !self.peeking {
+                self.peeking = true;
+                cx.notify();
+            }
+        } else if self.peeking {
+            self.unpeek = cx.spawn_in(window, async move |this, cx| {
+                loop {
+                    cx.background_executor().timer(PEEK).await;
+                    // A menu opened from it keeps it out. So does a press, which counts as the
+                    // pointer having left until it next moves.
+                    let gone = this.update_in(cx, |this, window, cx| {
+                        let open = cx.try_global::<OverlayOpen>().is_some_and(|open| open.0);
+                        let at = window.mouse_position();
+                        let reach = this.sidebar_width(window) + px(FLOAT * 2.);
+                        let over = at.x < reach && at.y > title_bar::HEIGHT;
+                        if !open && !over {
+                            this.peeking = false;
+                            cx.notify();
+                        }
+                        !open && !over
+                    });
+                    if gone.unwrap_or(true) {
+                        return;
+                    }
+                }
+            });
+        }
+    }
+
+    fn step(&mut self, back: bool, window: &mut Window, cx: &mut Context<Self>) {
+        self.change_tabs(|tabs| tabs.step(back), window, cx);
     }
 
     fn set_theme(&mut self, mode: Mode, cx: &mut Context<Self>) {
@@ -371,20 +653,46 @@ impl Shell {
     }
 
     fn save_soon(&mut self, cx: &mut Context<Self>) {
+        if let Stage::Ready(workspace) = &self.stage {
+            let slug = workspace.store.read(cx).workspace.slug.clone();
+            let tabs = SavedTabs {
+                tabs: workspace.tabs.save(&slug),
+                active: workspace.tabs.active_index(),
+            };
+            self.saved.places.insert(place(&workspace.store, cx), tabs);
+        }
         self.save = cx.spawn(async move |this, cx: &mut AsyncApp| {
             cx.background_executor().timer(Duration::from_millis(400)).await;
             let _ = this.update(cx, |this, cx| this.saved.save(cx));
         });
     }
 
-    fn sidebar_width(&self) -> Pixels {
-        px(self.saved.sidebar_width.unwrap_or(240.)).clamp(NARROWEST, WIDEST)
+    fn sidebar_width(&self, window: &Window) -> Pixels {
+        px(self.saved.sidebar_width.unwrap_or(240.)).clamp(narrowest(window), WIDEST)
     }
 
-    fn workspace(&self, workspace: &Workspace, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+    fn workspace(
+        &self,
+        workspace: &Workspace,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement + use<> {
         let hidden = self.saved.sidebar_hidden;
-        let width = self.sidebar_width();
-        let screen = workspace.current().map(|(_, screen)| screen.view.clone());
+        let least = narrowest(window);
+        let width = self.sidebar_width(window);
+        let shown = title_bar::sidebar_shown(hidden, window, cx);
+        let peek = Transition::new(motion::SIDEBAR).ease(motion::ease_out);
+        let out = if self.peeking && hidden { 1. } else { 0. };
+        let peek = transition("sidebar-peek", out, peek, window, cx);
+        let whole = || StyleRefinement::default().size_full();
+        let own = workspace.current().and_then(|screen| screen.sidebar.clone());
+        let sidebar = || {
+            let sidebar = own.clone().unwrap_or_else(|| workspace.sidebar.clone().into());
+            let sidebar = sidebar.cached(whole());
+            div().w(width).h_full().child(sidebar)
+        };
+        let screen = workspace.current().map(|screen| screen.view.clone().cached(whole()));
+        let theme = cx.theme();
         let handle = div()
             .id("sidebar-edge")
             .absolute()
@@ -395,25 +703,81 @@ impl Shell {
             .cursor(CursorStyle::ResizeLeftRight)
             .on_mouse_down(
                 MouseButton::Left,
-                cx.listener(|this, _: &MouseDownEvent, _, cx| {
-                    this.resizing = true;
+                cx.listener(|this, event: &MouseDownEvent, window, cx| {
+                    // A double click puts it back to how it came.
+                    if event.click_count == 2 {
+                        this.saved.sidebar_width = None;
+                        this.label_tabs(window, cx);
+                        this.save_soon(cx);
+                    }
+                    this.resizing = event.click_count == 1;
                     cx.stop_propagation();
                     cx.notify();
                 }),
             );
-        div()
-            .size_full()
+        let below = div()
+            .flex_1()
+            .min_h_0()
+            .w_full()
+            .relative()
             .flex()
-            .when(!hidden, |this| {
+            .when(shown > 0., |this| {
+                // Slides out whole, rather than its rows being squeezed.
                 this.child(
-                    div().w(width).h_full().flex_none().child(
-                        AnyView::from(workspace.sidebar.clone())
-                            .cached(StyleRefinement::default().size_full()),
-                    ),
+                    div()
+                        .w(width * shown)
+                        .h_full()
+                        .flex_none()
+                        .relative()
+                        .overflow_hidden()
+                        .child(sidebar().absolute().top_0().right_0()),
                 )
             })
             .child(div().flex_1().min_w_0().h_full().relative().children(screen))
-            .when(!hidden, |this| this.child(handle))
+            .when(shown == 1., |this| this.child(handle))
+            .when(shown == 0., |this| {
+                // One thing to be over, so nothing changes hands as the sidebar slides past.
+                let reach = if peek > 0. { width + px(FLOAT * 2.) } else { px(6.) };
+                let edge = div()
+                    .id("sidebar-hot-edge")
+                    .absolute()
+                    .left_0()
+                    .top_0()
+                    .bottom_0()
+                    .w(reach)
+                    .on_hover(cx.listener(|this, over: &bool, window, cx| {
+                        this.peek(*over, window, cx);
+                    }));
+                this.child(edge.when(peek > 0., |this| {
+                    this.child(
+                        div()
+                            .absolute()
+                            .left((width + px(FLOAT)) * peek - width)
+                            .top(px(FLOAT))
+                            .bottom(px(FLOAT))
+                            .opacity(peek)
+                            .occlude()
+                            .overflow_hidden()
+                            .rounded(px(12.))
+                            .shadow(theme.shadow_popover.clone())
+                            .bg(theme.bg_sidebar)
+                            .py(px(4.))
+                            .child(sidebar()),
+                    )
+                }))
+            });
+        div()
+            .size_full()
+            .flex()
+            .flex_col()
+            .child(
+                div()
+                    .h(title_bar::HEIGHT)
+                    .w_full()
+                    .flex_none()
+                    .child(AnyView::from(workspace.bar.clone()).cached(whole())),
+            )
+            .child(below)
             .when(self.resizing, |this| {
                 // Covers everything, so the drag isn't lost to whatever it passes over.
                 this.child(
@@ -422,11 +786,14 @@ impl Shell {
                         .inset_0()
                         .occlude()
                         .cursor(CursorStyle::ResizeLeftRight)
-                        .on_mouse_move(cx.listener(|this, event: &MouseMoveEvent, _, cx| {
-                            let width = event.position.x.clamp(NARROWEST, WIDEST);
-                            this.saved.sidebar_width = Some(width.into());
-                            cx.notify();
-                        }))
+                        .on_mouse_move(cx.listener(
+                            move |this, event: &MouseMoveEvent, window, cx| {
+                                let width = event.position.x.clamp(least, WIDEST);
+                                this.saved.sidebar_width = Some(width.into());
+                                this.label_tabs(window, cx);
+                                cx.notify();
+                            },
+                        ))
                         .on_mouse_up(
                             MouseButton::Left,
                             cx.listener(|this, _: &MouseUpEvent, _, cx| {
@@ -441,20 +808,19 @@ impl Shell {
 }
 
 impl Workspace {
-    fn current(&self) -> Option<&(Route, Screen)> {
-        self.screens.last()
+    fn current(&self) -> Option<&Screen> {
+        self.screens.last().map(|(_, screen)| screen)
     }
 }
 
-/// Somewhere to start for someone who's never been anywhere.
-fn first_page(store: &Entity<Store>, cx: &App) -> Option<Route> {
-    let sidebar = &store.read(cx).sidebar;
-    let node = sidebar
-        .recents
-        .first()
-        .or(sidebar.teamspaces.iter().find_map(|space| space.pages.first()))
-        .or(sidebar.private.first())?;
-    Some(Route::Page(node.id.clone()))
+/// The bar's buttons have to fit over it.
+fn narrowest(window: &Window) -> Pixels {
+    px(title_bar::over_sidebar(window)).max(NARROWEST)
+}
+
+fn place(store: &Entity<Store>, cx: &App) -> String {
+    let store = store.read(cx);
+    Saved::place(&store.user.id, &store.workspace.id)
 }
 
 impl Render for Shell {
@@ -478,8 +844,42 @@ impl Render for Shell {
             .text_color(theme.text_primary)
             .on_action(cx.listener(|this, _: &Back, window, cx| this.step(true, window, cx)))
             .on_action(cx.listener(|this, _: &Forward, window, cx| this.step(false, window, cx)))
-            .on_action(cx.listener(|this, _: &ToggleSidebar, _, cx| this.toggle_sidebar(cx)))
-            .on_action(cx.listener(|this, _: &NewPage, _, cx| this.new_page(cx)))
+            .on_action(cx.listener(|this, _: &ToggleSidebar, window, cx| {
+                this.toggle_sidebar(window, cx);
+            }))
+            .on_action(cx.listener(|this, _: &NewTab, window, cx| {
+                this.change_tabs(|tabs| tabs.open(Route::Home, false, true), window, cx);
+            }))
+            .on_action(cx.listener(|this, _: &CloseTab, window, cx| {
+                this.change_tabs(|tabs| tabs.close(tabs.active().id), window, cx);
+            }))
+            .on_action(cx.listener(|this, _: &ReopenTab, window, cx| {
+                this.change_tabs(Tabs::reopen, window, cx);
+            }))
+            .on_action(cx.listener(|this, _: &NextTab, window, cx| {
+                this.change_tabs(|tabs| tabs.cycle(false), window, cx);
+            }))
+            .on_action(cx.listener(|this, _: &PreviousTab, window, cx| {
+                this.change_tabs(|tabs| tabs.cycle(true), window, cx);
+            }))
+            .on_action(cx.listener(|this, ShowTab(nth): &ShowTab, window, cx| {
+                this.change_tabs(|tabs| tabs.select_nth(*nth), window, cx);
+            }))
+            .on_action(cx.listener(|this, _: &Find, window, cx| {
+                this.command(Command::Find, window, cx);
+            }))
+            .on_action(cx.listener(|this, _: &Shortcuts, window, cx| {
+                this.command(Command::Shortcuts, window, cx);
+            }))
+            .on_action(|_: &OpenInbox, _: &mut Window, cx: &mut App| {
+                phoenix_core::go(Route::Inbox, cx);
+            })
+            .on_action(|_: &OpenSettings, _: &mut Window, cx: &mut App| {
+                phoenix_core::go(Route::Settings, cx);
+            })
+            .on_action(cx.listener(|this, _: &NewPage, window, cx| {
+                this.command(Command::New, window, cx);
+            }))
             .on_action(|_: &CloseWindow, window: &mut Window, _: &mut App| window.remove_window())
             .on_mouse_down(
                 MouseButton::Navigate(NavigationDirection::Back),
@@ -492,7 +892,7 @@ impl Render for Shell {
         match &self.stage {
             Stage::Starting => root,
             Stage::SignedOut(view) => root.child(view.clone()),
-            Stage::Ready(workspace) => root.child(self.workspace(workspace, cx)).when(
+            Stage::Ready(workspace) => root.child(self.workspace(workspace, window, cx)).when(
                 tracing::enabled!(tracing::Level::TRACE),
                 |this| {
                     let began = Instant::now();
