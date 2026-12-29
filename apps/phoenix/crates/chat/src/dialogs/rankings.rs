@@ -6,7 +6,7 @@ use crate::bits::person_avatar;
 use crate::rooms::rooms;
 use gpui_kit::{
     AnyElement, App, Context, DismissEvent, Div, EventEmitter, FocusHandle, Focusable, FontWeight,
-    IntoElement, ParentElement, Render, Styled, Window, div, prelude::FluentBuilder, px, relative,
+    IntoElement, ParentElement, Render, Styled, Window, div, prelude::FluentBuilder, px,
 };
 use phoenix_core::store;
 use phoenix_model::{ChessLeaderboard, ChessStanding, Directory};
@@ -116,16 +116,15 @@ impl Render for Rankings {
                 .text_color(theme.text_tertiary)
                 .child("Couldn’t load the rankings.")
                 .child(
-                    Button::new("again", "Try again")
-                        .kind(ButtonKind::Subtle)
-                        .small()
-                        .on_click(cx.listener(|this, _, _, cx| {
+                    Button::new("again", "Try again").kind(ButtonKind::Subtle).small().on_click(
+                        cx.listener(|this, _, _, cx| {
                             this.load(cx);
                             cx.notify();
-                        })),
+                        }),
+                    ),
                 ),
             None => {
-                let row = |at: usize| Skeleton::new(("row", at), relative(1.), px(40.));
+                let row = |at: usize| Skeleton::new(("row", at), px(392.), px(40.));
                 div().flex().flex_col().gap(px(8.)).children((0..4).map(row))
             }
             Some(board) if board.standings.is_empty() => middle()
@@ -154,12 +153,8 @@ impl Render for Rankings {
                     .font_weight(FontWeight::MEDIUM)
                     .text_color(theme.text_tertiary);
                 let rows: Vec<_> = rows.iter().map(|one| self.standing(one, cx)).collect();
-                div()
-                    .text_size(px(13.5))
-                    .line_height(px(20.))
-                    .child(head)
-                    .children(rows)
-                    .children(mine.map(|me| {
+                div().text_size(px(13.5)).line_height(px(20.)).child(head).children(rows).children(
+                    mine.map(|me| {
                         div()
                             .mt(px(12.))
                             .pt(px(12.))
@@ -168,7 +163,8 @@ impl Render for Rankings {
                             .text_size(px(13.))
                             .text_color(theme.text_secondary)
                             .child(format!("You’re ranked #{} with {}.", me.rank, me.rating))
-                    }))
+                    }),
+                )
             }
         };
         super::holds(&self.focus).child(

@@ -90,7 +90,7 @@ fn palette(dark: bool) -> [[Rgba; 2]; 2] {
 }
 
 fn is_dark(square: Square) -> bool {
-    (square.file() as usize + square.rank() as usize) % 2 == 0
+    (square.file() as usize + square.rank() as usize).is_multiple_of(2)
 }
 
 /// Where a square is, in eighths from the top left.
@@ -553,13 +553,7 @@ impl Drawing {
     }
 
     /// Off the middle of both squares, so the piece that would move stays readable.
-    fn arrow(
-        &self,
-        from: Point<Pixels>,
-        to: Point<Pixels>,
-        side: Pixels,
-        window: &mut Window,
-    ) {
+    fn arrow(&self, from: Point<Pixels>, to: Point<Pixels>, side: Pixels, window: &mut Window) {
         let away = to - from;
         let length = f32::from(away.x).hypot(away.y.into()).max(1.);
         let (ux, uy) = (f32::from(away.x) / length, f32::from(away.y) / length);

@@ -48,15 +48,6 @@ impl Tone {
             Self::Offline => theme.text_tertiary,
         }
     }
-
-    pub fn label(self) -> &'static str {
-        match self {
-            Self::Online => "Online",
-            Self::Busy => "Busy",
-            Self::Away => "Away",
-            Self::Offline => "Offline",
-        }
-    }
 }
 
 /// A status that hasn't run out.

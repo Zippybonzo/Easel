@@ -106,16 +106,14 @@ impl Render for Play {
         };
         let opponent = (!dm).then(|| {
             let people = self.people.iter();
-            let people =
-                people.map(|one| Choice::new(one.id.to_string(), one.name.to_string()));
+            let people = people.map(|one| Choice::new(one.id.to_string(), one.name.to_string()));
             let choices = [Choice::new(ANYONE, "Anyone in this channel")].into_iter().chain(people);
             let select = Select::new("opponent", "Opponent", self.opponent.clone(), choices)
                 .boxed()
                 .on_change(set(|this, to| this.opponent = to));
             named(label("Opponent", false, cx), select)
         });
-        let sides =
-            [("random", "Random"), ("white", "White"), ("black", "Black")];
+        let sides = [("random", "Random"), ("white", "White"), ("black", "Black")];
         let sides = sides.map(|(id, name)| Choice::new(id, name));
         let sides = Segments::new("side", self.side.clone(), sides)
             .on_change(set(|this, to| this.side = to));
@@ -153,10 +151,7 @@ impl Render for Play {
             .child(rated);
         let who = self.people.first().filter(|_| dm).map(|one| one.name.clone());
         let description = match dm {
-            true => format!(
-                "Challenge {} to a game right here.",
-                who.as_deref().unwrap_or("them")
-            ),
+            true => format!("Challenge {} to a game right here.", who.as_deref().unwrap_or("them")),
             false => "Challenge someone, or leave it open for anyone. Everyone in the channel can \
                       watch."
                 .into(),

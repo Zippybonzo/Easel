@@ -51,7 +51,8 @@ pub(super) fn paint(
         Color::Black => (rgb(0x2b2a27).into(), rgb(0x0d0d0c).into()),
     };
     let shape = &SHAPES[piece as usize];
-    let inks = [(gpui_kit::black().opacity(0.35), drop), (edge, Some(px(0.))), (body, Some(px(0.)))];
+    let inks =
+        [(gpui_kit::black().opacity(0.35), drop), (edge, Some(px(0.))), (body, Some(px(0.)))];
     for ((name, svg), (ink, by)) in shape.layers.iter().zip(inks) {
         let Some(by) = by else {
             continue;

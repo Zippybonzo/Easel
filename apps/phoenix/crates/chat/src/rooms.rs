@@ -7,8 +7,8 @@ use gpui_kit::{App, AppContext, AsyncApp, Context, Entity, EntityId, EventEmitte
 use phoenix_client::{Error, Messages, Reply, Socket, SocketEvent};
 use phoenix_core::{Store, StoreEvent, go, store};
 use phoenix_model::{
-    BOT_AGENT, ChatAgent, ChatCategory, ChatPerson, ChessGame, CustomEmoji, Directory, EASEL_AGENT, HubEvent, Sent,
-    MessagesPage, Notify, PageChip, Room, RoomKind, RoomList, Sticker,
+    BOT_AGENT, ChatAgent, ChatCategory, ChatPerson, ChessGame, CustomEmoji, Directory, EASEL_AGENT,
+    HubEvent, MessagesPage, Notify, PageChip, Room, RoomKind, RoomList, Sent, Sticker,
 };
 use std::cell::{Cell, RefCell};
 use std::collections::{HashMap, HashSet};
@@ -386,10 +386,6 @@ impl Rooms {
 
     pub(crate) fn me(&self) -> &Arc<str> {
         &self.me
-    }
-
-    pub(crate) fn agents(&self) -> impl Iterator<Item = &ChatAgent> {
-        self.agents.values()
     }
 
     pub(crate) fn names_version(&self) -> u64 {

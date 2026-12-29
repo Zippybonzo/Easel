@@ -27,6 +27,7 @@ enum Which {
     Other,
 }
 
+#[allow(clippy::large_enum_variant)] // Few, and short-lived.
 enum Line {
     Heading(Arc<str>),
     Channel(usize, Room),

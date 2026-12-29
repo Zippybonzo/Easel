@@ -649,14 +649,14 @@ impl RoomView {
 
     /// Far enough up that the way back is worth a button.
     pub fn is_far(&self) -> bool {
-        self.new_below > 0 || self.from_bottom() > self.list.viewport_bounds().size.height
+        self.new_below > 0 || self.bottom_gap() > self.list.viewport_bounds().size.height
     }
 
     pub fn has_selection(&self) -> bool {
         self.selected().is_some()
     }
 
-    pub fn from_bottom(&self) -> Pixels {
+    pub fn bottom_gap(&self) -> Pixels {
         let (whole, at) =
             (self.list.max_offset_for_scrollbar().y, self.list.scroll_px_offset_for_scrollbar().y);
         (whole + at).max(px(0.))
@@ -671,7 +671,7 @@ impl RoomView {
         if !self.loaded {
             return;
         }
-        let bottom = self.list.is_following_tail() || self.from_bottom() < NEAR_BOTTOM;
+        let bottom = self.list.is_following_tail() || self.bottom_gap() < NEAR_BOTTOM;
         if bottom != self.was_at_bottom {
             self.was_at_bottom = bottom;
             if bottom {

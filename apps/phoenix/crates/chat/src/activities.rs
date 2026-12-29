@@ -107,7 +107,7 @@ impl Turns {
             Some(at) => {
                 let white = game.white_id.as_ref() == Some(me);
                 let turn = &mut self.games[at];
-                let now = (white == (game.ply % 2 == 0), game.deadline_at);
+                let now = (white == game.ply.is_multiple_of(2), game.deadline_at);
                 if (turn.your_move, turn.deadline_at) != now {
                     (turn.your_move, turn.deadline_at) = now;
                     cx.notify();
@@ -177,10 +177,11 @@ pub(crate) fn plus_button(
     if last != open {
         was.update(cx, |was, _| *was = (open, turn));
     }
-    let glyph = svg()
-        .path("ui/Plus")
-        .size(px(18.))
-        .text_color(if open { theme.text_primary } else { theme.text_tertiary });
+    let glyph = svg().path("ui/Plus").size(px(18.)).text_color(if open {
+        theme.text_primary
+    } else {
+        theme.text_tertiary
+    });
     let angle = move |t: f32| radians(135f32.to_radians() * if open { t } else { 1. - t });
     let glyph = match turn {
         0 => glyph.into_any_element(),
@@ -335,9 +336,11 @@ impl PlusMenu {
             .line_height(px(19.5))
             .child(turn_dot(cx))
             .child(div().flex_1().min_w_0().truncate().child(who))
-            .children(left.map(|left| {
-                div().text_size(px(12.)).text_color(theme.text_tertiary).child(left)
-            }))
+            .children(
+                left.map(|left| {
+                    div().text_size(px(12.)).text_color(theme.text_tertiary).child(left)
+                }),
+            )
             .on_click(cx.listener(move |_, _, _, cx| {
                 cx.emit(DismissEvent);
                 match &message {

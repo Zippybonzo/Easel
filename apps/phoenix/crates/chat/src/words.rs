@@ -127,11 +127,6 @@ impl Words {
         }
     }
 
-    /// Whether there are words, or only pictures.
-    pub fn has_text(&self) -> bool {
-        !self.blocks.is_empty()
-    }
-
     pub fn block_count(&self) -> usize {
         self.blocks.len()
     }

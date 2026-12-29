@@ -55,6 +55,7 @@ pub(crate) struct Reply {
     pub ping: bool,
 }
 
+#[allow(clippy::large_enum_variant)] // Few, and short-lived.
 pub(crate) enum ComposerEvent {
     Send {
         body: String,
@@ -1214,7 +1215,13 @@ impl Render for Composer {
             .gap(px(4.))
             .px(px(8.))
             .py(px(6.))
-            .child(crate::activities::plus_button(&self.plus, self.pictures.len() < PICTURES, cx))
+            .child(crate::activities::plus_button(
+                &self.plus,
+                &self.room,
+                self.pictures.len() < PICTURES,
+                window,
+                cx,
+            ))
             .child(
                 div()
                     .flex_1()

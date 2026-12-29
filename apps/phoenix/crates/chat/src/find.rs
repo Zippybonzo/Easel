@@ -7,8 +7,8 @@ use crate::rooms::{Rooms, rooms};
 use gpui_kit::base::input::{Escape, Input, InputEvent, InputState};
 use gpui_kit::{
     AnyElement, App, AppContext, AsyncApp, Context, Entity, FontWeight, InteractiveElement,
-    IntoElement, ParentElement, Render, Role, ScrollHandle, SharedString,
-    StatefulInteractiveElement, Styled, Task, Window, div, prelude::FluentBuilder, px,
+    IntoElement, ParentElement, Render, Role, ScrollHandle, StatefulInteractiveElement, Styled,
+    Task, Window, div, prelude::FluentBuilder, px,
 };
 use phoenix_client::ChatQuery;
 use phoenix_core::{Screen, now, store};

@@ -58,8 +58,20 @@ impl Score {
     /// White's chance of winning, 0 to 100. Lichess's curve, which matches how people play.
     pub fn chance(self) -> f32 {
         match self {
-            Self::Won(side) => if side == Color::White { 100. } else { 0. },
-            Self::Mate(moves) => if moves > 0 { 100. } else { 0. },
+            Self::Won(side) => {
+                if side == Color::White {
+                    100.
+                } else {
+                    0.
+                }
+            }
+            Self::Mate(moves) => {
+                if moves > 0 {
+                    100.
+                } else {
+                    0.
+                }
+            }
             Self::Pawns(worth) => {
                 let worth = worth.clamp(-1000, 1000) as f32;
                 50. + 50. * (2. / (1. + (-0.00368208 * worth).exp()) - 1.)
@@ -83,7 +95,8 @@ impl Score {
             Self::Mate(moves) => format!("{}M{}", if moves < 0 { "−" } else { "" }, moves.abs()),
             Self::Pawns(worth) => {
                 let pawns = worth.abs() as f32 / 100.;
-                let text = if pawns >= 9.95 { format!("{pawns:.0}") } else { format!("{pawns:.1}") };
+                let text =
+                    if pawns >= 9.95 { format!("{pawns:.0}") } else { format!("{pawns:.1}") };
                 match text.as_str() {
                     "0.0" => text,
                     _ => format!("{}{text}", if worth < 0 { "−" } else { "+" }),
@@ -143,11 +156,8 @@ impl Review {
                 .best
                 .is_some_and(|best| (best.from, best.to) == (from, to) || castles(best));
             let fell = pair[0].score.chance() - pair[1].score.chance();
-            let loss = if best {
-                0.
-            } else {
-                (if side == Color::White { fell } else { -fell }).max(0.)
-            };
+            let loss =
+                if best { 0. } else { (if side == Color::White { fell } else { -fell }).max(0.) };
             sums[side as usize] += accuracy(loss);
             counts[side as usize] += 1;
             moves.push(MoveReview {

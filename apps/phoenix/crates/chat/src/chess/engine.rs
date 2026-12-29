@@ -130,7 +130,7 @@ impl<'a> Engine<'a> {
         may_pass: bool,
     ) -> i32 {
         self.nodes += 1;
-        if self.nodes % 1024 == 0
+        if self.nodes.is_multiple_of(1024)
             && (self.stop.load(Ordering::Relaxed) || Instant::now() >= self.until)
         {
             self.out = true;
@@ -177,16 +177,19 @@ impl<'a> Engine<'a> {
             let us = board.side_to_move();
             let pawns = board.pieces(Piece::Pawn) | board.pieces(Piece::King);
             let has_more = !(board.colors(us) & !pawns).is_empty();
-            if may_pass && depth >= 3 && still >= high && has_more {
-                if let Some(passed) = board.null_move() {
-                    let less = 3 + depth / 4;
-                    let now = -self.search(&passed, depth - 1 - less, -high, 1 - high, ply + 1, false);
-                    if self.out {
-                        return 0;
-                    }
-                    if now >= high {
-                        return if now >= MATING { high } else { now };
-                    }
+            if may_pass
+                && depth >= 3
+                && still >= high
+                && has_more
+                && let Some(passed) = board.null_move()
+            {
+                let less = 3 + depth / 4;
+                let now = -self.search(&passed, depth - 1 - less, -high, 1 - high, ply + 1, false);
+                if self.out {
+                    return 0;
+                }
+                if now >= high {
+                    return if now >= MATING { high } else { now };
                 }
             }
         }
@@ -206,12 +209,15 @@ impl<'a> Engine<'a> {
             after.play_unchecked(play);
             let checks = !after.checkers().is_empty();
             // Late quiet moves near the end of a losing line won't save it.
-            if quiet && !open && !checked && !checks && best > -MATING {
-                if (depth <= 3 && at as i32 >= 4 + depth * depth * 2)
-                    || (depth <= 5 && still + 100 + 90 * depth <= low)
-                {
-                    continue;
-                }
+            if quiet
+                && !open
+                && !checked
+                && !checks
+                && best > -MATING
+                && ((depth <= 3 && at as i32 >= 4 + depth * depth * 2)
+                    || (depth <= 5 && still + 100 + 90 * depth <= low))
+            {
+                continue;
             }
             let mut now;
             if at == 0 {
