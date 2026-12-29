@@ -28,6 +28,7 @@ phoenix-ui = { path = "crates/ui" }
 # GPUI, its platform backends and gpui-base (unstyled inputs, scrollbars, focus). No styled layer:
 # Easel's look is crates/ui. gpui-kit pins the GPUI release; move all of it together.
 gpui-kit = { version = "=1.2.0", default-features = false, features = ["gpui-pre", "x11"] }
+jiff = "1"
 
 anyhow = "1"
 base64 = "0.22"
