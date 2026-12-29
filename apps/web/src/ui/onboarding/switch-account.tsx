@@ -2,6 +2,7 @@
 
 import { clearOfflineDocs } from "@/editor/collab/offline-store";
 import { apiPost } from "@/lib/fetcher";
+import { clearMailCache } from "@/ui/mail/boot-cache";
 import { clearChatDrafts } from "@/ui/chat/drafts-storage";
 import { forgetPushHere } from "@/ui/chat/notifications";
 import { useState } from "react";
@@ -24,6 +25,7 @@ export function SwitchAccount({ redirectTo }: { redirectTo: string }) {
         } finally {
           await clearOfflineDocs().catch(() => {});
           clearChatDrafts();
+          clearMailCache();
           window.location.assign(`/login?redirect=${encodeURIComponent(redirectTo)}`);
         }
       }}

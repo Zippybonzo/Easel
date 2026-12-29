@@ -9,6 +9,7 @@ import { type SwitcherWorkspace, pausedNote, roleLabel } from "@/lib/membership-
 import type { MenuInput } from "@/lib/menu-entries";
 import { workspacePath } from "@/lib/paths";
 import type { MyProfile, PersonStatus } from "@/lib/profile";
+import { clearMailCache } from "@/ui/mail/boot-cache";
 import { clearChatDrafts } from "@/ui/chat/drafts-storage";
 import { forgetPushHere } from "@/ui/chat/notifications";
 import { useOptionalChat } from "@/ui/chat/store";
@@ -123,6 +124,7 @@ async function logOut() {
   } finally {
     await clearOfflineDocs().catch(() => {});
     clearChatDrafts();
+    clearMailCache();
     window.location.assign("/login");
   }
 }

@@ -22,6 +22,7 @@ import dynamic from "next/dynamic";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { openCompose } from "../compose/compose-store";
 import { Onboarding } from "../empty";
+import { MAIL_BOOT_KEY } from "../boot-cache";
 import { publishMailBootstrap } from "../unread";
 import { useMailStream } from "../use-mail-stream";
 import {
@@ -65,7 +66,6 @@ const ShortcutsDialog = dynamic(
   { ssr: false },
 );
 
-const BOOT_KEY = "easel:mail-bootstrap";
 const SYNC_EVERY_MS = 60_000;
 
 const LAYOUTS: LayoutOverrides = {
@@ -93,7 +93,7 @@ export function MailApp() {
   const [boot, setBoot] = useState<MailBootstrap | null>(null);
   useEffect(() => {
     try {
-      const saved = localStorage.getItem(BOOT_KEY);
+      const saved = localStorage.getItem(MAIL_BOOT_KEY);
       if (saved && !bootRef.current) {
         const parsed = JSON.parse(saved) as MailBootstrap;
         if (parsed?.database?.id) {
@@ -125,7 +125,7 @@ export function MailApp() {
         );
         setUp.current = true;
         try {
-          localStorage.setItem(BOOT_KEY, JSON.stringify(next));
+          localStorage.setItem(MAIL_BOOT_KEY, JSON.stringify(next));
         } catch {}
         setBoot(next);
         setBootFailed(null);
