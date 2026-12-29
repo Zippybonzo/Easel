@@ -339,6 +339,9 @@ const MAX_DELEGABLE = 20;
 const MAX_OPEN_TASKS = 4;
 const SUB_RESULT_CHARS = 8000;
 
+/** The part of a ULID that is its time, to the millisecond. */
+const ULID_TIME_CHARS = 10;
+
 /** One `call_agent` request, as plain data: what the queue gets when the caller parks. */
 export type SubAgentCall = {
   agentId: string;
@@ -913,16 +916,24 @@ export const fromAgent = (agentName: string, request: string, text: string) =>
 /**
  * Messages the caller left in a started agent's conversation since it began, each read once,
  * at the agent's next step (`RunAgentInput.interjections`).
+ *
+ * Ids made in the same millisecond sort at random, so this reads from the start of the last
+ * one's millisecond and leaves out those already read, rather than only what sorts after it.
  */
 function callerNotes(threadId: string, after: string): () => Promise<string[]> {
-  let seen = after;
+  const millisecond = (id: string) => id.slice(0, ULID_TIME_CHARS);
+  let read = [after];
   return async () => {
+    const since = millisecond(read[read.length - 1]!);
     const rows = await all<{ id: string; context_json: string | null }>(
-      "SELECT id, context_json FROM ai_messages WHERE thread_id = ? AND role = 'user' AND id > ? ORDER BY id LIMIT 10",
-      [threadId, seen],
+      `SELECT id, context_json FROM ai_messages WHERE thread_id = ? AND role = 'user' AND id >= ? AND id NOT IN (${placeholders(read)}) ORDER BY id LIMIT 10`,
+      [threadId, since, ...read],
     ).catch(() => []);
     if (!rows.length) return [];
-    seen = rows[rows.length - 1]!.id;
+    read = [...read, ...rows.map((row) => row.id)];
+    // Only those in the newest millisecond can come up again.
+    const newest = millisecond(read[read.length - 1]!);
+    read = read.filter((id) => millisecond(id) === newest);
     return rows.flatMap((row) => {
       try {
         const context = JSON.parse(row.context_json ?? "[]") as { content?: unknown }[];

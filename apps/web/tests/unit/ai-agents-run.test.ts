@@ -313,6 +313,45 @@ describe("sub-agents", () => {
     expect(parentHeard).toContain("Pricing page is missing a table.");
   });
 
+  it("reads its caller's messages sent in the same millisecond it was started", async () => {
+    const { child, parent } = await parentWithChild();
+    const { Delegations } = await import("@/server/ai/agents/delegate");
+    // Ids made in one millisecond sort at random, so several messages make a lost one certain.
+    const texts = Array.from({ length: 8 }, (_, i) => `note ${i}`);
+    let release: () => void = () => {};
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    let heard: string[] = [];
+    let again: string[] = [];
+    script = async (input) => {
+      if (input.agentId === parent) {
+        const ctx = toolCtx({ ai: input.ai, agentId: parent, delegations: new Delegations() });
+        const tool = (name: string) => input.extraTools!.find((t) => t.name === name)!;
+        await tool("start_agent_task").run({ agent: "child", request: "dig in" }, ctx);
+        for (const message of texts)
+          await tool("message_agent_task").run({ agent: "child", message }, ctx);
+        release();
+        await tool("collect_agent_results").run({}, ctx);
+        return undefined;
+      }
+      await gate;
+      heard = (await input.interjections!()) as string[];
+      again = (await input.interjections!()) as string[];
+      return { text: "child done", usage: ZERO_USAGE };
+    };
+    vi.useFakeTimers({ toFake: ["Date"] });
+    try {
+      await run(parent);
+    } finally {
+      vi.useRealTimers();
+    }
+    expect(calls.some((c) => c.agentId === child)).toBe(true);
+    expect(heard).toHaveLength(texts.length);
+    for (const text of texts) expect(heard.join("\n")).toContain(text);
+    expect(again).toEqual([]);
+  });
+
   it("from a conversation's object, queues the agent and sleeps to collect it", async () => {
     const { parent } = await parentWithChild();
     const { Delegations } = await import("@/server/ai/agents/delegate");
