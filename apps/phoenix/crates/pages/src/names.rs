@@ -2,7 +2,7 @@
 
 use gpui_kit::{App, AppContext, Context, Entity, EventEmitter, Global, SharedString};
 use phoenix_core::{StoreEvent, store};
-use phoenix_editor::PageRef;
+use phoenix_editor::{PageRef, Standing};
 use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
@@ -98,7 +98,12 @@ impl Names {
                                 "" => "Untitled".into(),
                                 _ => page.title.clone().into(),
                             };
-                            let page_ref = PageRef { title, icon: page.icon };
+                            let standing = match (page.no_access, page.archived) {
+                                (true, _) => Standing::Private,
+                                (_, true) => Standing::Trashed,
+                                _ => Standing::Fine,
+                            };
+                            let page_ref = PageRef { title, icon: page.icon, standing };
                             this.found.insert(page.id, (Some(page_ref), asked));
                         }
                         cx.emit(Learned);

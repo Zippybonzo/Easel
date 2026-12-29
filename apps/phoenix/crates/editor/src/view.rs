@@ -10,7 +10,7 @@ use crate::labels;
 use crate::line::{Decor, Drawing, Line, Wash};
 use crate::math::{LARGER, Math};
 use crate::media::reveal;
-use crate::rows::{bullets_within, is_box, numbered};
+use crate::rows::{Shade, bullets_within, is_box, numbered, shade_of};
 use gpui_kit::{
     AnyElement, App, AppContext, ClickEvent, ContentMask, Context, Div, ElementInputHandler,
     ExternalPaths, Font, FontWeight, Hsla, InteractiveElement, IntoElement, MouseButton,
@@ -31,6 +31,8 @@ use std::sync::Arc;
 use std::time::Duration;
 
 const INDENT: f32 = 24.;
+/// How far a colour behind a block reaches past what's in it.
+const INSET: f32 = 6.;
 pub(crate) const COLUMN: Pixels = px(708.);
 const GUTTER: Pixels = px(96.);
 const BELOW: Pixels = px(240.);
@@ -52,14 +54,27 @@ pub(crate) struct Look {
     pub paints: Rc<Vec<Paint>>,
 }
 
+/// Where a block comes in what it's in, which decides how much room goes above it.
+#[derive(Clone, Copy, Default, PartialEq, Eq)]
+pub(crate) enum Spot {
+    #[default]
+    Usual,
+    PageFirst,
+    /// Columns line up at the top.
+    ColumnFirst,
+    Callout,
+    CalloutFirst,
+}
+
 /// What a block is drawn inside of.
 #[derive(Clone, Copy, Default)]
 pub(crate) struct Within {
     pub depth: usize,
     /// How many bulleted items it's within, which is what picks its bullet.
     pub bullets: usize,
-    /// First on the page, or in its column.
-    pub first: bool,
+    pub spot: Spot,
+    /// How many coloured blocks it's within, each of which insets what it holds.
+    pub shades: usize,
     /// To look at only: it belongs to another page.
     pub inert: bool,
 }
@@ -219,6 +234,7 @@ impl Editor {
                     range: range.clone(),
                     color: theme.code_inline_bg,
                     edge: None,
+                    pad: px(2.),
                 });
             }
             if marks.bold {
@@ -230,13 +246,14 @@ impl Editor {
             if let Some(color) =
                 marks.background.as_deref().and_then(|name| theme.background_color(name))
             {
-                line.washes.push(Wash { range: range.clone(), color, edge: None });
+                line.washes.push(Wash { range: range.clone(), color, edge: None, pad: px(0.) });
             }
             if !marks.comments.is_empty() {
                 line.washes.push(Wash {
                     range: range.clone(),
                     color: theme.comment_mark,
                     edge: Some(theme.comment_mark_edge),
+                    pad: px(0.),
                 });
             }
             let mut edge = marks.underline.then_some(run.color);
@@ -384,8 +401,12 @@ impl Editor {
             "right" => TextAlign::Right,
             _ => TextAlign::Left,
         };
-        let background = theme.background_color(props.str("backgroundColor"));
-        let (mut top, mut bottom) = (px(0.), px(0.));
+        // A heading's own colour is only behind its line. Other blocks share theirs with what's
+        // nested in them, which `shade` draws.
+        let background = (theme.background_color(props.str("backgroundColor")))
+            .filter(|_| block.kind == Kind::Heading);
+        // The room around it, and between its edge and what's in it.
+        let (mut top, mut bottom, mut pad) = (px(0.), px(0.), px(3.));
         let hint = self.hint(block, window);
         let id = &block.id;
         // What's from another page can't have the caret in it.
@@ -417,21 +438,27 @@ impl Editor {
                     let scale = look.size / px(16.);
                     let (size, height, above, below) = match level {
                         1 => (30., 39., 32., 4.),
-                        2 => (24., 31.2, 22., 2.),
+                        2 => (24., 31., 22., 2.),
                         3 => (20., 26., 16., 1.),
                         _ => (16., 24., 12., 1.),
                     };
-                    top = px(if within.first { 4. } else { above });
-                    bottom = px(below);
+                    let toggles = block.kind == Kind::ToggleHeading;
+                    let above = match within.spot {
+                        Spot::Usual => above,
+                        Spot::PageFirst | Spot::CalloutFirst => 4.,
+                        Spot::ColumnFirst => 0.,
+                        Spot::Callout => 10.,
+                    };
+                    (top, bottom) = if toggles { (px(0.), px(0.)) } else { (px(above), px(below)) };
                     look.font = self.heading_font();
                     (look.size, look.line_height) = (px(size * scale), px(height * scale));
                     let text = self.line(own, &block.text, &look, hint, window, cx);
-                    if block.kind == Kind::ToggleHeading {
+                    if toggles {
                         let open = self.shown.inside(block);
                         div()
                             .flex()
                             .items_start()
-                            .child(self.toggle(id, open, look.line_height, cx))
+                            .child(self.toggle(block, open, look.line_height, cx))
                             .child(div().flex_1().min_w_0().child(text))
                     } else {
                         div().child(text)
@@ -476,7 +503,7 @@ impl Editor {
                     div()
                         .flex()
                         .items_start()
-                        .child(self.toggle(id, open, one, cx))
+                        .child(self.toggle(block, open, one, cx))
                         .child(div().flex_1().min_w_0().child(text))
                 }
                 Kind::Quote => {
@@ -490,11 +517,10 @@ impl Editor {
                     )
                 }
                 Kind::Callout => {
-                    (top, bottom) = (px(1.), px(1.));
                     self.callout(block, &look, within, window, cx)
                 }
                 Kind::CodeBlock => {
-                    (top, bottom) = (px(1.), px(1.));
+                    (top, bottom, pad) = (px(4.), px(4.), px(0.));
                     look.font = font(MONO);
                     (look.size, look.line_height) = (look.size * 0.85, look.size * 0.85 * 1.5);
                     look.color = theme.text_primary;
@@ -506,33 +532,37 @@ impl Editor {
                 ),
                 Kind::Image => self.image(block, window, cx),
                 Kind::Video | Kind::Audio | Kind::File | Kind::Pdf => {
-                    (top, bottom) = (px(1.), px(1.));
+                    pad = px(4.);
                     self.file(block, cx)
                 }
                 Kind::Embed => {
-                    (top, bottom) = (px(1.), px(1.));
+                    pad = px(4.);
                     self.embed(block, window, cx)
                 }
                 Kind::Bookmark => {
-                    (top, bottom) = (px(1.), px(1.));
+                    pad = px(4.);
                     self.bookmark(block, window, cx)
                 }
                 Kind::Equation => self.equation(block, &look, cx),
                 Kind::TableOfContents => self.contents(&look, cx),
                 Kind::Breadcrumb => self.trail(cx),
                 Kind::ChildPage | Kind::LinkToPage => self.page_link(block, cx),
-                Kind::Tabs => self.tabs(block, within, window, cx),
+                Kind::Tabs => {
+                    bottom = px(-3.);
+                    self.tabs(block, within, window, cx)
+                }
                 Kind::SyncedBlock => self.synced(block, within, window, cx),
                 Kind::Table => match &block.table {
                     Some(table) => {
-                        (top, bottom) = (px(9.), px(12.));
+                        (top, bottom) = (px(12.), px(10.));
                         self.table(id, table, &look, own.is_some(), window, cx)
                     }
                     None => div(),
                 },
                 Kind::ColumnList => {
-                    let flat = Within { inert: within.inert, ..Default::default() };
-                    (top, bottom) = (px(1.), px(2.));
+                    let spot = Spot::ColumnFirst;
+                    let flat = Within { inert: within.inert, spot, ..Default::default() };
+                    (top, bottom) = (px(2.), px(2.));
                     let total: f64 =
                         block.children.iter().map(|c| c.props.number("width").unwrap_or(1.)).sum();
                     div().flex().items_start().gap(px(46.)).children(block.children.iter().map(
@@ -551,6 +581,11 @@ impl Editor {
                     None => self.elsewhere(block, cx),
                 },
             };
+        let above = match within.spot {
+            Spot::ColumnFirst => px(0.),
+            Spot::CalloutFirst => px(2.),
+            _ => px(1.),
+        };
         let carried = matches!(&self.gesture, Some(Gesture::Carry { ids, going: true, .. })
             if ids.iter().any(|held| held == id));
         // Only the outermost of what's picked, or the wash would double up.
@@ -570,15 +605,18 @@ impl Editor {
                     .when_some(level, |this, level| this.aria_level(level)),
                 None => this,
             })
-            .pl(px(INDENT * within.depth as f32))
-            .pt(px(1.) + top)
+            .pl(px(INDENT * within.depth as f32 + INSET * within.shades as f32))
+            .pr(px(INSET * within.shades as f32))
+            .pt(top + above)
             .pb(bottom)
             .when(carried, |this| this.opacity(0.4))
             .child(
                 content
                     .relative()
-                    .py(px(3.))
-                    .when_some(background, |this, color| this.bg(color).rounded(px(3.)))
+                    .py(pad)
+                    .when_some(background, |this, color| {
+                        this.bg(color).rounded(px(4.)).px(px(8.)).py(px(5.))
+                    })
                     .child(
                         canvas(
                             move |bounds, _, _| {
@@ -640,17 +678,36 @@ impl Editor {
     ) -> Vec<AnyElement> {
         let mut out = Vec::new();
         for (i, (block, number)) in numbered(blocks).enumerate() {
-            let within = Within { first: i == 0 && within.depth == 0, ..within };
-            out.push(self.block_view(block, number, within, window, cx));
-            if is_box(block) || !self.shown.inside(block) {
-                continue;
+            let spot = match within.spot {
+                _ if i == 0 => within.spot,
+                Spot::CalloutFirst | Spot::Callout => Spot::Callout,
+                _ => Spot::Usual,
+            };
+            let shade = shade_of(block).map(|color| Shade {
+                color: color.to_string(),
+                depth: within.depth,
+                first: true,
+                last: true,
+            });
+            let shades = within.shades + usize::from(shade.is_some());
+            let within = Within { spot, shades, ..within };
+            let mut own = vec![self.block_view(block, number, within, window, cx)];
+            if !is_box(block) && self.shown.inside(block) {
+                let bullets = bullets_within(&block.kind, within.bullets);
+                let within = Within { depth: within.depth + 1, bullets, ..within };
+                if block.is_toggle() && block.children.is_empty() {
+                    own.push(self.empty_toggle(within.depth, cx));
+                }
+                own.extend(self.nested(&block.children, within, window, cx));
             }
-            let bullets = bullets_within(&block.kind, within.bullets);
-            let within = Within { depth: within.depth + 1, bullets, ..within };
-            if block.is_toggle() && block.children.is_empty() {
-                out.push(self.empty_toggle(within.depth, cx));
+            let color = shade.as_ref().and_then(|s| cx.theme().background_color(&s.color));
+            match shade.zip(color) {
+                Some((shade, color)) => {
+                    let behind = shade_box(color, &shade);
+                    out.push(div().relative().child(behind).children(own).into_any_element());
+                }
+                None => out.extend(own),
             }
-            out.extend(self.nested(&block.children, within, window, cx));
         }
         out
     }
@@ -679,7 +736,7 @@ impl Editor {
         let edits = self.can_edit() && !within.inert;
         let own = (!within.inert).then_some(id);
         let color = block.props.str_or("color", "gray").to_string();
-        let background = theme.background_color(&color).unwrap_or(theme.bg_secondary);
+        let background = theme.background_color(&color).unwrap_or(gpui_kit::transparent_black());
         let named = block.props.str("iconName").to_string();
         let tint = match block.props.str("iconColor") {
             "" => &color,
@@ -786,7 +843,7 @@ impl Editor {
                 )
                 .child(div().pl(px(32.)).children(self.nested(
                     &block.children,
-                    Within { inert: within.inert, ..Default::default() },
+                    Within { inert: within.inert, spot: Spot::CalloutFirst, ..Default::default() },
                     window,
                     cx,
                 )))
@@ -825,14 +882,16 @@ impl Editor {
 
     fn toggle(
         &self,
-        id: &BlockId,
+        block: &Block,
         open: bool,
         height: Pixels,
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let theme = cx.theme();
         let (hover, color) = (theme.bg_hover, theme.text_primary);
-        let block = id.clone();
+        let quiet = theme.text_secondary;
+        let heading = block.kind == Kind::ToggleHeading;
+        let block = block.id.clone();
         div()
             .w(px(INDENT))
             .h(height)
@@ -841,12 +900,13 @@ impl Editor {
             .items_center()
             .child(
                 div()
-                    .id(SharedString::from(format!("toggle-{id}")))
+                    .id(SharedString::from(format!("toggle-{block}")))
                     .role(Role::Button)
                     .aria_label(if open { "Close toggle" } else { "Open toggle" })
                     .aria_expanded(open)
-                    .size(px(22.))
-                    .rounded(px(4.))
+                    .size(px(24.))
+                    .max_h(height)
+                    .rounded(px(6.))
                     .cursor_pointer()
                     .hover(move |s| s.bg(hover))
                     .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
@@ -855,15 +915,24 @@ impl Editor {
                             this.toggle_open(&block, cx)
                         }),
                     )
-                    .child(
-                        canvas(
-                            |_, _, _| {},
-                            move |bounds, (), window, _| {
-                                triangle(bounds.center(), open, color, window)
-                            },
-                        )
-                        .size_full(),
-                    ),
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .map(|this| match heading {
+                        true => {
+                            let mark = icon(if open { "ChevronDown" } else { "ChevronRight" });
+                            this.child(mark.size(px(16.)).color(quiet))
+                        }
+                        false => this.child(
+                            canvas(
+                                |_, _, _| {},
+                                move |bounds, (), window, _| {
+                                    triangle(bounds.center(), open, color, window)
+                                },
+                            )
+                            .size_full(),
+                        ),
+                    }),
             )
             .into_any_element()
     }
@@ -872,11 +941,20 @@ impl Editor {
     fn trail(&self, cx: &mut Context<Self>) -> Div {
         let theme = cx.theme().clone();
         let trail = self.host.trail(cx);
-        if trail.is_empty() {
-            return div().text_color(theme.text_tertiary).child("This page isn’t in another one");
-        }
         let hover = theme.bg_hover;
-        let mut row = div().flex().flex_wrap().items_center().gap(px(2.)).text_size(px(14.));
+        let mut row = div()
+            .min_h(px(30.))
+            .py(px(4.))
+            .flex()
+            .flex_wrap()
+            .items_center()
+            .gap(px(4.))
+            .text_size(px(14.))
+            .line_height(px(21.));
+        if trail.is_empty() {
+            let none = div().text_color(theme.text_tertiary).child("This page has no parent pages");
+            row = row.child(none);
+        }
         for (ix, (id, title)) in trail.into_iter().enumerate() {
             if ix > 0 {
                 row = row.child(div().text_color(theme.text_tertiary).child("/"));
@@ -1054,13 +1132,21 @@ impl Editor {
                 .into_any_element();
         };
         let (depth, bullets) = (row.depth, row.bullets);
-        let within = Within { depth, bullets, first: ix == 1, inert: false };
+        let spot = if ix == 1 { Spot::PageFirst } else { Spot::Usual };
+        let shades = row.shades.len();
+        let within = Within { depth, bullets, spot, shades, ..Default::default() };
         let block = self.block_view(&row.block, row.number, within, window, cx);
         let hollow = row.block.is_toggle()
             && row.block.children.is_empty()
             && self.shown.inside(&row.block);
         let hollow = hollow.then(|| self.empty_toggle(depth + 1, cx));
-        self.column(div().child(block).children(hollow)).into_any_element()
+        let theme = cx.theme();
+        let shades = row.shades.iter().filter_map(|shade| {
+            Some(shade_box(theme.background_color(&shade.color)?, shade))
+        });
+        let shades: Vec<_> = shades.collect();
+        self.column(div().relative().children(shades).child(block).children(hollow))
+            .into_any_element()
     }
 
     fn top(&mut self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
@@ -1125,6 +1211,21 @@ fn underline(runs: &mut Vec<TextRun>, range: Range<usize>, color: Hsla) {
     *runs = out;
 }
 
+/// The part of a block's colour that's behind one row. It goes in before the row's own content.
+fn shade_box(color: Hsla, shade: &Shade) -> Div {
+    let round = |end: bool| if end { px(4.) } else { px(0.) };
+    div()
+        .absolute()
+        .left(px(INDENT * shade.depth as f32))
+        .right_0()
+        // The room between blocks isn't part of the first one.
+        .top(px(if shade.first { 1. } else { 0. }))
+        .bottom_0()
+        .bg(color)
+        .rounded_t(round(shade.first))
+        .rounded_b(round(shade.last))
+}
+
 fn triangle(center: Point<Pixels>, open: bool, color: Hsla, window: &mut Window) {
     let (long, short) = (px(5.), px(4.));
     let points = if open {
@@ -1144,6 +1245,12 @@ fn triangle(center: Point<Pixels>, open: bool, color: Hsla, window: &mut Window)
 
 impl Render for Editor {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        if tracing::enabled!(target: "places", tracing::Level::TRACE) {
+            for (id, b) in self.lines.blocks() {
+                let text = self.lines.get(&id).map(|(b, _)| (b.left(), b.top()));
+                tracing::trace!(target: "places", "@@ {id} {} {} {} {} {:?}", b.top(), b.size.height, b.left(), b.size.width, text);
+            }
+        }
         self.lines.clear();
         let editor = cx.entity();
         let focus = self.focus.clone();

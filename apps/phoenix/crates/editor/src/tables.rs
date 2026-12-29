@@ -20,7 +20,7 @@ use std::sync::Arc;
 /// The least a column can be.
 pub(crate) const NARROWEST: f32 = 120.;
 /// Room for the handles that sit on the table's edge, and for the bars that add to it.
-const HANDLES: Pixels = px(9.);
+const HANDLES: Pixels = px(10.);
 const BARS: Pixels = px(20.);
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -123,7 +123,8 @@ impl Element for TableGrid {
         for cell in &mut self.cells {
             let width: Pixels = self.columns[cell.area.left..cell.area.right].iter().copied().sum();
             let space = size(AvailableSpace::Definite(width), AvailableSpace::MinContent);
-            let height = cell.child.layout_as_root(space, window, cx).height;
+            // Its own padding and text, and the rule under it.
+            let height = cell.child.layout_as_root(space, window, cx).height + px(1.);
             if cell.area.bottom - cell.area.top == 1 {
                 heights[cell.area.top] = heights[cell.area.top].max(height);
             } else {
@@ -341,7 +342,7 @@ impl Editor {
             .relative()
             .ml(-reserve.0)
             .mt(-reserve.0)
-            .mb(if edits { px(-8.) } else { px(0.) })
+            .mb(-reserve.1)
             .child(
                 div()
                     .id(SharedString::from(format!("table-{id}")))

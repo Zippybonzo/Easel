@@ -157,27 +157,45 @@ impl Shaped {
         best.min(self.len)
     }
 
-    /// The boxes a range covers, one a row. `tail` runs the last on past the text, for a selection
-    /// that carries on into the next block.
-    pub fn boxes(&self, range: Range<usize>, tail: bool, width: Pixels) -> Vec<Bounds<Pixels>> {
-        let from = self.position(range.start, Side::RowStart);
-        let to = self.position(range.end, Side::RowEnd);
-        let row = |x: Pixels, y: Pixels, right: Pixels| Bounds {
-            origin: point(x, y),
-            size: size((right - x).max(px(0.)), self.line_height),
-        };
-        let end = if tail { (to.x + px(6.)).min(width.max(to.x)) } else { to.x };
-        if to.y <= from.y {
-            return vec![row(from.x, from.y, end)];
+    /// The boxes a range covers, one a row, each as wide as its text. `tail` shows that a
+    /// selection carries on into the next block, as it does past a line break.
+    pub fn boxes(&self, range: Range<usize>, tail: bool) -> Vec<Bounds<Pixels>> {
+        self.rows_over(range, tail, true)
+    }
+
+    /// The same for a wash of colour, which stops short of the space a row wraps at.
+    pub fn snug(&self, range: Range<usize>) -> Vec<Bounds<Pixels>> {
+        self.rows_over(range, false, false)
+    }
+
+    fn rows_over(&self, range: Range<usize>, tail: bool, spaces: bool) -> Vec<Bounds<Pixels>> {
+        let mut out = Vec::new();
+        for (start, top, line) in self.placed() {
+            let whole = start..start + line.len();
+            if range.start > whole.end || range.end < whole.start {
+                continue;
+            }
+            let rows = line.wrap_boundaries().len();
+            for (i, row) in row_spans(line).enumerate() {
+                let mut text = row.text.clone();
+                if i < rows && !spaces {
+                    text.end = text.start + line.text[text.clone()].trim_end().len();
+                }
+                let from = range.start.saturating_sub(start).max(text.start);
+                let to = (range.end.saturating_sub(start)).min(text.end);
+                let past = i == rows
+                    && (range.end > whole.end || tail && range.end == whole.end && spaces);
+                if from > to || from == to && !past {
+                    continue;
+                }
+                let x = |at| line.unwrapped_layout.x_for_index(at).min(row.x.end) - row.x.start;
+                let (left, right) = (x(from), x(to) + if past { px(6.) } else { px(0.) });
+                out.push(Bounds {
+                    origin: point(left + self.inset(&row), top + self.line_height * i as f32),
+                    size: size(right - left, self.line_height),
+                });
+            }
         }
-        // Rows that wrap run to the edge, unless the text sits somewhere else in the width.
-        let mut out = vec![row(from.x, from.y, width)];
-        let mut y = from.y + self.line_height;
-        while y < to.y - px(0.5) {
-            out.push(row(px(0.), y, width));
-            y += self.line_height;
-        }
-        out.push(row(px(0.), to.y, end));
         out
     }
 }
@@ -256,7 +274,7 @@ impl Lines {
     /// The box around a range of a block's text, for something to sit above or below.
     pub fn range(&self, id: &str, range: Range<usize>) -> Option<Bounds<Pixels>> {
         let (bounds, shaped) = self.get(id)?;
-        let boxes = shaped.boxes(range, false, bounds.size.width);
+        let boxes = shaped.boxes(range, false);
         let all = boxes.into_iter().reduce(|all, next| all.union(&next))?;
         Some(Bounds { origin: all.origin + bounds.origin, size: all.size })
     }
@@ -313,6 +331,8 @@ pub(crate) struct Wash {
     pub color: Hsla,
     /// A line along the bottom, for text with a comment on it.
     pub edge: Option<Hsla>,
+    /// How far it reaches past the text on either side.
+    pub pad: Pixels,
 }
 
 /// Drawn over the room a mention or an equation keeps at its start.
@@ -464,7 +484,7 @@ impl Element for Line {
         let links = self
             .links
             .iter()
-            .flat_map(|range| shaped.boxes(range.clone(), false, bounds.size.width))
+            .flat_map(|range| shaped.boxes(range.clone(), false))
             .map(|mut area| {
                 area.origin += bounds.origin;
                 window.insert_hitbox(area, HitboxBehavior::Normal)
@@ -490,10 +510,10 @@ impl Element for Line {
         let shaped = &prepared.shaped;
         for wash in &self.washes {
             let inset = ((self.line_height - self.font_size * 1.3) / 2.).max(px(0.));
-            for area in shaped.boxes(wash.range.clone(), false, bounds.size.width) {
+            for area in shaped.snug(wash.range.clone()) {
                 let area = Bounds {
-                    origin: bounds.origin + area.origin + point(px(-3.), inset),
-                    size: size(area.size.width + px(6.), area.size.height - inset * 2.),
+                    origin: bounds.origin + area.origin + point(-wash.pad, inset),
+                    size: size(area.size.width + wash.pad * 2., area.size.height - inset * 2.),
                 };
                 let Some(edge) = wash.edge else {
                     window.paint_quad(quad(
@@ -506,11 +526,7 @@ impl Element for Line {
                     ));
                     continue;
                 };
-                // Comments join up where one runs into the next.
-                let area = Bounds {
-                    origin: area.origin + point(px(3.), px(0.)),
-                    size: size(area.size.width - px(6.), area.size.height),
-                };
+                // Square, so that comments join up where one runs into the next.
                 window.paint_quad(fill(area, wash.color));
                 let foot = Bounds {
                     origin: point(area.left(), area.bottom() - px(2.)),
@@ -520,14 +536,14 @@ impl Element for Line {
             }
         }
         if let Some((range, tail)) = &self.selection {
-            for mut area in shaped.boxes(range.clone(), *tail, bounds.size.width) {
+            for mut area in shaped.boxes(range.clone(), *tail) {
                 area.origin += bounds.origin;
                 window.paint_quad(fill(area, self.selection_color));
             }
         }
         for peer in &self.peers {
             if let Some((range, tail)) = &peer.selection {
-                for mut area in shaped.boxes(range.clone(), *tail, bounds.size.width) {
+                for mut area in shaped.boxes(range.clone(), *tail) {
                     area.origin += bounds.origin;
                     window.paint_quad(fill(area, peer.color.opacity(0.25)));
                 }

@@ -6,9 +6,9 @@ use crate::embed;
 use crate::float::spot;
 use crate::gesture::{Edge, Gesture};
 use crate::handle::does;
-use crate::host::Synced;
+use crate::host::{Standing, Synced};
 use crate::math::{LARGER, Math, MathView};
-use crate::view::{COLUMN, Look, Within};
+use crate::view::{COLUMN, Look, Spot, Within};
 use gpui_kit::{
     AnyElement, App, ClickEvent, ClipboardItem, Context, Div, ElementId, FontWeight, Hsla,
     InteractiveElement, IntoElement, MouseButton, MouseDownEvent, ParentElement, Pixels, Role,
@@ -730,7 +730,11 @@ impl Editor {
         let hover = theme.bg_hover;
         let id = block.id.clone();
         let inside = if latex.trim().is_empty() {
-            div().text_color(theme.text_tertiary).child("Add an equation").into_any_element()
+            div()
+                .text_size(look.size)
+                .line_height(look.line_height)
+                .text_color(theme.text_tertiary)
+                .child("Add an equation").into_any_element()
         } else {
             match Math::cached(latex, true) {
                 Ok(math) => {
@@ -802,7 +806,7 @@ impl Editor {
                     .pl(px(20. * (heading.props.level() as f32 - 1.)))
                     .flex()
                     .text_size(px(14.))
-                    .line_height(px(20.))
+                    .line_height(px(21.))
                     .text_color(theme.text_primary)
                     .cursor_pointer()
                     .hover(move |s| s.bg(hover))
@@ -810,8 +814,8 @@ impl Editor {
                         div()
                             .min_w_0()
                             .truncate()
-                            .border_b_1()
-                            .border_color(theme.text_quaternary)
+                            .underline()
+                            .text_decoration_color(theme.text_quaternary)
                             .child(text),
                     ),
             )
@@ -850,8 +854,35 @@ impl Editor {
             .or_else(|| Some(SharedString::from(block.props.str("title").to_string())))
             .filter(|title| !title.is_empty())
             .unwrap_or_else(|| "Untitled".into());
+        let standing = page.as_ref().map(|page| page.standing).unwrap_or_default();
+        if standing == Standing::Private {
+            let row = div()
+                .id(SharedString::from(format!("page-{}", block.id)))
+                .flex()
+                .items_center()
+                .gap(px(6.))
+                .py(px(4.))
+                .pl(px(4.))
+                .text_size(self.look(cx).size)
+                .line_height(px(24.))
+                .font_weight(FontWeight::MEDIUM)
+                .text_color(theme.text_tertiary)
+                .tooltip(tooltip("You don’t have access to this page, or it was deleted"))
+                .child(
+                    div()
+                        .size(px(20.))
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .child(icon("Lock").size(px(16.)).color(theme.text_tertiary)),
+                )
+                .child("Private page");
+            return div().child(still(row));
+        }
+        let trashed = standing == Standing::Trashed;
         let row = div()
             .id(SharedString::from(format!("page-{}", block.id)))
+            .group("page-link")
             .role(Role::Link)
             .aria_label(title.clone())
             .flex()
@@ -868,9 +899,6 @@ impl Editor {
                 cx.emit(EditorEvent::OpenPage(id.clone()));
             }))
             .child(page_icon(page.and_then(|p| p.icon).as_ref(), "FileText", px(20.)))
-            .when(link, |this| {
-                this.child(icon("ArrowUpRight").size(px(12.)).color(theme.text_tertiary))
-            })
             .child(
                 div()
                     .min_w_0()
@@ -879,10 +907,21 @@ impl Editor {
                     .line_height(px(24.))
                     .font_weight(FontWeight::MEDIUM)
                     .text_color(theme.text_primary)
-                    .border_b_1()
-                    .border_color(theme.text_quaternary)
+                    .underline()
+                    .text_decoration_color(theme.text_quaternary)
+                    .when(trashed, |this| this.line_through().opacity(0.6))
                     .child(title),
-            );
+            )
+            .when(trashed, |this| this.tooltip(tooltip("This page is in the trash")))
+            .when(link, |this| {
+                this.child(
+                    reveal(div(), "page-link", false)
+                        .flex_none()
+                        .text_size(px(12.))
+                        .text_color(theme.text_tertiary)
+                        .child("Linked page"),
+                )
+            });
         div().child(still(row))
     }
 
@@ -998,7 +1037,7 @@ impl Editor {
             });
         let inside = self.shown.tab(block).cloned();
         let inside = inside.map(|tab| {
-            self.nested(&tab.children, Within { depth: 0, bullets: 0, ..within }, window, cx)
+            self.nested(&tab.children, Within { depth: 0, bullets: 0, spot: Spot::Usual, ..within }, window, cx)
         });
         div().child(strip).child(div().pt(px(6.)).children(inside.into_iter().flatten()))
     }
@@ -1121,7 +1160,7 @@ impl Editor {
         let copy = !page.is_empty() && !source.is_empty();
         let places = self.ask_synced(block, page, source, cx);
         let theme = cx.theme().clone();
-        let inert = Within { depth: 0, bullets: 0, inert: true, ..within };
+        let inert = Within { depth: 0, bullets: 0, inert: true, spot: Spot::Usual, ..within };
         let say = |text: &'static str| {
             div()
                 .px(px(4.))
@@ -1159,7 +1198,7 @@ impl Editor {
                 Err(why) => vec![say(why)],
             }
         } else {
-            self.nested(&block.children, Within { depth: 0, bullets: 0, ..within }, window, cx)
+            self.nested(&block.children, Within { depth: 0, bullets: 0, spot: Spot::Usual, ..within }, window, cx)
         };
         let orange = theme.text_color("orange").unwrap_or(theme.accent);
         let label = match places {

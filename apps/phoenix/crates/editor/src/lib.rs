@@ -46,6 +46,7 @@ mod view;
 
 pub use editor::{Editor, EditorEvent, Setup};
 pub use host::{
-    Create, Created, Host, LinkDetails, NoHost, PageHit, PageRef, People, Person, Synced, Upload,
+    Create, Created, Host, LinkDetails, NoHost, PageHit, PageRef, People, Person, Standing, Synced,
+    Upload,
 };
 pub use keys::bind_keys;

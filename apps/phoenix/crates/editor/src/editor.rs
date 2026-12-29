@@ -2,7 +2,7 @@ use crate::act::Ask;
 use crate::code::Codes;
 use crate::dates;
 use crate::gesture::Gesture;
-use crate::host::Host;
+use crate::host::{Host, Standing};
 use crate::labels::{self, Called};
 use crate::line::Lines;
 use crate::media::Fetched;
@@ -227,6 +227,8 @@ impl Editor {
             if atom.props.str("kind") == "page"
                 && let id = atom.props.str("id")
                 && let Some(page) = self.host.page(id, cx)
+                // What it was called when it was mentioned is all there is to go on.
+                && page.standing != Standing::Private
             {
                 let called = Called { title: page.title.to_string(), icon: page.icon };
                 news |= labels::learn_page(id, called);

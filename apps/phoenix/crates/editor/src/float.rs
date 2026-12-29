@@ -20,7 +20,6 @@ pub(crate) enum Place {
     FirstLine(BlockId),
     /// Something that marked itself with [`spot`].
     Spot(SharedString),
-    At(Point<Pixels>),
 }
 
 impl Place {
@@ -30,7 +29,6 @@ impl Place {
             Self::Text(id, range) => lines.range(id, range.clone()),
             Self::FirstLine(id) => lines.first_line(id),
             Self::Spot(name) => lines.spot(name),
-            Self::At(at) => Some(Bounds::new(*at, Size::default())),
         }
     }
 }

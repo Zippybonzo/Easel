@@ -12,6 +12,25 @@ pub(crate) struct Row {
     pub bullets: usize,
     /// A numbered item's number.
     pub number: Option<u32>,
+    /// The coloured blocks it's in, itself among them, from the outermost.
+    pub shades: Vec<Shade>,
+}
+
+/// A block's colour, which what's nested in it shares.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct Shade {
+    pub color: String,
+    pub depth: usize,
+    /// Whether this row is the first and the last it's behind.
+    pub first: bool,
+    pub last: bool,
+}
+
+/// The colour behind a block and all it holds. Headings and callouts draw their own.
+pub(crate) fn shade_of(block: &Block) -> Option<&str> {
+    let color = block.props.str_or("backgroundColor", "default");
+    let own = matches!(block.kind, Kind::Heading | Kind::Callout | Kind::ColumnList);
+    (color != "default" && !own).then_some(color)
 }
 
 impl Row {
@@ -38,6 +57,7 @@ impl Row {
         self.depth == other.depth
             && self.bullets == other.bullets
             && self.number == other.number
+            && self.shades == other.shades
             && (Arc::ptr_eq(&self.block, &other.block)
                 || self.block.same_line(&other.block)
                     && (!(is_box(&self.block) || is_box(&other.block))
@@ -110,7 +130,7 @@ pub(crate) fn is_box(block: &Block) -> bool {
 impl Rows {
     pub fn new(blocks: &[Arc<Block>], shown: &Shown) -> Self {
         let mut rows = Self::default();
-        rows.flatten(blocks, 0, 0, None, shown);
+        rows.flatten(blocks, 0, 0, None, &[], shown);
         rows
     }
 
@@ -120,11 +140,18 @@ impl Rows {
         depth: usize,
         bullets: usize,
         parent: Option<usize>,
+        shades: &[Shade],
         shown: &Shown,
     ) {
         for (block, number) in numbered(blocks) {
             let row = self.list.len();
-            self.list.push(Row { block: block.clone(), depth, bullets, number });
+            let mut shades = shades.to_vec();
+            if let Some(color) = shade_of(block) {
+                let (color, last) = (color.to_string(), false);
+                shades.push(Shade { color, depth, first: true, last });
+            }
+            let own_shade = shade_of(block).map(|_| shades.len() - 1);
+            self.list.push(Row { block: block.clone(), depth, bullets, number, shades });
             let own = self.place(block, row, parent);
             if is_box(block) {
                 let inside = match block.kind {
@@ -132,11 +159,16 @@ impl Rows {
                     _ => &block.children,
                 };
                 self.place_all(inside, row, Some(own), shown);
-                continue;
-            }
-            if shown.inside(block) {
+            } else if shown.inside(block) && !block.children.is_empty() {
                 let bullets = bullets_within(&block.kind, bullets);
-                self.flatten(&block.children, depth + 1, bullets, Some(own), shown);
+                let mut shades = self.list[row].shades.clone();
+                shades.iter_mut().for_each(|shade| shade.first = false);
+                self.flatten(&block.children, depth + 1, bullets, Some(own), &shades, shown);
+            }
+            if let Some(at) = own_shade
+                && let Some(shade) = self.list.last_mut().and_then(|row| row.shades.get_mut(at))
+            {
+                shade.last = true;
             }
         }
     }

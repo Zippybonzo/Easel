@@ -344,7 +344,7 @@ impl Editor {
         let text = self.text_of(&block)?;
         let under = |range: &Range<usize>| {
             shaped
-                .boxes(range.clone(), false, bounds.size.width)
+                .boxes(range.clone(), false)
                 .iter()
                 .any(|area| area.contains(&(at - bounds.origin)))
         };

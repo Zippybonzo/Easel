@@ -7,7 +7,7 @@ use phoenix_client::{Error, Reply, Uploaded};
 use phoenix_core::{Config, Route, store};
 use phoenix_doc::BlockId;
 use phoenix_editor::{
-    Create, Created, Host, LinkDetails, PageHit, PageRef, People, Person, Synced, Upload,
+    Create, Created, Host, LinkDetails, PageHit, PageRef, People, Person, Standing, Synced, Upload,
 };
 use serde_json::Value;
 use std::path::PathBuf;
@@ -46,7 +46,7 @@ fn sent(upload: Reply<Uploaded>, cx: &App) -> Task<Result<Upload, SharedString>>
 impl Host for PageHost {
     fn page(&self, id: &str, cx: &App) -> Option<PageRef> {
         match store(cx).read(cx).known(id) {
-            Some((title, icon)) => Some(PageRef { title, icon }),
+            Some((title, icon)) => Some(PageRef { title, icon, standing: Standing::Fine }),
             None => Names::get(&self.names, id, cx),
         }
     }

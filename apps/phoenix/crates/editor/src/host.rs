@@ -115,6 +115,16 @@ pub trait Host {
 pub struct PageRef {
     pub title: SharedString,
     pub icon: Option<PageIcon>,
+    pub standing: Standing,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Standing {
+    #[default]
+    Fine,
+    Trashed,
+    /// Deleted, or not shared with this person. Its title isn't theirs to see.
+    Private,
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
