@@ -1,5 +1,5 @@
 use crate::motion::fade_in;
-use crate::{ActiveTheme, IconName, Images, Spot, icon, shortcut};
+use crate::{ActiveTheme, IconName, Images, OverlayOpen, Spot, icon, shortcut};
 use gpui_kit::base::{Scrollbar, ScrollbarHandle};
 use gpui_kit::{
     Animation, AnimationExt, AnyView, App, AppContext, ClickEvent, Context, Div, ElementId,
@@ -340,15 +340,33 @@ impl Hint {
     }
 
     pub fn build(self) -> impl Fn(&mut Window, &mut App) -> AnyView {
-        move |_, cx| cx.new(|_| self.clone()).into()
+        move |_, cx| {
+            let over = open_over(cx);
+            cx.new(|_| Tip { hint: self.clone(), over }).into()
+        }
     }
 }
 
-impl Render for Hint {
+fn open_over(cx: &App) -> bool {
+    cx.try_global::<OverlayOpen>().is_some_and(|open| open.0)
+}
+
+struct Tip {
+    hint: Hint,
+    /// Whether anything was open when it came up. If that changes, what it's about is covered, or
+    /// has gone.
+    over: bool,
+}
+
+impl Render for Tip {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        if open_over(cx) != self.over {
+            return div();
+        }
+        let hint = &self.hint;
         let theme = cx.theme();
         let white = Hsla::white();
-        let hint = div()
+        let drawn = div()
             .max_w(px(260.))
             .px(px(8.))
             .py(px(5.))
@@ -360,19 +378,19 @@ impl Render for Hint {
             .font_weight(FontWeight::MEDIUM)
             .text_size(px(12.))
             .line_height(px(16.))
-            .child(div().flex().gap(px(6.)).child(self.label.clone()).children(
-                self.keys.clone().map(|keys| {
+            .child(div().flex().gap(px(6.)).child(hint.label.clone()).children(
+                hint.keys.clone().map(|keys| {
                     div().text_size(px(11.)).text_color(white.opacity(0.55)).child(keys)
                 }),
             ))
-            .children(self.detail.clone().map(|detail| {
+            .children(hint.detail.clone().map(|detail| {
                 div()
                     .mt(px(2.))
                     .font_weight(FontWeight::NORMAL)
                     .text_color(white.opacity(0.6))
                     .child(detail)
             }));
-        div().pt(px(4.)).child(fade_in(hint, "tooltip", cx))
+        div().pt(px(4.)).child(fade_in(drawn, "tooltip", cx))
     }
 }
 
@@ -525,4 +543,30 @@ pub fn scrollbar<H: ScrollbarHandle + Clone>(
     handle: &H,
 ) -> impl IntoElement {
     div().absolute().inset_0().child(Scrollbar::vertical(handle).id(id))
+}
+
+/// How tall the bar across the top of every screen is.
+pub const TOP_BAR: Pixels = px(45.);
+
+/// The bar across the top of a screen that isn't a page: its icon and name.
+pub fn top_bar(mark: impl IntoElement, title: impl Into<SharedString>, cx: &App) -> Div {
+    div()
+        .flex_none()
+        .h(TOP_BAR)
+        .px(px(12.))
+        .flex()
+        .items_center()
+        .text_size(px(14.))
+        .line_height(px(21.))
+        .text_color(cx.theme().text_secondary)
+        .child(
+            div()
+                .h(px(29.))
+                .px(px(6.))
+                .flex()
+                .items_center()
+                .gap(px(4.))
+                .child(mark)
+                .child(title.into()),
+        )
 }

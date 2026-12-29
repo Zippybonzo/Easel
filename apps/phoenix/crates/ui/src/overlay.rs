@@ -262,7 +262,8 @@ struct Layer {
     id: u64,
     kind: Kind,
     view: AnyView,
-    focus: FocusHandle,
+    /// Around all of it, so it's clear whether the keyboard is anywhere inside.
+    around: FocusHandle,
     /// Who had the keyboard before, and gets it back.
     before: Option<FocusHandle>,
     bounds: Rc<Cell<Bounds<Pixels>>>,
@@ -539,7 +540,7 @@ impl Overlays {
             id,
             kind,
             view: view.into(),
-            focus: focus.clone(),
+            around: cx.focus_handle(),
             before: before.filter(|_| take_focus),
             bounds: Rc::default(),
             leaving: false,
@@ -564,7 +565,7 @@ impl Overlays {
             if let Some(spot) = layer.spot() {
                 spot.0.1.set(false);
             }
-            let has_focus = layer.focus.contains_focused(window, cx);
+            let has_focus = layer.around.contains_focused(window, cx);
             // What had the keyboard inside may have gone with a change of what's drawn.
             if has_focus || window.focused(cx).is_none() || before.is_some() {
                 before = layer.before.take().or(before);
@@ -671,7 +672,7 @@ impl Overlays {
                 .line_height(px(21.))
                 .text_color(theme.text_primary)
                 .child(layer.view.clone())
-                .focus_trap(("cover", id), &layer.focus);
+                .focus_trap(("cover", id), &layer.around);
             return deferred(whole).with_priority(PRIORITY * 3 + ix);
         }
         let surface = div()
@@ -707,7 +708,7 @@ impl Overlays {
                     })
                     .child(layer_view);
                 let surface = if *focused {
-                    surface.focus_trap(("popover", id), &layer.focus).into_any_element()
+                    surface.focus_trap(("popover", id), &layer.around).into_any_element()
                 } else {
                     surface.into_any_element()
                 };
@@ -745,13 +746,13 @@ impl Overlays {
                     .id(("dialog", id))
                     .role(Role::Dialog)
                     .w((*width).min(size.width - px(32.)))
-                    .max_h(size.height * if top.is_some() { 0.78 } else { 0.85 })
+                    .max_h(size.height * top.map_or(0.85, |top| 0.94 - top))
                     .overflow_hidden()
                     .rounded(px(12.))
                     .bg(theme.bg_primary)
                     .shadow(theme.shadow_popover.clone())
                     .child(layer_view)
-                    .focus_trap(("dialog", id), &layer.focus);
+                    .focus_trap(("dialog", id), &layer.around);
                 // Quick find settles down from above; other dialogs rise.
                 let from = if top.is_some() { -6. } else { 6. };
                 let moving = div().relative().child(mark).child(panel);

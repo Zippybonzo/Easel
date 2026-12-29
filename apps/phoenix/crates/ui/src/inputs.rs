@@ -97,17 +97,20 @@ impl RenderOnce for TextInput {
         let theme = cx.theme();
         let (faint, wash) = (theme.text_tertiary, theme.bg_hover);
         let state = self.state.clone();
+        // A search page's own field, rather than one in a form.
+        let big = self.height >= px(40.);
+        let mark = px(if big { 16. } else { 14. });
         edged(div(), focused, self.invalid, cx)
             .h(self.height)
             .w_full()
-            .px(px(7.))
+            .px(px(if big { 9. } else { 7. }))
             .flex()
             .items_center()
-            .gap(px(6.))
-            .text_size(px(14.))
+            .gap(px(if big { 10. } else { 6. }))
+            .text_size(px(if big { 15. } else { 14. }))
             .line_height(px(20.))
             .when(self.disabled, |this| this.opacity(0.5))
-            .children(self.leading.map(|name| icon(name).size(px(14.)).color(faint)))
+            .children(self.leading.map(|name| icon(name).size(mark).color(faint)))
             .child(div().flex_1().min_w_0().child(Input::new(&self.state)))
             .when(filled, |this| {
                 this.child(
