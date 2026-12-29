@@ -1,5 +1,12 @@
 //! Databases: tables, boards and the rest. Not drawn yet: this is where they go.
 
+mod data;
+mod date;
+mod kind;
+mod number;
+mod room;
+mod value;
+
 use gpui_kit::{AnyView, App, Window};
 use phoenix_core::{Route, elsewhere};
 use std::sync::Arc;
