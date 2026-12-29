@@ -8,9 +8,14 @@ publish.workspace = true
 [lints]
 workspace = true
 
+[features]
+# As the app's own, for the gallery example.
+driver = ["gpui-kit/driver", "gpui-kit/driver-in-release"]
+
 [dependencies]
 phoenix-model.workspace = true
 anyhow.workspace = true
 gpui-kit.workspace = true
+jiff.workspace = true
 serde.workspace = true
 serde_json.workspace = true
