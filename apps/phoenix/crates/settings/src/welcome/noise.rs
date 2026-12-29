@@ -44,13 +44,20 @@ impl Noise {
     /// The value at a point, from 0 to 1. The broadest shapes in it are 32 across.
     #[inline]
     pub fn at(&self, x: f32, y: f32) -> f32 {
-        let (fx, fy) = (x.floor(), y.floor());
-        let (tx, ty) = (x - fx, y - fy);
-        let (x0, y0) = (fx as i32 & MASK, fy as i32 & MASK);
+        let ((x0, tx), (y0, ty)) = (whole(x), whole(y));
+        let (x0, y0) = (x0 & MASK, y0 & MASK);
         let (x1, y1) = ((x0 + 1) & MASK, (y0 + 1) & MASK);
         let v = |x: i32, y: i32| self.values[((y as usize) << 8 | x as usize) & 0xffff];
         lerp(lerp(v(x0, y0), v(x1, y0), tx), lerp(v(x0, y1), v(x1, y1), tx), ty)
     }
+}
+
+/// Rounded down, and what was left over. `f32::floor` is a call into the C library on the oldest
+/// processors we build for, which is all of them as far as the compiler knows.
+#[inline]
+fn whole(v: f32) -> (i32, f32) {
+    let down = v as i32 - i32::from(v < 0.0);
+    (down, v - down as f32)
 }
 
 #[inline]

@@ -54,6 +54,10 @@ pub struct Fire {
     before: Vec<f32>,
     glow: Vec<f32>,
     blur: Vec<f32>,
+    /// The same for what changes slowly from place to place: the burning edge, and how the air
+    /// moves (across, then up).
+    rim: Vec<f32>,
+    drift: [Vec<f32>; 2],
     sparks: Vec<Spark>,
     last: Option<f32>,
     owed: f32,
@@ -62,6 +66,8 @@ pub struct Fire {
 
 /// The glow is this much coarser than the fire it comes from.
 const COARSE: usize = 6;
+/// Glow this faint has no fire near it.
+const COLD: f32 = 0.004;
 const HOTTEST: f32 = 2.2;
 
 impl Fire {
@@ -77,6 +83,8 @@ impl Fire {
             before: Vec::new(),
             glow: Vec::new(),
             blur: Vec::new(),
+            rim: Vec::new(),
+            drift: Default::default(),
             sparks: Vec::new(),
             last: None,
             owed: 0.0,
@@ -90,23 +98,36 @@ impl Fire {
         let width = ((window.0 * scale) as usize).max(16);
         let height = ((window.1 * scale) as usize).max(16);
         if (width, height) != (self.width, self.height) {
+            // What's burning carries on at the new size.
+            let (was, w, h) = (std::mem::take(&mut self.heat), self.width, self.height);
+            let (sx, sy) = (w as f32 / width as f32, h as f32 / height as f32);
+            self.heat = if was.is_empty() {
+                vec![0.0; width * height]
+            } else {
+                let cells = (0..height).flat_map(|y| (0..width).map(move |x| (x, y)));
+                cells.map(|(x, y)| sample(&was, w, h, x as f32 * sx, y as f32 * sy)).collect()
+            };
             (self.width, self.height) = (width, height);
             let coarse = width.div_ceil(COARSE) * height.div_ceil(COARSE);
-            self.heat = vec![0.0; width * height];
             self.before = vec![0.0; width * height];
-            self.glow = vec![0.0; coarse];
+            // Ones, so the next frame doesn't take anywhere for cold.
+            self.glow = vec![1.0; coarse];
             self.blur = vec![0.0; coarse];
+            self.rim = vec![0.0; coarse];
+            self.drift = [vec![0.0; coarse], vec![0.0; coarse]];
         }
         self.scale = scale;
         // A long gap (a busy computer, a dragged window) is a pause, not a leap.
         let dt = (scene.time - self.last.unwrap_or(scene.time)).clamp(0.0, 0.05);
         self.last = Some(scene.time);
 
+        self.stir(scene, window, dt);
         std::mem::swap(&mut self.heat, &mut self.before);
         let mut heat = std::mem::take(&mut self.heat);
-        let ribbons: Vec<_> = scene.poses.iter().map(|bird| self.ribbons(bird, scene.size)).collect();
+        let ribbons: Vec<_> =
+            scene.poses.iter().map(|bird| self.ribbons(bird, scene.size)).collect();
         self.in_bands(&mut heat, width, |rows, first| {
-            self.carry(rows, first, dt, scene);
+            self.carry(rows, first, dt);
             let mut fresh = vec![0.0f32; rows.len()];
             for (bird, ribbons) in scene.poses.iter().zip(&ribbons) {
                 fresh.fill(0.0);
@@ -153,37 +174,116 @@ impl Fire {
 
     /// What was burning a moment ago drifts up, twists and cools, which is what makes it fire
     /// rather than a picture of some.
-    fn carry(&self, rows: &mut [f32], first: usize, dt: f32, scene: &Scene) {
+    fn carry(&self, rows: &mut [f32], first: usize, dt: f32) {
         if dt == 0.0 {
             rows.fill(0.0);
             return;
         }
-        let (w, h, k) = (self.width, self.height, self.scale);
+        let (w, h) = (self.width, self.height);
         let cw = w.div_ceil(COARSE);
         let keep = (-dt / 0.17).exp();
         let cool = dt * 0.75;
-        let rise = 190.0 * k * dt;
-        let twist = 330.0 * k * dt;
-        let grain = 0.16 / k;
+        let half_rise = 95.0 * self.scale * dt;
+        let (mut across, mut up) = (vec![0.0; w], vec![0.0; w]);
         for (row, line) in rows.chunks_mut(w).enumerate() {
-            let y = (first + row) as f32;
-            for (x, out) in line.iter_mut().enumerate() {
+            let y = first + row;
+            let warm = &self.glow[y / COARSE * cw..][..cw];
+            if warm.iter().all(|glow| *glow < COLD) {
+                line.fill(0.0);
+                continue;
+            }
+            self.finer(&self.drift[0], y, &mut across);
+            self.finer(&self.drift[1], y, &mut up);
+            for (cell, line) in line.chunks_mut(COARSE).enumerate() {
                 // Nothing was burning anywhere near here.
-                if self.glow[(first + row) / COARSE * cw + x / COARSE] < 0.004 {
-                    *out = 0.0;
+                if warm[cell] < COLD {
+                    line.fill(0.0);
                     continue;
                 }
-                let fx = x as f32;
-                let n = self.noise.at(fx * grain, y * grain + scene.time * 26.0);
-                let m = self.noise.at(fx * grain + 91.0, y * grain * 0.7 + scene.time * 19.0);
-                let sx = fx - (n - 0.5) * twist;
-                let sy = y + rise * (0.4 + 1.2 * m);
-                // Two looks a frame's rise apart, or a thin line leaves stripes where it was.
-                let had = 0.5
-                    * (sample(&self.before, w, h, sx, sy - rise * 0.5)
-                        + sample(&self.before, w, h, sx, sy + rise * 0.5));
-                *out = (had * keep - cool).max(0.0);
+                for (i, out) in line.iter_mut().enumerate() {
+                    let x = cell * COARSE + i;
+                    let (sx, sy) = (x as f32 - across[x], y as f32 + up[x]);
+                    // Two looks a frame's rise apart, or a thin line leaves stripes behind it.
+                    let had = 0.5
+                        * (sample(&self.before, w, h, sx, sy - half_rise)
+                            + sample(&self.before, w, h, sx, sy + half_rise));
+                    *out = (had * keep - cool).max(0.0);
+                }
             }
+        }
+    }
+
+    /// Works out the slow parts of a frame, coarsely.
+    fn stir(&mut self, scene: &Scene, window: (f32, f32), dt: f32) {
+        let (w, h, k, time) = (self.width, self.height, self.scale, scene.time);
+        let (cw, ch) = (w.div_ceil(COARSE), h.div_ceil(COARSE));
+        let (rise, twist) = (190.0 * k * dt, 330.0 * k * dt);
+        let noise = &self.noise;
+        let cells = |i: usize| {
+            let middle = |c: usize| (c as f32 + 0.5) * COARSE as f32 / k;
+            (middle(i % cw), middle(i / cw))
+        };
+        let air = |i: usize| {
+            let (x, y) = cells(i);
+            let n = noise.at(x * 0.16, y * 0.16 + time * 26.0);
+            let m = noise.at(x * 0.16 + 91.0, y * 0.112 + time * 19.0);
+            ((n - 0.5) * twist, rise * (0.4 + 1.2 * m))
+        };
+        // Each side burns on its own and they add up at the corners, so there's no seam.
+        let edge = |i: usize| {
+            let (x, y) = cells(i);
+            let (dx, dy) = (x / window.0 - 0.5, y / window.1 - 0.5);
+            let round = dx.abs().atan2(dy) / std::f32::consts::PI;
+            let reached = scene.edge * 1.15 - round - 0.02;
+            if reached <= 0.0 {
+                return 0.0;
+            }
+            let broad = noise.at(x * 0.045, y * 0.045 + time * 7.0);
+            let tongue = noise.at(x * 0.15 + 70.0, y * 0.10 + time * 24.0);
+            let lively = 9.0 + 26.0 * broad + 34.0 * tongue * tongue;
+            // Heat rises, so the bottom burns taller than the top.
+            let sides = [(x, 0.95), (window.0 - x, 0.95), (window.1 - y, 1.75), (y, 0.75)];
+            let burn: f32 = sides
+                .into_iter()
+                .map(|(side, tall)| {
+                    (-side / (lively * tall)).exp() * (0.42 + 0.5 * tongue)
+                        + (-side / (95.0 * tall)).exp() * 0.13
+                })
+                .sum();
+            let head = (-reached * reached * 500.0).exp() * (1.0 - scene.edge);
+            burn * smooth(reached * 9.0) * (1.0 + head * 1.6) * scene.edge_heat
+        };
+        let part = (cw * ch).div_ceil(self.threads);
+        let [across, up] = &mut self.drift;
+        std::thread::scope(|scope| {
+            let parts = across.chunks_mut(part).zip(up.chunks_mut(part));
+            for (n, ((across, up), rim)) in parts.zip(self.rim.chunks_mut(part)).enumerate() {
+                scope.spawn(move || {
+                    for i in 0..rim.len() {
+                        (across[i], up[i]) = air(n * part + i);
+                        rim[i] = edge(n * part + i);
+                    }
+                });
+            }
+        });
+    }
+
+    /// One of the picture's rows out of something kept coarsely.
+    fn finer(&self, coarse: &[f32], y: usize, out: &mut [f32]) {
+        let (cw, ch) = (self.width.div_ceil(COARSE), self.height.div_ceil(COARSE));
+        let at = ((y as f32 + 0.5) / COARSE as f32 - 0.5).clamp(0.0, (ch - 1) as f32);
+        let (above, t) = (at as usize, at.fract());
+        let below = (above + 1).min(ch - 1);
+        let value = |x: usize| lerp(coarse[above * cw + x], coarse[below * cw + x], t);
+        // From the middle of one cell to the middle of the next.
+        let mut from = value(0);
+        out[..(COARSE / 2).min(self.width)].fill(from);
+        for (cell, out) in out[COARSE / 2..].chunks_mut(COARSE).enumerate() {
+            let to = value((cell + 1).min(cw - 1));
+            for (i, out) in out.iter_mut().enumerate() {
+                *out = from + (to - from) * ((i as f32 + 0.5) / COARSE as f32);
+            }
+            from = to;
         }
     }
 
@@ -191,9 +291,8 @@ impl Fire {
     fn ribbons(&self, bird: &Bird, size: f32) -> Vec<Vec<[f32; 4]>> {
         const STEPS: usize = 22;
         let k = self.scale;
-        let place = |(x, y): (f32, f32)| {
-            ((bird.heart.0 + x * size) * k, (bird.heart.1 + y * size) * k)
-        };
+        let place =
+            |(x, y): (f32, f32)| ((bird.heart.0 + x * size) * k, (bird.heart.1 + y * size) * k);
         bird.strands
             .iter()
             .map(|strand| {
@@ -206,8 +305,10 @@ impl Fire {
                         let x = a * c[0].0 + b * c[1].0 + d * c[2].0 + e * c[3].0;
                         let y = a * c[0].1 + b * c[1].1 + d * c[2].1 + e * c[3].1;
                         let (p, q, r) = (3.0 * s * s, 6.0 * s * t, 3.0 * t * t);
-                        let dx = p * (c[1].0 - c[0].0) + q * (c[2].0 - c[1].0) + r * (c[3].0 - c[2].0);
-                        let dy = p * (c[1].1 - c[0].1) + q * (c[2].1 - c[1].1) + r * (c[3].1 - c[2].1);
+                        let dx =
+                            p * (c[1].0 - c[0].0) + q * (c[2].0 - c[1].0) + r * (c[3].0 - c[2].0);
+                        let dy =
+                            p * (c[1].1 - c[0].1) + q * (c[2].1 - c[1].1) + r * (c[3].1 - c[2].1);
                         let long = (dx * dx + dy * dy).sqrt().max(1e-4);
                         let half = strand.width * size * k * girth(strand.shape, t) * LICK;
                         let (nx, ny) = (-dy / long * half, dx / long * half);
@@ -257,15 +358,20 @@ impl Fire {
         let seed = strand.seed;
         // Flames run out along the strand, and the barbs of a feather slant back from its quill.
         let lick = self.noise.at(u * 34.0 - time * 62.0 + seed, v * 9.0 + seed * 1.7);
-        let barb = self.noise.at(u * 150.0 - across * 26.0 - time * 48.0 + seed * 3.0, v * 7.0 + seed);
+        // Past the tip of the longest flame.
+        if across - 1.0 > 0.38 * 1.25 {
+            return 0.0;
+        }
+        let barb =
+            self.noise.at(u * 150.0 - across * 26.0 - time * 48.0 + seed * 3.0, v * 7.0 + seed);
         let (body, spine) = match strand.shape {
             Shape::Feather => {
                 let edge = 1.0 - across - (lick - 0.38) * 1.25 - u * u * 0.25;
                 (smooth(edge * 1.7) * (0.25 + 1.15 * barb * barb + 0.3 * lick), 0.75)
             }
             Shape::Plume => {
-                let eye = (-((u - 0.86) * 11.0).powi(2)).exp();
-                let ring = (-((across - 0.52) * 6.0).powi(2)).exp();
+                let eye = if u > 0.55 { (-((u - 0.86) * 11.0).powi(2)).exp() } else { 0.0 };
+                let ring = if eye > 0.0 { (-((across - 0.52) * 6.0).powi(2)).exp() } else { 0.0 };
                 let edge = 1.0 - across - (lick - 0.40) * (1.15 - 0.7 * eye);
                 let vane = smooth(edge * 1.6) * (0.18 + 0.95 * barb * barb + 0.25 * lick);
                 (vane * (1.0 - 0.75 * eye) + eye * ring * 1.5, 0.95 * (1.0 - 0.3 * eye))
@@ -277,7 +383,14 @@ impl Fire {
                 (smooth(edge * 1.5) * (0.20 + 0.9 * across * across + 0.7 * barb * lick), 0.0)
             }
         };
-        let quill = (-(v * 5.5) * (v * 5.5)).exp() * spine * (1.0 - u * 0.65) * (0.55 + 0.9 * lick);
+        let quill = if spine > 0.0 && across < 0.5 {
+            (-(v * 5.5) * (v * 5.5)).exp() * spine * (1.0 - u * 0.65) * (0.55 + 0.9 * lick)
+        } else {
+            0.0
+        };
+        if body + quill <= 0.001 {
+            return 0.0;
+        }
         // The end that has just caught burns brightest.
         let front = strand.lit - u;
         let caught = smooth(front * 9.0);
@@ -297,7 +410,7 @@ impl Fire {
         let mut rate = 46.0 * live * scene.edge;
         let burning = scene.burned > 0.0 && scene.burned < 1.0;
         if burning {
-            rate += 150.0;
+            rate += 80.0;
         }
         let bird = scene.poses.last().filter(|bird| !bird.strands.is_empty());
         if bird.is_some() {
@@ -383,20 +496,27 @@ impl Fire {
     }
 
     fn colour(&self, rows: &mut [u8], first: usize, scene: &Scene, window: (f32, f32)) {
-        let (w, h, k) = (self.width, self.height, self.scale);
-        let (cw, ch) = (w.div_ceil(COARSE), h.div_ceil(COARSE));
-        let time = scene.time;
+        let (w, k, time) = (self.width, self.scale, scene.time);
         // The line it burns along starts below the window and ends above it.
         let front = window.1 * (1.12 - scene.burned * 1.45);
+        let (mut light, mut rim) = (vec![0.0; w], vec![0.0; w]);
         for (row, line) in rows.chunks_mut(w * 4).enumerate() {
             let ty = first + row;
             let y = (ty as f32 + 0.5) / k;
+            let fire = &self.heat[ty * w..][..w];
+            self.finer(&self.glow, ty, &mut light);
+            self.finer(&self.rim, ty, &mut rim);
+            // Noise only moves the line so far.
+            let near_front = scene.burned > 0.0 && (y - front).abs() < 330.0;
+            let gone = scene.burned > 0.0 && !near_front && y > front;
+            let quiet_row = 2.1 - ((y - scene.words.1) / (scene.size * 0.19)).powi(2);
+            let oy = y / window.1 - 0.5;
             for (tx, pixel) in line.chunks_exact_mut(4).enumerate() {
                 let x = (tx as f32 + 0.5) / k;
                 let mut veil = scene.veil;
-                let mut hidden = 1.0;
+                let mut hidden = if gone { 0.0 } else { 1.0 };
                 let mut heat = 0.0;
-                if scene.burned > 0.0 {
+                if near_front {
                     let ragged = self.noise.at(x * 0.085, y * 0.085 - time * 5.0) - 0.5;
                     let fine = self.noise.at(x * 0.34 + 40.0, y * 0.34 - time * 16.0) - 0.5;
                     // Positive where it has already gone.
@@ -408,71 +528,43 @@ impl Fire {
                     veil = lerp(veil, 1.0, (past / 120.0).exp().min(1.0) * 0.8);
                 }
                 veil *= hidden;
+                heat += rim[tx] * hidden;
 
-                // The edge of the window. Each side burns on its own and they add up at the
-                // corners, so there's no seam where they meet.
-                if scene.edge_heat > 0.0 && hidden > 0.0 {
-                    let sides = [x, window.0 - x, window.1 - y, y];
-                    {
-                        let round = {
-                            let (dx, dy) = (x - window.0 / 2.0, y - window.1 / 2.0);
-                            (dx / window.0).abs().atan2(dy / window.1) / std::f32::consts::PI
-                        };
-                        let reached = scene.edge * 1.15 - round - 0.02;
-                        if reached > 0.0 {
-                            let broad = self.noise.at(x * 0.045, y * 0.045 + time * 7.0);
-                            let tongue = self.noise.at(x * 0.15 + 70.0, y * 0.10 + time * 24.0);
-                            let lively = 9.0 + 26.0 * broad + 34.0 * tongue * tongue;
-                            let mut burn = 0.0;
-                            // Heat rises, so the bottom burns taller than the top.
-                            for (side, tall) in sides.into_iter().zip([0.95, 0.95, 1.75, 0.75]) {
-                                burn += (-side / (lively * tall)).exp() * (0.42 + 0.5 * tongue);
-                                burn += (-side / (95.0 * tall)).exp() * 0.13;
-                            }
-                            let head = (-reached * reached * 500.0).exp() * (1.0 - scene.edge);
-                            burn *= smooth(reached * 9.0) * (1.0 + head * 1.6);
-                            heat += burn * scene.edge_heat * hidden;
-                        }
-                    }
-                }
-
-                let mut fire = self.heat[ty * w + tx];
-                let mut light = sample(
-                    &self.glow,
-                    cw,
-                    ch,
-                    (tx as f32 + 0.5) / COARSE as f32 - 0.5,
-                    (ty as f32 + 0.5) / COARSE as f32 - 0.5,
-                );
-                if scene.hush > 0.0 {
+                let (mut fire, mut light) = (fire[tx], light[tx]);
+                if scene.hush > 0.0 && quiet_row > 0.0 {
                     let dx = (x - scene.words.0) / (scene.size * 0.62);
-                    let dy = (y - scene.words.1) / (scene.size * 0.19);
-                    let quiet = 1.0 - scene.hush * 0.90 * smooth((2.1 - (dx * dx + dy * dy)) * 0.6);
+                    let quiet = 1.0 - scene.hush * 0.90 * smooth((quiet_row - dx * dx) * 0.6);
                     fire *= quiet;
                     light *= 0.4 + 0.6 * quiet;
                 }
                 heat += fire;
-                let step = (heat / HOTTEST * (RAMP - 1) as f32).min((RAMP - 1) as f32) as usize;
+                if hidden < 1.0 {
+                    // Over the app itself only what's bright shows: embers fade to red specks.
+                    let bare = 1.0 - hidden;
+                    heat = (heat - 0.42 * bare).max(0.0) * (1.0 + 0.5 * bare);
+                    light *= 1.0 - 0.6 * bare;
+                }
+                let step = (heat * ((RAMP - 1) as f32 / HOTTEST)).min((RAMP - 1) as f32) as usize;
                 let [r, g, b] = self.ramp[step];
                 let glow = light * 1.15;
                 let (r, g, b) = (r + glow * 0.95, g + glow * 0.20, b + glow * 0.035);
-                // The dark behind it: nearly black, warmer towards the edge.
-                let (ox, oy) = (x / window.0 - 0.5, y / window.1 - 0.5);
-                let warm = ((ox * ox + oy * oy) * 2.6).min(1.0) * scene.edge_heat.min(1.0);
-                let (vr, vg, vb) = (0.050 + 0.085 * warm, 0.012 + 0.008 * warm, 0.014);
                 // Light adds to what's behind it, so it covers only as much as it is bright.
                 let cover = r.max(g).max(b).min(1.0);
                 let alpha = 1.0 - (1.0 - veil) * (1.0 - cover);
                 if alpha <= 0.002 {
                     continue;
                 }
-                let grain = (((tx * 7 + ty * 13) ^ (tx * 3)) & 15) as f32 / 15.0 - 0.5;
-                let byte = |v: f32, c: f32| {
-                    ((c + v * veil * (1.0 - cover)) / alpha * 255.0 + 0.5 + grain).clamp(0.0, 255.0) as u8
-                };
-                pixel[0] = byte(vb, b);
-                pixel[1] = byte(vg, g);
-                pixel[2] = byte(vr, r);
+                // The dark behind it: nearly black, warmer towards the edge.
+                let ox = x / window.0 - 0.5;
+                let warm = ((ox * ox + oy * oy) * 2.6).min(1.0) * scene.edge_heat.min(1.0);
+                let dark = [0.014, 0.012 + 0.008 * warm, 0.050 + 0.085 * warm];
+                // A little noise, or the darkest shades show as steps.
+                let grain = (((tx * 7 + ty * 13) ^ (tx * 3)) & 15) as f32 / 15.0;
+                let behind = veil * (1.0 - cover);
+                let bright = 255.0 / alpha;
+                for ((out, lit), dark) in pixel.iter_mut().zip([b, g, r]).zip(dark) {
+                    *out = ((lit + dark * behind) * bright + grain) as u8;
+                }
                 pixel[3] = (alpha * scene.opacity * 255.0 + 0.5) as u8;
             }
         }
@@ -587,7 +679,8 @@ fn ramp() -> Vec<[f32; 3]> {
     (0..RAMP)
         .map(|i| {
             let heat = i as f32 / (RAMP - 1) as f32 * HOTTEST;
-            let next = STOPS.iter().position(|(at, _)| *at >= heat).unwrap_or(STOPS.len() - 1).max(1);
+            let next =
+                STOPS.iter().position(|(at, _)| *at >= heat).unwrap_or(STOPS.len() - 1).max(1);
             let ((from, a), (to, b)) = (STOPS[next - 1], STOPS[next]);
             let t = ((heat - from) / (to - from)).clamp(0.0, 1.0);
             [0, 1, 2].map(|c| lerp(a[c], b[c], t))

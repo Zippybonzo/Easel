@@ -10,4 +10,7 @@ workspace = true
 
 [dependencies]
 gpui-kit.workspace = true
+image.workspace = true
 phoenix-core.workspace = true
+phoenix-ui.workspace = true
+tracing.workspace = true

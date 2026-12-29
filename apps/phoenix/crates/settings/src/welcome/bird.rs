@@ -122,12 +122,8 @@ fn wing(pose: Pose, side: f32, out: &mut Vec<Strand>) {
             push([root, one, two, end], width, Shape::Feather, heat, delay + 0.75 * t, &mut random);
         }
     }
-    let front = [
-        shoulder,
-        mix(shoulder, elbow, 1.15),
-        mix(elbow, wrist, 0.95),
-        mix(wrist, tip, 1.1),
-    ];
+    let front =
+        [shoulder, mix(shoulder, elbow, 1.15), mix(elbow, wrist, 0.95), mix(wrist, tip, 1.1)];
     push(front, 0.022, Shape::Bone, 1.0, 0.0, &mut random);
 }
 
@@ -141,7 +137,14 @@ fn body(pose: Pose, out: &mut Vec<Strand>) {
         }
     };
     // Chest, from the tail's root up into an S of a neck, and a head looking to one side.
-    push([(0.0, 0.34), (-0.01, 0.16), (0.0, 0.0), (0.0, -0.17)], 0.115, Shape::Flesh, 0.50, 0.0, 3.0);
+    push(
+        [(0.0, 0.34), (-0.01, 0.16), (0.0, 0.0), (0.0, -0.17)],
+        0.115,
+        Shape::Flesh,
+        0.50,
+        0.0,
+        3.0,
+    );
     // The head turns to look the way the beak points.
     let crown = -0.47 + nod;
     push(
@@ -216,8 +219,10 @@ fn tail(pose: Pose, out: &mut Vec<Strand>) {
             root,
             (x * 0.10 + wave(0.0) * 0.010, 0.26 + length * 0.34),
             (x * 0.42 + wave(1.0) * 0.030, 0.26 + length * 0.66),
-            (x * 0.62 + across.signum() * 0.05 * spread * across.abs() + wave(2.0) * 0.050,
-             0.26 + length * lerp(0.86, 1.0, middle)),
+            (
+                x * 0.62 + across.signum() * 0.05 * spread * across.abs() + wave(2.0) * 0.050,
+                0.26 + length * lerp(0.86, 1.0, middle),
+            ),
         ];
         let lit = ((pose.lit * 1.9 - 0.25 - 0.25 * across.abs()) / 0.9).clamp(0.0, 1.15);
         if lit > 0.0 {

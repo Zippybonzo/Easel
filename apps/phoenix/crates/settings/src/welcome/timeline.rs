@@ -31,6 +31,11 @@ pub struct Front {
     pub words_y: f32,
 }
 
+impl Front {
+    pub const NONE: Self =
+        Self { icon: 0., icon_scale: 1., icon_y: 0., icon_heat: 0., words: 0., words_y: 0. };
+}
+
 impl Moment {
     pub fn done(self) -> bool {
         match self.skipped {
@@ -42,7 +47,9 @@ impl Moment {
     /// How far through burning away it is.
     fn burned(self) -> f32 {
         match self.skipped {
-            Some(at) => ease_in(span(self.time, at, at + SKIP)) * 0.7 + 0.3 * span(self.time, at, at + SKIP),
+            Some(at) => {
+                ease_in(span(self.time, at, at + SKIP)) * 0.7 + 0.3 * span(self.time, at, at + SKIP)
+            }
             None => {
                 let t = span(self.time, LEAVES + 0.62, LENGTH - 0.25);
                 t * 0.45 + t * t * 0.55
@@ -105,8 +112,7 @@ impl Moment {
         Scene {
             veil: 0.955 * smooth(span(t, 0.0, 0.8)),
             edge: catching * catching * (3.0 - 2.0 * catching),
-            edge_heat: lerp(1.35, 1.0, smooth(span(t, 0.9, 2.2)))
-                * (1.0 + 0.06 * (t * 3.1).sin())
+            edge_heat: lerp(1.35, 1.0, smooth(span(t, 0.9, 2.2))) * (1.0 + 0.06 * (t * 3.1).sin())
                 + 0.35 * gather * (1.0 - away),
             poses,
             size: size(window),
@@ -128,10 +134,12 @@ impl Moment {
         let leaving = smooth(span(t, LEAVES + 0.05, LEAVES + 0.4));
         Front {
             icon: smooth(span(t, 1.75, 2.0)) * (1.0 - skip) * (1.0 - smooth(span(away, 0.75, 1.0))),
-            icon_scale: lerp(0.55, 1.0, overshoot(land)) * (1.0 - 0.10 * gather) * (1.0 - 0.15 * skip),
+            icon_scale: lerp(0.55, 1.0, overshoot(land))
+                * (1.0 - 0.10 * gather)
+                * (1.0 - 0.15 * skip),
             icon_y: (1.0 - smooth(land)) * size * 0.16 + gather * (1.0 - away) * size * 0.10
                 - away.powf(1.7) * (heart(window).1 + size * 1.25),
-            icon_heat: (1.0 - smooth(span(t, 1.85, 2.7))).max(gather),
+            icon_heat: (1.0 - smooth(span(t, 1.85, 2.7))).max(gather * 0.72),
             words: words * (1.0 - skip) * (1.0 - leaving),
             words_y: (1.0 - ease_out(span(t, 2.3, 3.0))) * 18.0,
         }

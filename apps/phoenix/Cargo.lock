@@ -5711,7 +5711,10 @@ name = "phoenix-settings"
 version = "0.1.0"
 dependencies = [
  "gpui-kit",
+ "image",
  "phoenix-core",
+ "phoenix-ui",
+ "tracing",
 ]
 
 [[package]]
