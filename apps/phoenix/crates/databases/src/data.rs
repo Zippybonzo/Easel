@@ -197,6 +197,7 @@ impl Data {
             if let Some(kept) = kept {
                 this.take(kept, cx);
             }
+            this.follow_dates(cx);
             // The last change to a view may still be waiting for the hand to stop.
             cx.on_app_quit(|this: &mut Self, cx| {
                 let writing = this.send_view_changes(cx);
@@ -207,6 +208,26 @@ impl Data {
             .detach();
             this
         })
+    }
+
+    /// Dates read the way the person chose in Settings, which is asked for once.
+    fn follow_dates(&self, cx: &mut Context<Self>) {
+        static ASKED: AtomicBool = AtomicBool::new(false);
+        let client = self.client(cx);
+        if client.session().is_none() || ASKED.swap(true, Ordering::Relaxed) {
+            return;
+        }
+        cx.spawn(async move |this, cx: &mut AsyncApp| {
+            let Ok(prefs) = client.get::<Value>("/api/me/prefs").await else {
+                return ASKED.store(false, Ordering::Relaxed);
+            };
+            date::follow(&prefs["format"]);
+            let _ = this.update(cx, |this, cx| {
+                this.shown.borrow_mut().clear();
+                this.touched(cx);
+            });
+        })
+        .detach();
     }
 
     fn cache_name(&self) -> String {
@@ -1238,6 +1259,11 @@ impl Data {
             });
         })
         .detach();
+    }
+
+    /// Whether anything typed here is still on its way to the server.
+    pub fn is_saving(&self) -> bool {
+        !self.saving.is_empty() || !self.creating.is_empty()
     }
 
     pub fn is_creating(&self, row: &str) -> bool {

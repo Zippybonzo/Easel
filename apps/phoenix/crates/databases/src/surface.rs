@@ -3,10 +3,10 @@
 
 use crate::data::{Data, DataEvent, Phase};
 use crate::grid::Grid;
-use crate::kind::{LAYOUTS, layout_icon, layout_name};
+use crate::kind::{LAYOUTS, layout_icon, layout_name, view_icon};
 use crate::prompt;
 use crate::tiles::Seen;
-use crate::{board::Board, calendar::Month, cards::Naming, gallery::Gallery, list::Listing};
+use crate::{board::Board, cards::Naming, gallery::Gallery, list::Listing};
 use gpui_kit::base::{
     Scrollbar,
     input::{Input, InputEvent, InputState},
@@ -69,7 +69,6 @@ pub struct Surface {
     pub gallery: Gallery,
     /// So more rows aren't asked for on every frame.
     more: Option<Task<()>>,
-    pub month: Month,
     /// The view on screen and its layout, to start afresh when either changes.
     seen: Option<(Id, Id)>,
     side: f32,
@@ -142,7 +141,6 @@ impl Surface {
             list: Listing::default(),
             gallery: Gallery::default(),
             more: None,
-            month: Month::default(),
             seen: None,
             side: 96.,
             _subscriptions: subscriptions,
@@ -478,11 +476,7 @@ impl Surface {
                     .when(on, |this| this.bg(wash))
                     .hover(move |style| style.bg(if on { lit } else { wash }))
                     .spot(&spot)
-                    .child(icon(layout_icon(&view.layout)).size(px(16.)).color(if on {
-                        ink
-                    } else {
-                        dim
-                    }))
+                    .child(view_icon(view, px(16.), if on { ink } else { dim }))
                     .child(div().max_w(px(220.)).truncate().child(tab_name(view)))
                     .on_click(cx.listener(move |this, _, window, cx| {
                         if on {

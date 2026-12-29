@@ -35,7 +35,9 @@ pub use surface::Head;
 // For screens that are a database underneath, such as Mail.
 pub use cells::{Within, cell};
 pub use data::{Data, DataEvent, Dates, Edit, Phase};
+pub use date::follow as follow_dates;
 pub use filters::{active as active_rules, open as open_filters, open_sorts};
+pub use kind::{layout_icon, view_icon};
 pub use menus::settings as open_settings;
 pub use rules::{fits, me};
 pub use value::{Chip, Named, Shown};

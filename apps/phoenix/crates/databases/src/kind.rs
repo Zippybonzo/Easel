@@ -343,6 +343,50 @@ pub fn layout_icon(layout: &str) -> IconName {
     }
 }
 
+/// The icon someone picked for a view: a name from Lucide with or without a colour, an uploaded
+/// picture or an emoji. `None` when it has its layout's.
+pub fn picked_icon(view: &phoenix_model::database::View) -> Option<phoenix_ui::PageIcon> {
+    use phoenix_ui::PageIcon;
+    let text = view.icon.as_deref().filter(|icon| !icon.is_empty())?;
+    if let Some(id) = text.strip_prefix("file:") {
+        return Some(PageIcon::File { file_id: id.into() });
+    }
+    let bare = text.chars().next().is_some_and(|first| first.is_ascii_alphabetic())
+        && text.chars().all(|c| c.is_ascii_alphanumeric() || c == '-');
+    let Some(rest) = text.strip_prefix("lucide:").or(bare.then_some(text)) else {
+        return Some(PageIcon::Emoji { emoji: text.into() });
+    };
+    let (name, color) = match rest.rsplit_once(':') {
+        Some((name, color)) if !name.is_empty() => (name, Some(color)),
+        _ => (rest, None),
+    };
+    Some(PageIcon::Lucide {
+        name: name.into(),
+        color: color.filter(|color| *color != "default").map(Into::into),
+    })
+}
+
+/// A view's icon, in `color` unless someone gave it one of its own.
+pub fn view_icon(
+    view: &phoenix_model::database::View,
+    size: gpui_kit::Pixels,
+    color: gpui_kit::Hsla,
+) -> gpui_kit::AnyElement {
+    use gpui_kit::IntoElement;
+    use phoenix_ui::{Icon, PageIcon, icon, page_icon};
+    match picked_icon(view) {
+        Some(PageIcon::Lucide { name, color: None }) => Icon::lucide(&name)
+            .unwrap_or_else(|| icon(layout_icon(&view.layout)))
+            .size(size)
+            .color(color)
+            .into_any_element(),
+        Some(picked) => {
+            page_icon(Some(&picked), layout_icon(&view.layout), size).into_any_element()
+        }
+        None => icon(layout_icon(&view.layout)).size(size).color(color).into_any_element(),
+    }
+}
+
 /// The layouts this app draws. The rest open in the browser.
 pub const LAYOUTS: &[&str] = &["table", "board", "gallery", "list", "calendar", "chart"];
 
