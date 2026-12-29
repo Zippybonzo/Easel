@@ -2,8 +2,12 @@
 
 A native desktop client (`apps/phoenix`) for macOS, Windows and Linux. The whole interface is drawn
 in Rust with [GPUI](https://crates.io/crates/gpui), the GPU renderer behind the Zed editor. There is
-no HTML and no webview; everything on screen comes from Easel's APIs and WebSockets. It lives
-alongside [Easel Desktop](desktop.md), the Electron app, which is still the one people download.
+no HTML in it; everything on screen comes from Easel's APIs and WebSockets. It lives alongside
+[Easel Desktop](desktop.md), the Electron app, which is still the one people download.
+
+The one exception, not built yet, is content that is a web page to begin with: HTML emails and
+embeds such as YouTube or Figma. Those go in the system's webview, only inside their own box and only
+while one is on screen.
 
 It should look like the web app, and be quicker than it everywhere. When the two differ and Phoenix
 isn't clearly better, the web app is right.
@@ -129,7 +133,8 @@ run it under `Xvfb` and take screenshots of that; the driver's own `screenshot` 
   signs in to a real server and edits a page.
 
 `.github/workflows/phoenix.yml` runs the first of these with `cargo fmt` and `clippy`, and builds
-the app for all three systems. The builds are workflow artifacts, unsigned, and not released.
+the app for all three systems, the Mac one for both chips. The builds are workflow artifacts,
+unsigned, and not released.
 
 ## Icons, fonts and emoji
 
