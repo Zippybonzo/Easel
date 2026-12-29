@@ -2,6 +2,7 @@
 
 mod board;
 mod calendar;
+mod cards;
 mod cells;
 mod chart;
 mod data;

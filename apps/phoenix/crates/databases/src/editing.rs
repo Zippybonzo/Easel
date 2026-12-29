@@ -8,9 +8,9 @@ use crate::value::{self, Shown};
 use crate::{number, tsv};
 use gpui_kit::base::input::{self, InputEvent, Textarea, TextareaState};
 use gpui_kit::{
-    AnyElement, App, AppContext, Bounds, ClipboardItem, Context, Entity, InteractiveElement,
-    IntoElement, KeyDownEvent, MouseButton, ParentElement, Pixels, Styled, Window, div, point, px,
-    size,
+    AnyElement, App, AppContext, Bounds, ClipboardItem, Context, Entity, FontWeight,
+    InteractiveElement, IntoElement, KeyDownEvent, MouseButton, ParentElement, Pixels, Styled,
+    Window, div, point, prelude::FluentBuilder, px, size,
 };
 use phoenix_model::database::{Id, Property};
 use phoenix_ui::{ActiveTheme, Place, Toast};
@@ -20,7 +20,13 @@ use serde_json::{Map, Value, json};
 const PASTE: usize = 500;
 
 /// The box over a cell that's being typed in. It grows downwards as the words need it to.
-pub fn frame(state: &Entity<TextareaState>, height: f32, cx: &Context<Surface>) -> AnyElement {
+/// `title` is what's before a row's name, which stays put while it's typed in.
+pub fn frame(
+    state: &Entity<TextareaState>,
+    height: f32,
+    title: Option<Option<AnyElement>>,
+    cx: &Context<Surface>,
+) -> AnyElement {
     let theme = cx.theme();
     div()
         .w_full()
@@ -56,7 +62,14 @@ pub fn frame(state: &Entity<TextareaState>, height: f32, cx: &Context<Surface>) 
             this.finish_edit(window, cx);
             this.step(Step::Back, false, false, cx);
         }))
-        .child(Textarea::new(state))
+        .flex()
+        .items_start()
+        .gap(px(6.))
+        .when_some(title, |this, picture| {
+            this.font_weight(FontWeight::MEDIUM)
+                .children(picture.map(|picture| div().flex_none().pt(px(2.5)).child(picture)))
+        })
+        .child(div().min_w_0().flex_1().child(Textarea::new(state)))
         .into_any_element()
 }
 
@@ -256,6 +269,9 @@ impl Surface {
             return cx.stop_propagation();
         }
         if layout.as_deref() != Some("table") {
+            if self.card_keys(layout.as_deref(), key, command, window, cx) {
+                cx.stop_propagation();
+            }
             return;
         }
         let step = match key {
@@ -398,6 +414,61 @@ impl Surface {
             })
             .collect();
         self.data.update(cx, |data, cx| data.edit(edits, cx));
+    }
+
+    /// Keys on views made of cards and lines. Says whether it meant anything.
+    fn card_keys(
+        &mut self,
+        layout: Option<&str>,
+        key: &str,
+        command: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> bool {
+        if !command && layout == Some("board") && self.board_key(key, window, cx) {
+            return true;
+        }
+        // Lines go up and down; a gallery's cards go across as well.
+        let across = if layout == Some("gallery") { self.gallery.across.max(1) } else { 1 };
+        let by = match key {
+            "up" => -(across as isize),
+            "down" => across as isize,
+            "left" if across > 1 => -1,
+            "right" if across > 1 => 1,
+            _ => 0,
+        };
+        let order = &self.grid.order;
+        let at = self.board.at.as_ref().and_then(|at| order.iter().position(|id| id == at));
+        match key {
+            _ if by != 0 && !command && matches!(layout, Some("list" | "gallery")) => {
+                let to = match at {
+                    Some(at) => at.checked_add_signed(by).filter(|to| *to < order.len()),
+                    None => Some(0),
+                };
+                if let Some(to) = to.and_then(|to| order.get(to)) {
+                    self.board.at = Some(to.clone());
+                }
+            }
+            "enter" | "space" if at.is_some() => {
+                if let Some(id) = self.board.at.clone() {
+                    self.open_row(&id, cx);
+                }
+            }
+            "a" if command => {
+                if let Some(rows) = &self.data.read(cx).rows {
+                    self.grid.ticked = self.grid.row_ids(rows).into_iter().collect();
+                }
+            }
+            "backspace" | "delete"
+                if !self.grid.ticked.is_empty() && self.data.read(cx).can_edit() =>
+            {
+                self.delete_ticked(cx);
+            }
+            "escape" if !self.grid.ticked.is_empty() => self.grid.ticked.clear(),
+            _ => return false,
+        }
+        cx.notify();
+        true
     }
 
     pub fn delete_ticked(&mut self, cx: &mut Context<Self>) {

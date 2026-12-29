@@ -611,10 +611,19 @@ impl Surface {
             .view()
             .and_then(|view| view.flag("showVerticalLines"))
             .unwrap_or(true);
-        let bar = div().size_full().bg(paper).border_t_1().border_b_1().border_color(edge);
+        // What's scrolled underneath mustn't get the clicks meant for what's on top.
+        let bar = div()
+            .size_full()
+            .block_mouse_except_scroll()
+            .bg(paper)
+            .border_t_1()
+            .border_b_1()
+            .border_color(edge);
         let mut drawn = vec![Tile::new(0., y, width, HEADER, bar)];
         let shown = columns.offsets.between(seen.left, seen.right);
-        for ix in (shown.start.max(columns.frozen)..shown.end).chain(0..columns.frozen) {
+        // From the right, so that each edge is above the heading it reaches over.
+        let order = (shown.start.max(columns.frozen)..shown.end).rev();
+        for ix in order.chain((0..columns.frozen).rev()) {
             let column = &columns.list[ix];
             let id = column.property.id.clone();
             let spot = self.spots.columns.entry(id.clone()).or_default().clone();
@@ -632,7 +641,7 @@ impl Surface {
                 .role(Role::ColumnHeader)
                 .aria_label(name.clone())
                 .h(px(26.))
-                .max_w_full()
+                .flex_1()
                 .min_w_0()
                 .flex()
                 .items_center()
@@ -661,7 +670,7 @@ impl Surface {
                 .flex()
                 .items_center()
                 .overflow_hidden()
-                .when(frozen, |this| this.bg(paper))
+                .when(frozen, |this| this.bg(paper).block_mouse_except_scroll())
                 .when(ruled, |this| this.border_r_1().border_color(edge))
                 .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
                 .when(can_shape, |this| {
@@ -689,13 +698,20 @@ impl Surface {
             // Always in reach: after the last column, or at the edge when there are more.
             let x = columns.total().min(across + self.grid.seen_width - ADD);
             let spot = self.spots.add_property.clone();
-            let add = div().size_full().bg(paper).flex().items_center().justify_center().child(
-                IconButton::new("add-property", "Plus", "Add a property")
-                    .size(px(26.), px(16.))
-                    .color(faint)
-                    .spot(&spot)
-                    .on_click(cx.listener(|this, _, window, cx| this.new_property(window, cx))),
-            );
+            let add = div()
+                .size_full()
+                .block_mouse_except_scroll()
+                .bg(paper)
+                .flex()
+                .items_center()
+                .justify_center()
+                .child(
+                    IconButton::new("add-property", "Plus", "Add a property")
+                        .size(px(26.), px(16.))
+                        .color(faint)
+                        .spot(&spot)
+                        .on_click(cx.listener(|this, _, window, cx| this.new_property(window, cx))),
+                );
             drawn.push(Tile::new(x, y + 1., ADD, HEADER - 2., add));
         }
         if let Some(to) = self.grid.column_to
@@ -728,9 +744,15 @@ impl Surface {
                     .h_full()
                     .rounded_full()
                     .when(sizing, |this| this.bg(accent))
-                    .group_hover("edge", move |style| style.bg(accent)),
+                    .group_hover("edge", move |style| style.bg(accent.opacity(0.6))),
             )
-            .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+            .on_mouse_down(
+                MouseButton::Left,
+                cx.listener(|this, event: &MouseDownEvent, _, cx| {
+                    cx.stop_propagation();
+                    this.grid.sizing_from = Some(event.position.x);
+                }),
+            )
             .on_click(cx.listener(move |this, event: &gpui_kit::ClickEvent, window, cx| {
                 if event.click_count() == 2 {
                     this.fit_column(&fit, window, cx);
@@ -847,9 +869,17 @@ impl Surface {
 
     fn draw_editor(&self, cx: &Context<Self>) -> Option<Tile> {
         let editing = self.grid.editing.as_ref()?;
-        let at = self.grid.find(&editing.at, self.data.read(cx).rows.as_ref()?)?;
+        let data = self.data.read(cx);
+        let at = self.grid.find(&editing.at, data.rows.as_ref()?)?;
         let (x, y, width, height) = self.grid.place(at);
-        let editor = editing::frame(&editing.state, height, cx);
+        let title = data.title_property().is_some_and(|title| title.id == editing.at.column);
+        let title = title.then(|| {
+            let icons = data.view().and_then(|view| view.flag("pageIcons")).unwrap_or(true);
+            let row = data.row(&editing.at.row).filter(|_| icons)?;
+            let picture = crate::value::icon_of(row);
+            Some(phoenix_ui::page_icon(picture, "FileText", px(16.)).into_any_element())
+        });
+        let editor = editing::frame(&editing.state, height, title, cx);
         Some(Tile::new(x, y - 1., width.max(200.), height + 1., editor))
     }
 

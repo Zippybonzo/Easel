@@ -5,13 +5,17 @@ use crate::data::{Data, DataEvent, Phase};
 use crate::grid::Grid;
 use crate::kind::{LAYOUTS, layout_icon, layout_name};
 use crate::prompt;
-use crate::{board::Board, calendar::Month};
-use gpui_kit::base::input::{Input, InputEvent, InputState};
+use crate::tiles::Seen;
+use crate::{board::Board, calendar::Month, cards::Naming, gallery::Gallery, list::Listing};
+use gpui_kit::base::{
+    Scrollbar,
+    input::{Input, InputEvent, InputState},
+};
 use gpui_kit::{
-    AnyElement, App, AppContext, Context, Entity, FocusHandle, Focusable, FontWeight, Hsla,
-    InteractiveElement, IntoElement, MouseButton, ParentElement, Pixels, Render, Role,
-    ScrollHandle, SharedString, Size, StatefulInteractiveElement, Styled, Subscription, Window,
-    container_query, div, point, prelude::FluentBuilder, px,
+    AnyElement, App, AppContext, AsyncApp, Context, Entity, FocusHandle, Focusable, FontWeight,
+    Hsla, InteractiveElement, IntoElement, MouseButton, ParentElement, Pixels, Render, Role,
+    ScrollHandle, SharedString, Size, StatefulInteractiveElement, Styled, Subscription, Task,
+    Window, container_query, div, point, prelude::FluentBuilder, px,
 };
 use phoenix_core::{Route, StoreEvent, go, open_in_browser, store};
 use phoenix_model::database::{Id, View};
@@ -22,6 +26,8 @@ use phoenix_ui::{
 use serde_json::{Map, json};
 use std::collections::HashMap;
 use std::rc::Rc;
+use std::sync::Arc;
+use std::time::Duration;
 
 /// The page's own bar lies over the top of the screen.
 pub const BAR: f32 = 45.;
@@ -58,7 +64,15 @@ pub struct Surface {
     pub spots: Spots,
     pub grid: Grid,
     pub board: Board,
+    pub naming: Option<Naming>,
+    pub list: Listing,
+    pub gallery: Gallery,
+    /// So more rows aren't asked for on every frame.
+    more: Option<Task<()>>,
     pub month: Month,
+    /// The view on screen and its layout, to start afresh when either changes.
+    seen: Option<(Id, Id)>,
+    side: f32,
     _subscriptions: Vec<Subscription>,
 }
 
@@ -76,6 +90,9 @@ impl Surface {
         let subscriptions = vec![
             cx.observe_in(&data, window, |this, _, window, cx| {
                 this.follow_title(window, cx);
+                if this.seen != this.drawn_view(cx) {
+                    this.view_changed(cx);
+                }
                 cx.notify();
             }),
             cx.subscribe(&data, |_, _, event, cx| match event {
@@ -121,7 +138,13 @@ impl Surface {
             spots: Spots::default(),
             grid: Grid::default(),
             board: Board::default(),
+            naming: None,
+            list: Listing::default(),
+            gallery: Gallery::default(),
+            more: None,
             month: Month::default(),
+            seen: None,
+            side: 96.,
             _subscriptions: subscriptions,
         };
         this.follow_title(window, cx);
@@ -150,9 +173,18 @@ impl Surface {
         }
     }
 
+    fn drawn_view(&self, cx: &App) -> Option<(Id, Id)> {
+        self.data.read(cx).view().map(|view| (view.id.clone(), view.layout.clone()))
+    }
+
     pub fn view_changed(&mut self, cx: &mut Context<Self>) {
+        self.seen = self.drawn_view(cx);
         self.grid.forget();
-        self.across.set_offset(point(px(0.), px(0.)));
+        self.board = Board::default();
+        self.list = Listing::default();
+        self.gallery = Gallery::default();
+        self.naming = None;
+        self.across = ScrollHandle::new();
         cx.notify();
     }
 
@@ -201,11 +233,74 @@ impl Surface {
         let layout = self.data.read(cx).view().map(|v| v.layout.clone()).unwrap_or_default();
         match layout.as_ref() {
             "table" => self.edit_title(&id, window, cx),
-            "board" | "gallery" | "list" | "calendar" => {
+            "board" | "gallery" | "list" => self.name_in_place(&id, window, cx),
+            "calendar" => {
                 let data = self.data.clone();
                 prompt::name_row(&data, &id, window, cx);
             }
             _ => {}
+        }
+    }
+
+    /// Fetches the next rows once the end of these, at `y`, is nearly in sight.
+    pub fn want_more(
+        &mut self,
+        group: Option<&Arc<str>>,
+        y: f32,
+        seen: Seen,
+        cx: &mut Context<Self>,
+    ) {
+        let data = self.data.read(cx);
+        let busy = group.map_or(data.busy, |group| data.is_paging(group));
+        if busy || y > seen.bottom + 240. || data.query_trouble.is_some() {
+            return;
+        }
+        let (data, group) = (self.data.clone(), group.cloned());
+        self.more = Some(cx.spawn(async move |_, cx: &mut AsyncApp| {
+            cx.background_executor().timer(Duration::from_millis(1)).await;
+            data.update(cx, |data, cx| match group {
+                Some(group) => data.load_more_in(&group, cx),
+                None => data.load_more(cx),
+            });
+        }));
+    }
+
+    /// Holding something near an edge scrolls that way.
+    fn scroll_at_edges(&mut self, window: &Window, cx: &mut Context<Self>) {
+        const NEAR: f32 = 56.;
+        if !cx.has_active_drag() {
+            return;
+        }
+        let at = window.mouse_position();
+        let push = |at: Pixels, from: Pixels, to: Pixels| {
+            let (before, after) = (f32::from(at - from), f32::from(to - at));
+            if before < NEAR {
+                (NEAR - before.max(0.)) / 4.
+            } else if after < NEAR {
+                -(NEAR - after.max(0.)) / 4.
+            } else {
+                0.
+            }
+        };
+        let page = self.scroll.bounds();
+        let across = self.across.bounds();
+        let down = push(at.y, page.top() + px(BAR), page.bottom());
+        let over = push(at.x, across.left(), across.right());
+        let mut moved = false;
+        for (handle, by_x, by_y) in [(&self.scroll, 0., down), (&self.across, over, 0.)] {
+            let (offset, most) = (handle.offset(), handle.max_offset());
+            let to = point(
+                (offset.x + px(by_x)).clamp(-most.x, px(0.)),
+                (offset.y + px(by_y)).clamp(-most.y, px(0.)),
+            );
+            if to != offset {
+                handle.set_offset(to);
+                moved = true;
+            }
+        }
+        if moved {
+            cx.notify();
+            window.request_animation_frame();
         }
     }
 
@@ -220,6 +315,8 @@ impl Surface {
         let width = f32::from(room.width);
         let side = if width < 700. { 40. } else { 96. };
         let column = (width - side * 2.).max(200.);
+        self.side = side;
+        self.scroll_at_edges(window, cx);
         let head = self.head.clone();
         let theme = cx.theme();
         let ink = theme.text_primary;
@@ -241,6 +338,7 @@ impl Surface {
             .id("database")
             .size_full()
             .overflow_y_scroll()
+            .restrict_scroll_to_axis()
             .track_scroll(&self.scroll)
             .text_size(px(14.))
             .line_height(px(21.))
@@ -835,6 +933,15 @@ impl Render for Surface {
                 })),
         )
         .child(scrollbar("database-scrollbar", &self.scroll))
+        .child(
+            div()
+                .absolute()
+                .left(px(self.side))
+                .right(px(self.side))
+                .bottom_0()
+                .h(px(16.))
+                .child(Scrollbar::horizontal(&self.across).id("across-scrollbar")),
+        )
     }
 }
 
