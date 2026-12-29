@@ -40,6 +40,8 @@ const WARM: usize = 8;
 const UNDO: usize = 20;
 /// More than this is slower to read back than to ask for.
 const KEEP_ROWS: usize = 300;
+/// How many cells the server changes in one go.
+const BULK: usize = 500;
 /// The server's own limit on ids in one lookup.
 const LOOKUP: usize = 200;
 
@@ -98,6 +100,8 @@ pub struct Data {
     /// The dates `rows` were read for.
     pub dates: Option<Dates>,
     pub search: SharedString,
+    /// Narrows every view further, for a screen built on one. Never saved.
+    extra: Option<FilterGroup>,
     /// Fetching, with something older on screen meanwhile.
     pub busy: bool,
     /// Why the view's rows couldn't be fetched.
@@ -118,6 +122,8 @@ pub struct Data {
     added: Vec<Id>,
     view_changes: HashMap<Id, Map<String, Value>>,
     asked_for: HashSet<Id>,
+    /// Groups whose next page is on its way.
+    paging: HashSet<String>,
     fetch: Task<()>,
     reload: Option<Task<()>>,
     refetch_schema: bool,
@@ -163,6 +169,7 @@ impl Data {
                 chart: None,
                 dates: None,
                 search: SharedString::default(),
+                extra: None,
                 busy: false,
                 query_trouble: None,
                 named: Named::default(),
@@ -177,6 +184,7 @@ impl Data {
                 added: Vec::new(),
                 view_changes: HashMap::new(),
                 asked_for: HashSet::new(),
+                paging: HashSet::new(),
                 fetch: Task::ready(()),
                 reload: None,
                 refetch_schema: false,
@@ -352,7 +360,11 @@ impl Data {
             let opened = fetch_open(&client, &id, view.as_deref(), &from, &to).await;
             tracing::debug!(us = started.elapsed().as_micros() as u64, "database fetched");
             let _ = this.update(cx, |this, cx| match opened {
-                Ok(opened) => {
+                Ok(mut opened) => {
+                    if this.extra.is_some() {
+                        // These are the view's rows, not the ones asked for on top.
+                        (opened.result, opened.chart) = (None, None);
+                    }
                     let whole = opened.result.is_some() || opened.chart.is_some();
                     this.keep(&opened, cx);
                     this.take(opened, cx);
@@ -595,6 +607,32 @@ impl Data {
         self.view().and_then(|v| v.number("loadLimit")).map_or(PAGE, |n| n as u32)
     }
 
+    /// The view's own filter, and whatever is asked for on top of it.
+    fn filter_of(&self, view: &View) -> Option<FilterGroup> {
+        match (&view.filter, &self.extra) {
+            (Some(own), Some(extra)) => Some(FilterGroup {
+                op: "and".into(),
+                conditions: vec![Filter::Group(own.clone()), Filter::Group(extra.clone())],
+            }),
+            (own, extra) => own.clone().or_else(|| extra.clone()),
+        }
+    }
+
+    /// Narrows every view by something that isn't saved with any of them.
+    pub fn set_extra_filter(&mut self, extra: Option<FilterGroup>, cx: &mut Context<Self>) {
+        if self.extra == extra {
+            return;
+        }
+        self.extra = extra;
+        self.kept.clear();
+        self.added.clear();
+        self.query(cx);
+        if self.phase == Phase::Ready {
+            self.warm_views(cx);
+        }
+        cx.notify();
+    }
+
     fn query_body(&self, view: &View, search: &str, dates: Option<&Dates>, limit: u32) -> Value {
         let mut body = json!({
             "viewId": view.id,
@@ -604,7 +642,7 @@ impl Data {
             "includeAggregations": true,
             "timezone": date::zone_name(),
         });
-        if let Some(filter) = &view.filter {
+        if let Some(filter) = self.filter_of(view) {
             body["filter"] = json!(filter);
         }
         if let Some(group) = &view.group {
@@ -638,7 +676,10 @@ impl Data {
         let client = self.client(cx);
         let source = self.source().clone();
         if view.layout.as_ref() == "chart" {
-            let body = chart_body(&view);
+            let body = chart_body(&view).map(|mut body| {
+                body["filter"] = json!(self.filter_of(&view));
+                body
+            });
             self.fetch = cx.spawn(async move |this, cx: &mut AsyncApp| {
                 if let Some(wait) = wait {
                     cx.background_executor().timer(wait).await;
@@ -732,6 +773,64 @@ impl Data {
         self.limit = (loaded + step).min(MOST);
         self.query(cx);
         cx.notify();
+    }
+
+    /// The next page of one group, leaving the others as they are.
+    pub fn load_more_in(&mut self, group: &str, cx: &mut Context<Self>) {
+        let cursor = self.rows.as_ref().and_then(|rows| {
+            rows.groups.iter().flatten().find(|other| &*other.key == group)?.next_cursor.clone()
+        });
+        let (Some(cursor), Some(view)) = (cursor, self.view().cloned()) else {
+            return;
+        };
+        if !self.paging.insert(group.to_string()) {
+            return;
+        }
+        let mut body = self.query_body(&view, &self.search, None, self.base_limit());
+        body["groupKey"] = json!(group);
+        body["cursor"] = json!(cursor);
+        let path = format!("/api/databases/{}/query", self.source());
+        let reply = self.client(cx).send::<Rows>(Method::POST, &path, &body);
+        let (group, view) = (group.to_string(), view.id);
+        cx.spawn(async move |this, cx: &mut AsyncApp| {
+            let more = reply.await;
+            let _ = this.update(cx, |this, cx| {
+                this.paging.remove(&group);
+                if this.view_id != view {
+                    return;
+                }
+                match more {
+                    Ok(more) => this.add_page(&group, &cursor, more, cx),
+                    Err(error) => this.trouble(&error, "Couldn’t load more", cx),
+                }
+                this.touched(cx);
+            });
+        })
+        .detach();
+        cx.notify();
+    }
+
+    pub fn is_paging(&self, group: &str) -> bool {
+        self.paging.contains(group)
+    }
+
+    fn add_page(&mut self, key: &str, cursor: &str, more: Rows, cx: &mut Context<Self>) {
+        let groups = self.rows.as_mut().and_then(|rows| rows.groups.as_mut());
+        let Some(group) = groups.into_iter().flatten().find(|group| &*group.key == key) else {
+            return;
+        };
+        // The view may have been read again meanwhile.
+        if group.next_cursor.as_deref() != Some(cursor) {
+            return;
+        }
+        let page = more.groups.into_iter().flatten().next().unwrap_or_default();
+        let here: HashSet<Id> = group.rows.iter().map(|row| row.id.clone()).collect();
+        group.rows.extend(page.rows.into_iter().filter(|row| !here.contains(&row.id)));
+        group.next_cursor = page.next_cursor;
+        if !page.sub_groups.is_empty() {
+            group.sub_groups = page.sub_groups;
+        }
+        self.name_unknown(cx);
     }
 
     /// Looks again soon, without anyone waiting on it.
@@ -898,7 +997,12 @@ impl Data {
         }
     }
 
-    fn save(&mut self, edits: Vec<Edit>, before: Vec<Edit>, cx: &mut Context<Self>) {
+    fn save(&mut self, mut edits: Vec<Edit>, before: Vec<Edit>, cx: &mut Context<Self>) {
+        while edits.len() > BULK {
+            let rest = edits.split_off(BULK);
+            let some = std::mem::replace(&mut edits, rest);
+            self.save(some, before.clone(), cx);
+        }
         self.sequence += 1;
         let sequence = self.sequence;
         for edit in &edits {
@@ -1110,6 +1214,32 @@ impl Data {
         id
     }
 
+    /// Adds filled in rows all at once, as a paste does. They show when the server has made them.
+    pub fn add_rows(&mut self, rows: Vec<Map<String, Value>>, cx: &mut Context<Self>) {
+        let path = format!("/api/databases/{}/rows/bulk", self.source());
+        // The server counts a row as its cells, or as one when it's empty.
+        let widest = rows.iter().map(Map::len).max().unwrap_or(0) + 1;
+        let made: Vec<Reply<Value>> = rows
+            .chunks((BULK / widest).max(1))
+            .map(|some| self.client(cx).send(Method::POST, &path, &json!({ "creates": some })))
+            .collect();
+        cx.spawn(async move |this, cx: &mut AsyncApp| {
+            for reply in made {
+                if let Err(error) = reply.await {
+                    let _ = this.update(cx, |this, cx| {
+                        this.trouble(&error, "Couldn’t add every row", cx);
+                    });
+                    break;
+                }
+            }
+            let _ = this.update(cx, |this, cx| {
+                this.refetch_schema = true;
+                this.look_again(cx);
+            });
+        })
+        .detach();
+    }
+
     pub fn is_creating(&self, row: &str) -> bool {
         self.creating.contains_key(row)
     }
@@ -1264,6 +1394,74 @@ impl Data {
             let done = reply.await;
             let _ = this.update(cx, |this, cx| match done {
                 Ok(_) => this.refresh(cx),
+                Err(error) => this.trouble(&error, trouble, cx),
+            });
+        })
+        .detach();
+    }
+
+    /// Shows values that something else is saving, until the next read brings the server's own.
+    pub fn show_values(&mut self, edits: &[Edit], cx: &mut Context<Self>) {
+        self.put(edits);
+        self.touched(cx);
+    }
+
+    /// Changes a property's name, or part of its settings: here at once, then on the server.
+    pub fn change_property(&mut self, id: &Id, change: &Value, cx: &mut Context<Self>) {
+        let source = self.source().clone();
+        let own = &mut self.database;
+        let about = own
+            .properties
+            .iter_mut()
+            .chain(
+                own.sources.iter_mut().filter(|s| s.id == source).flat_map(|s| &mut s.properties),
+            )
+            .filter(|property| property.id == *id);
+        for property in about {
+            if let Some(name) = change["name"].as_str() {
+                property.name = name.into();
+            }
+            for (key, value) in change["config"].as_object().into_iter().flatten() {
+                property.config.insert(key.clone(), value.clone());
+            }
+        }
+        self.shown.borrow_mut().clear();
+        self.touched(cx);
+        let path = format!("/api/properties/{id}");
+        self.change(Method::PATCH, &path, change, "Couldn’t save the property", cx);
+    }
+
+    /// One the server has just made, shown before everything is read again.
+    pub fn add_property(&mut self, property: Property) {
+        let source = self.source().clone();
+        let id = property.id.clone();
+        let own = match self.database.sources.iter_mut().find(|s| s.id == source) {
+            Some(source) if !source.properties.is_empty() => &mut source.properties,
+            _ => &mut self.database.properties,
+        };
+        if !own.iter().any(|other| other.id == id) {
+            own.push(property);
+        }
+    }
+
+    /// Asks for something to be made, and hands over what the server says once it has.
+    pub fn ask<T: serde::de::DeserializeOwned + Send + 'static>(
+        &mut self,
+        method: Method,
+        path: &str,
+        body: &Value,
+        trouble: &'static str,
+        cx: &mut Context<Self>,
+        done: impl FnOnce(&mut Self, T, &mut Context<Self>) + 'static,
+    ) {
+        let reply = self.client(cx).send::<T>(method, path, body);
+        cx.spawn(async move |this, cx: &mut AsyncApp| {
+            let made = reply.await;
+            let _ = this.update(cx, |this, cx| match made {
+                Ok(made) => {
+                    done(this, made, cx);
+                    this.refresh(cx);
+                }
                 Err(error) => this.trouble(&error, trouble, cx),
             });
         })

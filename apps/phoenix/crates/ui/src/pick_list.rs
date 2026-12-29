@@ -167,6 +167,22 @@ impl PickList {
         self
     }
 
+    /// Starts with something typed already, for a list that was opened by typing.
+    pub fn typed(
+        mut self,
+        text: impl Into<SharedString>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Self {
+        self.search.update(cx, |search, cx| {
+            search.set_value(text.into(), window, cx);
+            let end = search.value().len();
+            search.set_selections(vec![(end..end, false)], cx);
+        });
+        self.filter(cx);
+        self
+    }
+
     /// Stays open while things are picked; each pick ticks or unticks.
     pub fn multiple(mut self) -> Self {
         self.multiple = true;
