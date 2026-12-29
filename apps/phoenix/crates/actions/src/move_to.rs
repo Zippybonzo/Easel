@@ -4,12 +4,11 @@ use crate::moves::{move_many, undo};
 use crate::why;
 use gpui_kit::base::input::{Input, InputEvent, InputState};
 use gpui_kit::{
-    App, AppContext, Context, DismissEvent, Div, Entity, EventEmitter, FocusHandle, Focusable,
+    App, AppContext, Context, DismissEvent, Entity, EventEmitter, FocusHandle, Focusable,
     FontWeight, InteractiveElement, IntoElement, KeyBinding, MouseMoveEvent, ParentElement, Render,
     Role, ScrollHandle, SharedString, StatefulInteractiveElement, Styled, Subscription, Task,
     Window, actions, div, prelude::FluentBuilder, px,
 };
-use phoenix_client::Error;
 use phoenix_core::{Parent, Route, Store, store};
 use phoenix_model::PageIcon;
 use phoenix_ui::{
@@ -179,7 +178,8 @@ impl MoveTo {
         };
         let path = format!("/api/move-places?ids={}{here}", ids.join(","));
         let places = known.client.get::<Places>(&path);
-        let page = unsure.then(|| known.client.get::<serde_json::Value>(&format!("/api/pages/{}", ids[0])));
+        let page = unsure
+            .then(|| known.client.get::<serde_json::Value>(&format!("/api/pages/{}", ids[0])));
         let remembered = known.cache.read_json(REMEMBERED).unwrap_or_default();
         let places = cx.spawn(async move |this, cx| {
             let places = places.await.unwrap_or_default();
@@ -266,15 +266,235 @@ impl MoveTo {
                 }
             }
         };
-        let text = self.text(cx).to_lowercase();
-        let spaces: Vec<_> = self.store.read(cx).sidebar.teamspaces.iter().map(|space| Target {
-            kind: "teamspace".into(),
-            id: Some(space.id.clone()),
-            title: space.name.clone(),
-            icon: serde_json::to_value(&space.icon).unwrap_or_default(),
-            path: String::new(),
+        if !self.text(cx).is_empty() {
+            add("Pages", &mut self.hits.iter().cloned());
+        } else if let Some(places) = &self.places {
+            let store = self.store.read(cx);
+            let spaces = store.prefs().in_order(&store.sidebar.teamspaces, |space| &space.id);
+            let mut spaces: Vec<_> = spaces
+                .into_iter()
+                .map(|space| Target {
+                    kind: "teamspace".into(),
+                    id: Some(space.id.clone()),
+                    title: space.name.clone(),
+                    icon: serde_json::to_value(&space.icon).unwrap_or_default(),
+                    path: String::new(),
+                })
+                .collect();
+            spaces.push(Target::private());
+            add("Recent", &mut self.remembered.iter().cloned());
+            add("Nearby", &mut places.context.iter().cloned());
+            add("Visited often", &mut places.frequent.iter().cloned());
+            add("Teamspaces", &mut spaces.into_iter());
+        }
+        self.lit = self.lit.min(options.len().saturating_sub(1));
+        self.options = options;
+        cx.notify();
+    }
+
+    fn step(&mut self, by: isize, cx: &mut Context<Self>) {
+        let last = self.options.len().saturating_sub(1) as isize;
+        self.lit = (self.lit as isize + by).clamp(0, last) as usize;
+        self.scroll.scroll_to_item(self.lit);
+        cx.notify();
+    }
+
+    fn pick(&mut self, ix: usize, window: &mut Window, cx: &mut Context<Self>) {
+        let Some((_, target)) = self.options.get(ix).cloned() else {
+            return;
+        };
+        if std::mem::replace(&mut self.busy, true) {
+            return;
+        }
+        cx.notify();
+        self.remembered.retain(|have| have.parent() != target.parent());
+        self.remembered.insert(0, target.clone());
+        self.remembered.truncate(KEEP);
+        let cache = self.store.read(cx).cache.clone();
+        cache.write_json(REMEMBERED, &self.remembered);
+        let (ids, moved, window) = (self.ids.clone(), self.moved.clone(), window.window_handle());
+        let name = target.name().to_string();
+        cx.emit(DismissEvent);
+        move_many(ids, target.parent(), cx, move |made, failed, cx| {
+            let tell = {
+                let moved = moved.clone();
+                move |cx: &mut App| {
+                    let _ = window.update(cx, |_, window, cx| moved(window, cx));
+                }
+            };
+            if !made.is_empty() {
+                tell(cx);
+            }
+            if let Some(error) = failed {
+                let otherwise = if made.len() > 1 {
+                    "Couldn’t move the pages"
+                } else {
+                    "Couldn’t move the page"
+                };
+                return Toast::new(why(&error, otherwise)).error().show(cx);
+            }
+            let text = match made.len() {
+                1 => format!("Moved to {name}"),
+                many => format!("Moved {many} pages to {name}"),
+            };
+            Toast::new(text)
+                .action("Undo", move |_, cx| undo(made.clone(), tell.clone(), cx))
+                .show(cx);
         });
-        let spaces = spaces.collect::<Vec<_>>();
-        todo!()
+    }
+
+    fn option(
+        &self,
+        ix: usize,
+        target: &Target,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement + use<> {
+        let theme = cx.theme();
+        let mark = match &*target.kind {
+            "private" => icon("Lock").size(px(15.)).color(theme.text_secondary).into_any_element(),
+            "teamspace" => match target.icon.as_str() {
+                Some(emoji) => {
+                    page_icon(Some(&PageIcon::Emoji { emoji: emoji.into() }), "Users", px(18.))
+                        .into_any_element()
+                }
+                None => Avatar::new(target.title.clone(), px(18.)).square().into_any_element(),
+            },
+            _ => {
+                let kept: Option<PageIcon> = serde_json::from_value(target.icon.clone()).ok();
+                page_icon(kept.as_ref(), "FileText", px(16.)).into_any_element()
+            }
+        };
+        let hover = theme.bg_hover;
+        div()
+            .id(("destination", ix))
+            .role(Role::ListBoxOption)
+            .aria_label(target.title.clone())
+            .min_h(px(30.))
+            .px(px(8.))
+            .flex()
+            .items_center()
+            .gap(px(8.))
+            .rounded(px(6.))
+            .cursor_pointer()
+            .when(ix == self.lit, |this| this.bg(hover))
+            .child(
+                div().size(px(20.)).flex_none().flex().items_center().justify_center().child(mark),
+            )
+            .child(div().min_w_0().truncate().child(SharedString::from(target.title.clone())))
+            .when(!target.path.is_empty(), |this| {
+                this.child(div().flex_1()).child(
+                    div()
+                        .max_w(px(190.))
+                        .truncate()
+                        .text_size(px(12.))
+                        .text_color(theme.text_tertiary)
+                        .child(SharedString::from(target.path.clone())),
+                )
+            })
+            .on_mouse_move(cx.listener(move |this, _: &MouseMoveEvent, _, cx| {
+                if this.lit != ix {
+                    this.lit = ix;
+                    cx.notify();
+                }
+            }))
+            .on_click(cx.listener(move |this, _, window, cx| this.pick(ix, window, cx)))
+    }
+}
+
+fn target(hit: Hit) -> Target {
+    let path: Vec<_> =
+        hit.path.iter().map(|step| named(&step.title, step.first_line.as_ref())).collect();
+    Target {
+        kind: "page".into(),
+        id: Some(hit.page_id),
+        title: named(&hit.title, hit.first_line.as_ref()),
+        icon: hit.icon,
+        path: path.join(" / "),
+    }
+}
+
+impl Render for MoveTo {
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let theme = cx.theme();
+        let (edge, faint, dim) = (theme.border, theme.text_tertiary, theme.text_secondary);
+        let text = self.text(cx);
+        // Each child of the scroller is one option, with its group's title, so scrolling to the
+        // lit one is by its number.
+        let mut rows = Vec::new();
+        let options = self.options.clone();
+        for (ix, (group, target)) in options.iter().enumerate() {
+            let first = ix == 0 || options[ix - 1].0 != *group;
+            let title = first.then(|| {
+                div()
+                    .h(px(26.))
+                    .px(px(8.))
+                    .flex()
+                    .items_center()
+                    .text_size(px(12.))
+                    .font_weight(FontWeight::MEDIUM)
+                    .text_color(dim)
+                    .child(*group)
+            });
+            rows.push(div().flex_none().children(title).child(self.option(ix, target, cx)));
+        }
+        let waiting = text.is_empty() && self.places.is_none();
+        let nothing = !text.is_empty() && self.options.is_empty() && *self.found == *text;
+        div()
+            .key_context("MoveTo")
+            .flex()
+            .flex_col()
+            .on_action(cx.listener(|this, _: &Next, _, cx| this.step(1, cx)))
+            .on_action(cx.listener(|this, _: &Previous, _, cx| this.step(-1, cx)))
+            .child(
+                div()
+                    .h(px(44.))
+                    .px(px(12.))
+                    .flex()
+                    .items_center()
+                    .gap(px(8.))
+                    .border_b_1()
+                    .border_color(edge)
+                    .child(icon("Search").size(px(16.)).color(faint))
+                    .child(div().flex_1().min_w_0().child(Input::new(&self.field))),
+            )
+            .child(
+                div()
+                    .relative()
+                    .child(
+                        div()
+                            .id("destinations")
+                            .role(Role::ListBox)
+                            .max_h(px(320.))
+                            .p(px(4.))
+                            .flex()
+                            .flex_col()
+                            .overflow_y_scroll()
+                            .track_scroll(&self.scroll)
+                            .when(self.busy, |this| this.opacity(0.6))
+                            .children(rows)
+                            .when(waiting, |this| {
+                                this.children((0..3usize).map(|i| {
+                                    div().h(px(28.)).px(px(8.)).flex().items_center().child(
+                                        Skeleton::new(
+                                            ("place", i),
+                                            px(180. - 30. * i as f32),
+                                            px(12.),
+                                        ),
+                                    )
+                                }))
+                            })
+                            .when(nothing, |this| {
+                                this.child(
+                                    div()
+                                        .px(px(8.))
+                                        .py(px(12.))
+                                        .text_size(px(13.))
+                                        .text_color(dim)
+                                        .child(format!("No pages match “{text}”")),
+                                )
+                            }),
+                    )
+                    .child(scrollbar("destinations-bar", &self.scroll)),
+            )
     }
 }

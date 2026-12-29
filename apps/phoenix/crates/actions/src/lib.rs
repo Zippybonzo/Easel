@@ -2,8 +2,8 @@
 //! changes the screen first and asks the server after, and puts things back if it says no.
 
 mod create;
-mod moves;
 mod move_to;
+mod moves;
 mod name;
 mod page;
 

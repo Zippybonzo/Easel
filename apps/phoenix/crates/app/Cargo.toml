@@ -16,6 +16,7 @@ driver = ["gpui-kit/driver", "gpui-kit/driver-in-release"]
 anyhow.workspace = true
 futures.workspace = true
 gpui-kit.workspace = true
+phoenix-actions.workspace = true
 phoenix-calendar.workspace = true
 phoenix-chat.workspace = true
 phoenix-client.workspace = true

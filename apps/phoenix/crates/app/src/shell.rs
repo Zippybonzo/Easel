@@ -15,8 +15,8 @@ use gpui_kit::{
 };
 use phoenix_client::{Cache, Client};
 use phoenix_core::{
-    Command, Config, Route, Saved, SavedTabs, Screen, Store, StoreEvent, WindowPlace, load_session,
-    save_session,
+    Command, Config, Parent, Route, Saved, SavedTabs, Screen, Store, StoreEvent, WindowPlace,
+    load_session, save_session,
 };
 use phoenix_ui::{ActiveTheme, Images, Menu, Mode, OverlayOpen, Place, Spot, Theme, keys, motion};
 use std::rc::Rc;
@@ -267,6 +267,8 @@ impl Shell {
                 StoreEvent::PageChanged(_) | StoreEvent::SidebarChanged | StoreEvent::Jump(_) => {
                     this.label_tabs(window, cx)
                 }
+                // The sidebar's to show.
+                StoreEvent::Landed(_) | StoreEvent::Unfold(_) => {}
             }),
             cx.subscribe_in(&sidebar, window, |this, _, event, window, cx| match event {
                 SideEvent::SignOut => this.sign_out(None, window, cx),
@@ -416,7 +418,10 @@ impl Shell {
                     }
                     None => {}
                 },
-                route => (tab.title, tab.icon) = (route.name().into(), None),
+                route => {
+                    let named = store.screen_name(route);
+                    (tab.title, tab.icon) = (named.unwrap_or_else(|| route.name().into()), None);
+                }
             }
         }
         let active = workspace.tabs.active();
@@ -585,7 +590,7 @@ impl Shell {
             }
             let _ = this.update(cx, |this, cx| match command {
                 Command::Find => this.quick_find(window, cx),
-                Command::New => this.new_page(cx),
+                Command::New => this.new_page(window, cx),
                 Command::Shortcuts => {}
             });
         });
@@ -660,20 +665,8 @@ impl Shell {
         self.save_soon(cx);
     }
 
-    fn new_page(&mut self, cx: &mut Context<Self>) {
-        let Stage::Ready(workspace) = &self.stage else {
-            return;
-        };
-        let created = self.client.create_page();
-        let store = workspace.store.clone();
-        cx.spawn(async move |_, cx: &mut AsyncApp| match created.await {
-            Ok(page) => cx.update(|cx| {
-                store.update(cx, |store, cx| store.refresh_sidebar(cx));
-                phoenix_core::go(Route::Page(page.id), cx);
-            }),
-            Err(error) => tracing::warn!(%error, "couldn't make a page"),
-        })
-        .detach();
+    fn new_page(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        phoenix_actions::create(phoenix_actions::New::Page, Parent::Private, window, cx);
     }
 
     fn save_soon(&mut self, cx: &mut Context<Self>) {

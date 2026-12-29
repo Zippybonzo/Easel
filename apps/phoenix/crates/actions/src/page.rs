@@ -132,9 +132,7 @@ pub fn trash(page: &SidebarNode, cx: &mut App) {
         if let Some(why) = failed {
             return Toast::new(why).error().show(cx);
         }
-        Toast::new("Moved to Trash")
-            .action("Undo", move |_, cx| restore(&page, open, cx))
-            .show(cx);
+        Toast::new("Moved to Trash").action("Undo", move |_, cx| restore(&page, open, cx)).show(cx);
     });
 }
 
@@ -167,20 +165,23 @@ pub fn restore(page: &SidebarNode, show: bool, cx: &mut App) {
 /// The menu for anything that stands for a page: its row, a card, a result, a crumb.
 ///
 /// ```ignore
-/// Menu::show(Place::at(event.position), window, cx, |menu| {
-///     PageMenu::new(page_ref(&id, cx)).fill(menu, cx)
-/// });
+/// let page = PageMenu::new(page_ref(&id, cx), cx);
+/// Menu::show(Place::at(event.position), window, cx, |menu| page.fill(menu));
 /// ```
 pub struct PageMenu {
     page: SidebarNode,
     open: bool,
     rename: Option<Place>,
     inside: bool,
+    member: bool,
+    favorite: bool,
 }
 
 impl PageMenu {
-    pub fn new(page: SidebarNode) -> Self {
-        Self { page, open: true, rename: None, inside: false }
+    pub fn new(page: SidebarNode, cx: &App) -> Self {
+        let member = is_member(cx);
+        let favorite = store(cx).read(cx).is_favorite(&page.id);
+        Self { page, open: true, rename: None, inside: false, member, favorite }
     }
 
     /// Leaves out "Open", where a click already does that.
@@ -201,10 +202,8 @@ impl PageMenu {
         self
     }
 
-    pub fn fill(self, menu: Menu, cx: &App) -> Menu {
-        let Self { page, open, rename, inside } = self;
-        let member = is_member(cx);
-        let favorite = store(cx).read(cx).is_favorite(&page.id);
+    pub fn fill(self, menu: Menu) -> Menu {
+        let Self { page, open, rename, inside, member, favorite } = self;
         let route = Route::Page(page.id.clone());
         let with = |run: fn(&SidebarNode, &mut App)| {
             let page = page.clone();
@@ -260,9 +259,7 @@ impl PageMenu {
                     })
                 })
         })
-        .when(member, |menu| {
-            menu.rule().item("Trash2", "Move to Trash", with(trash)).danger()
-        })
+        .when(member, |menu| menu.rule().item("Trash2", "Move to Trash", with(trash)).danger())
     }
 }
 

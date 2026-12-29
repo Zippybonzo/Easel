@@ -83,11 +83,7 @@ impl Store {
         self.sidebar.prefs.as_ref().unwrap_or(&USUAL)
     }
 
-    pub fn change_prefs(
-        &mut self,
-        change: impl FnOnce(&mut SidebarPrefs),
-        cx: &mut Context<Self>,
-    ) {
+    pub fn change_prefs(&mut self, change: impl FnOnce(&mut SidebarPrefs), cx: &mut Context<Self>) {
         let prefs = self.sidebar.prefs.get_or_insert_default();
         change(prefs);
         prefs.updated_at = jiff::Timestamp::now().as_millisecond() as f64;

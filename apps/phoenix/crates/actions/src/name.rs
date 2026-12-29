@@ -115,13 +115,12 @@ pub fn ask_name(
             field.set_selected_range(0..value.len(), cx);
             field
         });
-        let typing = cx.subscribe_in(&field, window, |this: &mut Name, _, event, window, cx| {
-            match event {
+        let typing =
+            cx.subscribe_in(&field, window, |this: &mut Name, _, event, window, cx| match event {
                 InputEvent::PressEnter { .. } => this.finish(window, cx),
                 InputEvent::Change => cx.notify(),
                 _ => {}
-            }
-        });
+            });
         Name { title, detail, action, field, done: Rc::new(done), _typing: typing }
     });
     open_dialog(view, DIALOG_SMALL, window, cx);
@@ -164,9 +163,7 @@ impl Render for Name {
             if self.detail.is_empty() { frame } else { frame.description(self.detail.clone()) };
         frame
             .child(TextInput::new(&self.field))
-            .footer(
-                Button::new("cancel", "Cancel").on_click(|_, window, cx| close_top(window, cx)),
-            )
+            .footer(Button::new("cancel", "Cancel").on_click(|_, window, cx| close_top(window, cx)))
             .footer(
                 Button::new("done", self.action.clone())
                     .kind(ButtonKind::Primary)

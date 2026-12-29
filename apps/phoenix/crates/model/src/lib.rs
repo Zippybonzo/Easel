@@ -12,7 +12,10 @@ mod sidebar;
 pub use account::{Me, User, Workspace};
 pub use database::OpenDatabase;
 pub use page::{Cover, DocumentSnapshot, OpenPage, Page, PageIcon, PageStyle, Trail, TrailStep};
-pub use prefs::{Layout, SidebarPrefs};
+pub use prefs::{
+    CHAT_LAYOUT, CustomSection, FOOT, HOME_LAYOUT, Item, Layout, MOST_LAYOUTS, SidebarPrefs,
+    built_in_name,
+};
 pub use sidebar::{Sidebar, SidebarNode, Teamspace, ViewRef};
 
 use serde::de::DeserializeOwned;

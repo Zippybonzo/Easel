@@ -1871,6 +1871,7 @@ dependencies = [
  "anyhow",
  "futures",
  "gpui-kit",
+ "phoenix-actions",
  "phoenix-calendar",
  "phoenix-chat",
  "phoenix-client",
@@ -6120,6 +6121,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "phoenix-actions"
+version = "0.1.0"
+dependencies = [
+ "gpui-kit",
+ "phoenix-client",
+ "phoenix-core",
+ "phoenix-model",
+ "phoenix-ui",
+ "serde",
+ "serde_json",
+ "tracing",
+]
+
+[[package]]
 name = "phoenix-calendar"
 version = "0.1.0"
 dependencies = [
@@ -6167,6 +6182,7 @@ dependencies = [
  "phoenix-client",
  "phoenix-model",
  "phoenix-ui",
+ "rand 0.9.5",
  "serde",
  "serde_json",
  "tracing",

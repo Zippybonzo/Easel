@@ -77,6 +77,7 @@ pub struct Store {
     /// Pages opened since the app started, the latest last.
     pub(crate) visits: Vec<Arc<str>>,
     jump: Option<(Arc<str>, Arc<str>)>,
+    names: HashMap<Route, SharedString>,
 }
 
 enum Warm {
@@ -186,6 +187,7 @@ impl Store {
             save_prefs: Task::ready(()),
             visits: Vec::new(),
             jump: None,
+            names: HashMap::new(),
         });
         cx.set_global(Current(store.clone()));
         Some(store)
@@ -552,6 +554,19 @@ impl Store {
                 }
             }
         }
+    }
+
+    /// What a screen calls itself in its tab, such as a conversation by its room's name. Pages
+    /// are named from their titles and don't need this.
+    pub fn name_screen(&mut self, route: Route, name: SharedString, cx: &mut Context<Self>) {
+        if self.names.get(&route) != Some(&name) {
+            self.names.insert(route, name);
+            cx.emit(StoreEvent::SidebarChanged);
+        }
+    }
+
+    pub fn screen_name(&self, route: &Route) -> Option<SharedString> {
+        self.names.get(route).cloned()
     }
 
     /// The block to scroll to on a page that has just opened, once.

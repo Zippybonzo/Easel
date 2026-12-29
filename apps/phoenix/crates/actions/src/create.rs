@@ -83,8 +83,7 @@ pub fn create(what: New, parent: Parent, _: &mut Window, cx: &mut App) {
 pub fn create_row(database: &str, cx: &mut App) {
     let store = store(cx);
     let path = format!("/api/databases/{database}/rows");
-    let reply =
-        store.read(cx).client.send::<Value>(Method::POST, &path, &json!({ "values": {} }));
+    let reply = store.read(cx).client.send::<Value>(Method::POST, &path, &json!({ "values": {} }));
     after(reply, cx, |answer, cx| match answer.as_ref().map(|made| made["row"]["id"].as_str()) {
         Ok(Some(id)) => go(Route::Page(id.into()), cx),
         Ok(None) => Toast::new("Couldn’t add a row").error().show(cx),

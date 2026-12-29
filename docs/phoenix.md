@@ -20,6 +20,7 @@ crates/client      HTTP, WebSockets, signing in, the disk cache
 crates/doc         a page's Yjs document: reading it, editing it, syncing it
 crates/ui          theme, fonts, icons, buttons, fields, menus, images
 crates/core        what screens share: Store, Route, Screen, settings, the session
+crates/actions     what can be done to a page from anywhere: its menu, moving, renaming, making
 crates/editor      the page editor
 crates/pages       the page screen: cover, icon, top bar, connection
 crates/<feature>   calendar, chat, databases, inbox, mail, search, settings
@@ -41,6 +42,8 @@ Each feature crate exports a function that makes a `Screen`. Until it's built it
   link, which opens a tab when ⌘ is held. Never reach for the window's code.
 - To open a page at one of its blocks, `go_to_block(&page, block, cx)`. The page takes it with
   `Store::take_jump` when it's drawn, or on `StoreEvent::Jump` when it's already open.
+- For a page's menu use `PageMenu` from `crates/actions`, so it's the same wherever a page shows.
+- `Store::name_screen` names a screen's tab, for one that isn't a page.
 - `top_bar(icon, title, cx)` is the bar across the top of a screen that isn't a page.
 - Take every colour from `cx.theme()`. The tokens are generated from the web app's
   `src/ui/tokens.css` at build time (`crates/ui/build.rs`), so a change there changes both apps.
@@ -57,6 +60,12 @@ Each feature crate exports a function that makes a `Screen`. Until it's built it
 
 A database page belongs to `crates/databases`: `body(id, window, cx)` is what `crates/pages` shows
 below its top bar.
+
+## The sidebar
+
+`crates/app/src/sidebar` draws the person's own layouts from the same saved preferences as the web
+app. Still missing from it: Easel Chat's channels and direct messages, the assistant's chat and
+agents.
 
 ## How a page opens
 
