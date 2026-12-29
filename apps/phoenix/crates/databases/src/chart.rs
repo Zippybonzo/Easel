@@ -1,0 +1,8 @@
+use crate::surface::Surface;
+use gpui_kit::{AnyElement, Context, IntoElement, Window, div};
+
+impl Surface {
+    pub fn chart(&mut self, _column: f32, _: &mut Window, _: &mut Context<Self>) -> AnyElement {
+        div().into_any_element()
+    }
+}

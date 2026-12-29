@@ -243,6 +243,14 @@ pub fn kind_of(id: &str) -> &'static Kind {
     KINDS.iter().find(|kind| kind.id == id).unwrap_or(&UNKNOWN)
 }
 
+/// The icon someone picked for a property, or its type's.
+pub fn property_icon(property: &phoenix_model::database::Property) -> phoenix_ui::Icon {
+    let picked = property.config.get("icon").and_then(serde_json::Value::as_str);
+    picked
+        .and_then(phoenix_ui::Icon::lucide)
+        .unwrap_or_else(|| phoenix_ui::icon(kind_of(&property.kind).icon))
+}
+
 pub fn operator_name(operator: &str) -> &'static str {
     match operator {
         "is" => "Is",

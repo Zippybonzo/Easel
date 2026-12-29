@@ -1,5 +1,48 @@
 //! How numbers are written, as the web app writes them (properties/number.ts).
 
+/// The formats there are, as the menu lists them.
+pub const FORMATS: [(&str, &str); 10] = [
+    ("number", "Number"),
+    ("number_with_commas", "Number with commas"),
+    ("percent", "Percent"),
+    ("currency_gbp", "Pound (GBP)"),
+    ("currency_usd", "Dollar (USD)"),
+    ("currency_eur", "Euro (EUR)"),
+    ("currency_jpy", "Yen (JPY)"),
+    ("currency_cad", "Canadian dollar (CAD)"),
+    ("currency_aud", "Australian dollar (AUD)"),
+    ("ratio", "Ratio"),
+];
+
+/// A format in a word, for "Number as pounds".
+pub fn format_name(format: &str) -> &'static str {
+    match format {
+        "percent" => "percent",
+        "currency_gbp" => "pounds",
+        "currency_usd" => "dollars",
+        "currency_eur" => "euros",
+        "currency_jpy" => "yen",
+        "currency_cad" => "Canadian dollars",
+        "currency_aud" => "Australian dollars",
+        _ => "a number",
+    }
+}
+
+/// The money of wherever the reader is; pounds, as the templates use, when that isn't one of these.
+pub fn own_currency() -> &'static str {
+    const EURO: &str = "AT BE CY DE EE ES FI FR GR HR IE IT LT LU LV MT NL PT SI SK";
+    let locale = sys_locale::get_locale().unwrap_or_default();
+    let region = locale
+        .split(['-', '_', '.'])
+        .find(|part| part.len() == 2 && part.chars().all(|letter| letter.is_ascii_uppercase()));
+    match region {
+        Some("US") => "currency_usd",
+        Some("JP") => "currency_jpy",
+        Some(region) if EURO.split(' ').any(|other| other == region) => "currency_eur",
+        _ => "currency_gbp",
+    }
+}
+
 /// `1234567.5` as `1,234,567.5`, with at least `min` and at most `max` decimals.
 pub fn grouped(value: f64, min: usize, max: usize) -> String {
     let text = rounded(value, max);
