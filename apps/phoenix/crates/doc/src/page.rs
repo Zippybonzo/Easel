@@ -1,8 +1,13 @@
 use crate::block::{Block, BlockId};
-use crate::read::{Index, read_block, read_inline, read_page};
+use crate::read::{
+    CONTAINER, Index, cell_id, elements, id_of, read_block, read_cell, read_page, tag_of};
 use crate::sync::{self, Frame, Incoming};
+use crate::table::Table;
 use crate::text::SegmentKind;
+use std::collections::HashSet;
 use std::sync::{Arc, Mutex};
+use serde_json::Value;
+use yrs::types::{DeepObservable, Event, TypeRef};
 use yrs::updates::decoder::Decode;
 use yrs::updates::encoder::Encode;
 use yrs::{
@@ -24,7 +29,57 @@ pub struct PageDoc {
     pub(crate) index: Index,
     undo: UndoManager<()>,
     outgoing: Arc<Mutex<Vec<Vec<u8>>>>,
+    touched: Arc<Mutex<Touched>>,
     revision: u64,
+}
+
+/// What transactions since the last [`PageDoc::refresh`] changed.
+#[derive(Default)]
+enum Touched {
+    #[default]
+    Nothing,
+    /// Only what is inside these blocks (or cells): their text and attributes.
+    Within(HashSet<BlockId>),
+    /// Blocks were added, removed or moved.
+    Everything,
+}
+
+impl Touched {
+    fn add(&mut self, id: Option<BlockId>) {
+        match (&mut *self, id) {
+            (Self::Everything, _) => {}
+            (Self::Within(ids), Some(id)) => {
+                ids.insert(id);
+            }
+            (Self::Nothing, Some(id)) => *self = Self::Within(HashSet::from([id])),
+            (_, None) => *self = Self::Everything,
+        }
+    }
+}
+
+/// The block a changed node is part of the content of, or the cell if it's inside one (a cell's own
+/// attributes are its table's business). `None` when it holds blocks itself.
+fn owner<T: ReadTxn>(txn: &T, node: XmlOut) -> Option<BlockId> {
+    let mut node = node;
+    let mut within = false;
+    loop {
+        let parent = match &node {
+            XmlOut::Text(text) => text.parent(),
+            XmlOut::Fragment(_) => return None,
+            XmlOut::Element(element) => match tag_of(element) {
+                CONTAINER | "blockGroup" | "columnList" | "column" => return None,
+                "tableCell" | "tableHeader" if within => return Some(cell_id(element)),
+                _ => element.parent(),
+            },
+        }?;
+        if let XmlOut::Element(element) = &parent
+            && tag_of(element) == CONTAINER
+        {
+            return Some(id_of(txn, element));
+        }
+        node = parent;
+        within = true;
+    }
 }
 
 /// A caret that stays with its text while other people edit around it.
@@ -59,13 +114,37 @@ impl PageDoc {
             }
         })
         .expect("a new document has no open transaction");
+        let touched = Arc::new(Mutex::new(Touched::default()));
+        let seen = touched.clone();
+        root.observe_deep("touched", move |txn, events| {
+            let Ok(mut seen) = seen.lock() else {
+                return;
+            };
+            for event in events.iter() {
+                let node = match event {
+                    Event::XmlText(event) => Some(XmlOut::Text(event.target().clone())),
+                    Event::XmlFragment(event) => Some(event.target().clone()),
+                    _ => None,
+                };
+                seen.add(node.and_then(|node| owner(txn, node)));
+            }
+        });
         let mut undo = UndoManager::with_options(yrs::undo::Options {
             capture_timeout_millis: UNDO_GROUP_MS,
             ..Default::default()
         });
         undo.expand_scope(&doc, &root);
         undo.include_origin(LOCAL);
-        Self { doc, root, blocks: Vec::new(), index: Index::default(), undo, outgoing, revision: 0 }
+        Self {
+            doc,
+            root,
+            blocks: Vec::new(),
+            index: Index::default(),
+            undo,
+            outgoing,
+            touched,
+            revision: 0,
+        }
     }
 
     /// A document from [`PageDoc::state`], as kept on disk between launches.
@@ -89,7 +168,22 @@ impl PageDoc {
         self.revision
     }
 
+    /// This copy's Yjs client id, which awareness goes by too.
+    pub fn client(&self) -> u64 {
+        self.doc.client_id().get()
+    }
+
+    /// The table a cell is in.
+    pub fn table_of(&self, cell: &str) -> Option<BlockId> {
+        self.index.get(cell)?.table.clone()
+    }
+
+    /// A block, or a cell of a table, by its id.
     pub fn block(&self, id: &str) -> Option<Arc<Block>> {
+        if let Some(table) = self.table_of(id) {
+            let table = self.block(&table)?.table.clone()?;
+            return table.cells().find(|cell| cell.id.as_ref() == id).cloned();
+        }
         fn find(list: &[Arc<Block>], id: &str) -> Option<Arc<Block>> {
             list.iter().find_map(|block| {
                 if block.id.as_ref() == id {
@@ -167,102 +261,180 @@ impl PageDoc {
         self.undo.reset();
     }
 
-    /// Reads the whole tree again, keeping every block that came out the same.
+    /// Brings `blocks` up to date with the document, reading no more of it than changed and
+    /// keeping every block that came out the same.
     pub(crate) fn refresh(&mut self) -> bool {
-        let (mut blocks, index) = read_page(&self.doc.transact(), &self.root);
-        self.index = index;
-        let changed = !reuse(&self.blocks, &mut blocks);
-        if changed {
-            self.blocks = blocks;
-            self.revision += 1;
-        }
+        let touched = match self.touched.lock() {
+            Ok(mut touched) => std::mem::take(&mut *touched),
+            Err(_) => Touched::Everything,
+        };
+        let changed = match touched {
+            Touched::Nothing if self.revision > 0 => false,
+            Touched::Within(ids) if ids.iter().all(|id| self.index.contains_key(id)) => {
+                ids.iter().fold(false, |changed, id| self.refresh_block(id) | changed)
+            }
+            _ => {
+                let (mut blocks, index) = read_page(&self.doc.transact(), &self.root);
+                self.index = index;
+                let changed = !reuse(&self.blocks, &mut blocks);
+                if changed {
+                    self.blocks = blocks;
+                }
+                changed
+            }
+        };
+        self.revision += u64::from(changed);
         changed
     }
 
-    /// Reads one block again after an edit that touched nothing else.
-    pub(crate) fn refresh_block(&mut self, id: &str) {
+    /// Reads every label again, for when what they show has changed though the document hasn't.
+    pub fn relabel(&mut self) -> bool {
+        if let Ok(mut touched) = self.touched.lock() {
+            *touched = Touched::Everything;
+        }
+        self.refresh()
+    }
+
+    /// Reads one block, or one cell, again.
+    fn refresh_block(&mut self, id: &str) -> bool {
+        /// Puts `make`'s answer in place of the block `id`. `None` if it isn't in the list, else
+        /// whether it's any different.
         fn replace(
             list: &mut [Arc<Block>],
             id: &str,
             make: &mut dyn FnMut(&Arc<Block>) -> Block,
-        ) -> bool {
+        ) -> Option<bool> {
             for block in list {
                 if block.id.as_ref() == id {
-                    *block = Arc::new(make(block));
-                    return true;
+                    let new = make(block);
+                    let changed = !new.same_line(block);
+                    if changed {
+                        *block = Arc::new(new);
+                    }
+                    return Some(changed);
                 }
                 if !block.children.is_empty() {
                     let mut children = block.children.clone();
-                    if replace(&mut children, id, make) {
-                        let mut parent = (**block).clone();
-                        parent.children = children;
-                        *block = Arc::new(parent);
-                        return true;
+                    if let Some(changed) = replace(&mut children, id, make) {
+                        if changed {
+                            let mut parent = (**block).clone();
+                            parent.children = children;
+                            *block = Arc::new(parent);
+                        }
+                        return Some(changed);
                     }
                 }
             }
-            false
+            None
         }
         let Some(handle) = self.index.get(id).cloned() else {
-            return;
+            return false;
         };
         let txn = self.doc.transact();
-        replace(&mut self.blocks, id, &mut |old| {
-            read_block(&txn, old.id.clone(), &handle, old.children.clone())
-        });
-        drop(txn);
-        self.revision += 1;
+        let (row, index) = (handle.table.as_deref().unwrap_or(id), &mut self.index);
+        replace(&mut self.blocks, row, &mut |old| {
+            let Some(table) = old.table.as_ref().filter(|_| handle.table.is_some()) else {
+                return read_block(&txn, old.id.clone(), &handle, old.children.clone(), index);
+            };
+            let mut table = Table::clone(table);
+            for cell in table.rows.iter_mut().flatten().filter(|cell| cell.id.as_ref() == id) {
+                *cell = Arc::new(read_cell(&txn, cell.id.clone(), &handle.container));
+                // Its first paragraph may be another element now.
+                if let Some(entry) = index.get_mut(id) {
+                    entry.content = elements(&txn, &handle.container).into_iter().next();
+                }
+            }
+            Block { table: Some(Arc::new(table)), ..Block::clone(old) }
+        })
+        .unwrap_or(false)
     }
 
     /// Ties a caret to the text around it.
     pub fn anchor(&self, block: &BlockId, offset: usize) -> Anchor {
-        let plain = Anchor { block: block.clone(), offset, sticky: None };
-        let Some(content) = self.index.get(block).and_then(|h| h.content.clone()) else {
-            return plain;
-        };
-        let txn = self.doc.transact();
-        let text = read_inline(&txn, &content);
-        let Some(segment) = text.segments.iter().find(|s| {
+        Anchor { block: block.clone(), offset, sticky: self.sticky(block, offset) }
+    }
+
+    fn sticky(&self, id: &str, offset: usize) -> Option<StickyIndex> {
+        let content = self.index.get(id)?.content.clone()?;
+        let text = self.block(id)?.text.clone();
+        let segment = text.segments.iter().find(|s| {
             s.kind == SegmentKind::Text && s.range.start <= offset && offset <= s.range.end
-        }) else {
-            return plain;
-        };
+        })?;
+        let txn = self.doc.transact();
         let Some(XmlOut::Text(node)) = content.get(&txn, segment.child) else {
-            return plain;
+            return None;
         };
         let units = utf16_len(&text.text[segment.range.start..offset]);
         // Stick to the character before, so text someone inserts at the caret lands after it.
         let assoc = if units == 0 { Assoc::After } else { Assoc::Before };
-        Anchor { sticky: node.sticky_index(&txn, units, assoc), ..plain }
+        node.sticky_index(&txn, units, assoc)
     }
 
     /// Where an anchored caret is now. `None` when its block has gone.
     pub fn resolve(&self, anchor: &Anchor) -> Option<(BlockId, usize)> {
         let block = self.block(&anchor.block)?;
-        let fallback = (block.id.clone(), block.text.snap(anchor.offset));
-        let Some(sticky) = &anchor.sticky else {
-            return Some(fallback);
-        };
+        let sticky = anchor.sticky.as_ref().and_then(|sticky| self.locate(sticky));
+        Some(match sticky {
+            Some((id, offset)) if id == block.id => (id, offset),
+            _ => (block.id.clone(), block.text.snap(anchor.offset)),
+        })
+    }
+
+    fn locate(&self, sticky: &StickyIndex) -> Option<(BlockId, usize)> {
         let txn = self.doc.transact();
-        let Some(offset) = sticky.get_offset(&txn) else {
-            return Some(fallback);
+        let at = sticky.get_offset(&txn)?;
+        // A caret in an empty line, or beside a mention, is in the line's element itself.
+        let (content, child) = match at.branch.type_ref() {
+            TypeRef::XmlElement(_) => (XmlElementRef::from(at.branch), None),
+            TypeRef::XmlText => {
+                let node = XmlTextRef::from(at.branch);
+                (node.parent()?.into_xml_element()?, Some(node))
+            }
+            _ => return None,
         };
-        let node = XmlTextRef::from(offset.branch);
-        let content = self.index.get(&anchor.block).and_then(|h| h.content.clone());
-        let (Some(content), Some(XmlOut::Element(parent))) = (content, node.parent()) else {
-            return Some(fallback);
-        };
-        if parent != content {
-            return Some(fallback);
+        let id = owner(&txn, XmlOut::Element(content.clone()))?;
+        if self.index.get(&id)?.content.as_ref() != Some(&content) {
+            return None;
         }
-        let Some(child) = child_index(&txn, &content, &node) else {
-            return Some(fallback);
+        let text = self.block(&id)?.text.clone();
+        let offset = match child {
+            Some(node) => {
+                let child = child_index(&txn, &content, &node)?;
+                let segment = text.segments.iter().find(|s| s.child == child)?;
+                segment.range.start + byte_offset(&text.text[segment.range.clone()], at.index)
+            }
+            None => (text.segments.iter())
+                .find(|s| s.child >= at.index)
+                .map_or(text.len(), |s| s.range.start),
         };
-        let Some(segment) = block.text.segments.iter().find(|s| s.child == child) else {
-            return Some(fallback);
-        };
-        let within = &block.text.text[segment.range.clone()];
-        Some((block.id.clone(), segment.range.start + byte_offset(within, offset.index)))
+        Some((id, text.snap(offset)))
+    }
+
+    /// Where a caret is, as y-prosemirror's cursor plugin writes it for everyone else.
+    pub fn cursor(&self, block: &str, offset: usize) -> Option<Value> {
+        if let Some(sticky) = self.sticky(block, offset) {
+            return serde_json::to_value(sticky).ok();
+        }
+        let content = self.index.get(block)?.content.clone()?;
+        let text = self.block(block)?.text.clone();
+        let child = text.segments.iter().filter(|s| s.range.end <= offset).count() as u32;
+        let txn = self.doc.transact();
+        serde_json::to_value(content.sticky_index(&txn, child, Assoc::Before)?).ok()
+    }
+
+    /// The other way: where someone else's caret is on this copy of the page.
+    pub fn cursor_at(&self, cursor: &Value) -> Option<(BlockId, usize)> {
+        // Yjs writes the parts it has no use for as nulls, which yrs won't take.
+        let parts = cursor.as_object()?.iter().filter(|(_, value)| !value.is_null());
+        let parts: serde_json::Map<_, _> =
+            parts.map(|(key, value)| (key.clone(), value.clone())).collect();
+        // Knowing the item is enough, and yrs would go by whichever comes first.
+        let mut parts = parts;
+        if parts.contains_key("item") {
+            parts.remove("type");
+            parts.remove("tname");
+        }
+        self.locate(&serde_json::from_value(Value::Object(parts)).ok()?)
     }
 }
 

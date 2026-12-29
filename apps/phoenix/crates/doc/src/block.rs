@@ -1,3 +1,4 @@
+use crate::table::Table;
 use crate::text::RichText;
 use serde_json::Value;
 use std::collections::BTreeMap;
@@ -77,6 +78,9 @@ kinds! {
     AgentEmbed => "agentEmbed",
     ColumnList => "columnList",
     Column => "column",
+    // A table's cells. They aren't blocks to anyone else, but the caret goes in them like any.
+    TableCell => "tableCell",
+    TableHeader => "tableHeader",
 }
 
 impl Kind {
@@ -94,7 +98,13 @@ impl Kind {
                 | Self::Quote
                 | Self::Callout
                 | Self::CodeBlock
+                | Self::TableCell
+                | Self::TableHeader
         )
+    }
+
+    pub fn is_cell(&self) -> bool {
+        matches!(self, Self::TableCell | Self::TableHeader)
     }
 
     /// Code keeps its line breaks inside the text; everything else stores them as elements.
@@ -171,21 +181,17 @@ impl Block {
             && self.table == other.table
     }
 
+    /// Whether what is nested in it folds away. The web app has two sorts of toggle heading.
+    pub fn is_toggle(&self) -> bool {
+        match self.kind {
+            Kind::ToggleListItem | Kind::ToggleHeading => true,
+            Kind::Heading => self.props.bool("isToggleable"),
+            _ => false,
+        }
+    }
+
     pub fn is_blank(&self) -> bool {
         self.kind == Kind::Paragraph && self.text.is_empty() && self.children.is_empty()
     }
 }
 
-#[derive(Clone, Debug, Default, PartialEq)]
-pub struct Table {
-    pub rows: Vec<Vec<TableCell>>,
-    pub widths: Vec<Option<f32>>,
-    pub header_rows: usize,
-    pub header_cols: usize,
-}
-
-#[derive(Clone, Debug, Default, PartialEq)]
-pub struct TableCell {
-    pub text: RichText,
-    pub props: Props,
-}
