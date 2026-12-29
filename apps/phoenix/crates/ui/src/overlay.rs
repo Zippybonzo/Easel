@@ -254,6 +254,8 @@ enum Kind {
         /// How far down the window its top is, or in the middle.
         top: Option<f32>,
     },
+    /// The whole window, over everything else.
+    Cover,
 }
 
 struct Layer {
@@ -272,7 +274,7 @@ impl Layer {
     fn spot(&self) -> Option<&Spot> {
         match &self.kind {
             Kind::Popover { place, .. } => place.spot(),
-            Kind::Dialog { .. } => None,
+            Kind::Dialog { .. } | Kind::Cover => None,
         }
     }
 }
@@ -434,6 +436,15 @@ pub fn open_dialog_at<V: ManagedView>(
     overlays.update(cx, |this, cx| this.add(kind, view, true, window, cx))
 }
 
+/// Fills the window with `view`, over the title bar, dialogs and toasts. Nothing closes it but the
+/// view's `DismissEvent` or [`LayerId::close`], and it comes and goes as the view draws it.
+pub fn open_cover<V: ManagedView>(view: Entity<V>, window: &mut Window, cx: &mut App) -> LayerId {
+    let Some(overlays) = overlays(window, cx) else {
+        return LayerId(0);
+    };
+    overlays.update(cx, |this, cx| this.add(Kind::Cover, view, true, window, cx))
+}
+
 /// Closes whatever is on top, as Escape does.
 pub fn close_top(window: &mut Window, cx: &mut App) {
     if let Some(overlays) = overlays(window, cx) {
@@ -536,7 +547,9 @@ impl Overlays {
         if let Some(before) = before {
             window.focus(&before, cx);
         }
-        let lasting = if cx.reduce_motion() { Default::default() } else { motion::MODAL_OUT };
+        let cover = matches!(self.layers[from].kind, Kind::Cover);
+        let still = cover || cx.reduce_motion();
+        let lasting = if still { Default::default() } else { motion::MODAL_OUT };
         cx.spawn(async move |this, cx: &mut AsyncApp| {
             cx.background_executor().timer(lasting).await;
             let _ = this.update(cx, |this, cx| {
@@ -565,7 +578,8 @@ impl Overlays {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> bool {
-        if self.toasts.read(cx).covers(event.position) {
+        let covered = self.open().next_back().is_some_and(|top| matches!(top.kind, Kind::Cover));
+        if covered || self.toasts.read(cx).covers(event.position) {
             return false;
         }
         let landed = self.open().rev().find(|l| l.bounds.get().contains(&event.position));
@@ -582,7 +596,7 @@ impl Overlays {
                 let own = layer.spot().is_some_and(|s| s.bounds().contains(&event.position));
                 let greedy = match layer.kind {
                     Kind::Popover { greedy, .. } => Some(greedy),
-                    Kind::Dialog { .. } => None,
+                    Kind::Dialog { .. } | Kind::Cover => None,
                 };
                 (layer.id, greedy, own)
             })
@@ -616,6 +630,24 @@ impl Overlays {
         let (id, leaving) = (layer.id, layer.leaving);
         let bounds = layer.bounds.clone();
         let theme = cx.theme();
+        if let Kind::Cover = layer.kind {
+            let size = window.viewport_size();
+            let whole = div()
+                .id(("cover", id))
+                .absolute()
+                .top_0()
+                .left_0()
+                .w(size.width)
+                .h(size.height)
+                .occlude()
+                .font_family(theme.sans())
+                .text_size(px(14.))
+                .line_height(px(21.))
+                .text_color(theme.text_primary)
+                .child(layer.view.clone())
+                .focus_trap(("cover", id), &layer.focus);
+            return deferred(whole).with_priority(PRIORITY * 3 + ix);
+        }
         let surface = div()
             .on_key_down(cx.listener(move |this, event: &KeyDownEvent, window, cx| {
                 if event.keystroke.key == "escape" && !event.keystroke.modifiers.modified() {
@@ -748,6 +780,7 @@ impl Overlays {
                     .child(moving)
                     .into_any_element()
             }
+            Kind::Cover => unreachable!("drawn above"),
         };
         deferred(drawn).with_priority(PRIORITY + ix)
     }
