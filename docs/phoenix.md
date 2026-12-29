@@ -33,15 +33,18 @@ Each feature crate exports a function that makes a `Screen`. Until it's built it
 
 - Read and change data through `store(cx)`, an `Entity<Store>`. Subscribe to `StoreEvent` to hear
   about changes. Data only your feature needs belongs in your own crate.
-- Go somewhere with `go(Route::…, cx)`. Never reach for the window's code.
+- Go somewhere with `go(Route::…, cx)`, or `follow(route, event.modifiers(), cx)` for a click on a
+  link, which opens a tab when ⌘ is held. Never reach for the window's code.
 - Take every colour from `cx.theme()`. The tokens are generated from the web app's
   `src/ui/tokens.css` at build time (`crates/ui/build.rs`), so a change there changes both apps.
-- Start a top bar at `bar_inset(cx)` with `sidebar_button(cx)` first, so there's a way back when
-  the sidebar is hidden.
+- The title bar (tabs, back and forward, hiding the sidebar) is the window's. A screen starts below
+  it and fills the rest.
+- `Screen::with_sidebar` puts a view where the workspace's sidebar goes, as Mail does.
+  `Screen::on_command` gets a screen asked first about ⌘K, ⌘⇧N and ⌘/.
 - Give anything clickable a `role` and an `aria_label`.
 - Lists that can be long use `list` or `uniform_list`, which lay out only what's on screen.
 - Implement `Screen::on_shown` to let go of connections when the screen is left. The window keeps
-  the last twelve screens alive, which is why going back is instant.
+  the last sixteen screens alive, which is why going back is instant.
 - Draw what's in `store.cache` first, then ask the server. A screen shouldn't open on a spinner
   twice.
 
@@ -79,8 +82,10 @@ next time that page is open and online. Signing out deletes the cache, unsent ed
   `IconPicker`, `ColorGrid`. `dates` reads dates as people type them.
 - **Fields:** `TextInput`, `TextArea`, `Select`, `Checkbox`, `Switch`, `Slider`, `Segments`,
   `RadioGroup`, with `labelled` and `setting` for laying them out.
+- **`open_cover`** fills the whole window, over everything.
 - Observe the `OverlayOpen` global to know that something is open. A system webview has to hide
-  meanwhile, because it always covers what the app draws.
+  meanwhile, because it always covers what the app draws. Toasts don't count: `Toast::on_screen`
+  says where they are.
 
 ## Signing in
 

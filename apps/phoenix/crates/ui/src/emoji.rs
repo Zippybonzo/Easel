@@ -49,6 +49,11 @@ const GROUPS: [(&str, &str, &str); 10] = [
 /// The hand that shows each tone, with none first.
 const HANDS: [&str; 6] = ["✋", "✋🏻", "✋🏼", "✋🏽", "✋🏾", "✋🏿"];
 
+/// Each emoji and the words it's found by, its shortcode first.
+pub fn every_emoji() -> impl Iterator<Item = (&'static str, &'static str)> {
+    EMOJI.iter().flat_map(|(_, list)| list).map(|emoji| (emoji.glyph, emoji.words))
+}
+
 /// The emoji a workspace added for itself. The app fills it in; pickers follow it.
 pub struct WorkspaceEmoji {
     /// Names and the files they're in.
