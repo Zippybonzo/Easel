@@ -144,7 +144,8 @@ async function handoverFor(account: SavedAccount, path: string | null): Promise<
     // An AppImage runs from a mount that goes away with it; the file itself is what starts again.
     command: [
       process.env.APPIMAGE ?? process.execPath,
-      ...(process.defaultApp && process.argv[1] ? [process.argv[1]] : []),
+      // Run from source, it has to be told which app it is.
+      ...(process.defaultApp ? [app.getAppPath()] : []),
     ],
     openAtLogin:
       app.isPackaged && process.platform !== "linux" && app.getLoginItemSettings().openAtLogin,

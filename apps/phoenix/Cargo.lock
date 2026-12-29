@@ -6353,9 +6353,14 @@ version = "0.1.0"
 dependencies = [
  "gpui-kit",
  "image",
+ "phoenix-client",
  "phoenix-core",
+ "phoenix-desktop",
  "phoenix-ui",
+ "serde",
+ "serde_json",
  "tracing",
+ "url",
 ]
 
 [[package]]

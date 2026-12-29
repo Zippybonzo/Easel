@@ -14,8 +14,8 @@ use flame::Fire;
 use gpui_kit::{
     App, AppContext, BoxShadow, Context, DismissEvent, EventEmitter, FocusHandle, Focusable, Hsla,
     InteractiveElement, IntoElement, KeyDownEvent, MouseButton, MouseDownEvent, ObjectFit,
-    ParentElement, Render, RenderImage, Rgba, Role, StatefulInteractiveElement, Styled,
-    StyledImage, Transformation, Window, div, hsla, img, linear_color_stop, linear_gradient, point,
+    ParentElement, Render, RenderImage, Role, StatefulInteractiveElement, Styled, StyledImage,
+    Transformation, Window, div, hsla, img, linear_color_stop, linear_gradient, point,
     prelude::FluentBuilder, px, size, svg,
 };
 use std::sync::Arc;
@@ -270,5 +270,5 @@ impl Render for Welcome {
 }
 
 fn rgb(hex: u32) -> Hsla {
-    Rgba::from(gpui_kit::rgb(hex)).into()
+    gpui_kit::rgb(hex).into()
 }

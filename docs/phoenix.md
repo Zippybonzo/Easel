@@ -94,6 +94,19 @@ next time that page is open and online. Signing out deletes the cache, unsent ed
   covers what the app draws, so it has to hide or leave gaps meanwhile: `overlays_on_screen` says
   where menus are and whether a dialog is open, and `Toast::on_screen` where toasts are.
 
+## Settings, updates and switching
+
+`crates/settings` draws Settings (this computer and Phoenix itself; the account and workspace are
+changed on the web), Templates (the workspace's own; the built-in gallery is on the web) and Trash.
+
+Easel Desktop offers to switch once the release server lists a build at `/desktop/phoenix.json`
+(`apps/desktop/src/main/phoenix-release.ts` has the shape), which it doesn't yet. It starts Phoenix
+with the session on standard input and quits; Settings → Switch back starts it again. To try that with
+a build of your own, run Easel Desktop with `EASEL_PHOENIX_APP=/path/to/easel-phoenix`.
+
+"Check for updates" reads the same list (`EASEL_UPDATE_SERVER` points it elsewhere) and downloads a
+newer build in the browser. Phoenix doesn't replace itself.
+
 ## Signing in
 
 "Continue in your browser" opens `/auth/native` with a PKCE challenge and a loopback port, so

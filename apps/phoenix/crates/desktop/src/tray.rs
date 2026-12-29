@@ -130,7 +130,7 @@ mod sys {
     pub fn tray(picked: Picked) -> anyhow::Result<Tray> {
         let (mut data, side) = super::picture()?;
         // Alpha first is how it's asked for.
-        data.chunks_exact_mut(4).for_each(|pixel| pixel.rotate_right(1));
+        data.as_chunks_mut::<4>().0.iter_mut().for_each(|pixel| pixel.rotate_right(1));
         let picture = ksni::Icon { width: side as i32, height: side as i32, data };
         Ok(Item { picked, picture }.spawn()?)
     }

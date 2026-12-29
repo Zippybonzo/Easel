@@ -511,7 +511,7 @@ impl Fire {
             let gone = scene.burned > 0.0 && !near_front && y > front;
             let quiet_row = 2.1 - ((y - scene.words.1) / (scene.size * 0.19)).powi(2);
             let oy = y / window.1 - 0.5;
-            for (tx, pixel) in line.chunks_exact_mut(4).enumerate() {
+            for (tx, pixel) in line.as_chunks_mut::<4>().0.iter_mut().enumerate() {
                 let x = (tx as f32 + 0.5) / k;
                 let mut veil = scene.veil;
                 let mut hidden = if gone { 0.0 } else { 1.0 };

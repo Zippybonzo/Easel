@@ -161,6 +161,14 @@ impl Shell {
                 cx.on_focus_lost(window, |this: &mut Self, window, cx| {
                     this.hold_keyboard(window, cx);
                 }),
+                // Settings changes the theme without going through here.
+                cx.observe_global::<Theme>(|this: &mut Self, cx| {
+                    let mode = cx.theme().mode.name();
+                    if this.saved.theme != mode {
+                        this.saved.theme = mode.into();
+                        this.save_soon(cx);
+                    }
+                }),
                 cx.on_app_quit(|this: &mut Self, cx| {
                     // Each screen saves what it has to itself, so they have to outlive this.
                     this.saved.save(cx);
