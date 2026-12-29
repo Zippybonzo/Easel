@@ -1,15 +1,17 @@
 //! One block's text: wrapped, styled, with the selection and caret drawn in it.
 
+use crate::math::Math;
 use gpui_kit::{
     App, Bounds, CursorStyle, Element, ElementId, GlobalElementId, Hitbox, HitboxBehavior, Hsla,
-    InspectorElementId, LayoutId, Pixels, Point, SharedString, Size, Style, TextAlign, TextRun,
-    Window, WrappedLine, fill, point, px, quad, relative, size, transparent_black,
+    InspectorElementId, LayoutId, Pixels, Point, RenderImage, ShapedLine, SharedString, Size, Style,
+    TextAlign, TextRun, Window, WrappedLine, fill, point, px, quad, relative, size, transparent_black,
 };
 use phoenix_doc::BlockId;
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::ops::Range;
 use std::rc::Rc;
+use std::sync::Arc;
 
 pub(crate) const CARET_WIDTH: Pixels = px(1.5);
 
@@ -180,22 +182,62 @@ impl Shaped {
     }
 }
 
-/// Where every block's text was drawn in the last frame, for turning a click into a caret and a
-/// caret into a place on screen.
+/// Where everything was drawn in the last frame, for turning a click into a caret and a caret into
+/// a place on screen.
 #[derive(Clone, Default)]
-pub(crate) struct Lines(Rc<RefCell<HashMap<BlockId, (Bounds<Pixels>, Rc<Shaped>)>>>);
+pub(crate) struct Lines(Rc<RefCell<Drawn>>);
+
+#[derive(Default)]
+struct Drawn {
+    texts: HashMap<BlockId, (Bounds<Pixels>, Rc<Shaped>)>,
+    /// Every block, text or not, without the space around it.
+    blocks: HashMap<BlockId, Bounds<Pixels>>,
+    /// Buttons and the like that a menu opens beside.
+    spots: HashMap<SharedString, Bounds<Pixels>>,
+}
 
 impl Lines {
     pub fn clear(&self) {
-        self.0.borrow_mut().clear();
+        let mut drawn = self.0.borrow_mut();
+        drawn.texts.clear();
+        drawn.blocks.clear();
+        drawn.spots.clear();
     }
 
     fn insert(&self, id: BlockId, bounds: Bounds<Pixels>, shaped: Rc<Shaped>) {
-        self.0.borrow_mut().insert(id, (bounds, shaped));
+        self.0.borrow_mut().texts.insert(id, (bounds, shaped));
     }
 
     pub fn get(&self, id: &str) -> Option<(Bounds<Pixels>, Rc<Shaped>)> {
-        self.0.borrow().get(id).cloned()
+        self.0.borrow().texts.get(id).cloned()
+    }
+
+    pub fn mark_block(&self, id: BlockId, bounds: Bounds<Pixels>) {
+        self.0.borrow_mut().blocks.insert(id, bounds);
+    }
+
+    pub fn block(&self, id: &str) -> Option<Bounds<Pixels>> {
+        self.0.borrow().blocks.get(id).copied()
+    }
+
+    pub fn blocks(&self) -> Vec<(BlockId, Bounds<Pixels>)> {
+        self.0.borrow().blocks.iter().map(|(id, bounds)| (id.clone(), *bounds)).collect()
+    }
+
+    pub fn mark_spot(&self, name: SharedString, bounds: Bounds<Pixels>) {
+        self.0.borrow_mut().spots.insert(name, bounds);
+    }
+
+    pub fn spot(&self, name: &str) -> Option<Bounds<Pixels>> {
+        self.0.borrow().spots.get(name).copied()
+    }
+
+    /// The box around a range of a block's text, for something to sit above or below.
+    pub fn range(&self, id: &str, range: Range<usize>) -> Option<Bounds<Pixels>> {
+        let (bounds, shaped) = self.get(id)?;
+        let boxes = shaped.boxes(range, false, bounds.size.width);
+        let all = boxes.into_iter().reduce(|all, next| all.union(&next))?;
+        Some(Bounds { origin: all.origin + bounds.origin, size: all.size })
     }
 
     /// The caret at `offset`, in window coordinates.
@@ -207,8 +249,8 @@ impl Lines {
 
     /// The caret nearest a point: in the text under it, or the closest text if there is none.
     pub fn hit(&self, at: Point<Pixels>) -> Option<(BlockId, usize)> {
-        let lines = self.0.borrow();
-        let (id, (bounds, shaped)) = lines.iter().min_by_key(|(_, (bounds, _))| {
+        let drawn = self.0.borrow();
+        let (id, (bounds, shaped)) = drawn.texts.iter().min_by_key(|(_, (bounds, _))| {
             let gap = |v: Pixels, low: Pixels, high: Pixels| {
                 f32::from((low - v).max(v - high).max(px(0.))) as i64
             };
@@ -225,6 +267,30 @@ impl Lines {
 pub(crate) struct Wash {
     pub range: Range<usize>,
     pub color: Hsla,
+    /// A line along the bottom, for text with a comment on it.
+    pub edge: Option<Hsla>,
+}
+
+/// Drawn over the room a mention or an equation keeps at its start.
+pub(crate) struct Decor {
+    pub range: Range<usize>,
+    pub what: Drawing,
+    pub color: Hsla,
+}
+
+pub(crate) enum Drawing {
+    Icon(SharedString),
+    Picture(Arc<RenderImage>),
+    Math(Rc<Math>),
+}
+
+/// Somebody else in this block.
+pub(crate) struct PeerMark {
+    pub caret: Option<usize>,
+    pub selection: Option<(Range<usize>, bool)>,
+    pub color: Hsla,
+    /// Beside their caret while they're moving.
+    pub name: Option<ShapedLine>,
 }
 
 pub(crate) struct Line {
@@ -239,6 +305,10 @@ pub(crate) struct Line {
     pub placeholder: Option<(SharedString, TextRun)>,
     pub washes: Vec<Wash>,
     pub links: Vec<Range<usize>>,
+    pub decor: Vec<Decor>,
+    pub peers: Vec<PeerMark>,
+    /// Wrap to the width there is. Code runs on instead, and is scrolled.
+    pub wrap: bool,
     pub selection: Option<(Range<usize>, bool)>,
     pub selection_color: Hsla,
     pub caret: Option<(usize, Hsla)>,
@@ -282,13 +352,19 @@ impl Element for Line {
             Some((text, run)) if self.text.is_empty() => (text.clone(), vec![run.clone()]),
             _ => (self.text.clone(), self.runs.clone()),
         };
-        let style =
-            Style { size: size(relative(1.).into(), gpui_kit::Length::Auto), ..Default::default() };
+        let wrap = self.wrap;
+        let auto = gpui_kit::Length::Auto;
+        let style = if wrap {
+            Style { size: size(relative(1.).into(), auto), ..Default::default() }
+        } else {
+            Style { min_size: size(relative(1.).into(), auto), ..Default::default() }
+        };
         let id = window.request_measured_layout(style, move |known, available, window, _| {
             let width = known.width.or(match available.width {
                 gpui_kit::AvailableSpace::Definite(width) => Some(width),
                 _ => None,
             });
+            let width = width.filter(|_| wrap);
             if let Some((measured, shaped)) = cell.borrow().as_ref()
                 && *measured == width
             {
@@ -319,7 +395,7 @@ impl Element for Line {
                 self.font_size,
                 self.line_height,
                 &self.runs,
-                Some(bounds.size.width),
+                self.wrap.then_some(bounds.size.width),
                 self.align,
                 window,
             )));
@@ -374,14 +450,28 @@ impl Element for Line {
                     origin: bounds.origin + area.origin + point(px(-3.), inset),
                     size: size(area.size.width + px(6.), area.size.height - inset * 2.),
                 };
-                window.paint_quad(quad(
-                    area,
-                    px(3.),
-                    wash.color,
-                    px(0.),
-                    transparent_black(),
-                    Default::default(),
-                ));
+                let Some(edge) = wash.edge else {
+                    window.paint_quad(quad(
+                        area,
+                        px(3.),
+                        wash.color,
+                        px(0.),
+                        transparent_black(),
+                        Default::default(),
+                    ));
+                    continue;
+                };
+                // Comments join up where one runs into the next.
+                let area = Bounds {
+                    origin: area.origin + point(px(3.), px(0.)),
+                    size: size(area.size.width - px(6.), area.size.height),
+                };
+                window.paint_quad(fill(area, wash.color));
+                let foot = Bounds {
+                    origin: point(area.left(), area.bottom() - px(2.)),
+                    size: size(area.size.width, px(2.)),
+                };
+                window.paint_quad(fill(foot, edge));
             }
         }
         if let Some((range, tail)) = &self.selection {
@@ -390,10 +480,52 @@ impl Element for Line {
                 window.paint_quad(fill(area, self.selection_color));
             }
         }
+        for peer in &self.peers {
+            if let Some((range, tail)) = &peer.selection {
+                for mut area in shaped.boxes(range.clone(), *tail, bounds.size.width) {
+                    area.origin += bounds.origin;
+                    window.paint_quad(fill(area, peer.color.opacity(0.25)));
+                }
+            }
+        }
         for (_, top, line) in shaped.placed() {
             let origin = bounds.origin + point(px(0.), top);
             let area = Bounds { origin, size: size(shaped.width, self.line_height) };
             let _ = line.paint(origin, self.line_height, shaped.align, Some(area), window, cx);
+        }
+        for decor in &self.decor {
+            self.paint_decor(decor, shaped, bounds.origin, window, cx);
+        }
+        for peer in &self.peers {
+            let Some(offset) = peer.caret else {
+                continue;
+            };
+            let at = bounds.origin + shaped.position(offset, Side::RowStart);
+            let caret = Bounds {
+                origin: at + point(px(-1.), px(1.)),
+                size: size(px(2.), self.line_height - px(2.)),
+            };
+            window.paint_quad(fill(caret, peer.color));
+            if let Some(name) = &peer.name {
+                let height = px(16.);
+                let tag = Bounds {
+                    origin: point(caret.left(), caret.top() - height),
+                    size: size(name.width + px(8.), height),
+                };
+                let corners = gpui_kit::Corners {
+                    bottom_left: px(0.),
+                    ..gpui_kit::Corners::all(px(3.))
+                };
+                // Over whatever comes later on the page, which would otherwise cover it.
+                window.paint_layer(|window| {
+                    let border = transparent_black();
+                    window.paint_quad(quad(
+                        tag, corners, peer.color, px(0.), border, Default::default(),
+                    ));
+                    let at = tag.origin + point(px(4.), px(0.));
+                    let _ = name.paint(at, height, TextAlign::Left, None, window, cx);
+                });
+            }
         }
         if let Some((offset, color)) = self.caret {
             let at = shaped.position(offset, Side::RowStart);
@@ -404,6 +536,46 @@ impl Element for Line {
             let mut origin = bounds.origin + at + point(px(-0.5), top);
             origin.x = px((f32::from(origin.x) * scale).round() / scale);
             window.paint_quad(fill(Bounds { origin, size: size(CARET_WIDTH, height) }, color));
+        }
+    }
+}
+
+impl Line {
+    fn paint_decor(
+        &self,
+        decor: &Decor,
+        shaped: &Shaped,
+        origin: Point<Pixels>,
+        window: &mut Window,
+        cx: &mut App,
+    ) {
+        let start = shaped.position(decor.range.start, Side::RowStart);
+        let end = shaped.position(decor.range.end, Side::RowEnd);
+        let at = origin + start;
+        let icon = |ratio: f32| {
+            let side = self.font_size * ratio;
+            let top = (self.line_height - side) / 2.;
+            Bounds { origin: at + point(px(1.), top), size: size(side, side) }
+        };
+        match &decor.what {
+            Drawing::Icon(path) => {
+                let still = gpui_kit::TransformationMatrix::unit();
+                let _ = window.paint_svg(icon(1.), path.clone(), None, still, decor.color, cx);
+            }
+            Drawing::Picture(image) => {
+                let area = icon(1.125);
+                let corners = gpui_kit::Corners::all(px(3.));
+                let _ = window.paint_image(area, area, corners, image.clone(), 0, false);
+            }
+            Drawing::Math(math) => {
+                let room = if end.y == start.y { end.x - start.x } else { px(0.) };
+                let spare = ((room - math.width(self.font_size)) / 2.).max(px(0.));
+                // On the text's own baseline, which GPUI centres in the line.
+                let ascent = self.font_size * 0.969;
+                let descent = self.font_size * 0.242;
+                let baseline = (self.line_height - ascent - descent) / 2. + ascent;
+                math.paint(at + point(spare, baseline), self.font_size, decor.color, window, cx);
+            }
         }
     }
 }

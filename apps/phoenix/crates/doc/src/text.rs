@@ -91,6 +91,8 @@ pub struct Atom {
     pub range: Range<usize>,
     /// How much of the start of it only holds room for something drawn there.
     pub room: usize,
+    /// The same at its end.
+    pub tail: usize,
     pub name: Arc<str>,
     pub props: Props,
 }
@@ -211,7 +213,7 @@ impl RichText {
             if atom.name.as_ref() == "inlineEquation" {
                 out += &format!("${}$", atom.props.str("latex"));
             } else {
-                out += &self.text[atom.range.start + atom.room..atom.range.end];
+                out += &self.text[atom.range.start + atom.room..atom.range.end - atom.tail];
             }
             at = atom.range.end;
         }
@@ -284,11 +286,12 @@ impl Builder {
         let label = label(name, &props);
         self.text.extend(std::iter::repeat_n(FILL, label.room));
         self.text.push_str(&label.text);
+        self.text.extend(std::iter::repeat_n(FILL, label.tail));
         if self.text.len() == start {
             self.text.push('…');
         }
-        let room = label.room * FILL.len_utf8();
-        self.atoms.push(Atom { range: start..self.text.len(), room, name: name.into(), props });
+        let [room, tail] = [label.room, label.tail].map(|room| room * FILL.len_utf8());
+        self.atoms.push(Atom { range: start..self.text.len(), room, tail, name: name.into(), props });
     }
 
     pub fn segment(&mut self, start: usize, child: u32, kind: SegmentKind) {
@@ -309,11 +312,12 @@ impl Builder {
 /// inside a word.
 pub const FILL: char = 'l';
 
-/// What an atom reads as, after room for `room` [`FILL`]s.
+/// What an atom reads as, between room for `room` [`FILL`]s and `tail` more.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Label {
     pub room: usize,
     pub text: String,
+    pub tail: usize,
 }
 
 type Labeller = fn(&str, &Props) -> Label;
@@ -346,5 +350,5 @@ pub fn plain_label(name: &str, props: &Props) -> Label {
         }
         _ => format!("[{name}]"),
     };
-    Label { room: 0, text: text.replace('\n', " ") }
+    Label { text: text.replace('\n', " "), ..Default::default() }
 }
