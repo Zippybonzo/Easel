@@ -34,7 +34,6 @@ anyhow = "1"
 base64 = "0.22"
 bytes = "1"
 futures = "0.3"
-jiff = "1"
 parking_lot = "0.12"
 rand = "0.9"
 reqwest = { version = "0.13", default-features = false, features = ["rustls", "http2", "json", "form", "gzip", "brotli", "system-proxy", "charset"] }
