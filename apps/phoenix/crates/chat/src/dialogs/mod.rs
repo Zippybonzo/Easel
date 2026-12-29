@@ -7,6 +7,8 @@ mod browse;
 mod categories;
 mod gates;
 mod people;
+mod play;
+mod rankings;
 mod settings;
 mod start;
 
@@ -30,6 +32,7 @@ pub enum ChatDialog {
     Browse,
     /// Adding, renaming and ordering the headings channels sit under.
     Categories,
+    ChessRankings,
 }
 
 pub fn open_dialog(dialog: ChatDialog, window: &mut Window, cx: &mut App) {
@@ -54,6 +57,10 @@ pub fn open_dialog(dialog: ChatDialog, window: &mut Window, cx: &mut App) {
             let view = cx.new(|cx| categories::Categories::new(window, cx));
             show(view, px(480.), window, cx);
         }
+        ChatDialog::ChessRankings => {
+            let view = cx.new(rankings::Rankings::new);
+            show(view, px(520.), window, cx);
+        }
     }
 }
 
@@ -66,6 +73,8 @@ pub enum RoomDialog {
     Background,
     Automations,
     Agents,
+    /// Challenging someone in it to a game.
+    Chess,
 }
 
 pub fn open_room_dialog(dialog: RoomDialog, room: &Arc<str>, window: &mut Window, cx: &mut App) {
@@ -94,6 +103,10 @@ pub fn open_room_dialog(dialog: RoomDialog, room: &Arc<str>, window: &mut Window
             let view = cx.new(|cx| agents::Agents::new(room, cx));
             show(view, px(480.), window, cx);
         }
+        RoomDialog::Chess => {
+            let view = cx.new(|cx| play::Play::new(room, cx));
+            show(view, px(440.), window, cx);
+        }
     }
 }
 
@@ -110,6 +123,22 @@ fn answer<V: 'static, T: 'static>(
                 Toast::new(error.to_string()).error().show(cx);
             }
             done(this, answer.ok(), cx);
+            cx.notify();
+        });
+    })
+    .detach();
+}
+
+/// The same, for a dialog that says what went wrong itself.
+fn answer_quietly<V: 'static, T: 'static>(
+    reply: Reply<T>,
+    cx: &mut Context<V>,
+    done: impl FnOnce(&mut V, Option<T>, &mut Context<V>) + 'static,
+) {
+    cx.spawn(async move |this, cx: &mut AsyncApp| {
+        let answer = reply.await.ok();
+        let _ = this.update(cx, |this, cx| {
+            done(this, answer, cx);
             cx.notify();
         });
     })

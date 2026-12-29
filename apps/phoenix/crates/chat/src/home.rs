@@ -55,6 +55,7 @@ pub(crate) fn bar(here: Option<&'static str>, cx: &App) -> Div {
         .items_center()
         .gap(px(2.))
         .text_size(px(14.))
+        .text_color(theme.text_secondary)
         .child(
             div()
                 .id("chat")
@@ -147,9 +148,7 @@ impl Home {
             .id(SharedString::from(format!("card-{}", room.id)))
             .role(Role::Link)
             .aria_label(room.label())
-            .min_w(px(220.))
-            .flex_1()
-            .flex_basis(relative(0.45))
+            .min_w_0()
             .p(px(12.))
             .flex()
             .items_center()
@@ -287,7 +286,7 @@ impl Home {
             let cards = unread.into_iter().take(8).map(|room| self.card(room, cx));
             out.child(
                 section("UNREAD", None, cx)
-                    .child(div().flex().flex_wrap().gap(px(8.)).children(cards)),
+                    .child(div().grid().grid_cols(2).gap(px(8.)).children(cards)),
             )
         };
         let mut channels = rooms.channels();

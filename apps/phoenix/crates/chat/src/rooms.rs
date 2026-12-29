@@ -7,7 +7,7 @@ use gpui_kit::{App, AppContext, AsyncApp, Context, Entity, EntityId, EventEmitte
 use phoenix_client::{Error, Messages, Reply, Socket, SocketEvent};
 use phoenix_core::{Store, StoreEvent, go, store};
 use phoenix_model::{
-    BOT_AGENT, ChatAgent, ChatCategory, ChatPerson, CustomEmoji, Directory, EASEL_AGENT, HubEvent,
+    BOT_AGENT, ChatAgent, ChatCategory, ChatPerson, ChessGame, CustomEmoji, Directory, EASEL_AGENT, HubEvent, Sent,
     MessagesPage, Notify, PageChip, Room, RoomKind, RoomList, Sticker,
 };
 use std::cell::{Cell, RefCell};
@@ -32,6 +32,8 @@ pub enum RoomsEvent {
     News(Arc<str>),
     /// A game of chess is waiting for this person's move.
     ChessTurn,
+    /// Something was started that says so in a message of its own.
+    Started(Box<Sent>),
     /// Someone asked to see one message. See `Rooms::open_at`.
     Aimed,
 }
@@ -77,6 +79,8 @@ pub struct Rooms {
     fetching: HashSet<Arc<str>>,
     /// Messages being written, by room.
     pub(crate) drafts: HashMap<Arc<str>, crate::composer::Draft>,
+    /// Games of chess seen so far, so one is there at once when its room opens again.
+    pub(crate) games: HashMap<Arc<str>, ChessGame>,
     hub: Option<(Socket, Task<()>)>,
     hub_leaving: Option<Task<()>>,
     refresh: Task<()>,
@@ -98,6 +102,11 @@ pub fn rooms(cx: &mut App) -> Entity<Rooms> {
     let rooms = cx.new(|cx| Rooms::new(&store, cx));
     cx.set_global(Current(store.entity_id(), rooms.clone()));
     rooms
+}
+
+/// The same, from somewhere that can only read. None until something has asked for them.
+pub(crate) fn started(cx: &App) -> Option<Entity<Rooms>> {
+    cx.try_global::<Current>().map(|Current(_, rooms)| rooms.clone())
 }
 
 impl Rooms {
@@ -156,6 +165,7 @@ impl Rooms {
             kept: HashMap::new(),
             fetching: HashSet::new(),
             drafts: HashMap::new(),
+            games: HashMap::new(),
             hub: None,
             hub_leaving: None,
             refresh: Task::ready(()),

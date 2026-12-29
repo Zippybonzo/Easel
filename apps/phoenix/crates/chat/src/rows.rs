@@ -1218,11 +1218,11 @@ impl RoomView {
             }
             let search = button("search", "Search", "Search this conversation");
             buttons.push(panel(search, PanelKind::Search).into_any_element());
-            let paint = button("background", "Palette", "Background");
+            let paint = button("background", "Palette", "Chat background");
             buttons.push(dialog(paint, RoomDialog::Background).into_any_element());
             let (glyph, label) = match channel {
-                true => ("Settings", "Channel settings"),
-                false => ("Bell", "Conversation settings"),
+                true => ("Settings", "Settings"),
+                false => ("Bell", "Settings"),
             };
             buttons.push(
                 dialog(button("settings", glyph, label), RoomDialog::Settings).into_any_element(),

@@ -579,7 +579,11 @@ impl RoomView {
                     self.take_aim(cx);
                 }
             }
-            RoomsEvent::News(_) | RoomsEvent::ChessTurn => {}
+            RoomsEvent::Started(sent) if sent.message.room_id == self.id => {
+                self.history.merge(vec![sent.message.clone()], true);
+                self.settle_sent((**sent).clone(), cx);
+            }
+            RoomsEvent::News(_) | RoomsEvent::ChessTurn | RoomsEvent::Started(_) => {}
         }
     }
 
@@ -806,10 +810,6 @@ impl RoomView {
                 }
             }
             ComposerEvent::Escape => self.read(true, cx),
-            ComposerEvent::Started(sent) => {
-                self.history.merge(vec![sent.message.clone()], true);
-                self.settle_sent((**sent).clone(), cx);
-            }
         }
     }
 

@@ -1,5 +1,11 @@
 //! A game of chess, in the message that started it.
 
+mod board;
+mod engine;
+mod pieces;
+mod review;
+mod rules;
+
 use crate::rooms::Rooms;
 use gpui_kit::{Context, Entity, EventEmitter, IntoElement, Render, Window, div};
 use phoenix_model::ChessGame;

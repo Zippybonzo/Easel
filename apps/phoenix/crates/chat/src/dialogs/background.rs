@@ -230,7 +230,8 @@ impl Background {
         };
         div()
             .relative()
-            .h(px(170.))
+            .h(px(120.))
+            .flex_none()
             .overflow_hidden()
             .rounded(px(10.))
             .bg(theme.bg_primary)
@@ -268,32 +269,38 @@ impl Background {
             .role(Role::RadioButton)
             .aria_label(name)
             .aria_toggled(if on { Toggled::True } else { Toggled::False })
-            // Five to a row, and the ring around the one that's on.
-            .w(px(89.6))
+            .relative()
             .h(px(64.))
-            .p(px(2.))
-            .rounded(px(10.))
-            .border_2()
-            .border_color(if on { theme.accent } else { theme.accent.opacity(0.) })
             .cursor_pointer()
+            .when(on, |tile| {
+                tile.child(
+                    div()
+                        .absolute()
+                        .inset(px(-4.))
+                        .rounded(px(12.))
+                        .border_2()
+                        .border_color(theme.accent),
+                )
+            })
             .child(
                 div()
                     .relative()
                     .size_full()
                     .overflow_hidden()
-                    .rounded(px(6.))
+                    .rounded(px(8.))
                     .bg(theme.bg_primary)
                     .children(behind)
                     .child(
                         div()
                             .absolute()
                             .inset_0()
-                            .rounded(px(6.))
+                            .rounded(px(8.))
                             .border_1()
                             .border_color(theme.border)
                             .flex()
                             .items_end()
-                            .p(px(3.))
+                            .px(px(6.))
+                            .py(px(3.))
                             .child(
                                 div()
                                     .px(px(4.))
@@ -461,7 +468,7 @@ impl Render for Background {
         }
         body = body
             .child(preview)
-            .child(div().flex().flex_wrap().gap(px(8.)).children(tiles))
+            .child(div().grid().grid_cols(5).gap(px(8.)).children(tiles))
             .child(named(label("Colour", false, cx), self.colors(cx)))
             .child(self.picture(cx));
         let changed = self.local.is_some() || self.draft.as_ref() != self.was();

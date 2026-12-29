@@ -35,6 +35,7 @@ anyhow = "1"
 base64 = "0.22"
 bytes = "1"
 futures = "0.3"
+cozy-chess = "0.3.4"
 image = { version = "0.25", default-features = false }
 jiff = "1"
 parking_lot = "0.12"

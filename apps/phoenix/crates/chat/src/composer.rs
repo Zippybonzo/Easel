@@ -18,7 +18,7 @@ use gpui_kit::{
 };
 use phoenix_client::Cache;
 use phoenix_core::store;
-use phoenix_model::{CHAT_BODY_MAX, ChatAgent, ChatPerson, Message, PageChip, RoomKind, Sent};
+use phoenix_model::{CHAT_BODY_MAX, ChatAgent, ChatPerson, Message, PageChip, RoomKind};
 use phoenix_ui::{
     ActiveTheme, EmojiPicked, EmojiPicker, Hint, Icon, IconButton, MarksSpot, Place, SANS, Spinner,
     Spot, Theme, custom_emoji, emoji_glyph, every_emoji, icon, keys, motion, open_popover,
@@ -64,8 +64,6 @@ pub(crate) enum ComposerEvent {
     /// Up in an empty box edits the last message sent.
     EditLast,
     Escape,
-    /// A game was started, which is a message too.
-    Started(Box<Sent>),
 }
 
 enum Upload {

@@ -367,6 +367,9 @@ pub struct Sent {
     /// People it named who aren't in the room.
     #[serde(default)]
     pub not_in_room: Vec<Arc<str>>,
+    /// The game a challenge started.
+    #[serde(default, deserialize_with = "crate::lenient")]
+    pub game: Option<Box<crate::ChessGame>>,
     #[serde(flatten)]
     pub directory: Directory,
 }

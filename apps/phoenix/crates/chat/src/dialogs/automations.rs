@@ -441,10 +441,42 @@ impl Automations {
                 }
                 if list.automations.is_empty() {
                     body = body.child(
-                        phoenix_ui::EmptyState::new("No automations yet").icon("Zap").description(
-                            "Answer “where’s the wifi password?” once, or quietly suggest \
-                             “folks” whenever someone says “guys”.",
-                        ),
+                        div()
+                            .px(px(24.))
+                            .py(px(32.))
+                            .flex()
+                            .flex_col()
+                            .items_center()
+                            .gap(px(4.))
+                            .text_center()
+                            .child(
+                                div()
+                                    .size(px(40.))
+                                    .flex()
+                                    .items_center()
+                                    .justify_center()
+                                    .rounded_full()
+                                    .bg(theme.accent_bg)
+                                    .child(icon("Zap").size(px(20.)).color(theme.accent_text)),
+                            )
+                            .child(
+                                div()
+                                    .mt(px(4.))
+                                    .line_height(px(21.))
+                                    .font_weight(FontWeight::MEDIUM)
+                                    .child("No automations yet"),
+                            )
+                            .child(
+                                div()
+                                    .max_w(px(340.))
+                                    .text_size(px(13.))
+                                    .line_height(px(19.5))
+                                    .text_color(theme.text_secondary)
+                                    .child(
+                                        "Answer “where’s the wifi password?” once, or quietly \
+                                         suggest “folks” whenever someone says “guys”.",
+                                    ),
+                            ),
                     );
                 }
                 let rules = list.automations.clone();

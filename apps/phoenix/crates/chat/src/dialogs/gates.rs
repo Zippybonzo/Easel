@@ -64,6 +64,7 @@ impl Gates {
                 .aria_toggled(if on { Toggled::True } else { Toggled::False })
                 .flex_1()
                 .flex_basis(px(0.))
+                .min_w_0()
                 .px(px(12.))
                 .py(px(10.))
                 .rounded(px(8.))
