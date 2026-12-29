@@ -942,6 +942,7 @@ impl Editor {
     fn top(&mut self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         let host = self.host.clone();
         let header = host.header(window, cx);
+        let below = host.below_title(window, cx);
         let theme = cx.theme();
         let mut font = self.heading_font();
         font.weight = FontWeight::BOLD;
@@ -962,6 +963,13 @@ impl Editor {
                     .child(header),
             )
             .child(self.column(title).pb(px(8.)))
+            .children(below.map(|below| {
+                // Its clicks are its own, as the header's are.
+                let below = div()
+                    .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+                    .child(below);
+                self.column(below)
+            }))
             .into_any_element()
     }
 

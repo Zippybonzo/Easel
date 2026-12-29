@@ -24,6 +24,10 @@ pub trait Host {
     fn page(&self, id: &str, cx: &App) -> Option<PageRef>;
     /// What goes above the title: cover, icon, breadcrumbs.
     fn header(&self, window: &mut Window, cx: &mut App) -> AnyElement;
+    /// What goes between the title and the body, such as a row's properties.
+    fn below_title(&self, _: &mut Window, _: &mut App) -> Option<AnyElement> {
+        None
+    }
 }
 
 #[derive(Clone)]

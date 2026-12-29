@@ -21,6 +21,7 @@ mod prompt;
 mod property;
 mod room;
 mod rules;
+mod strip;
 mod surface;
 mod table;
 mod tiles;
@@ -40,6 +41,7 @@ pub use filters::{active as active_rules, open as open_filters, open_sorts};
 pub use kind::{layout_icon, view_icon};
 pub use menus::settings as open_settings;
 pub use rules::{fits, me};
+pub use strip::{Strip, row_strip, strip};
 pub use value::{Chip, Named, Shown};
 
 /// A page that is a database.
