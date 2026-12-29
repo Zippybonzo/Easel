@@ -4,14 +4,14 @@ use crate::host::PageHost;
 use crate::names::Names;
 use futures::StreamExt;
 use gpui_kit::{
-    App, AppContext, AsyncApp, Context, Entity, Focusable, FontWeight, Global, Hsla,
+    App, AppContext, AsyncApp, Context, Entity, Focusable, FontWeight, Hsla,
     InteractiveElement, IntoElement, Modifiers, ParentElement, Render, SharedString,
     StatefulInteractiveElement, StyleRefinement, Styled, Subscription, Task, Window, div,
     linear_color_stop, linear_gradient, prelude::FluentBuilder, px,
 };
 use phoenix_client::{Close, Error, Socket, SocketEvent};
 use phoenix_core::{
-    Config, Route, Screen, StoreEvent, WarmPage, follow, now, open_in_browser, parse_time,
+    Config, Route, Screen, StoreEvent, WarmPage, follow, go_to_block, now, open_in_browser, parse_time,
     relative_time, store,
 };
 use phoenix_databases::Body;
@@ -48,20 +48,6 @@ pub fn open(id: Arc<str>, window: &mut Window, cx: &mut App) -> Screen {
     })
 }
 
-/// The block to bring up when a page next shows, for links to one.
-struct Aim {
-    page: Arc<str>,
-    block: String,
-}
-
-impl Global for Aim {}
-
-/// Goes to one block of a page, in a new tab if the keys held say so.
-pub fn open_at(page: Arc<str>, block: &str, held: Modifiers, cx: &mut App) {
-    cx.set_global(Aim { page: page.clone(), block: block.into() });
-    follow(Route::Page(page), held, cx);
-}
-
 struct PageScreen {
     id: Arc<str>,
     editor: Entity<Editor>,
@@ -80,7 +66,7 @@ struct PageScreen {
     writing: Task<()>,
     leave: Task<()>,
     /// The block to go to once it's here.
-    aim: Option<String>,
+    aim: Option<Arc<str>>,
     /// The server won't take changes from this person any more.
     read_only: bool,
     _subscriptions: [Subscription; 4],
@@ -98,6 +84,7 @@ impl PageScreen {
             }),
             cx.subscribe(&store(cx), |this, _, event, cx| match event {
                 StoreEvent::PageChanged(id) if *id == this.id => this.settle(cx),
+                StoreEvent::Jump(id) if *id == this.id => this.aim(cx),
                 StoreEvent::SidebarChanged => {
                     this.editor.update(cx, |editor, cx| editor.pages_changed(cx));
                 }
@@ -170,8 +157,11 @@ impl PageScreen {
     }
 
     fn aim(&mut self, cx: &mut Context<Self>) {
-        if cx.try_global::<Aim>().is_some_and(|aim| aim.page == self.id) {
-            self.aim = Some(cx.remove_global::<Aim>().block);
+        // The same page can be open in another tab, which it isn't for.
+        if self.on_screen
+            && let Some(block) = store(cx).update(cx, |store, _| store.take_jump(&self.id))
+        {
+            self.aim = Some(block);
         }
         if let Some(block) = &self.aim
             && self.editor.update(cx, |editor, cx| editor.go_to(block, cx))
@@ -454,11 +444,12 @@ impl PageScreen {
         {
             let block = url.fragment().and_then(|part| part.strip_prefix("block-"));
             return match (route, block) {
-                (Route::Page(page), Some(block)) if page == self.id && !held.secondary(cx) => {
-                    self.aim = Some(block.into());
-                    self.aim(cx);
+                (Route::Page(page), Some(block)) => {
+                    if page != self.id || held.secondary(cx) {
+                        follow(Route::Page(page.clone()), held, cx);
+                    }
+                    go_to_block(&page, block.into(), cx);
                 }
-                (Route::Page(page), Some(block)) => open_at(page, block, held, cx),
                 (route, _) => follow(route, held, cx),
             };
         }

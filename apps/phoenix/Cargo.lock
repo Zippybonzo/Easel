@@ -6357,8 +6357,17 @@ dependencies = [
 name = "phoenix-search"
 version = "0.1.0"
 dependencies = [
+ "futures",
  "gpui-kit",
+ "jiff 1.1.1",
+ "phoenix-client",
  "phoenix-core",
+ "phoenix-model",
+ "phoenix-ui",
+ "serde",
+ "serde_json",
+ "unicode-normalization",
+ "url",
 ]
 
 [[package]]

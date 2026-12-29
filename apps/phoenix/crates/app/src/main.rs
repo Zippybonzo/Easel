@@ -35,6 +35,7 @@ fn main() -> anyhow::Result<()> {
         phoenix_ui::init(Mode::from_name(&saved.theme), cx);
         phoenix_editor::bind_keys(cx);
         shell::bind_keys(cx);
+        phoenix_search::bind_keys(cx);
         images::install(client.clone(), cx);
         cx.set_global(config);
         cx.on_window_closed(|cx, _| {
