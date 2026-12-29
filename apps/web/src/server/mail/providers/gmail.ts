@@ -51,6 +51,51 @@ async function listIds(account: AccountRecord, label: string, max: number) {
   return res.threads ?? [];
 }
 
+/** Pages of the unread list read per pass (100 a page); past this the comparison is skipped. */
+const UNREAD_PAGES = 5;
+/** Threads changed here this recently may still be on their way to Gmail: leave them be. */
+const SETTLE_MS = 90_000;
+
+/**
+ * Read and unread changes made in Gmail, for threads anywhere in the inbox (the newest-page
+ * sync above only sees the latest 60). Compares Gmail's unread inbox threads with the ones
+ * held as unread and returns those that disagree: read elsewhere, or marked unread elsewhere.
+ */
+async function unreadMismatches(account: AccountRecord): Promise<string[]> {
+  const gmailUnread = new Set<string>();
+  let token: string | undefined;
+  let complete = false;
+  for (let page = 0; page < UNREAD_PAGES; page++) {
+    const res = await gmail<{ threads?: { id: string }[]; nextPageToken?: string }>(
+      account,
+      `/threads?maxResults=100&labelIds=INBOX&labelIds=UNREAD&includeSpamTrash=false${token ? `&pageToken=${encodeURIComponent(token)}` : ""}`,
+    );
+    for (const t of res.threads ?? []) gmailUnread.add(t.id);
+    token = res.nextPageToken;
+    if (!token) {
+      complete = true;
+      break;
+    }
+  }
+  const held = await all<{ external_id: string; unread: number; updated_at: string }>(
+    `SELECT external_id, unread, updated_at FROM mail_threads
+     WHERE account_id = ? AND external_id IS NOT NULL AND in_inbox = 1 AND trashed = 0`,
+    [account.id],
+  );
+  const settled = Date.now() - SETTLE_MS;
+  const out: string[] = [];
+  const heldIds = new Set<string>();
+  for (const r of held) {
+    heldIds.add(r.external_id);
+    if (Date.parse(r.updated_at) > settled) continue;
+    const here = !!r.unread;
+    const there = gmailUnread.has(r.external_id);
+    // A full list lets us see "no longer unread there"; a cut-off one only "unread there".
+    if (here !== there && (there || complete)) out.push(r.external_id);
+  }
+  return out;
+}
+
 const recipients = (value: string | null): Recipient[] => parseAddressList(value);
 
 /** Stores one Gmail thread: messages, then the thread row from them and Gmail's labels. */
@@ -296,7 +341,12 @@ async function gmailSync(account: AccountRecord): Promise<SyncResult> {
     );
     const stale = staleRows.map((r) => r.external_id).filter((id) => !listed.has(id));
 
-    const work = [...changed, ...stale].slice(0, MAX_FETCH);
+    const reconcile = await unreadMismatches(account).catch((e) => {
+      if (e instanceof GmailAuthError) throw e;
+      console.error("gmail unread check failed", account.id, (e as Error)?.message);
+      return [] as string[];
+    });
+    const work = [...new Set([...reconcile, ...changed, ...stale])].slice(0, MAX_FETCH);
     const fresh: string[] = [];
     await inChunks(work, 6, async (id) => {
       try {
