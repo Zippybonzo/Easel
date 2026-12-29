@@ -61,9 +61,10 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          # One Mac job for both chips: hosted Macs are scarce, and two jobs often waited in vain.
+          # An Intel Mac, building for both chips: GitHub often has no Apple silicon one free, and
+          # gives up on a job after 15 minutes.
           - name: macOS
-            runner: macos-15
+            runner: macos-15-intel
             os: mac
             app: universal-apple-darwin
             targets: aarch64-apple-darwin x86_64-apple-darwin

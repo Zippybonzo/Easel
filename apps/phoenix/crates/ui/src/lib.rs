@@ -27,7 +27,7 @@ pub use assets::Assets;
 pub use calendar::{Calendar, DatePicker, Dates};
 pub use chip::{COLORS, Chip, ColorGrid, EmptyState, color_swatch};
 pub use dialog::{Confirm, DIALOG_MEDIUM, DIALOG_SMALL, DialogFrame};
-pub use emoji::{EmojiPicked, EmojiPicker, WorkspaceEmoji, custom_emoji, emoji_glyph};
+pub use emoji::{EmojiPicked, EmojiPicker, WorkspaceEmoji, custom_emoji, emoji_glyph, every_emoji};
 pub use gradients::cover_gradient;
 pub use icon::{Icon, IconName, icon};
 pub use icon_picker::{IconPicked, IconPicker, IconTab, PickerMemory, Uploads};
@@ -38,8 +38,9 @@ pub use inputs::{
 };
 pub use menu::Menu;
 pub use overlay::{
-    LayerId, MarksSpot, OverlayOpen, Place, Spot, close_all, close_top, move_popover,
-    open_bare_popover, open_dialog, open_dialog_at, open_popover, open_popover_unfocused,
+    LayerId, MarksSpot, OnScreen, OverlayOpen, Place, Spot, close_all, close_top, move_popover,
+    open_bare_popover, open_cover, open_dialog, open_dialog_at, open_popover,
+    open_popover_unfocused, overlays_on_screen,
 };
 pub use page_icon::{PageIconView, page_icon};
 pub use parts::{

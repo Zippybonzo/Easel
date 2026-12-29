@@ -9,8 +9,8 @@ use gpui_kit::{
 };
 use phoenix_client::{Close, Error, Socket, SocketEvent};
 use phoenix_core::{
-    Config, Route, Screen, StoreEvent, WarmPage, bar_inset, go, now, open_in_browser, parse_time,
-    relative_time, sidebar_button, store,
+    Config, Route, Screen, StoreEvent, WarmPage, go, now, open_in_browser, parse_time,
+    relative_time, store,
 };
 use phoenix_databases::Body;
 use phoenix_doc::{PageDoc, blocks_from_json};
@@ -464,7 +464,7 @@ impl PageScreen {
             .left_0()
             .right_0()
             .h(px(ROOM_ABOVE))
-            .pl(bar_inset(cx))
+            .pl(px(12.))
             .pr(px(12.))
             .flex()
             .items_center()
@@ -481,9 +481,6 @@ impl PageScreen {
                     ),
                 ))
             })
-            .children(sidebar_button(cx).map(|button| {
-                div().relative().flex_none().child(button.color(color).hover_color(hover))
-            }))
             .child(div().flex_1().min_w_0().flex().items_center().relative().children(crumbs))
             .when(self.link == Link::Lost, |this| {
                 this.child(

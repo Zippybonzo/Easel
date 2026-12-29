@@ -5,8 +5,8 @@ use crate::{ActiveTheme, IconName, icon, shortcut};
 use gpui_kit::{
     App, AppContext, AsyncApp, Bounds, Context, Entity, FontWeight, Global, InteractiveElement,
     IntoElement, KeyBinding, ParentElement, Pixels, Point, Render, Role, SharedString,
-    StatefulInteractiveElement, Styled, Task, Window, actions, canvas, div, prelude::FluentBuilder,
-    px,
+    StatefulInteractiveElement, Styled, Subscription, Task, Window, actions, canvas, div,
+    prelude::FluentBuilder, px,
 };
 use std::cell::Cell;
 use std::rc::Rc;
@@ -38,6 +38,19 @@ pub struct Toast {
 }
 
 impl Toast {
+    /// Where toasts are now. They don't count as [`OverlayOpen`](crate::OverlayOpen), so a system
+    /// webview has to keep out of their way.
+    pub fn on_screen(cx: &App) -> Vec<Bounds<Pixels>> {
+        let toasts = Toasts::global(cx).read(cx);
+        let there = toasts.list.iter().filter(|shown| !shown.leaving);
+        there.map(|shown| shown.bounds.get()).filter(|bounds| !bounds.is_empty()).collect()
+    }
+
+    /// Calls `changed` when one comes or goes. A new one's place is known a frame later.
+    pub fn observe(cx: &mut App, mut changed: impl FnMut(&mut App) + 'static) -> Subscription {
+        cx.observe(&Toasts::global(cx), move |_, cx| changed(cx))
+    }
+
     pub fn new(message: impl Into<SharedString>) -> Self {
         Self { message: message.into(), tone: Tone::Plain, action: None }
     }

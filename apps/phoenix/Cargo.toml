@@ -24,6 +24,8 @@ phoenix-model = { path = "crates/model" }
 phoenix-editor = { path = "crates/editor" }
 phoenix-pages = { path = "crates/pages" }
 phoenix-ui = { path = "crates/ui" }
+phoenix-webview = { path = "crates/webview" }
+phoenix-webview-host = { path = "crates/webview-host" }
 
 # GPUI, its platform backends and gpui-base (unstyled inputs, scrollbars, focus). No styled layer:
 # Easel's look is crates/ui. gpui-kit pins the GPUI release; move all of it together.
