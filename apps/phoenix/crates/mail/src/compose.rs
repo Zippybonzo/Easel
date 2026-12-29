@@ -1,19 +1,26 @@
-//! Writing an email, in plain words for now: the block editor the web app writes with isn't in
-//! Phoenix yet. Drafts aren't saved, so leaving asks first.
+//! Writing an email, with the page editor's small form. Drafts aren't saved yet, so leaving
+//! asks first.
 
 use crate::desk::Desk;
 use crate::types::{Account, Message, Person};
-use gpui_kit::base::input::{InputState, TextareaState};
+use gpui_kit::base::input::InputState;
 use gpui_kit::{
-    AppContext, AsyncApp, Context, Entity, EventEmitter, FontWeight, IntoElement, ParentElement,
-    Render, SharedString, Styled, Window, div, px,
+    AppContext, AsyncApp, Context, Entity, EventEmitter, FontWeight, InteractiveElement,
+    IntoElement, KeyDownEvent, ParentElement, Render, SharedString, StatefulInteractiveElement,
+    Styled, Window, div, px,
 };
+use phoenix_editor::{Compact, Editor, NoHost};
 use phoenix_model::database::Id;
-use phoenix_ui::{
-    ActiveTheme, Button, ButtonKind, Choice, Confirm, Select, TextArea, TextInput, Toast,
-};
+use phoenix_ui::{ActiveTheme, Button, ButtonKind, Choice, Confirm, Select, TextInput, Toast};
 use reqwest::Method;
 use serde_json::{Value, json};
+use std::rc::Rc;
+
+/// What the slash menu offers: what an email can carry.
+const BLOCKS: &[&str] = &[
+    "text", "heading1", "heading2", "heading3", "bullet", "numbered", "todo", "quote", "code",
+    "divider", "table",
+];
 
 pub enum ComposeEvent {
     Closed,
@@ -34,7 +41,9 @@ pub struct Compose {
     to: Entity<InputState>,
     cc: Entity<InputState>,
     subject: Entity<InputState>,
-    body: Entity<TextareaState>,
+    body: Entity<Editor>,
+    /// The body as it started, to know whether anything would be lost.
+    blank: Value,
     sending: bool,
 }
 
@@ -79,19 +88,21 @@ impl Compose {
         let cc = field(written(&cc), "Cc", cx);
         let subject = field(subject, "Subject", cx);
         let body = cx.new(|cx| {
-            TextareaState::new(window, cx).auto_grow(10, 40).placeholder("Write your email…")
+            let compact = Compact { placeholder: "Write your email…", blocks: BLOCKS };
+            Editor::from_blocks(Rc::new(NoHost), &Value::Null, compact, window, cx)
         });
+        let blank = body.read(cx).blocks_json();
         let first = if reply.is_some() { None } else { Some(to.clone()) };
         match first {
             Some(to) => to.update(cx, |state, cx| state.focus(window, cx)),
-            None => body.update(cx, |state, cx| state.focus(window, cx)),
+            None => body.update(cx, |editor, cx| editor.focus_start(window, cx)),
         }
-        Self { desk, from, reply, to, cc, subject, body, sending: false }
+        Self { desk, from, reply, to, cc, subject, body, blank, sending: false }
     }
 
     /// Closes it, asking first if something would be lost.
     pub fn close(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.body.read(cx).value().trim().is_empty() {
+        if self.body.read(cx).blocks_json() == self.blank {
             return cx.emit(ComposeEvent::Closed);
         }
         let this = cx.entity();
@@ -125,7 +136,7 @@ impl Compose {
             "to": to,
             "cc": cc,
             "subject": self.subject.read(cx).value().trim(),
-            "blocks": paragraphs(&self.body.read(cx).value()),
+            "blocks": self.body.read(cx).blocks_json(),
             "threadId": self.reply.as_ref().map(|(thread, _)| thread),
             "replyToMessageId": self.reply.as_ref().map(|(_, message)| message),
         });
@@ -186,21 +197,6 @@ fn people(text: &str) -> Result<Vec<Person>, String> {
         .collect()
 }
 
-/// Each line as a paragraph of the page editor's.
-fn paragraphs(text: &str) -> Vec<Value> {
-    text.trim_end()
-        .split('\n')
-        .map(|line| {
-            let content = if line.is_empty() {
-                json!([])
-            } else {
-                json!([{ "type": "text", "text": line, "styles": {} }])
-            };
-            json!({ "type": "paragraph", "content": content })
-        })
-        .collect()
-}
-
 impl Render for Compose {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = cx.theme();
@@ -221,6 +217,13 @@ impl Render for Compose {
             });
         });
         div()
+            .on_key_down(cx.listener(|this, event: &KeyDownEvent, _, cx| {
+                let keys = &event.keystroke;
+                if keys.key == "enter" && (keys.modifiers.platform || keys.modifiers.control) {
+                    cx.stop_propagation();
+                    this.send(cx);
+                }
+            }))
             .size_full()
             .flex()
             .flex_col()
@@ -253,7 +256,15 @@ impl Render for Compose {
             .child(TextInput::new(&self.to))
             .child(TextInput::new(&self.cc))
             .child(TextInput::new(&self.subject))
-            .child(TextArea::new(&self.body))
+            .child(
+                div()
+                    .id("compose-body")
+                    .flex_1()
+                    .min_h_0()
+                    .overflow_y_scroll()
+                    .py(px(4.))
+                    .child(self.body.clone()),
+            )
             .child(
                 div()
                     .flex()

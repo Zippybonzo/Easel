@@ -6352,6 +6352,7 @@ dependencies = [
  "phoenix-client",
  "phoenix-core",
  "phoenix-databases",
+ "phoenix-editor",
  "phoenix-model",
  "phoenix-ui",
  "phoenix-webview",

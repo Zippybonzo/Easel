@@ -19,6 +19,7 @@ phoenix-client.workspace = true
 phoenix-core.workspace = true
 # Mail is a database underneath: its views are the folders and its rows the emails.
 phoenix-databases.workspace = true
+phoenix-editor.workspace = true
 phoenix-model.workspace = true
 phoenix-ui.workspace = true
 phoenix-webview.workspace = true

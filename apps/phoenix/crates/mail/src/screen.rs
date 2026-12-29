@@ -213,7 +213,7 @@ impl MailScreen {
         cx.stop_propagation();
     }
 
-    fn header(&mut self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+    fn header(&mut self, narrow: bool, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         let desk = self.desk.read(cx);
         let view = desk.view(cx).cloned();
         let label = desk.label.as_ref().and_then(|id| Some(desk.boot(cx)?.label(id)?.clone()));
@@ -239,7 +239,12 @@ impl MailScreen {
         }
         bar = bar
             .child(
-                div().min_w_0().truncate().font_weight(gpui_kit::FontWeight::SEMIBOLD).child(title),
+                div()
+                    .flex_none()
+                    .max_w(px(if narrow { 130. } else { 280. }))
+                    .truncate()
+                    .font_weight(gpui_kit::FontWeight::SEMIBOLD)
+                    .child(title),
             )
             .when_some(view, |this, view| {
                 this.child(
@@ -256,7 +261,7 @@ impl MailScreen {
             .child(div().flex_1())
             .child(
                 div()
-                    .w(px(220.))
+                    .w(px(if narrow { 130. } else { 220. }))
                     .child(TextInput::new(&self.search).icon("Search").clearable().height(px(28.))),
             )
             .child(
@@ -268,13 +273,19 @@ impl MailScreen {
                         mailbox.update(cx, |mailbox, cx| mailbox.sync(true, cx));
                     })),
             )
-            .child(
+            .child(if narrow {
+                IconButton::new("compose-small", "SquarePen", "Compose")
+                    .size(px(28.), px(16.))
+                    .on_click(cx.listener(|this, _, window, cx| this.write(None, window, cx)))
+                    .into_any_element()
+            } else {
                 Button::new("compose", "Compose")
                     .kind(ButtonKind::Primary)
                     .small()
                     .icon("SquarePen")
-                    .on_click(cx.listener(|this, _, window, cx| this.write(None, window, cx))),
-            );
+                    .on_click(cx.listener(|this, _, window, cx| this.write(None, window, cx)))
+                    .into_any_element()
+            });
         bar
     }
 
@@ -392,7 +403,7 @@ impl Render for MailScreen {
             }
         };
         let narrow = side.is_some();
-        let header = self.header(cx);
+        let header = self.header(narrow, cx);
         let body = self.body(narrow, cx);
         let border = cx.theme().border;
         let list = div()
