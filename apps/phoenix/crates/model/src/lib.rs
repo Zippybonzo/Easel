@@ -4,10 +4,12 @@
 //! without have a default, and lists drop entries they can't read rather than failing whole.
 
 mod account;
+pub mod database;
 mod page;
 mod sidebar;
 
 pub use account::{Me, User, Workspace};
+pub use database::OpenDatabase;
 pub use page::{Cover, DocumentSnapshot, OpenPage, Page, PageIcon, PageStyle, Trail, TrailStep};
 pub use sidebar::{
     Item, Preset, Sidebar, SidebarNode, SidebarPrefs, Teamspace, ViewRef, default_items,
