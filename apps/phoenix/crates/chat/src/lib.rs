@@ -4,7 +4,10 @@ mod bits;
 mod body;
 mod composer;
 mod dialogs;
+mod flow;
+mod history;
 mod rooms;
+mod words;
 
 pub use bits::{RoomIcon, count_pill, person_avatar};
 pub use dialogs::{ChatDialog, open_dialog};

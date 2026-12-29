@@ -57,6 +57,13 @@ impl Store {
         }
     }
 
+    /// Leaves `place`, unless this window has already gone somewhere else.
+    pub fn leave_place(&mut self, place: &str, cx: &mut Context<Self>) {
+        if self.presence.place.as_deref() == Some(place) {
+            self.set_place(None, cx);
+        }
+    }
+
     fn announce(&self, cx: &mut Context<Self>) {
         if let Some(connection) = &self.presence.connection {
             let place = self.presence.place.as_deref();
