@@ -61,10 +61,22 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { name: macOS arm64, runner: macos-15, os: mac, target: aarch64-apple-darwin }
-          - { name: macOS x64, runner: macos-15, os: mac, target: x86_64-apple-darwin }
-          - { name: Windows, runner: windows-latest, os: win, target: x86_64-pc-windows-msvc }
-          - { name: Linux, runner: ubuntu-22.04, os: linux, target: x86_64-unknown-linux-gnu }
+          # One Mac job for both chips: hosted Macs are scarce, and two jobs often waited in vain.
+          - name: macOS
+            runner: macos-15
+            os: mac
+            app: universal-apple-darwin
+            targets: aarch64-apple-darwin x86_64-apple-darwin
+          - name: Windows
+            runner: windows-latest
+            os: win
+            app: x86_64-pc-windows-msvc
+            targets: x86_64-pc-windows-msvc
+          - name: Linux
+            runner: ubuntu-22.04
+            os: linux
+            app: x86_64-unknown-linux-gnu
+            targets: x86_64-unknown-linux-gnu
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 60
     steps:
@@ -78,19 +90,23 @@ jobs:
             libxkbcommon-x11-dev libx11-xcb-dev libwayland-dev libfontconfig-dev libvulkan-dev
       - run: |
           rustup toolchain install --profile minimal
-          rustup target add ${{ matrix.target }}
+          rustup target add ${{ matrix.targets }}
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: apps/phoenix
-          key: ${{ matrix.target }}
-      - run: cargo build --release --locked -p easel-phoenix --target ${{ matrix.target }}
+          key: ${{ matrix.app }}
+      - name: Build
+        run: |
+          for target in ${{ matrix.targets }}; do
+            cargo build --release --locked -p easel-phoenix --target "$target"
+          done
       - name: Package
         run: |
           VERSION=$(sed -n '/^\[workspace.package\]/,/^\[/s/^version = "\(.*\)"/\1/p' Cargo.toml)
-          scripts/package.sh ${{ matrix.os }} ${{ matrix.target }} "$VERSION"
+          scripts/package.sh ${{ matrix.os }} ${{ matrix.app }} "$VERSION"
       - uses: actions/upload-artifact@v4
         with:
-          name: easel-phoenix-${{ matrix.target }}
+          name: easel-phoenix-${{ matrix.app }}
           path: apps/phoenix/dist/*
           if-no-files-found: error
           retention-days: 14

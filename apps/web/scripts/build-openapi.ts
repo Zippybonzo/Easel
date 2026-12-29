@@ -126,6 +126,34 @@ const document = createDocument({
         responses: { 200: jsonBody(z.object({ ok: z.boolean() })) },
       },
     },
+    "/databases/{databaseId}/open": {
+      get: {
+        summary: "Open a database: its schema, one view's rows, and what those rows name",
+        requestParams: {
+          query: z.object({
+            view: z.string().optional(),
+            timezone: z.string().optional(),
+            from: z.string().optional(),
+            to: z.string().optional(),
+          }),
+        },
+        responses: {
+          200: jsonBody(
+            z.object({
+              database: z.any(),
+              level: z.string(),
+              viewId: z.string().nullable(),
+              result: z.any().nullable(),
+              chart: z.any().nullable(),
+              dateWindow: z.any().nullable(),
+              users: z.array(z.any()),
+              pages: z.array(z.any()),
+              files: z.array(z.any()),
+            }),
+          ),
+        },
+      },
+    },
     "/databases/{databaseId}/query": {
       post: {
         summary: "Query database rows",

@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Puts a built Phoenix into something people can open: package.sh <mac|win|linux> <target> <version>.
-# Reads target/<target>/release and writes to dist/.
+# Reads target/<target>/release and writes to dist/. On a Mac, universal-apple-darwin joins the
+# builds for both chips into one app.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 os=$1 target=$2 version=$3
@@ -12,7 +13,12 @@ case "$os" in
   mac)
     app="dist/stage/Easel Phoenix.app"
     mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources" dist/icon.iconset
-    cp "$built/easel-phoenix" "$app/Contents/MacOS/"
+    if [ "$target" = universal-apple-darwin ]; then
+      lipo -create -output "$app/Contents/MacOS/easel-phoenix" \
+        target/{aarch64,x86_64}-apple-darwin/release/easel-phoenix
+    else
+      cp "$built/easel-phoenix" "$app/Contents/MacOS/"
+    fi
     for size in 16 32 128 256 512; do
       sips -z $size $size ../desktop/build/icon.png --out "dist/icon.iconset/icon_${size}x${size}.png" >/dev/null
       double=$((size * 2))
