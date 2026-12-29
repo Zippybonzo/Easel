@@ -266,7 +266,7 @@ pub struct Builder {
 }
 
 impl Builder {
-    pub fn len(&self) -> usize {
+    pub(crate) fn len(&self) -> usize {
         self.text.len()
     }
 

@@ -264,7 +264,7 @@ impl Editor {
             }
             Make::Turn(ix) => {
                 let turn = &TURN_INTO[*ix];
-                self.turn_into(&[at.clone()], &turn.kind, &(turn.props)(), cx);
+                self.turn_into(std::slice::from_ref(&at), &turn.kind, &(turn.props)(), cx);
                 self.move_to(at, start, cx);
             }
         }

@@ -423,7 +423,7 @@ mod tests {
     #[test]
     fn steps_over_notes_and_round_the_ends() {
         let note = Entry { note: true, ..entry("A", "note") };
-        let mut menu = Menu::new("m", Place::At(Default::default()), 240., 300.);
+        let mut menu = Menu::new("m", Place::Spot("m".into()), 240., 300.);
         assert_eq!(menu.step(1), None);
         menu.refill(vec![note, entry("A", "one"), entry("B", "two")]);
         assert_eq!(menu.lit, Some(1));

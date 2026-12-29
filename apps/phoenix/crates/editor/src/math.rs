@@ -206,7 +206,7 @@ impl Outline {
     }
 
     fn paint(&self, at: Point<Pixels>, size: Pixels, color: Hsla, window: &mut Window) {
-        let options = FillOptions { fill_rule: FillRule::NonZero, ..Default::default() };
+        let options = FillOptions { fill_rule: FillRule::NonZero };
         let path = PathBuilder::fill().with_style(PathStyle::Fill(options));
         self.trace(path, at, size, window, color);
     }

@@ -254,7 +254,7 @@ pub(crate) fn read_cell<T: ReadTxn>(txn: &T, id: BlockId, cell: &XmlElementRef) 
 pub(crate) fn cell_id(cell: &XmlElementRef) -> BlockId {
     match AsRef::<Branch>::as_ref(cell).id() {
         BranchID::Nested(id) => format!("cell-{}-{}", id.client, id.clock).into(),
-        BranchID::Root(name) => name.into(),
+        BranchID::Root(name) => name,
     }
 }
 

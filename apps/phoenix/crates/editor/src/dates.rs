@@ -92,7 +92,7 @@ pub(crate) fn usual_reminder(day: Date) -> String {
 fn starting_with(list: &[&str], word: &str) -> Option<i8> {
     let word = word.trim_end_matches('.');
     let fits = |name: &&str| name.to_lowercase().starts_with(word);
-    (word.len() >= 3).then(|| list.iter().position(|name| fits(&name)))?.map(|i| i as i8)
+    (word.len() >= 3).then(|| list.iter().position(fits))?.map(|i| i as i8)
 }
 
 fn in_next_week(today: Date, weekday: i8) -> Option<Date> {
