@@ -152,6 +152,11 @@ pub struct Room {
     pub min_role: Arc<str>,
     #[serde(default)]
     pub post_policy: Arc<str>,
+    /// Only this teamspace's members may see it, at this level or above.
+    #[serde(default)]
+    pub teamspace_id: Option<Arc<str>>,
+    #[serde(default)]
+    pub teamspace_level: Option<Arc<str>>,
     #[serde(default)]
     pub category_id: Option<Arc<str>>,
     /// For DMs and groups: the other people, at most eight.
@@ -468,8 +473,56 @@ pub struct FoundRoom {
 pub struct ChatSearch {
     #[serde(default, deserialize_with = "readable")]
     pub hits: Vec<ChatSearchHit>,
+    /// There are more past these.
+    #[serde(default)]
+    pub more: bool,
     #[serde(flatten)]
     pub directory: Directory,
+}
+
+/// A rule that answers messages that say a keyword (apps/web/src/lib/chat/automations.ts).
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct ChatAutomation {
+    pub id: Arc<str>,
+    /// The one conversation it watches, or none for all of them.
+    pub room_id: Option<Arc<str>>,
+    pub include_dms: bool,
+    pub name: Arc<str>,
+    pub enabled: bool,
+    pub keywords: Vec<Arc<str>>,
+    /// `word`, `contains` or `exact`.
+    #[serde(rename = "match")]
+    pub matches: Arc<str>,
+    /// `text` or `ai`.
+    pub reply: Arc<str>,
+    /// `public` or `private`.
+    pub visibility: Arc<str>,
+    pub text: Arc<str>,
+    pub prompt: Arc<str>,
+    pub cooldown_seconds: u32,
+    pub run_count: u64,
+    pub last_error: Option<Arc<str>>,
+}
+
+/// A room's automations, and what this person may do about them.
+#[derive(Clone, Debug, Default, PartialEq, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct ChatAutomations {
+    #[serde(deserialize_with = "readable")]
+    pub automations: Vec<ChatAutomation>,
+    /// The workspace's plan has them.
+    pub entitled: bool,
+    pub can_manage: bool,
+    pub can_manage_all: bool,
+    pub ai: AiAvailable,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Deserialize)]
+#[serde(default)]
+pub struct AiAvailable {
+    pub available: bool,
+    pub reason: Option<Arc<str>>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]

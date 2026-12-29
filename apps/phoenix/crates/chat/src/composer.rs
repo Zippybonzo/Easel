@@ -1145,7 +1145,7 @@ fn side(length: u32) -> u32 {
     length.clamp(1, 10_000)
 }
 
-fn picture_format(bytes: &[u8]) -> Option<(ImageFormat, &'static str)> {
+pub(crate) fn picture_format(bytes: &[u8]) -> Option<(ImageFormat, &'static str)> {
     use image::ImageFormat as Found;
     Some(match image::guess_format(bytes).ok()? {
         Found::Png => (ImageFormat::Png, "image/png"),

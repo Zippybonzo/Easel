@@ -148,12 +148,14 @@ fn photo(picture: Picture, blur: f32, window: &mut Window, cx: &mut App) -> Opti
     }
     let key = format!("{key}-{}", blur.round());
     if let Some(made) = cx.default_global::<Made>().0.get(&key) {
-        return made.clone().map(|made| cover(made.into()));
+        // Until it's done, or if it can't be, the picture as it is.
+        return Some(cover(made.clone().map_or_else(|| image.into(), Into::into)));
     }
     // Blurring takes a moment, so it's done elsewhere, once.
     keep(key.clone(), None, window, cx);
     let handle = window.window_handle();
-    let work = cx.background_executor().spawn(async move { blurred(&image.bytes, blur) });
+    let picture = image.clone();
+    let work = cx.background_executor().spawn(async move { blurred(&picture.bytes, blur) });
     cx.spawn(async move |cx: &mut AsyncApp| {
         let made = work.await;
         let _ = handle.update(cx, |_, window, cx| {
@@ -162,7 +164,7 @@ fn photo(picture: Picture, blur: f32, window: &mut Window, cx: &mut App) -> Opti
         });
     })
     .detach();
-    None
+    Some(cover(image.into()))
 }
 
 fn blurred(bytes: &[u8], blur: f32) -> Option<RgbaImage> {

@@ -2,7 +2,7 @@
 
 use crate::http::{Client, Error, Reply, parse};
 use phoenix_model::{
-    ChatAgent, ChatBackground, ChatPerson, ChatSearch, ChessLeaderboard, ChessReply, ChessTurns,
+    ChatAgent, ChatAutomation, ChatAutomations, ChatBackground, ChatCategory, ChatPerson, ChatSearch, ChessLeaderboard, ChessReply, ChessTurns,
     CustomEmoji, GifPage, Message, MessagesPage, Notify, PageChip, PageIcon, Profile, Reaction,
     Room, RoomList, Sent, Sticker, Thinking, Whisper,
 };
@@ -30,6 +30,16 @@ pub enum Messages {
 pub struct ChatQuery {
     pub words: String,
     pub room: Option<Arc<str>>,
+    /// Only conversations this person is in, not every channel they could be.
+    pub joined: bool,
+    /// `channels` or `people`, or both.
+    pub kind: Option<&'static str>,
+    pub from: Option<Arc<str>>,
+    /// The first day to look at, as `YYYY-MM-DD`.
+    pub after: Option<String>,
+    /// The closest matches first, not the newest.
+    pub best: bool,
+    pub limit: usize,
     pub offset: usize,
 }
 
@@ -59,6 +69,8 @@ wrapped!(Working, thinking: Vec<Thinking>);
 wrapped!(Stickers, stickers: Vec<Sticker>);
 wrapped!(Emoji, emoji: Vec<CustomEmoji>);
 wrapped!(OneProfile, profile: Profile);
+wrapped!(OneCategory, category: ChatCategory);
+wrapped!(OneAutomation, automation: ChatAutomation);
 wrapped!(Pages, pages: Vec<PageChip>);
 
 fn escaped(text: &str) -> String {
@@ -147,6 +159,64 @@ impl Client {
         self.unwrapped::<Agents, _>(self.get(&format!("/api/chat/rooms/{room}/agents")))
     }
 
+    /// Every agent this person may bring into a conversation.
+    pub fn chat_agents(&self) -> Reply<Vec<ChatAgent>> {
+        self.unwrapped::<Agents, _>(self.get("/api/chat/agents"))
+    }
+
+    /// Answers with the agents the room has now.
+    pub fn set_room_agent(&self, room: &str, agent: &str, here: bool) -> Reply<Vec<ChatAgent>> {
+        let path = format!("/api/chat/rooms/{room}/agents");
+        let reply = if here {
+            self.post(&path, &json!({ "agentId": agent }))
+        } else {
+            let path = format!("{path}?agentId={}", escaped(agent));
+            self.send(Method::DELETE, &path, &json!({}))
+        };
+        self.unwrapped::<Agents, _>(reply)
+    }
+
+    pub fn add_category(&self, name: &str) -> Reply<ChatCategory> {
+        self.unwrapped::<OneCategory, _>(
+            self.post("/api/chat/categories", &json!({ "name": name })),
+        )
+    }
+
+    pub fn rename_category(&self, id: &str, name: &str) -> Reply<Value> {
+        let path = format!("/api/chat/categories/{id}");
+        self.send(Method::PATCH, &path, &json!({ "name": name }))
+    }
+
+    pub fn delete_category(&self, id: &str) -> Reply<Value> {
+        self.send(Method::DELETE, &format!("/api/chat/categories/{id}"), &json!({}))
+    }
+
+    pub fn order_categories(&self, ids: &[Arc<str>]) -> Reply<Value> {
+        self.send(Method::PATCH, "/api/chat/categories", &json!({ "order": ids }))
+    }
+
+    pub fn room_automations(&self, room: &str) -> Reply<ChatAutomations> {
+        self.get(&format!("/api/chat/rooms/{room}/automations"))
+    }
+
+    pub fn add_automation(&self, room: &str, automation: &Value) -> Reply<ChatAutomation> {
+        self.unwrapped::<OneAutomation, _>(
+            self.post(&format!("/api/chat/rooms/{room}/automations"), automation),
+        )
+    }
+
+    pub fn change_automation(&self, id: &str, patch: &Value) -> Reply<ChatAutomation> {
+        self.unwrapped::<OneAutomation, _>(self.send(
+            Method::PATCH,
+            &format!("/api/chat/automations/{id}"),
+            patch,
+        ))
+    }
+
+    pub fn delete_automation(&self, id: &str) -> Reply<Value> {
+        self.send(Method::DELETE, &format!("/api/chat/automations/{id}"), &json!({}))
+    }
+
     pub fn set_room_notify(&self, room: &str, notify: Notify) -> Reply<Value> {
         self.room_prefs(room, &json!({ "notify": notify }))
     }
@@ -158,6 +228,17 @@ impl Client {
     /// The person's own backdrop. `None` leaves it plain.
     pub fn set_own_background(&self, room: &str, to: Option<&ChatBackground>) -> Reply<Value> {
         self.room_prefs(room, &json!({ "background": to }))
+    }
+
+    /// The backdrop everyone in the room sees, unless they picked their own.
+    pub fn set_shared_background(&self, room: &str, to: Option<&ChatBackground>) -> Reply<Value> {
+        let path = format!("/api/chat/rooms/{room}/background");
+        self.send(Method::PUT, &path, &json!({ "background": to }))
+    }
+
+    /// Your own choice to have nothing, over what everyone else sees.
+    pub fn set_no_background(&self, room: &str) -> Reply<Value> {
+        self.room_prefs(room, &json!({ "background": { "kind": "none" } }))
     }
 
     fn room_prefs(&self, room: &str, prefs: &Value) -> Reply<Value> {
@@ -238,13 +319,30 @@ impl Client {
     }
 
     pub fn search_chat(&self, query: &ChatQuery) -> Reply<ChatSearch> {
+        let limit = if query.limit == 0 { 30 } else { query.limit };
         let mut path = format!(
-            "/api/chat/search?limit=30&offset={}&q={}",
+            "/api/chat/search?limit={limit}&offset={}&q={}",
             query.offset,
             escaped(&query.words)
         );
+        let mut and = |name: &str, value: &str| path.push_str(&format!("&{name}={value}"));
         if let Some(room) = &query.room {
-            path.push_str(&format!("&room={room}"));
+            and("room", room);
+        }
+        if query.joined {
+            and("scope", "joined");
+        }
+        if let Some(kind) = query.kind {
+            and("kind", kind);
+        }
+        if let Some(from) = &query.from {
+            and("from", &escaped(from));
+        }
+        if let Some(after) = &query.after {
+            and("after", after);
+        }
+        if query.best {
+            and("sort", "best");
         }
         self.get(&path)
     }

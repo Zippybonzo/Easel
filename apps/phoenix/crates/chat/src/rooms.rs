@@ -58,6 +58,8 @@ pub struct Rooms {
     /// What the side panels last listed, so they open with something in them.
     pub(crate) members: HashMap<Arc<str>, Vec<ChatPerson>>,
     pub(crate) pins: HashMap<Arc<str>, Vec<phoenix_model::Message>>,
+    /// Every channel there is, as the browser last listed them.
+    pub(crate) browsed: Option<Vec<Room>>,
     /// What to look for when the search screen opens.
     pub(crate) searching: String,
     people: HashMap<Arc<str>, ChatPerson>,
@@ -137,6 +139,7 @@ impl Rooms {
             asked: false,
             members: HashMap::new(),
             pins: HashMap::new(),
+            browsed: None,
             searching: String::new(),
             people: HashMap::from([(me.id.clone(), me)]),
             agents: HashMap::from([
@@ -178,6 +181,12 @@ impl Rooms {
 
     pub fn categories(&self) -> &[ChatCategory] {
         &self.categories
+    }
+
+    pub(crate) fn set_categories(&mut self, to: Vec<ChatCategory>, cx: &mut Context<Self>) {
+        self.categories = to;
+        cx.emit(RoomsEvent::Changed);
+        cx.notify();
     }
 
     pub fn can_manage_categories(&self) -> bool {

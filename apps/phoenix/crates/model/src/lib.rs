@@ -11,7 +11,7 @@ mod sidebar;
 
 pub use account::{Me, User, Workspace};
 pub use chat::{
-    BOT_AGENT, CHAT_BODY_MAX, ChatAgent, ChatBackground, ChatCategory, ChatPerson, ChatSearch,
+    AiAvailable, BOT_AGENT, CHAT_BODY_MAX, ChatAgent, ChatAutomation, ChatAutomations, ChatBackground, ChatCategory, ChatPerson, ChatSearch,
     ChatSearchHit, ChatStatus, CustomEmoji, Directory, EASEL_AGENT, FoundRoom, Gif, GifPage,
     HubEvent, Message, MessageKind, MessagesPage, Notify, PageChip, Profile, Reaction, ReplyRef,
     Room, RoomEvent, RoomKind, RoomList, Sent, Sticker, Thinking, Whisper,
