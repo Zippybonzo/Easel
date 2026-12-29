@@ -1,6 +1,6 @@
 use crate::block::Props;
 use std::ops::Range;
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 
 /// A style that is simply on or off.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -38,11 +38,25 @@ pub struct Marks {
     pub color: Option<Arc<str>>,
     pub background: Option<Arc<str>>,
     pub link: Option<Arc<str>>,
-    /// Inside a comment thread.
-    pub comment: bool,
+    /// The comment threads it is part of.
+    pub comments: Vec<Arc<str>>,
 }
 
 impl Marks {
+    const fn plain() -> Self {
+        Self {
+            bold: false,
+            italic: false,
+            underline: false,
+            strike: false,
+            code: false,
+            color: None,
+            background: None,
+            link: None,
+            comments: Vec::new(),
+        }
+    }
+
     pub fn has(&self, mark: Mark) -> bool {
         match mark {
             Mark::Bold => self.bold,
@@ -71,10 +85,14 @@ pub struct Span {
 }
 
 /// Something in the line that isn't text: a mention or an inline equation. It is drawn as its
-/// `label`, which is part of [`RichText::text`], and the caret steps over it whole.
+/// [`Label`], which is part of [`RichText::text`], and the caret steps over it whole.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Atom {
     pub range: Range<usize>,
+    /// How much of the start of it only holds room for something drawn there.
+    pub room: usize,
+    /// The same at its end.
+    pub tail: usize,
     pub name: Arc<str>,
     pub props: Props,
 }
@@ -134,7 +152,7 @@ impl RichText {
         let mut marks = span.marks.clone();
         if offset == span.range.end || offset == span.range.start {
             marks.link = None;
-            marks.comment = false;
+            marks.comments.clear();
         }
         marks
     }
@@ -162,6 +180,66 @@ impl RichText {
         text > 0 && marked == text
     }
 
+    /// The line in stretches styled alike, mentions and equations on their own.
+    pub fn pieces(&self) -> impl Iterator<Item = (Range<usize>, &Marks, Option<&Atom>)> {
+        static PLAIN: Marks = Marks::plain();
+        let mut cuts: Vec<usize> = [0, self.len()].into();
+        cuts.extend(self.spans.iter().flat_map(|s| [s.range.start, s.range.end]));
+        cuts.extend(self.atoms.iter().flat_map(|a| [a.range.start, a.range.end]));
+        cuts.sort_unstable();
+        cuts.dedup();
+        let (mut span, mut atom) = (0, 0);
+        (1..cuts.len()).map(move |i| {
+            let range = cuts[i - 1]..cuts[i];
+            // Both lists are in order, so each is gone through once.
+            while self.spans.get(span).is_some_and(|s| s.range.end <= range.start) {
+                span += 1;
+            }
+            while self.atoms.get(atom).is_some_and(|a| a.range.end <= range.start) {
+                atom += 1;
+            }
+            let marks = self.spans.get(span).filter(|s| s.range.start <= range.start);
+            let atom = self.atoms.get(atom).filter(|a| a.range.start <= range.start);
+            (range, marks.map_or(&PLAIN, |s| &s.marks), atom)
+        })
+    }
+
+    /// The text of a range as someone would read it out or paste it elsewhere.
+    pub fn readable(&self, range: Range<usize>) -> String {
+        let mut out = String::new();
+        let mut at = range.start;
+        for atom in
+            self.atoms.iter().filter(|a| a.range.start >= range.start && a.range.end <= range.end)
+        {
+            out += &self.text[at..atom.range.start];
+            if atom.name.as_ref() == "inlineEquation" {
+                out += &format!("${}$", atom.props.str("latex"));
+            } else {
+                out += &self.text[atom.range.start + atom.room..atom.range.end - atom.tail];
+            }
+            at = atom.range.end;
+        }
+        out + &self.text[at..range.end]
+    }
+
+    /// Part of it on its own, styles and mentions included.
+    pub fn slice(&self, range: Range<usize>) -> Self {
+        let within = |r: &Range<usize>| {
+            let r = r.start.max(range.start)..r.end.min(range.end);
+            (r.start < r.end).then(|| r.start - range.start..r.end - range.start)
+        };
+        Self {
+            text: self.text[range.clone()].into(),
+            spans: (self.spans.iter())
+                .filter_map(|s| Some(Span { range: within(&s.range)?, marks: s.marks.clone() }))
+                .collect(),
+            atoms: (self.atoms.iter())
+                .filter_map(|a| Some(Atom { range: within(&a.range)?, ..a.clone() }))
+                .collect(),
+            segments: Vec::new(),
+        }
+    }
+
     /// Moves an offset that fell inside an atom (or a character) out to its nearer edge.
     pub fn snap(&self, offset: usize) -> usize {
         let mut offset = offset.min(self.text.len());
@@ -180,7 +258,7 @@ impl RichText {
 
 /// Builds a [`RichText`] from pieces in order, joining runs styled alike.
 #[derive(Default)]
-pub(crate) struct Builder {
+pub struct Builder {
     text: String,
     spans: Vec<Span>,
     atoms: Vec<Atom>,
@@ -188,7 +266,7 @@ pub(crate) struct Builder {
 }
 
 impl Builder {
-    pub fn len(&self) -> usize {
+    pub(crate) fn len(&self) -> usize {
         self.text.len()
     }
 
@@ -207,8 +285,21 @@ impl Builder {
 
     pub fn push_atom(&mut self, name: &str, props: Props) {
         let start = self.text.len();
-        self.text.push_str(&atom_label(name, &props));
-        self.atoms.push(Atom { range: start..self.text.len(), name: name.into(), props });
+        let label = label(name, &props);
+        self.text.extend(std::iter::repeat_n(FILL, label.room));
+        self.text.push_str(&label.text);
+        self.text.extend(std::iter::repeat_n(FILL, label.tail));
+        if self.text.len() == start {
+            self.text.push('…');
+        }
+        let [room, tail] = [label.room, label.tail].map(|room| room * FILL.len_utf8());
+        self.atoms.push(Atom {
+            range: start..self.text.len(),
+            room,
+            tail,
+            name: name.into(),
+            props,
+        });
     }
 
     pub fn segment(&mut self, start: usize, child: u32, kind: SegmentKind) {
@@ -225,9 +316,34 @@ impl Builder {
     }
 }
 
-/// What an atom reads as. Never empty, so there is always something for the caret to pass.
-fn atom_label(name: &str, props: &Props) -> String {
-    let label = match name {
+/// Stands in for whatever is drawn over a [`Label`]'s room. A letter, because lines never break
+/// inside a word.
+pub const FILL: char = 'l';
+
+/// What an atom reads as, between room for `room` [`FILL`]s and `tail` more.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Label {
+    pub room: usize,
+    pub text: String,
+    pub tail: usize,
+}
+
+type Labeller = fn(&str, &Props) -> Label;
+static LABELLER: OnceLock<Labeller> = OnceLock::new();
+
+/// Lets the app say how mentions and equations read: it knows today's date, what pages are called
+/// now and how wide an equation comes out. The first call wins.
+pub fn set_labeller(labeller: Labeller) {
+    let _ = LABELLER.set(labeller);
+}
+
+fn label(name: &str, props: &Props) -> Label {
+    LABELLER.get().map_or_else(|| plain_label(name, props), |labeller| labeller(name, props))
+}
+
+/// An atom's label going only by what the document says.
+pub fn plain_label(name: &str, props: &Props) -> Label {
+    let text = match name {
         "inlineEquation" => props.str("latex").to_string(),
         "mention" => {
             let label = props.str_or("label", "Untitled");
@@ -242,6 +358,5 @@ fn atom_label(name: &str, props: &Props) -> String {
         }
         _ => format!("[{name}]"),
     };
-    let label = label.replace('\n', " ");
-    if label.is_empty() { "…".into() } else { label }
+    Label { text: text.replace('\n', " "), ..Default::default() }
 }

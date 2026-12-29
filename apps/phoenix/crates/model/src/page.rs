@@ -122,3 +122,13 @@ pub struct TrailStep {
     #[serde(default)]
     pub kind: Arc<str>,
 }
+
+impl TrailStep {
+    pub fn name(&self) -> Arc<str> {
+        match (self.title.trim(), &self.first_line) {
+            ("", Some(line)) if !line.trim().is_empty() => line.clone(),
+            ("", _) => "Untitled".into(),
+            _ => self.title.clone(),
+        }
+    }
+}

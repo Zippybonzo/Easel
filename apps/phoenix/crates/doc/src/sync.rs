@@ -69,3 +69,10 @@ pub(crate) fn encode_sync(step: u32, payload: &[u8]) -> Vec<u8> {
     out.write_buf(payload);
     out
 }
+
+pub(crate) fn encode_awareness(update: &[u8]) -> Vec<u8> {
+    let mut out = Vec::with_capacity(update.len() + 8);
+    out.write_var(AWARENESS);
+    out.write_buf(update);
+    out
+}

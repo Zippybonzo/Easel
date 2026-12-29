@@ -2,6 +2,8 @@
 
 mod cover;
 mod header;
+mod host;
+mod names;
 mod screen;
 
 pub use screen::open;

@@ -3,79 +3,12 @@
 //! With `PHOENIX_DOC_OUT=<dir>` set, every edited document is also written there for the web app's
 //! own reader to check.
 
+mod common;
+
+use common::*;
 use phoenix_doc::*;
 use serde_json::json;
-use std::path::Path;
 use std::sync::Arc;
-
-const RICH: &[u8] = include_bytes!("fixtures/rich.bin");
-const RICH_TEXT: &str = include_str!("fixtures/rich.txt");
-
-fn rich() -> PageDoc {
-    PageDoc::from_state(RICH).unwrap()
-}
-
-/// The same outline as the fixture script's.
-fn outline(blocks: &[Arc<Block>]) -> String {
-    fn styles(marks: &Marks) -> String {
-        let mut names: Vec<String> = Mark::ALL
-            .iter()
-            .filter(|m| marks.has(**m))
-            .map(|m| m.name().to_string())
-            .chain(marks.color.iter().map(|c| format!("textColor={c}")))
-            .chain(marks.background.iter().map(|c| format!("backgroundColor={c}")))
-            .collect();
-        names.sort();
-        names.join(",")
-    }
-    fn walk(blocks: &[Arc<Block>], depth: usize, out: &mut String) {
-        for block in blocks {
-            let mut line = format!("{}{}#{} ", "  ".repeat(depth), block.kind.name(), block.id);
-            if block.kind.has_text() {
-                let mut at = 0;
-                for span in &block.text.spans {
-                    line += &block.text.text[at..span.range.start];
-                    at = span.range.end;
-                    let text = &block.text.text[span.range.clone()];
-                    let names = styles(&span.marks);
-                    line += &match &span.marks.link {
-                        Some(href) => format!("[{names}@{href}|{text}]"),
-                        None if names.is_empty() => text.to_string(),
-                        None => format!("[{names}|{text}]"),
-                    };
-                }
-                line += &block.text.text[at..];
-            }
-            *out += line.replace('\n', "⏎").trim_end();
-            out.push('\n');
-            walk(&block.children, depth + 1, out);
-        }
-    }
-    let mut out = String::new();
-    walk(blocks, 0, &mut out);
-    out
-}
-
-/// Checks that what is shown is what is stored, and leaves the document for the web app to read.
-fn done(name: &str, page: &PageDoc) -> String {
-    let shown = outline(page.blocks());
-    let stored = PageDoc::from_state(&page.state()).unwrap();
-    assert_eq!(shown, outline(stored.blocks()), "{name}: shown and stored differ");
-    if let Ok(dir) = std::env::var("PHOENIX_DOC_OUT") {
-        let dir = Path::new(&dir);
-        std::fs::write(dir.join(format!("{name}.bin")), page.state()).unwrap();
-        std::fs::write(dir.join(format!("{name}.txt")), &shown).unwrap();
-    }
-    shown
-}
-
-fn at(page: &PageDoc, id: &str, needle: &str) -> usize {
-    page.block(id).unwrap().text.text.find(needle).unwrap()
-}
-
-fn text(page: &PageDoc, id: &str) -> String {
-    page.block(id).unwrap().text.text.to_string()
-}
 
 #[test]
 fn reads_what_the_web_app_writes() {
