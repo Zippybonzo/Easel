@@ -42,7 +42,8 @@ pub use overlay::{
 };
 pub use page_icon::{PageIconView, page_icon};
 pub use parts::{
-    Avatar, Button, ButtonKind, Hint, IconButton, Skeleton, Spinner, field, scrollbar, tooltip,
+    Avatar, Button, ButtonKind, Hint, IconButton, Skeleton, Spinner, TOP_BAR, field, scrollbar,
+    tooltip, top_bar,
 };
 pub use phoenix_model::PageIcon;
 pub use pick_list::{PickList, PickRow};
