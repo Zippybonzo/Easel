@@ -9,7 +9,7 @@ checkListItem#block-8 Done
 callout#block-9 [textColor=red|Careful]
 codeBlock#block-10 let a = 1;⏎let b = 2;
 divider#block-11
-table#block-12
+table#block-12 1,0 120,- 1x1:A|1x1:B/1x1:1|1x1:[code|two]⏎[code|lines]
 columnList#cols
   column#col-a
     paragraph#block-13 Left

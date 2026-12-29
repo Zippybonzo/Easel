@@ -52,16 +52,46 @@ pub(crate) struct Place {
     pub row: usize,
 }
 
+/// A visible block of any kind, for picking and dragging whole blocks.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct Flat {
+    pub id: BlockId,
+    pub row: usize,
+    /// What it's nested in, by its place in the same list. What's in a column has none.
+    pub parent: Option<usize>,
+}
+
 #[derive(Default)]
 pub(crate) struct Rows {
     pub list: Vec<Row>,
-    /// Every visible block with text, in reading order.
+    /// Every visible block with text, in reading order. A table's cells are among them.
     pub texts: Vec<BlockId>,
     pub places: HashMap<BlockId, Place>,
+    /// Every visible block but the columns themselves, in reading order.
+    pub flat: Vec<Flat>,
+    pub at: HashMap<BlockId, usize>,
 }
 
-pub(crate) fn is_toggle(kind: &Kind) -> bool {
-    matches!(kind, Kind::ToggleListItem | Kind::ToggleHeading)
+/// What of the page is showing: which toggles are open, and which tab of each set is in front.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub(crate) struct Shown {
+    /// Toggles that aren't how they start out: closed, or as the page says.
+    pub flipped: HashSet<BlockId>,
+    pub tabs: HashMap<BlockId, BlockId>,
+}
+
+impl Shown {
+    /// Whether what's nested in a block can be seen.
+    pub fn inside(&self, block: &Block) -> bool {
+        let starts = block.kind == Kind::ToggleHeading && !block.props.bool("collapsed");
+        !block.is_toggle() || starts != self.flipped.contains(&block.id)
+    }
+
+    pub fn tab<'a>(&self, tabs: &'a Block) -> Option<&'a Arc<Block>> {
+        let front = self.tabs.get(&tabs.id);
+        let front = front.and_then(|id| tabs.children.iter().find(|tab| tab.id == *id));
+        front.or(tabs.children.first())
+    }
 }
 
 pub(crate) fn bullets_within(kind: &Kind, bullets: usize) -> usize {
@@ -71,16 +101,16 @@ pub(crate) fn bullets_within(kind: &Kind, bullets: usize) -> usize {
 /// Blocks drawn around their children, which so share a row with them.
 pub(crate) fn is_box(block: &Block) -> bool {
     match block.kind {
-        Kind::ColumnList => true,
+        Kind::ColumnList | Kind::Tabs | Kind::SyncedBlock => true,
         Kind::Callout => !block.children.is_empty(),
         _ => false,
     }
 }
 
 impl Rows {
-    pub fn new(blocks: &[Arc<Block>], open: &HashSet<BlockId>) -> Self {
+    pub fn new(blocks: &[Arc<Block>], shown: &Shown) -> Self {
         let mut rows = Self::default();
-        rows.flatten(blocks, 0, 0, open);
+        rows.flatten(blocks, 0, 0, None, shown);
         rows
     }
 
@@ -89,38 +119,106 @@ impl Rows {
         blocks: &[Arc<Block>],
         depth: usize,
         bullets: usize,
-        open: &HashSet<BlockId>,
+        parent: Option<usize>,
+        shown: &Shown,
     ) {
         for (block, number) in numbered(blocks) {
             let row = self.list.len();
             self.list.push(Row { block: block.clone(), depth, bullets, number });
-            self.place(block, row);
+            let own = self.place(block, row, parent);
             if is_box(block) {
-                self.place_all(&block.children, row, open);
+                let inside = match block.kind {
+                    Kind::Tabs => shown.tab(block).map_or(&[][..], |tab| &tab.children),
+                    _ => &block.children,
+                };
+                self.place_all(inside, row, Some(own), shown);
                 continue;
             }
-            if !is_toggle(&block.kind) || open.contains(&block.id) {
+            if shown.inside(block) {
                 let bullets = bullets_within(&block.kind, bullets);
-                self.flatten(&block.children, depth + 1, bullets, open);
+                self.flatten(&block.children, depth + 1, bullets, Some(own), shown);
             }
         }
     }
 
     /// A box is one row, but the caret still goes through the texts in it.
-    fn place_all(&mut self, blocks: &[Arc<Block>], row: usize, open: &HashSet<BlockId>) {
+    fn place_all(
+        &mut self,
+        blocks: &[Arc<Block>],
+        row: usize,
+        parent: Option<usize>,
+        shown: &Shown,
+    ) {
         for block in blocks {
-            self.place(block, row);
-            if !is_toggle(&block.kind) || open.contains(&block.id) {
-                self.place_all(&block.children, row, open);
+            if matches!(block.kind, Kind::Column | Kind::Tab) {
+                self.place_all(&block.children, row, parent, shown);
+                continue;
+            }
+            let own = self.place(block, row, parent);
+            if block.kind == Kind::Tabs {
+                let tab = shown.tab(block).map(|tab| &tab.children[..]);
+                self.place_all(tab.unwrap_or(&[]), row, Some(own), shown);
+            } else if is_box(block) || shown.inside(block) {
+                self.place_all(&block.children, row, Some(own), shown);
             }
         }
     }
 
-    fn place(&mut self, block: &Block, row: usize) {
+    /// Where it is among all the blocks.
+    fn place(&mut self, block: &Block, row: usize, parent: Option<usize>) -> usize {
+        let at = self.flat.len();
+        self.flat.push(Flat { id: block.id.clone(), row, parent });
+        self.at.insert(block.id.clone(), at);
         if block.kind.has_text() {
-            self.places.insert(block.id.clone(), Place { order: self.texts.len(), row });
-            self.texts.push(block.id.clone());
+            self.place_text(&block.id, row);
         }
+        for cell in block.table.iter().flat_map(|table| table.cells()) {
+            self.place_text(&cell.id, row);
+        }
+        at
+    }
+
+    fn place_text(&mut self, id: &BlockId, row: usize) {
+        self.places.insert(id.clone(), Place { order: self.texts.len(), row });
+        self.texts.push(id.clone());
+    }
+
+    /// The row a block, or a table's cell, is in.
+    pub fn row_of(&self, id: &str) -> Option<usize> {
+        let text = self.places.get(id).map(|place| place.row);
+        text.or_else(|| self.at.get(id).map(|at| self.flat[*at].row))
+    }
+
+    /// Whether `id` is `outer` or nested anywhere in it.
+    pub fn is_within(&self, id: &str, outer: &str) -> bool {
+        let mut at = self.at.get(id).copied();
+        while let Some(i) = at {
+            if self.flat[i].id.as_ref() == outer {
+                return true;
+            }
+            at = self.flat[i].parent;
+        }
+        false
+    }
+
+    /// The blocks from one to another either way round, leaving out what's nested in another of
+    /// them, which goes wherever that does.
+    pub fn between(&self, a: &str, b: &str) -> Vec<BlockId> {
+        let (Some(a), Some(b)) = (self.at.get(a), self.at.get(b)) else {
+            return Vec::new();
+        };
+        let (from, to) = (*a.min(b), *a.max(b));
+        self.outermost(from..=to)
+    }
+
+    pub fn outermost(&self, of: impl Iterator<Item = usize>) -> Vec<BlockId> {
+        let of: Vec<usize> = of.collect();
+        let chosen: HashSet<usize> = of.iter().copied().collect();
+        let nested = |i: usize| {
+            std::iter::successors(self.flat[i].parent, |at| self.flat[*at].parent)
+                .any(|parent| chosen.contains(&parent))
+        };
+        of.iter().filter(|i| !nested(**i)).map(|i| self.flat[*i].id.clone()).collect()
     }
 
     /// The rows that differ: `(range in self, count in newer)`. None when nothing does.
@@ -177,9 +275,13 @@ mod tests {
         ]))
     }
 
+    fn open(ids: &[&str]) -> Shown {
+        Shown { flipped: ids.iter().map(|id| (*id).into()).collect(), ..Default::default() }
+    }
+
     #[test]
     fn flattens_and_numbers() {
-        let rows = Rows::new(&page(), &HashSet::new());
+        let rows = Rows::new(&page(), &open(&[]));
         let shown: Vec<_> =
             rows.list.iter().map(|r| (r.block.id.as_ref(), r.depth, r.number)).collect();
         assert_eq!(
@@ -194,9 +296,30 @@ mod tests {
             ]
         );
         assert_eq!(rows.texts.len(), 5);
-        let open = Rows::new(&page(), &HashSet::from(["t".into()]));
-        assert_eq!(rows.changed(&open), Some((4..4, 1)));
-        assert_eq!(open.changed(&rows), Some((4..5, 0)));
-        assert_eq!(rows.changed(&Rows::new(&page(), &HashSet::new())), None);
+        let opened = Rows::new(&page(), &open(&["t"]));
+        assert_eq!(rows.changed(&opened), Some((4..4, 1)));
+        assert_eq!(opened.changed(&rows), Some((4..5, 0)));
+        assert_eq!(rows.changed(&Rows::new(&page(), &open(&[]))), None);
+    }
+
+    #[test]
+    fn picks_only_the_outermost() {
+        let rows = Rows::new(&page(), &open(&["t"]));
+        let picked = |a, b| rows.between(a, b).iter().map(|id| id.to_string()).collect::<Vec<_>>();
+        assert_eq!(picked("a", "b"), ["a", "b"]);
+        assert_eq!(picked("t1", "a1"), ["a1", "b", "t"]);
+        assert_eq!(picked("d", "c"), ["c", "d"]);
+        assert!(rows.is_within("t1", "t") && !rows.is_within("t", "t1"));
+    }
+
+    #[test]
+    fn a_tables_cells_are_texts_but_not_blocks() {
+        let blocks = blocks_from_json(&json!([{
+            "id": "t", "type": "table", "props": {}, "children": [],
+            "content": { "type": "tableContent", "rows": [{ "cells": ["a", "b"] }] },
+        }]));
+        let rows = Rows::new(&blocks, &Shown::default());
+        assert_eq!((rows.texts.len(), rows.flat.len(), rows.list.len()), (2, 1, 1));
+        assert_eq!(rows.row_of(&rows.texts[1]), Some(0));
     }
 }

@@ -87,7 +87,16 @@ const inline = (content: any): string =>
         })
         .join("")
         .replaceAll("\n", "⏎")
-    : "";
+    : content?.type === "tableContent"
+      ? rows(content)
+      : "";
+const rows = (table: any): string => {
+  const widths = table.columnWidths.map((width: number | null) => width ?? "-").join(",");
+  const cell = (c: any) =>
+    `${c.props?.colspan ?? 1}x${c.props?.rowspan ?? 1}:${inline(c.content ?? c)}`;
+  const lines = table.rows.map((row: any) => row.cells.map(cell).join("|")).join("/");
+  return `${table.headerRows ?? 0},${table.headerCols ?? 0} ${widths} ${lines}`;
+};
 const styles = (node: any) =>
   Object.entries(node.styles ?? {})
     .filter(([, value]) => value)
@@ -106,7 +115,16 @@ const [mode, dir] = process.argv.slice(2);
 if (mode === "write") {
   const doc = blocksToYDoc(rich);
   writeFileSync(join(fixtures, "rich.bin"), Y.encodeStateAsUpdate(doc));
-  writeFileSync(join(fixtures, "rich.txt"), outline(yDocToBlocks(doc) as AnyBlock[]));
+  // Phoenix sees the runs either side of a line break as two.
+  const text = outline(yDocToBlocks(doc) as AnyBlock[]).replace(
+    /\[([^|\]]*)\|([^\]]*⏎[^\]]*)\]/g,
+    (_, style: string, run: string) =>
+      run
+        .split("⏎")
+        .map((line) => `[${style}|${line}]`)
+        .join("⏎"),
+  );
+  writeFileSync(join(fixtures, "rich.txt"), text);
   writeFileSync(join(fixtures, "rich.json"), `${JSON.stringify(yDocToBlocks(doc), null, 1)}\n`);
 } else if (mode === "read" && dir) {
   let bad = 0;
@@ -116,8 +134,8 @@ if (mode === "write") {
     const got = outline(yDocToBlocks(doc) as AnyBlock[]);
     // The web app reports one run where Phoenix sees two with a line break between.
     const want = readFileSync(join(dir, name.replace(/bin$/, "txt")), "utf8").replace(
-      /\[([^|\]]*)\|([^\]]*)\]⏎\[\1\|/g,
-      "[$1|$2⏎",
+      /\[([^|\]]*)\|([^\]]*)\](⏎+)\[\1\|/g,
+      "[$1|$2$3",
     );
     if (got !== want) {
       bad++;
