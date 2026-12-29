@@ -258,9 +258,21 @@ impl Paragraph {
         }
     }
 
-    /// `after` follows the words, small and grey, and isn't part of them.
-    pub fn new(parts: &[Part], style: TextStyle, pen: &Pen, after: Option<&str>) -> Self {
+    /// `before` is a name that leads the words. `after` follows them, small and grey, and isn't
+    /// part of them.
+    pub fn new(
+        parts: &[Part],
+        style: TextStyle,
+        pen: &Pen,
+        before: Option<&str>,
+        after: Option<&str>,
+    ) -> Self {
         let mut builder = Builder { pen, out: Self::empty(style, pen.theme) };
+        if let Some(before) = before {
+            let weight = std::mem::replace(&mut builder.out.style.weight, FontWeight::MEDIUM);
+            builder.text(before, Marks::default(), pen.theme.text_primary, false, px(0.));
+            builder.out.style.weight = weight;
+        }
         builder.parts(parts, None);
         if let Some(after) = after {
             builder.after(after);

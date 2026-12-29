@@ -60,7 +60,7 @@ impl Words {
         for (i, block) in body.blocks.iter().enumerate() {
             let after = after.filter(|_| i + 1 == body.blocks.len());
             let write = |parts: &[Part], style: TextStyle| {
-                Rc::new(Paragraph::new(parts, style, pen, after))
+                Rc::new(Paragraph::new(parts, style, pen, None, after))
             };
             blocks.push(match block {
                 Block::Text(parts) if body.jumbo => {
@@ -107,6 +107,23 @@ impl Words {
             images: body.images.clone(),
             gifs: body.gifs.clone(),
             chess: body.chess.clone(),
+        }
+    }
+
+    /// Something that happened: who did it, what, and when, in one line.
+    pub fn system(body: &Body, who: Option<&str>, when: &str, pen: &Pen) -> Self {
+        let style = TextStyle::new(13., 20., pen.theme.text_secondary);
+        let parts = match body.blocks.first() {
+            Some(Block::Text(parts)) => parts.as_slice(),
+            _ => &[],
+        };
+        let line = Rc::new(Paragraph::new(parts, style, pen, who, Some(when)));
+        Self {
+            blocks: vec![Shown::Text(line)],
+            sticker: None,
+            images: Vec::new(),
+            gifs: Vec::new(),
+            chess: None,
         }
     }
 
