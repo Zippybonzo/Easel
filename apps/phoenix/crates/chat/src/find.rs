@@ -14,8 +14,8 @@ use phoenix_client::ChatQuery;
 use phoenix_core::{Screen, now, store};
 use phoenix_model::{ChatSearchHit, Room, RoomKind};
 use phoenix_ui::{
-    ActiveTheme, Button, Choice, IconButton, MarksSpot, Menu, PickList, PickRow, Place, Select,
-    Segments, Spinner, Spot, icon, open_popover, scrollbar,
+    ActiveTheme, Button, Choice, IconButton, MarksSpot, Menu, PickList, PickRow, Place, Segments,
+    Select, Spinner, Spot, icon, open_popover, scrollbar,
 };
 use std::sync::Arc;
 use std::time::Duration;
@@ -401,42 +401,36 @@ impl Find {
             .items_center()
             .gap(px(8.))
             .child(div().w(px(260.)).child(scope))
-            .child(
-                div()
-                    .flex()
-                    .flex_wrap()
-                    .items_center()
-                    .gap(px(4.))
-                    .children(chips)
-                    .when(narrowed, |row| {
-                        row.child(
-                            div()
-                                .id("clear-filters")
-                                .role(Role::Button)
-                                .aria_label("Clear filters")
-                                .h(px(28.))
-                                .px(px(8.))
-                                .flex()
-                                .items_center()
-                                .rounded(px(6.))
-                                .cursor_pointer()
-                                .text_size(px(13.))
-                                .text_color(theme.text_secondary)
-                                .hover(move |s| s.bg(wash))
-                                .child("Clear filters")
-                                .on_click(cx.listener(|this, _, _, cx| {
-                                    this.set(
-                                        |filters| {
-                                            let (joined, best) = (filters.joined, filters.best);
-                                            *filters =
-                                                Filters { joined, best, ..Default::default() };
-                                        },
-                                        cx,
-                                    );
-                                })),
-                        )
-                    }),
-            )
+            .child(div().flex().flex_wrap().items_center().gap(px(4.)).children(chips).when(
+                narrowed,
+                |row| {
+                    row.child(
+                        div()
+                            .id("clear-filters")
+                            .role(Role::Button)
+                            .aria_label("Clear filters")
+                            .h(px(28.))
+                            .px(px(8.))
+                            .flex()
+                            .items_center()
+                            .rounded(px(6.))
+                            .cursor_pointer()
+                            .text_size(px(13.))
+                            .text_color(theme.text_secondary)
+                            .hover(move |s| s.bg(wash))
+                            .child("Clear filters")
+                            .on_click(cx.listener(|this, _, _, cx| {
+                                this.set(
+                                    |filters| {
+                                        let (joined, best) = (filters.joined, filters.best);
+                                        *filters = Filters { joined, best, ..Default::default() };
+                                    },
+                                    cx,
+                                );
+                            })),
+                    )
+                },
+            ))
             .into_any_element()
     }
 
@@ -475,16 +469,14 @@ impl Find {
             };
             return nothing("Search", title, detail, cx)
                 .when(joined && !self.failed, |empty| {
-                    empty.child(
-                        div().mt(px(8.)).child(
-                            Button::new("everywhere", "Search all channels").small().on_click(
-                                cx.listener(|this, _, window, cx| {
-                                    this.set(|filters| filters.joined = false, cx);
-                                    this.hint(window, cx);
-                                }),
-                            ),
+                    empty.child(div().mt(px(8.)).child(
+                        Button::new("everywhere", "Search all channels").small().on_click(
+                            cx.listener(|this, _, window, cx| {
+                                this.set(|filters| filters.joined = false, cx);
+                                this.hint(window, cx);
+                            }),
                         ),
-                    )
+                    ))
                 })
                 .into_any_element();
         }
@@ -527,20 +519,19 @@ impl Find {
                     .items_center()
                     .justify_between()
                     .child(
-                        div()
-                            .text_size(px(12.))
-                            .text_color(cx.theme().text_tertiary)
-                            .child(count),
+                        div().text_size(px(12.)).text_color(cx.theme().text_tertiary).child(count),
                     )
                     .child(sort),
             )
             .child(div().flex().flex_col().gap(px(4.)).children(cards))
             .when(self.more, |list| {
-                list.child(div().mt(px(12.)).flex().justify_center().child(
-                    Button::new("more", "Show more").busy(self.adding).on_click(
-                        cx.listener(|this, _, _, cx| this.add(cx)),
+                list.child(
+                    div().mt(px(12.)).flex().justify_center().child(
+                        Button::new("more", "Show more")
+                            .busy(self.adding)
+                            .on_click(cx.listener(|this, _, _, cx| this.add(cx))),
                     ),
-                ))
+                )
             })
             .into_any_element()
     }
@@ -574,9 +565,7 @@ impl Render for Find {
             }))
             .child(icon("Search").size(px(17.)).color(theme.text_tertiary))
             .child(div().flex_1().min_w_0().child(Input::new(&self.input)))
-            .when(self.busy, |row| {
-                row.child(Spinner::new(px(14.)).color(theme.text_tertiary))
-            })
+            .when(self.busy, |row| row.child(Spinner::new(px(14.)).color(theme.text_tertiary)))
             .when(typed, |row| {
                 row.child(
                     IconButton::new("clear", "X", "Clear search")

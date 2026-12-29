@@ -188,7 +188,8 @@ impl Browse {
             true => (self.lit + 1).min(count.saturating_sub(1)),
             false => self.lit.saturating_sub(1),
         };
-        let at = lines.iter().position(|line| matches!(line, Line::Channel(i, _) if *i == self.lit));
+        let at =
+            lines.iter().position(|line| matches!(line, Line::Channel(i, _) if *i == self.lit));
         if let Some(at) = at {
             self.scroll.scroll_to_item(if self.lit == 0 { 0 } else { at });
         }
@@ -403,9 +404,12 @@ impl Browse {
                 .text_color(theme.text_secondary)
                 .child(icon("Hash").size(px(22.)).color(theme.text_tertiary))
                 .child(words)
-                .child(Button::new("make", "Create a channel").small().icon("Plus").on_click(
-                    cx.listener(|this, _, window, cx| this.create(window, cx)),
-                ));
+                .child(
+                    Button::new("make", "Create a channel")
+                        .small()
+                        .icon("Plus")
+                        .on_click(cx.listener(|this, _, window, cx| this.create(window, cx))),
+                );
             return vec![empty.into_any_element()];
         }
         let line = |line| match line {
@@ -444,41 +448,42 @@ impl Render for Browse {
                 Which::Other => all.filter(|room| !room.joined).count(),
             })
         };
-        let chip = |which: Which, label: &'static str| {
-            let (on, wash) = (self.which == which, theme.bg_hover);
-            div()
-                .id(label)
-                .role(Role::RadioButton)
-                .aria_label(label)
-                .aria_toggled(if on { Toggled::True } else { Toggled::False })
-                .h(px(26.))
-                .px(px(10.))
-                .flex()
-                .items_center()
-                .gap(px(6.))
-                .rounded_full()
-                .border_1()
-                .cursor_pointer()
-                .text_size(px(13.))
-                .map(|chip| match on {
-                    true => chip
-                        .bg(theme.accent_bg)
-                        .border_color(theme.accent_bg.opacity(0.))
-                        .text_color(theme.accent_text),
-                    false => chip
-                        .border_color(theme.border)
-                        .text_color(theme.text_secondary)
-                        .hover(move |s| s.bg(wash)),
-                })
-                .child(label)
-                .children(count(which).map(|count| {
-                    div().text_size(px(12.)).opacity(0.7).child(count.to_string())
-                }))
-                .on_click(cx.listener(move |this, _, _, cx| {
-                    this.which = which;
-                    this.top(cx);
-                }))
-        };
+        let chip =
+            |which: Which, label: &'static str| {
+                let (on, wash) = (self.which == which, theme.bg_hover);
+                div()
+                    .id(label)
+                    .role(Role::RadioButton)
+                    .aria_label(label)
+                    .aria_toggled(if on { Toggled::True } else { Toggled::False })
+                    .h(px(26.))
+                    .px(px(10.))
+                    .flex()
+                    .items_center()
+                    .gap(px(6.))
+                    .rounded_full()
+                    .border_1()
+                    .cursor_pointer()
+                    .text_size(px(13.))
+                    .map(|chip| match on {
+                        true => chip
+                            .bg(theme.accent_bg)
+                            .border_color(theme.accent_bg.opacity(0.))
+                            .text_color(theme.accent_text),
+                        false => chip
+                            .border_color(theme.border)
+                            .text_color(theme.text_secondary)
+                            .hover(move |s| s.bg(wash)),
+                    })
+                    .child(label)
+                    .children(count(which).map(|count| {
+                        div().text_size(px(12.)).opacity(0.7).child(count.to_string())
+                    }))
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        this.which = which;
+                        this.top(cx);
+                    }))
+            };
         let chips = [
             chip(Which::All, "All"),
             chip(Which::Joined, "Joined"),
@@ -610,11 +615,7 @@ impl Render for Browse {
                                                 .small()
                                                 .icon("Tag")
                                                 .on_click(|_, window, cx| {
-                                                    open_dialog(
-                                                        ChatDialog::Categories,
-                                                        window,
-                                                        cx,
-                                                    );
+                                                    open_dialog(ChatDialog::Categories, window, cx);
                                                 }),
                                         )
                                     })

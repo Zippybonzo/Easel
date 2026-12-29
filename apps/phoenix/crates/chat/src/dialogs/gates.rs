@@ -5,8 +5,8 @@ use super::{ChatDialog, label, named, open_dialog, small};
 use crate::rooms::rooms;
 use gpui_kit::{
     AnyElement, App, FontWeight, InteractiveElement, IntoElement, ParentElement, Role,
-    SharedString, StatefulInteractiveElement, Styled, Toggled, Window, div,
-    prelude::FluentBuilder, px,
+    SharedString, StatefulInteractiveElement, Styled, Toggled, Window, div, prelude::FluentBuilder,
+    px,
 };
 use phoenix_core::store;
 use phoenix_model::Room;
@@ -71,9 +71,7 @@ impl Gates {
                 .cursor_pointer()
                 .map(|card| match on {
                     true => card.border_color(theme.accent).bg(theme.accent_bg),
-                    false => {
-                        card.border_color(theme.border_strong).hover(move |s| s.bg(wash))
-                    }
+                    false => card.border_color(theme.border_strong).hover(move |s| s.bg(wash)),
                 })
                 .child(
                     div()
@@ -111,12 +109,7 @@ impl Gates {
                     "Public",
                     "Anyone who passes the rules below can find and join it.",
                 ))
-                .child(card(
-                    true,
-                    "Lock",
-                    "Private",
-                    "Only people who are added can see it.",
-                ))
+                .child(card(true, "Lock", "Private", "Only people who are added can see it."))
                 .into_any_element(),
         );
         out.push(self.rules(&change, cx));
@@ -150,21 +143,18 @@ impl Gates {
             self.teamspace.is_some(),
             Rc::new(move |gates, on| gates.teamspace = first.clone().filter(|_| on)),
         );
-        let mut card = div()
-            .px(px(12.))
-            .py(px(4.))
-            .rounded(px(8.))
-            .border_1()
-            .border_color(border)
-            .child(setting(
-                "Teamspace members only",
-                says(
-                    "People need access to a teamspace to see this channel. Lose it, lose the \
+        let mut card =
+            div().px(px(12.)).py(px(4.)).rounded(px(8.)).border_1().border_color(border).child(
+                setting(
+                    "Teamspace members only",
+                    says(
+                        "People need access to a teamspace to see this channel. Lose it, lose the \
                      channel.",
+                    ),
+                    inside.disabled(none),
+                    cx,
                 ),
-                inside.disabled(none),
-                cx,
-            ));
+            );
         if let Some(space) = &self.teamspace {
             let (now, inner) = (self.clone(), change.clone());
             let which = Select::new("teamspace", "Teamspace", space.to_string(), spaces)
@@ -233,30 +223,29 @@ impl Gates {
         }
         let theme = cx.theme();
         let (wash, ink) = (theme.bg_hover, theme.text_secondary);
-        let head = div()
-            .flex()
-            .items_center()
-            .justify_between()
-            .child(label("Category", false, cx))
-            .when(manages, |row| {
-                row.child(
-                    div()
-                        .id("manage")
-                        .role(Role::Button)
-                        .aria_label("Manage categories")
-                        .px(px(6.))
-                        .py(px(2.))
-                        .rounded(px(5.))
-                        .cursor_pointer()
-                        .text_size(px(12.))
-                        .text_color(ink)
-                        .hover(move |s| s.bg(wash))
-                        .child("Manage categories")
-                        .on_click(|_, window, cx| {
-                            open_dialog(ChatDialog::Categories, window, cx);
-                        }),
-                )
-            });
+        let head =
+            div().flex().items_center().justify_between().child(label("Category", false, cx)).when(
+                manages,
+                |row| {
+                    row.child(
+                        div()
+                            .id("manage")
+                            .role(Role::Button)
+                            .aria_label("Manage categories")
+                            .px(px(6.))
+                            .py(px(2.))
+                            .rounded(px(5.))
+                            .cursor_pointer()
+                            .text_size(px(12.))
+                            .text_color(ink)
+                            .hover(move |s| s.bg(wash))
+                            .child("Manage categories")
+                            .on_click(|_, window, cx| {
+                                open_dialog(ChatDialog::Categories, window, cx);
+                            }),
+                    )
+                },
+            );
         if categories.is_empty() {
             let hint = "No categories yet. Make some to group channels for everyone.";
             return Some(named(head, small(hint, cx)).into_any_element());
@@ -312,6 +301,9 @@ mod tests {
         // A level means nothing without its teamspace.
         assert_eq!(body["teamspaceLevel"], Value::Null);
         Gates { private: true, teamspace: Some("t".into()), ..Default::default() }.write(&mut body);
-        assert_eq!((&body["visibility"], &body["teamspaceLevel"]), (&json!("private"), &json!("view")));
+        assert_eq!(
+            (&body["visibility"], &body["teamspaceLevel"]),
+            (&json!("private"), &json!("view"))
+        );
     }
 }

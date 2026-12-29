@@ -148,9 +148,8 @@ fn text(input: &Entity<InputState>, cx: &App) -> String {
 /// A field's name, with "(optional)" after it when it can stay empty.
 fn label(text: &'static str, optional: bool, cx: &App) -> gpui_kit::Div {
     let faint = cx.theme().text_tertiary;
-    let more = optional.then(|| {
-        div().font_weight(FontWeight::NORMAL).text_color(faint).child("(optional)")
-    });
+    let more = optional
+        .then(|| div().font_weight(FontWeight::NORMAL).text_color(faint).child("(optional)"));
     div()
         .flex()
         .gap(px(4.))

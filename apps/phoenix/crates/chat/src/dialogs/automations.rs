@@ -345,9 +345,7 @@ impl Automations {
                     .items_center()
                     .gap(px(4.))
                     .children(rule.keywords.iter().take(8).map(|word| keyword(word, cx)))
-                    .when(more > 0, |row| {
-                        row.child(small(format!("+{more} more"), cx))
-                    }),
+                    .when(more > 0, |row| row.child(small(format!("+{more} more"), cx))),
             )
             .child(
                 div()
@@ -366,14 +364,11 @@ impl Automations {
                 .flex_none()
                 .items_center()
                 .gap(px(4.))
-                .child(
-                    Switch::new("on", format!("{} is on", rule.name), rule.enabled).on_change(
-                        move |on, _, cx| {
-                            let _ =
-                                this.update(cx, |this, cx| this.switch(was.clone(), on, cx));
-                        },
-                    ),
-                )
+                .child(Switch::new("on", format!("{} is on", rule.name), rule.enabled).on_change(
+                    move |on, _, cx| {
+                        let _ = this.update(cx, |this, cx| this.switch(was.clone(), on, cx));
+                    },
+                ))
                 .child(
                     IconButton::new("edit", "Pencil", format!("Edit {}", rule.name))
                         .size(px(28.), px(14.))
@@ -441,9 +436,7 @@ impl Automations {
                             .text_size(px(13.))
                             .text_color(theme.accent_text)
                             .child(icon("Zap").size(px(16.)))
-                            .child(
-                                "Chat automations come with a plan that includes Automations.",
-                            ),
+                            .child("Chat automations come with a plan that includes Automations."),
                     );
                 }
                 if list.automations.is_empty() {
@@ -584,7 +577,8 @@ impl Editor {
             }))
             .children(words.collect::<Vec<_>>())
             .child(div().flex_1().min_w(px(90.)).child(Input::new(&self.word)));
-        let how = MATCHES.iter().find(|(id, ..)| *id == rule.matches.as_ref()).unwrap_or(&MATCHES[0]);
+        let how =
+            MATCHES.iter().find(|(id, ..)| *id == rule.matches.as_ref()).unwrap_or(&MATCHES[0]);
         let how_picked = Select::new(
             "match",
             "How keywords match",
@@ -655,7 +649,8 @@ impl Editor {
             editor.rule.cooldown_seconds = wait.parse().unwrap_or(60);
         }));
         let every = if private { "Once per person every" } else { "At most once every" };
-        let mut rest = div().flex().flex_wrap().gap(px(16.)).child(named(label(every, false, cx), wait));
+        let mut rest =
+            div().flex().flex_wrap().gap(px(16.)).child(named(label(every, false, cx), wait));
         if list.can_manage_all && fresh {
             let places = [
                 Choice::new("room", "Just this conversation"),
@@ -693,9 +688,9 @@ impl Editor {
                     .text_color(theme.accent_text)
                     .child(icon("Check").size(px(12.)))
                     .child(format!("Matches “{word}”")),
-                None => row
-                    .text_color(theme.text_tertiary)
-                    .child("No match: the bot would stay quiet."),
+                None => {
+                    row.text_color(theme.text_tertiary).child("No match: the bot would stay quiet.")
+                }
             }
         });
         let body = div()
@@ -707,7 +702,9 @@ impl Editor {
                 named(label("When a message mentions", false, cx), words)
                     .child(div().flex().child(how_picked))
                     .child(hint(how.2.into()))
-                    .child(hint("Press Enter or comma after each one. Capitals don’t matter.".into())),
+                    .child(hint(
+                        "Press Enter or comma after each one. Capitals don’t matter.".into(),
+                    )),
             )
             .child(reply)
             .child(seen)
@@ -725,14 +722,12 @@ impl Editor {
                 (false, _) => "Watches this conversation.",
             })
             .child(body)
-            .footer(
-                Button::new("back", "Back").kind(ButtonKind::Subtle).on_click(cx.listener(
-                    |this, _, _, cx| {
-                        this.editor = None;
-                        cx.notify();
-                    },
-                )),
-            )
+            .footer(Button::new("back", "Back").kind(ButtonKind::Subtle).on_click(cx.listener(
+                |this, _, _, cx| {
+                    this.editor = None;
+                    cx.notify();
+                },
+            )))
             .footer(
                 Button::new("save", if fresh { "Create" } else { "Save" })
                     .kind(ButtonKind::Primary)

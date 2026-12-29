@@ -38,9 +38,9 @@ pub use inputs::{
 };
 pub use menu::Menu;
 pub use overlay::{
-    LayerId, MarksSpot, OverlayOpen, Place, Spot, close_all, close_top, move_popover,
+    LayerId, MarksSpot, OnScreen, OverlayOpen, Place, Spot, close_all, close_top, move_popover,
     open_bare_popover, open_cover, open_dialog, open_dialog_at, open_popover,
-    open_popover_unfocused,
+    open_popover_unfocused, overlays_on_screen,
 };
 pub use page_icon::{PageIconView, page_icon};
 pub use parts::{

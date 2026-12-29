@@ -6,7 +6,7 @@ use crate::bits::plural;
 use crate::rooms::rooms;
 use gpui_kit::base::input::{InputEvent, InputState, TextareaState};
 use gpui_kit::{
-    AppContext, App, Context, DismissEvent, Entity, EventEmitter, FocusHandle, Focusable,
+    App, AppContext, Context, DismissEvent, Entity, EventEmitter, FocusHandle, Focusable,
     IntoElement, ParentElement, Render, Styled, Window, div, prelude::FluentBuilder, px,
 };
 use phoenix_core::{Route, go, store};

@@ -82,10 +82,13 @@ impl Agents {
 
     fn row(&self, agent: &ChatAgent, here: bool, can: bool, cx: &Context<Self>) -> gpui_kit::Div {
         let id = agent.id.clone();
-        let button = Button::new(SharedString::from(format!("set-{id}")), match here {
-            true => "Remove",
-            false => "Bring in",
-        });
+        let button = Button::new(
+            SharedString::from(format!("set-{id}")),
+            match here {
+                true => "Remove",
+                false => "Bring in",
+            },
+        );
         let button = match here {
             true => button.kind(ButtonKind::Subtle),
             false => button.icon("Sparkles"),
@@ -139,16 +142,14 @@ impl Render for Agents {
         match &self.all {
             None if self.failed => {
                 body = body.child(
-                    note("Couldn’t load agents.", cx)
-                        .flex()
-                        .items_center()
-                        .gap(px(12.))
-                        .child(Button::new("again", "Try again").small().on_click(cx.listener(
+                    note("Couldn’t load agents.", cx).flex().items_center().gap(px(12.)).child(
+                        Button::new("again", "Try again").small().on_click(cx.listener(
                             |this, _, _, cx| {
                                 this.load(cx);
                                 cx.notify();
                             },
-                        ))),
+                        )),
+                    ),
                 );
             }
             None => body = body.child(note("Loading agents…", cx)),

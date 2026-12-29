@@ -11,9 +11,7 @@ use gpui_kit::{
 };
 use phoenix_core::{Route, Screen, date_label, follow, go, parse_time, store};
 use phoenix_model::{Notify, Room, RoomKind};
-use phoenix_ui::{
-    ActiveTheme, Button, ButtonKind, Skeleton, icon, motion, scrollbar,
-};
+use phoenix_ui::{ActiveTheme, Button, ButtonKind, Skeleton, icon, motion, scrollbar};
 use std::sync::Arc;
 
 /// Below this the search box has nowhere to be beside the lists, so it goes under them.
@@ -85,7 +83,10 @@ fn enter(room: &Room) -> impl Fn(&ClickEvent, &mut Window, &mut App) + 'static {
 }
 
 /// Gets a room's messages ready as the pointer reaches it.
-fn nearing(room: &Arc<str>, rooms: &Entity<Rooms>) -> impl Fn(&bool, &mut Window, &mut App) + 'static {
+fn nearing(
+    room: &Arc<str>,
+    rooms: &Entity<Rooms>,
+) -> impl Fn(&bool, &mut Window, &mut App) + 'static {
     let (room, rooms) = (room.clone(), rooms.clone());
     move |over, _, cx| {
         if *over {
@@ -315,9 +316,8 @@ impl Home {
             let new = quiet("new", "New", cx)
                 .on_click(|_, window, cx| open_dialog(ChatDialog::NewMessage, window, cx));
             let rows = people.into_iter().map(|room| self.row(room, cx));
-            out = out.child(
-                section("DIRECT MESSAGES", Some(new.into_any_element()), cx).children(rows),
-            );
+            out = out
+                .child(section("DIRECT MESSAGES", Some(new.into_any_element()), cx).children(rows));
         }
         out
     }
@@ -442,16 +442,16 @@ fn welcome(cx: &App) -> AnyElement {
 }
 
 fn skeleton() -> Div {
-    div().flex().flex_col().gap(px(12.)).children([300., 420., 240., 360.].into_iter().enumerate().map(
-        |(at, width)| {
+    div().flex().flex_col().gap(px(12.)).children(
+        [300., 420., 240., 360.].into_iter().enumerate().map(|(at, width)| {
             div()
                 .flex()
                 .items_center()
                 .gap(px(12.))
                 .child(Skeleton::new(("mark", at), px(20.), px(20.)))
                 .child(Skeleton::new(("name", at), px(width), px(14.)))
-        },
-    ))
+        }),
+    )
 }
 
 impl Render for Home {
@@ -480,55 +480,60 @@ impl Render for Home {
                 })
                 .into_any_element()
         };
-        let head = div()
-            .mb(px(32.))
-            .flex()
-            .flex_wrap()
-            .items_end()
-            .justify_between()
-            .gap(px(16.))
-            .child(
-                div()
-                    .child(
-                        div()
-                            .text_size(px(28.))
-                            .line_height(px(34.))
-                            .font_weight(FontWeight::SEMIBOLD)
-                            .child("Easel Chat"),
-                    )
-                    .child(
-                        div()
-                            .mt(px(4.))
-                            .line_height(px(21.))
-                            .text_color(theme.text_secondary)
-                            .child(format!(
-                                "Channels, groups and direct messages for {workspace}."
-                            )),
-                    ),
-            )
-            .child(
-                div()
-                    .flex()
-                    .flex_wrap()
-                    .gap(px(8.))
-                    .child(Button::new("search", "Search").icon("Search").on_click(
-                        |_, _, cx| go(Route::Chat(Some(crate::SEARCH.into())), cx),
-                    ))
-                    .child(Button::new("browse-all", "Browse channels").icon("Hash").on_click(
-                        |_, window, cx| open_dialog(ChatDialog::Browse, window, cx),
-                    ))
-                    .child(Button::new("channel", "New channel").icon("Plus").on_click(
-                        |_, window, cx| open_dialog(ChatDialog::NewChannel, window, cx),
-                    ))
-                    .child(
-                        Button::new("message", "New message")
-                            .kind(ButtonKind::Primary)
-                            .icon("MessageSquarePlus")
-                            .on_click(|_, window, cx| {
-                                open_dialog(ChatDialog::NewMessage, window, cx);
+        let head =
+            div()
+                .mb(px(32.))
+                .flex()
+                .flex_wrap()
+                .items_end()
+                .justify_between()
+                .gap(px(16.))
+                .child(
+                    div()
+                        .child(
+                            div()
+                                .text_size(px(28.))
+                                .line_height(px(34.))
+                                .font_weight(FontWeight::SEMIBOLD)
+                                .child("Easel Chat"),
+                        )
+                        .child(
+                            div()
+                                .mt(px(4.))
+                                .line_height(px(21.))
+                                .text_color(theme.text_secondary)
+                                .child(format!(
+                                    "Channels, groups and direct messages for {workspace}."
+                                )),
+                        ),
+                )
+                .child(
+                    div()
+                        .flex()
+                        .flex_wrap()
+                        .gap(px(8.))
+                        .child(
+                            Button::new("search", "Search").icon("Search").on_click(|_, _, cx| {
+                                go(Route::Chat(Some(crate::SEARCH.into())), cx)
                             }),
-                    ),
-            );
+                        )
+                        .child(
+                            Button::new("browse-all", "Browse channels").icon("Hash").on_click(
+                                |_, window, cx| open_dialog(ChatDialog::Browse, window, cx),
+                            ),
+                        )
+                        .child(Button::new("channel", "New channel").icon("Plus").on_click(
+                            |_, window, cx| open_dialog(ChatDialog::NewChannel, window, cx),
+                        ))
+                        .child(
+                            Button::new("message", "New message")
+                                .kind(ButtonKind::Primary)
+                                .icon("MessageSquarePlus")
+                                .on_click(|_, window, cx| {
+                                    open_dialog(ChatDialog::NewMessage, window, cx);
+                                }),
+                        ),
+                );
         div()
             .size_full()
             .flex()

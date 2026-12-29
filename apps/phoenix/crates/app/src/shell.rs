@@ -90,7 +90,7 @@ enum Stage {
     /// Nothing kept from last time, and the keychain or the server hasn't answered.
     Starting,
     SignedOut(Entity<SignIn>),
-    Ready(Workspace),
+    Ready(Box<Workspace>),
 }
 
 struct Workspace {
@@ -277,14 +277,14 @@ impl Shell {
         let kept = self.saved.places.get(&place(&store, cx));
         let tabs = kept.and_then(|kept| Tabs::restore(&kept.tabs, kept.active));
         let tabs = tabs.unwrap_or_else(|| Tabs::new(Route::Home));
-        self.stage = Stage::Ready(Workspace {
+        self.stage = Stage::Ready(Box::new(Workspace {
             store,
             bar,
             sidebar,
             tabs,
             screens: Vec::new(),
             _subscriptions: subscriptions,
-        });
+        }));
         self.show(window, cx);
     }
 

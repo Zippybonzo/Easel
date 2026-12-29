@@ -101,14 +101,7 @@ impl Render for NewMessage {
                 "Pick one person for a direct message, or up to {} for a group.",
                 GROUP_MAX - 1
             ))
-            .child(
-                div()
-                    .flex()
-                    .flex_col()
-                    .gap(px(12.))
-                    .child(self.people.clone())
-                    .children(name),
-            )
+            .child(div().flex().flex_col().gap(px(12.)).child(self.people.clone()).children(name))
             .footer(cancel(cx))
             .footer(
                 Button::new("start", if count > 1 { "Start group" } else { "Message" })
@@ -229,14 +222,7 @@ impl Render for AddPeople {
             .then(|| motion::fade_in(div().child(TextInput::new(&self.name)), "group-name", cx));
         DialogFrame::new(title)
             .when_some(about, |frame, about| frame.description(about))
-            .child(
-                div()
-                    .flex()
-                    .flex_col()
-                    .gap(px(12.))
-                    .child(self.people.clone())
-                    .children(name),
-            )
+            .child(div().flex().flex_col().gap(px(12.)).child(self.people.clone()).children(name))
             .footer(cancel(cx))
             .footer(
                 Button::new("add", if dm { "Start group" } else { "Add" })
@@ -331,8 +317,11 @@ impl Render for NewChannel {
                     .child(
                         named(
                             label("Name", false, cx),
-                            TextInput::new(&self.name)
-                                .icon(if self.gates.private { "Lock" } else { "Hash" }),
+                            TextInput::new(&self.name).icon(if self.gates.private {
+                                "Lock"
+                            } else {
+                                "Hash"
+                            }),
                         )
                         .children(hint),
                     )

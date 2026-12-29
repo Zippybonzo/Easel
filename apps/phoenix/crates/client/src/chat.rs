@@ -2,9 +2,10 @@
 
 use crate::http::{Client, Error, Reply, parse};
 use phoenix_model::{
-    ChatAgent, ChatAutomation, ChatAutomations, ChatBackground, ChatCategory, ChatPerson, ChatSearch, ChessLeaderboard, ChessReply, ChessTurns,
-    CustomEmoji, GifPage, Message, MessagesPage, Notify, PageChip, PageIcon, Profile, Reaction,
-    Room, RoomList, Sent, Sticker, Thinking, Whisper,
+    ChatAgent, ChatAutomation, ChatAutomations, ChatBackground, ChatCategory, ChatPerson,
+    ChatSearch, ChessLeaderboard, ChessReply, ChessTurns, CustomEmoji, GifPage, Message,
+    MessagesPage, Notify, PageChip, PageIcon, Profile, Reaction, Room, RoomList, Sent, Sticker,
+    Thinking, Whisper,
 };
 use reqwest::Method;
 use reqwest::header::CONTENT_TYPE;

@@ -303,6 +303,32 @@ pub struct OverlayOpen(pub bool);
 
 impl Global for OverlayOpen {}
 
+/// What is over the window, as last painted: for a system webview, which can leave gaps in itself
+/// where something is in front.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct OnScreen {
+    /// Every popover and menu, those opened from other menus too, until each has faded out.
+    pub popovers: Vec<Bounds<Pixels>>,
+    /// A dialog, or something that fills the window, is open, so all of it is covered.
+    pub covered: bool,
+}
+
+pub fn overlays_on_screen(window: &Window, cx: &App) -> OnScreen {
+    let mut out = OnScreen::default();
+    let Some(overlays) = overlays(window, cx) else {
+        return out;
+    };
+    for layer in &overlays.read(cx).layers {
+        match layer.kind {
+            Kind::Popover { .. } => out.popovers.push(layer.bounds.get()),
+            Kind::Dialog { .. } | Kind::Cover => out.covered = true,
+        }
+    }
+    // One that has only just opened hasn't been painted, so it has no size yet.
+    out.popovers.retain(|bounds| !bounds.is_empty());
+    out
+}
+
 /// The window's overlays, kept by its root.
 pub(crate) struct Overlays {
     layers: Vec<Layer>,

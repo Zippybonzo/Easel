@@ -119,8 +119,7 @@ impl Background {
                 this.local =
                     Some(Local { name, mime, image: Arc::new(Image::from_bytes(format, bytes)) });
                 // Its id comes with the upload.
-                this.draft =
-                    Some(ChatBackground::Image { file_id: "".into(), blur: 0., dim: 55. });
+                this.draft = Some(ChatBackground::Image { file_id: "".into(), blur: 0., dim: 55. });
                 cx.notify();
             });
         })
@@ -133,8 +132,7 @@ impl Background {
         let (id, everyone) = (self.room.id.clone(), self.everyone);
         let shared = self.room.shared_background.is_some();
         let reply: Reply<()> = Box::pin(async move {
-            if let (Some(local), Some(ChatBackground::Image { file_id, .. })) = (local, &mut next)
-            {
+            if let (Some(local), Some(ChatBackground::Image { file_id, .. })) = (local, &mut next) {
                 let bytes = local.image.bytes.clone();
                 *file_id = client.upload(&local.name, local.mime, bytes).await?;
             }
@@ -206,8 +204,7 @@ impl Background {
             }
             _ => None,
         };
-        let behind =
-            self.draft.as_ref().map(|draft| backdrop::draw(draft, picture, window, cx));
+        let behind = self.draft.as_ref().map(|draft| backdrop::draw(draft, picture, window, cx));
         let bar = |width: f32, strength: f32| {
             div()
                 .h(px(8.))

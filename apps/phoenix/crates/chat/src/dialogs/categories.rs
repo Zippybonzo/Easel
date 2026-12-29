@@ -5,10 +5,9 @@ use crate::bits::plural;
 use crate::rooms::rooms;
 use gpui_kit::base::input::{Escape, Input, InputEvent, InputState};
 use gpui_kit::{
-    App, Context, DismissEvent, Entity, EventEmitter, FocusHandle, Focusable,
-    FontWeight, InteractiveElement, IntoElement, MouseButton, MouseDownEvent, MouseMoveEvent,
-    ParentElement, Pixels, Render, SharedString, Styled, Window,
-    div, prelude::FluentBuilder, px,
+    App, Context, DismissEvent, Entity, EventEmitter, FocusHandle, Focusable, FontWeight,
+    InteractiveElement, IntoElement, MouseButton, MouseDownEvent, MouseMoveEvent, ParentElement,
+    Pixels, Render, SharedString, Styled, Window, div, prelude::FluentBuilder, px,
 };
 use phoenix_core::store;
 use phoenix_model::ChatCategory;
@@ -75,13 +74,7 @@ impl Categories {
             });
         })
         .detach();
-        Self {
-            name,
-            names: HashMap::new(),
-            counts: None,
-            moving: None,
-            busy: false,
-        }
+        Self { name, names: HashMap::new(), counts: None, moving: None, busy: false }
     }
 
     fn sorted(&self, cx: &mut Context<Self>) -> Vec<ChatCategory> {
@@ -269,11 +262,8 @@ impl Categories {
                         MouseButton::Left,
                         cx.listener(move |this, event: &MouseDownEvent, window, cx| {
                             window.prevent_default();
-                            this.moving = Some(Moving {
-                                id: id.clone(),
-                                from: event.position.y,
-                                by: px(0.),
-                            });
+                            this.moving =
+                                Some(Moving { id: id.clone(), from: event.position.y, by: px(0.) });
                             cx.notify();
                         }),
                     ),
@@ -325,10 +315,8 @@ impl Render for Categories {
         let theme = cx.theme().clone();
         let list = self.sorted(cx);
         let count = list.len();
-        let from = self
-            .moving
-            .as_ref()
-            .and_then(|moving| list.iter().position(|one| one.id == moving.id));
+        let from =
+            self.moving.as_ref().and_then(|moving| list.iter().position(|one| one.id == moving.id));
         let to = from.map(|from| self.landing(from, count));
         let tall = px(count as f32 * (ROW + GAP) - GAP);
         let mut rows = Vec::new();
@@ -363,10 +351,7 @@ impl Render for Categories {
                      settings or its right-click menu.",
                 )
         } else {
-            div()
-                .relative()
-                .h(tall)
-                .children(rows.into_iter().map(|(_, row)| row))
+            div().relative().h(tall).children(rows.into_iter().map(|(_, row)| row))
         };
         let ready = !text(&self.name, cx).is_empty();
         div()

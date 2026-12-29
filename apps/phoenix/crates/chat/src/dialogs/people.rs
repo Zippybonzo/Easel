@@ -164,7 +164,8 @@ impl Render for PeoplePicker {
         let list = if loading {
             vec![note("Loading people…", cx).into_any_element()]
         } else if found.is_empty() {
-            let words = if typed { "Nobody by that name." } else { "Everyone’s already in here." };
+            let words =
+                if typed { "Nobody by that name." } else { "Everyone’s already in here." };
             vec![note(words, cx).into_any_element()]
         } else {
             let rows = found.into_iter().map(|person| {
@@ -178,9 +179,7 @@ impl Render for PeoplePicker {
                     .hover(move |s| s.bg(wash))
                     .child(person_avatar(Some(&person), px(24.)))
                     .child(div().flex_1().min_w_0().truncate().child(person.name.to_string()))
-                    .when(on, |row| {
-                        row.child(icon("Check").size(px(14.)).color(theme.accent_text))
-                    })
+                    .when(on, |row| row.child(icon("Check").size(px(14.)).color(theme.accent_text)))
                     .on_click(cx.listener(move |this, _, window, cx| {
                         this.toggle(one.clone(), window, cx);
                     }))
@@ -237,11 +236,7 @@ impl Render for PeoplePicker {
 }
 
 pub(super) fn note(words: impl Into<SharedString>, cx: &App) -> gpui_kit::Div {
-    div()
-        .p(px(12.))
-        .text_size(px(13.))
-        .text_color(cx.theme().text_tertiary)
-        .child(words.into())
+    div().p(px(12.)).text_size(px(13.)).text_color(cx.theme().text_tertiary).child(words.into())
 }
 
 pub(super) fn pick_row() -> gpui_kit::Div {
