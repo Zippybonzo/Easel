@@ -10,7 +10,6 @@ license = "AGPL-3.0-or-later"
 publish = false
 
 [workspace.dependencies]
-phoenix-actions = { path = "crates/actions" }
 phoenix-calendar = { path = "crates/calendar" }
 phoenix-chat = { path = "crates/chat" }
 phoenix-databases = { path = "crates/databases" }

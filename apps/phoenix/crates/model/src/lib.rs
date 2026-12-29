@@ -6,14 +6,14 @@
 mod account;
 pub mod database;
 mod page;
-pub mod prefs;
 mod sidebar;
 
 pub use account::{Me, User, Workspace};
 pub use database::OpenDatabase;
 pub use page::{Cover, DocumentSnapshot, OpenPage, Page, PageIcon, PageStyle, Trail, TrailStep};
-pub use prefs::{Layout, SidebarPrefs};
-pub use sidebar::{Sidebar, SidebarNode, Teamspace, ViewRef};
+pub use sidebar::{
+    Item, Preset, Sidebar, SidebarNode, SidebarPrefs, Teamspace, ViewRef, default_items,
+};
 
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Deserializer};

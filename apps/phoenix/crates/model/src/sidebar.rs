@@ -1,4 +1,3 @@
-use crate::prefs::SidebarPrefs;
 use crate::{PageIcon, lenient, readable};
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
@@ -21,7 +20,7 @@ pub struct Sidebar {
     pub prefs: Option<SidebarPrefs>,
 }
 
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SidebarNode {
     pub id: Arc<str>,
@@ -40,8 +39,6 @@ pub struct SidebarNode {
     pub parent_id: Option<Arc<str>>,
     #[serde(default, deserialize_with = "lenient")]
     pub view: Option<ViewRef>,
-    #[serde(default)]
-    pub parent_type: Arc<str>,
 }
 
 impl SidebarNode {
@@ -74,18 +71,75 @@ pub struct Teamspace {
     pub icon: Option<Arc<str>>,
     #[serde(default)]
     pub color: Option<Arc<str>>,
-    /// `open`, `closed` or `private`.
-    #[serde(default)]
-    pub access: Arc<str>,
-    #[serde(default)]
-    pub member_count: u32,
-    /// None when they're not in it.
-    #[serde(default)]
-    pub role: Option<Arc<str>>,
-    #[serde(default)]
-    pub can_manage: bool,
     #[serde(default, deserialize_with = "readable")]
     pub pages: Vec<SidebarNode>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SidebarPrefs {
+    #[serde(default, deserialize_with = "readable")]
+    pub presets: Vec<Preset>,
+    #[serde(default)]
+    pub active_preset_id: Arc<str>,
+    #[serde(default)]
+    pub density: Arc<str>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Preset {
+    pub id: Arc<str>,
+    #[serde(default)]
+    pub name: Arc<str>,
+    #[serde(default, deserialize_with = "readable")]
+    pub items: Vec<Item>,
+}
+
+/// A row or a section, in the person's own order. Ids are listed in lib/sidebar-prefs.ts.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Item {
+    pub id: Arc<str>,
+    pub visible: bool,
+}
+
+impl Sidebar {
+    /// What to show, top to bottom, in the layout that's on.
+    pub fn items(&self) -> Vec<Item> {
+        let preset = self.prefs.as_ref().and_then(|prefs| {
+            prefs
+                .presets
+                .iter()
+                .find(|preset| preset.id == prefs.active_preset_id)
+                .or(prefs.presets.first())
+        });
+        match preset {
+            Some(preset) if !preset.items.is_empty() => preset.items.clone(),
+            _ => default_items(),
+        }
+    }
+}
+
+pub fn default_items() -> Vec<Item> {
+    [
+        "search",
+        "chat",
+        "calendar",
+        "mail",
+        "messages",
+        "inbox",
+        "recents",
+        "favorites",
+        "agents",
+        "teamspaces",
+        "shared",
+        "private",
+        "updates",
+        "templates",
+        "trash",
+    ]
+    .iter()
+    .map(|id| Item { id: (*id).into(), visible: true })
+    .collect()
 }
 
 #[cfg(test)]
@@ -110,6 +164,6 @@ mod tests {
         assert_eq!(tree.private[0].icon, None);
         assert_eq!(tree.private[0].name(), ("Dear diary".into(), true));
         assert_eq!(tree.private[1].icon, Some(PageIcon::Emoji { emoji: "👋".into() }));
-        assert_eq!(tree.prefs, None);
+        assert_eq!(tree.items(), default_items());
     }
 }
