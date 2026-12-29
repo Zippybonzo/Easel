@@ -6163,6 +6163,7 @@ dependencies = [
  "anyhow",
  "futures",
  "gpui-kit",
+ "jiff 1.1.1",
  "phoenix-client",
  "phoenix-model",
  "phoenix-ui",

@@ -10,6 +10,7 @@ mod screen;
 mod session;
 mod store;
 mod time;
+mod tree;
 
 pub use config::{Config, Saved, SavedTab, SavedTabs, WindowPlace};
 pub use route::Route;
@@ -19,3 +20,4 @@ pub use store::{
     Children, Store, StoreEvent, WarmPage, follow, go, go_in_new_tab, go_to_block, store, try_store,
 };
 pub use time::{now, parse_time, relative_time};
+pub use tree::{Parent, Tree, new_id};
