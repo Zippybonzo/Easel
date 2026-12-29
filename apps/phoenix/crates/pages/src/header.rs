@@ -36,7 +36,7 @@ impl Host for PageHost {
                     .w_full()
                     .mx_auto()
                     .px(px(96.))
-                    .when(!page.full_width, |this| this.max_w(px(900.)))
+                    .when(!page.full_width && !is_database(&page.kind), |this| this.max_w(px(900.)))
                     .map(|this| match (height, page.icon_json.is_some()) {
                         // The icon sits across the cover's edge.
                         (Some(_), true) => this.mt(px(-38.)).relative(),
@@ -55,6 +55,11 @@ impl Host for PageHost {
             )
             .into_any_element()
     }
+}
+
+/// A page that's all database takes the whole width, whatever it's set to.
+pub fn is_database(kind: &str) -> bool {
+    !matches!(kind, "page" | "")
 }
 
 /// The top bar's height, which a page without a cover starts below.
