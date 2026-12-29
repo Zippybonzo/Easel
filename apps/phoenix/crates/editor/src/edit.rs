@@ -1,15 +1,16 @@
 //! Changing the document. Everything here ends with the caret where the person expects it.
 
 use crate::editor::{Caret, Editor, EditorEvent, Selection, TITLE};
-use crate::rows::is_toggle;
-use gpui_kit::{ClipboardItem, Context, SharedString};
-use phoenix_doc::{Anchor, BlockId, Kind, Mark, NewBlock, PageDoc, RichText, SegmentKind};
+use crate::act::Ask;
+use crate::embed;
+use gpui_kit::{Context, SharedString};
+use phoenix_doc::{Anchor, BlockId, Drop, Kind, Mark, NewBlock, PageDoc, RichText, SegmentKind};
 use serde_json::json;
 use std::ops::Range;
 
 impl Editor {
     /// Runs one edit on the document, then redraws and says so.
-    fn change<R>(&mut self, cx: &mut Context<Self>, edit: impl FnOnce(&mut PageDoc) -> R) -> R
+    pub(crate) fn change<R>(&mut self, cx: &mut Context<Self>, edit: impl FnOnce(&mut PageDoc) -> R) -> R
     where
         R: Default,
     {
@@ -23,7 +24,7 @@ impl Editor {
     }
 
     /// Like [`Editor::change`], for an edit to one block's own text.
-    fn change_text(&mut self, id: &str, cx: &mut Context<Self>, edit: impl FnOnce(&mut PageDoc)) {
+    pub(crate) fn change_text(&mut self, id: &str, cx: &mut Context<Self>, edit: impl FnOnce(&mut PageDoc)) {
         if let Some(doc) = self.doc.as_mut() {
             edit(doc);
             self.update_block(id, cx);
@@ -39,7 +40,7 @@ impl Editor {
         cx.emit(EditorEvent::TitleChanged(SharedString::from(self.title.text.clone())));
     }
 
-    fn move_to(&mut self, block: BlockId, offset: usize, cx: &mut Context<Self>) {
+    pub(crate) fn move_to(&mut self, block: BlockId, offset: usize, cx: &mut Context<Self>) {
         let caret = Caret { block, offset };
         self.set_selection(Selection { anchor: caret.clone(), head: caret }, cx);
         self.goal = None;
@@ -116,6 +117,7 @@ impl Editor {
 
     /// Text from the keyboard, wherever the selection is.
     pub(crate) fn type_text(&mut self, text: &str, cx: &mut Context<Self>) {
+        self.typing = true;
         if self.has_range() {
             let marks = self.ends().and_then(|(start, _)| {
                 Some(self.text_of(&start.block)?.marks_at(start.offset + 1))
@@ -127,34 +129,111 @@ impl Editor {
             return;
         };
         self.replace(caret.offset..caret.offset, text, cx);
-        if text == " " {
-            self.shortcut(cx);
+        if !self.shortcut(text, cx) && !self.style_shortcut(text, cx) {
+            self.maybe_suggest(text, cx);
         }
     }
 
-    /// `# `, `- `, `1. ` and the rest, at the start of a paragraph.
-    fn shortcut(&mut self, cx: &mut Context<Self>) {
+    /// `**bold**`, `` `code` `` and the like, as the last of it is typed.
+    fn style_shortcut(&mut self, typed: &str, cx: &mut Context<Self>) -> bool {
+        if !matches!(typed, "*" | "_" | "~" | "`" | " ") {
+            return false;
+        }
+        let Some(caret) = self.caret().filter(|caret| caret.block.as_ref() != TITLE) else {
+            return false;
+        };
+        let Some(block) = self.block(&caret.block).filter(|block| !block.kind.is_code()) else {
+            return false;
+        };
+        let before = &block.text.text[..caret.offset];
+        if typed == " " {
+            // An address links itself once it's finished.
+            let word = before.trim_end().rsplit(char::is_whitespace).next().unwrap_or("");
+            let word = word.trim_end_matches(['.', ',', ';', ':', '!', '?']);
+            let link = (word.contains("://") || word.starts_with("www."))
+                .then(|| embed::web_address(word))
+                .flatten();
+            if let Some(link) = link {
+                let start = before.rfind(word).unwrap_or(0);
+                let marks = block.text.marks_at(start + 1);
+                if marks.link.is_none() && !marks.code {
+                    self.change_text(&caret.block, cx, |doc| {
+                        doc.end_undo_group();
+                        doc.set_link(&caret.block, start..start + word.len(), Some(link.as_str()));
+                    });
+                }
+            }
+            return false;
+        }
+        let Some((mark, open, inside, width)) = styled(before) else {
+            return false;
+        };
+        if block.text.marks_at(open + 1).code {
+            return false;
+        }
+        let end = open + inside.len();
+        self.change_text(&caret.block, cx, |doc| {
+            // Undo gives back what was typed.
+            doc.end_undo_group();
+            doc.delete_range(&caret.block, caret.offset - width..caret.offset);
+            doc.delete_range(&caret.block, open..open + width);
+            doc.set_mark(&caret.block, open..end, mark, true);
+        });
+        self.move_to(caret.block.clone(), end, cx);
+        // What's typed next is plain again.
+        let mut marks = self.text_of(&caret.block).unwrap_or_default().marks_at(end);
+        marks.set(mark, false);
+        self.pending = Some(marks);
+        true
+    }
+
+    /// `# `, `- `, `1. ` and the rest, at the start of a paragraph. True if that's what it was.
+    fn shortcut(&mut self, last: &str, cx: &mut Context<Self>) -> bool {
+        if !matches!(last, " " | "-" | "_" | "*") {
+            return false;
+        }
         let Some(caret) = self.caret() else {
-            return;
+            return false;
         };
         let Some(block) = self.block(&caret.block).filter(|b| b.kind == Kind::Paragraph) else {
-            return;
+            return false;
         };
         let typed = &block.text.text[..caret.offset];
+        if matches!(typed, "---" | "—-" | "–-" | "___" | "***") && typed.len() == block.text.len() {
+            self.change(cx, |doc| {
+                doc.end_undo_group();
+                doc.delete_range(&caret.block, 0..caret.offset);
+            });
+            self.put(&caret.block, NewBlock::new(Kind::Divider), cx);
+            return true;
+        }
+        if last != " " {
+            return false;
+        }
         let (kind, props): (Kind, Vec<(&str, serde_json::Value)>) = match typed.trim_end() {
             "#" => (Kind::Heading, vec![("level", json!(1))]),
             "##" => (Kind::Heading, vec![("level", json!(2))]),
             "###" => (Kind::Heading, vec![("level", json!(3))]),
+            "####" => (Kind::Heading, vec![("level", json!(4))]),
             "-" | "*" | "+" => (Kind::BulletListItem, vec![]),
             "[]" | "[ ]" => (Kind::CheckListItem, vec![("checked", json!(false))]),
-            "[x]" => (Kind::CheckListItem, vec![("checked", json!(true))]),
+            "[x]" | "[X]" => (Kind::CheckListItem, vec![("checked", json!(true))]),
             ">" => (Kind::ToggleListItem, vec![]),
-            "\"" => (Kind::Quote, vec![]),
+            "\"" | "“" | "”" => (Kind::Quote, vec![]),
             "```" => (Kind::CodeBlock, vec![]),
+            "$$" => {
+                self.change(cx, |doc| {
+                    doc.end_undo_group();
+                    doc.delete_range(&caret.block, 0..caret.offset);
+                });
+                let new = NewBlock::new(Kind::Equation).prop("latex", "");
+                self.asking = self.put(&caret.block, new, cx).map(Ask::Equation);
+                return true;
+            }
             other => match other.strip_suffix('.').and_then(|n| n.parse::<u32>().ok()) {
                 Some(1) => (Kind::NumberedListItem, vec![]),
                 Some(n) if n < 10_000 => (Kind::NumberedListItem, vec![("start", json!(n))]),
-                _ => return,
+                _ => return false,
             },
         };
         let end = caret.offset;
@@ -165,6 +244,7 @@ impl Editor {
             doc.set_kind(&caret.block, kind, &props);
         });
         self.move_to(caret.block, 0, cx);
+        true
     }
 
     pub(crate) fn enter(&mut self, cx: &mut Context<Self>) {
@@ -178,8 +258,14 @@ impl Editor {
         let Some(block) = self.block(&caret.block).filter(|_| self.can_edit()) else {
             return;
         };
-        if block.kind.is_code() {
-            return self.replace(caret.offset..caret.offset, "\n", cx);
+        if block.kind.is_code() || block.kind.is_cell() {
+            // Code goes on at the same depth.
+            let line = block.text.text[..caret.offset].rsplit('\n').next().unwrap_or("");
+            let deep: String = match block.kind.is_code() {
+                true => line.chars().take_while(|c| matches!(c, ' ' | '\t')).collect(),
+                false => String::new(),
+            };
+            return self.replace(caret.offset..caret.offset, &format!("\n{deep}"), cx);
         }
         if block.text.is_empty() && block.kind != Kind::Paragraph {
             // Enter on an empty item steps out of the list.
@@ -194,9 +280,17 @@ impl Editor {
             _ if caret.offset < block.text.len() => block.kind.clone(),
             _ => Kind::Paragraph,
         };
-        if is_toggle(&block.kind) && self.open.contains(&caret.block) {
+        if self.shown.inside(&block) && block.is_toggle() && caret.offset == block.text.len() {
             // Under an open toggle the next line belongs inside it.
-            self.open.remove(&caret.block);
+            let new = self.change(cx, |doc| {
+                let new = doc.insert_after(Some(&caret.block), &[NewBlock::paragraph("")]).pop()?;
+                doc.move_blocks(std::slice::from_ref(&new), &Drop::Inside(caret.block.clone()));
+                Some(new)
+            });
+            if let Some(new) = new {
+                self.move_to(new, 0, cx);
+            }
+            return;
         }
         let new = self.change(cx, |doc| doc.split(&caret.block, caret.offset, next));
         if let Some(new) = new {
@@ -248,6 +342,9 @@ impl Editor {
         let Some(block) = self.block(&caret.block).filter(|_| self.can_edit()) else {
             return;
         };
+        if block.kind.is_cell() {
+            return;
+        }
         if block.kind != Kind::Paragraph {
             self.change(cx, |doc| doc.set_kind(&caret.block, Kind::Paragraph, &[]));
             return self.move_to(caret.block, 0, cx);
@@ -255,8 +352,7 @@ impl Editor {
         if self.change(cx, |doc| doc.outdent(&caret.block)) {
             return self.move_to(caret.block, 0, cx);
         }
-        let row = self.place_of(&caret.block).map_or(0, |place| place.row);
-        let above = row.checked_sub(1).map(|row| self.rows.list[row].block.clone());
+        let above = self.above(&caret.block);
         match above {
             Some(above) if matches!(above.kind, Kind::Divider | Kind::PageBreak) => {
                 self.change(cx, |doc| doc.remove(std::slice::from_ref(&above.id)));
@@ -297,13 +393,27 @@ impl Editor {
             return;
         }
         let next = self.order_of(&caret.block).and_then(|order| self.text_at(order + 1));
-        if let Some(next) = next {
+        let cell = |id: &BlockId| self.block(id).is_some_and(|block| block.kind.is_cell());
+        if cell(&caret.block) {
+            return;
+        }
+        if let Some(next) = next.filter(|next| !cell(next)) {
             self.change(cx, |doc| doc.merge(&caret.block, &next));
             self.move_to(caret.block, caret.offset, cx);
         }
     }
 
     pub(crate) fn indent(&mut self, out: bool, cx: &mut Context<Self>) {
+        if !self.picked.is_empty() && self.can_edit() {
+            let (ids, ends) = (self.picked.clone(), self.pick_ends.clone());
+            self.nest(&ids, out, cx);
+            self.pick_blocks(ids, cx);
+            self.pick_ends = ends;
+            return;
+        }
+        if self.tab_cell(out, cx) {
+            return;
+        }
         let Some((start, end)) = self.ends().filter(|_| self.can_edit()) else {
             return;
         };
@@ -314,27 +424,45 @@ impl Editor {
             }
             return;
         }
-        let orders =
-            self.order_of(&start.block).unwrap_or(0)..=self.order_of(&end.block).unwrap_or(0);
-        let ids: Vec<BlockId> =
-            orders.filter_map(|i| self.text_at(i)).filter(|id| id.as_ref() != TITLE).collect();
         // Only the outermost: what's nested in them moves along.
-        let depth = |id: &BlockId| self.place_of(id).map(|place| self.rows.list[place.row].depth);
-        let least = ids.iter().filter_map(depth).min();
-        let ids: Vec<BlockId> = ids.iter().filter(|id| depth(id) == least).cloned().collect();
+        let ids = self.rows.between(&self.outer(&start.block), &self.outer(&end.block));
+        self.nest(&ids, out, cx);
+    }
+
+    /// Nests blocks under the one above them, or lifts them out of what they're in.
+    pub(crate) fn nest(&mut self, ids: &[BlockId], out: bool, cx: &mut Context<Self>) {
         let selection = self.selection.clone();
-        let parents = self.change(cx, |doc| {
-            let mut ids = ids;
-            if out {
-                ids.reverse();
-            }
+        let mut ids = ids.to_vec();
+        if out {
+            ids.reverse();
+        }
+        // They can't vanish into a closed toggle.
+        let into = ids.first().filter(|_| !out).and_then(|first| self.before(first));
+        let moved = self.change(cx, |doc| {
             ids.iter().filter(|id| if out { doc.outdent(id) } else { doc.indent(id) }).count()
         });
-        if parents > 0
-            && let Some(selection) = selection
-        {
-            self.set_selection(selection, cx);
+        if moved == 0 {
+            return;
         }
+        if let Some(into) = into.filter(|block| !self.shown.inside(block)) {
+            self.shown.flipped.insert(into.id.clone());
+            self.update_rows(cx);
+        }
+        self.keep(selection, cx);
+    }
+
+    /// The block at the same level before this one.
+    pub(crate) fn before(&self, id: &str) -> Option<std::sync::Arc<phoenix_doc::Block>> {
+        let at = *self.rows.at.get(id)?;
+        let parent = self.rows.flat[at].parent;
+        let same = self.rows.flat[..at].iter().rfind(|flat| flat.parent == parent)?;
+        self.block(&same.id)
+    }
+
+    /// What's drawn right above a block, unless it starts a column or the like.
+    fn above(&self, id: &str) -> Option<std::sync::Arc<phoenix_doc::Block>> {
+        let at = self.rows.at.get(id)?.checked_sub(1)?;
+        self.block(&self.rows.flat[at].id)
     }
 
     pub(crate) fn toggle_mark(&mut self, mark: Mark, cx: &mut Context<Self>) {
@@ -411,140 +539,18 @@ impl Editor {
     }
 
     pub(crate) fn toggle_open(&mut self, id: &BlockId, cx: &mut Context<Self>) {
-        if !self.open.remove(id) {
-            self.open.insert(id.clone());
+        let Some(block) = self.block(id) else {
+            return;
+        };
+        if block.kind == Kind::ToggleHeading && self.can_edit() {
+            // The older kind keeps it on the page.
+            let open = self.shown.inside(&block);
+            return self.change(cx, |doc| doc.set_prop(id, "collapsed", open));
+        }
+        if !self.shown.flipped.remove(id) {
+            self.shown.flipped.insert(id.clone());
         }
         self.update_rows(cx);
-    }
-
-    /// What's selected as text: a line a block, list markers and all.
-    pub(crate) fn selected_text(&self) -> String {
-        let ranges = self.ranges();
-        let whole = ranges.len() > 1;
-        let mut out = String::new();
-        for (i, (id, range)) in ranges.into_iter().enumerate() {
-            let Some(text) = self.text_of(&id) else {
-                continue;
-            };
-            if i > 0 {
-                out.push('\n');
-            }
-            if whole && let Some(row) = self.place_of(&id).map(|place| &self.rows.list[place.row]) {
-                out.push_str(&"  ".repeat(row.depth));
-                match row.block.kind {
-                    Kind::BulletListItem | Kind::ToggleListItem => out.push_str("- "),
-                    Kind::NumberedListItem => out += &format!("{}. ", row.number.unwrap_or(1)),
-                    Kind::CheckListItem if row.block.props.bool("checked") => out += "- [x] ",
-                    Kind::CheckListItem => out += "- [ ] ",
-                    Kind::Heading => {
-                        out += &format!("{} ", "#".repeat(row.block.props.level().into()))
-                    }
-                    Kind::Quote => out.push_str("> "),
-                    _ => {}
-                }
-            }
-            out.push_str(&text.text[range]);
-        }
-        out
-    }
-
-    pub(crate) fn copy(&mut self, cut: bool, cx: &mut Context<Self>) {
-        if !self.has_range() {
-            return;
-        }
-        cx.write_to_clipboard(ClipboardItem::new_string(self.selected_text()));
-        if cut {
-            self.delete_selection(cx);
-        }
-    }
-
-    pub(crate) fn paste(&mut self, plain: bool, cx: &mut Context<Self>) {
-        let Some(text) = cx.read_from_clipboard().and_then(|item| item.text()) else {
-            return;
-        };
-        let text = text.replace("\r\n", "\n");
-        let link = text.trim();
-        if self.has_range() && !plain && is_link(link) && self.can_edit() {
-            // An address over some words links them.
-            let ranges = self.ranges();
-            if ranges.iter().all(|(id, _)| id.as_ref() != TITLE) {
-                return self.change(cx, |doc| {
-                    for (id, range) in &ranges {
-                        doc.set_link(id, range.clone(), Some(link));
-                    }
-                });
-            }
-        }
-        self.delete_selection(cx);
-        let Some(caret) = self.caret() else {
-            return;
-        };
-        let code = self.block(&caret.block).is_some_and(|block| block.kind.is_code());
-        if caret.block.as_ref() == TITLE || code || !text.trim_end_matches('\n').contains('\n') {
-            let at = caret.offset;
-            self.replace(at..at, text.trim_end_matches('\n'), cx);
-            if !plain && is_link(link) && !code && caret.block.as_ref() != TITLE {
-                let start = at + text.find(link).unwrap_or(0);
-                self.change(cx, |doc| {
-                    doc.set_link(&caret.block, start..start + link.len(), Some(link));
-                });
-            }
-            return;
-        }
-        self.paste_lines(&caret, &text, plain, cx);
-    }
-
-    /// Several lines become several blocks, starting in the one the caret is in.
-    fn paste_lines(&mut self, caret: &Caret, text: &str, plain: bool, cx: &mut Context<Self>) {
-        let mut blocks: Vec<NewBlock> = Vec::new();
-        let mut code: Option<Vec<&str>> = None;
-        for line in text.trim_end_matches('\n').split('\n') {
-            if line.trim_start().starts_with("```") && !plain {
-                match code.take() {
-                    Some(lines) => blocks.push(NewBlock {
-                        text: lines.join("\n"),
-                        ..NewBlock::new(Kind::CodeBlock)
-                    }),
-                    None => code = Some(Vec::new()),
-                }
-            } else if let Some(lines) = &mut code {
-                lines.push(line);
-            } else if plain {
-                blocks.push(NewBlock::paragraph(line));
-            } else if !line.trim().is_empty() {
-                blocks.push(block_from_line(line));
-            }
-        }
-        if let Some(lines) = code {
-            blocks.push(NewBlock { text: lines.join("\n"), ..NewBlock::new(Kind::CodeBlock) });
-        }
-        if blocks.is_empty() {
-            return;
-        }
-        let blank = self.block(&caret.block).is_some_and(|block| block.is_blank());
-        let ids = self.change(cx, |doc| {
-            doc.end_undo_group();
-            if blank {
-                let ids = doc.insert_after(Some(&caret.block), &blocks);
-                doc.remove(std::slice::from_ref(&caret.block));
-                return ids;
-            }
-            // The rest of the line the caret was in follows what was pasted.
-            let first = blocks.remove(0);
-            let tail = doc.split(&caret.block, caret.offset, Kind::Paragraph);
-            doc.insert_text(&caret.block, caret.offset, &first.text, None);
-            let ids = doc.insert_after(Some(&caret.block), &blocks);
-            if let (Some(tail), Some(last)) = (tail, ids.last())
-                && doc.block(last).is_some_and(|block| block.kind.has_text())
-            {
-                doc.merge(last, &tail);
-            }
-            ids
-        });
-        if let Some(last) = ids.last() {
-            let end = blocks.last().map_or(0, |block| block.text.len());
-            self.move_to(last.clone(), end, cx);
-        }
     }
 
     /// Puts the caret in the last line, adding one if the page doesn't end in an empty one.
@@ -564,45 +570,31 @@ impl Editor {
     }
 }
 
-fn is_link(text: &str) -> bool {
-    !text.contains(char::is_whitespace)
-        && url::Url::parse(text)
-            .is_ok_and(|url| matches!(url.scheme(), "http" | "https" | "mailto"))
-}
-
-/// A pasted line, by its Markdown marker if it has one.
-fn block_from_line(line: &str) -> NewBlock {
-    let line = line.trim();
-    let new = |kind, text: &str| NewBlock { text: text.into(), ..NewBlock::new(kind) };
-    if matches!(line, "---" | "***" | "___") {
-        return NewBlock::new(Kind::Divider);
-    }
-    let hashes = line.bytes().take_while(|b| *b == b'#').count();
-    if (1..=6).contains(&hashes)
-        && let Some(text) = line[hashes..].strip_prefix(' ')
-    {
-        return new(Kind::Heading, text).prop("level", hashes);
-    }
-    let item = ["- ", "* ", "+ ", "• "].iter().find_map(|marker| line.strip_prefix(marker));
-    if let Some(item) = item {
-        for (box_, checked) in [("[ ] ", false), ("[x] ", true), ("[X] ", true)] {
-            if let Some(text) = item.strip_prefix(box_) {
-                return new(Kind::CheckListItem, text).prop("checked", checked);
-            }
-        }
-        return new(Kind::BulletListItem, item);
-    }
-    if let Some((number, text)) = line.split_once(". ")
-        && number.len() < 4
-        && number.bytes().all(|b| b.is_ascii_digit())
-        && !number.is_empty()
-    {
-        return new(Kind::NumberedListItem, text);
-    }
-    match line.strip_prefix("> ") {
-        Some(text) => new(Kind::Quote, text),
-        None => new(Kind::Paragraph, line),
-    }
+/// What a style's closing mark just finished: the style, where its opening mark is, what's between
+/// them, and how long each mark is.
+fn styled(before: &str) -> Option<(Mark, usize, &str, usize)> {
+    const MARKS: [(&str, Mark); 7] = [
+        ("**", Mark::Bold),
+        ("__", Mark::Bold),
+        ("~~", Mark::Strike),
+        ("`", Mark::Code),
+        ("~", Mark::Strike),
+        ("*", Mark::Italic),
+        ("_", Mark::Italic),
+    ];
+    MARKS.iter().find_map(|(sign, mark)| {
+        let line = before.strip_suffix(sign)?;
+        let open = line.rfind(sign)?;
+        let inside = &line[open + sign.len()..];
+        let one = &sign[..1];
+        let blank = |c: Option<char>| c.is_none_or(char::is_whitespace);
+        let fits = !blank(inside.chars().next())
+            && !blank(inside.chars().next_back())
+            && !inside.contains(one)
+            && !inside.contains('\n')
+            && line[..open].chars().next_back().is_none_or(|c| c.is_whitespace() || c == '(');
+        fits.then_some((*mark, open, inside, sign.len()))
+    })
 }
 
 /// The offset one character (or a whole mention) before or after.
@@ -667,12 +659,13 @@ mod tests {
     }
 
     #[test]
-    fn reads_pasted_markers() {
-        assert_eq!(block_from_line("## Two").kind, Kind::Heading);
-        assert_eq!(block_from_line("- [x] Done").kind, Kind::CheckListItem);
-        assert_eq!(block_from_line("12. Twelve").text, "Twelve");
-        assert_eq!(block_from_line("3.14 is pi").kind, Kind::Paragraph);
-        assert_eq!(block_from_line("#hashtag").kind, Kind::Paragraph);
-        assert_eq!(block_from_line("---").kind, Kind::Divider);
+    fn styles_as_its_typed() {
+        assert_eq!(styled("a **bold**"), Some((Mark::Bold, 2, "bold", 2)));
+        assert_eq!(styled("*it*"), Some((Mark::Italic, 0, "it", 1)));
+        assert_eq!(styled("`x y`"), Some((Mark::Code, 0, "x y", 1)));
+        assert_eq!(styled("~gone~"), Some((Mark::Strike, 0, "gone", 1)));
+        assert_eq!(styled("**bold*"), None);
+        assert_eq!(styled("snake_case_"), None);
+        assert_eq!(styled("2 * 3 *"), None);
     }
 }

@@ -3,7 +3,7 @@
 
 use gpui_kit::{
     App, Bounds, Element, ElementId, FillOptions, FillRule, FontId, FontStyle, FontWeight,
-    GlobalElementId, GlyphId, Hsla, InspectorElementId, IntoElement, LayoutId, PathBuilder,
+    GlobalElementId, GlyphId, Hsla, InspectorElementId, LayoutId, PathBuilder,
     PathStyle, Pixels, Point, Rgba, SharedString, Style, TextRun, Window, fill, font, point, px,
     size,
 };
@@ -20,9 +20,8 @@ use std::rc::Rc;
 /// The longest equation worth setting, so that nothing pasted in one can stall the page.
 const MOST: usize = 10_000;
 
-const FACES: [&str; 20] = [
+const FACES: [&str; 19] = [
     "AMS-Regular",
-    "Caligraphic-Bold",
     "Caligraphic-Regular",
     "Fraktur-Bold",
     "Fraktur-Regular",
@@ -304,13 +303,6 @@ pub(crate) struct MathView {
     pub math: Rc<Math>,
     pub size: Pixels,
     pub color: Hsla,
-}
-
-impl IntoElement for MathView {
-    type Element = Self;
-    fn into_element(self) -> Self {
-        self
-    }
 }
 
 impl Element for MathView {

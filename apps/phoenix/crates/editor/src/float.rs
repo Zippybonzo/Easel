@@ -4,7 +4,7 @@
 use crate::line::Lines;
 use gpui_kit::{
     AnyElement, App, Bounds, Element, ElementId, GlobalElementId, InspectorElementId, IntoElement,
-    LayoutId, Pixels, Point, Position, SharedString, Size, Style, Window, point, px, size,
+    LayoutId, Pixels, Point, Position, SharedString, Size, Style, Window, point, px,
 };
 use phoenix_doc::BlockId;
 use std::ops::Range;
@@ -16,7 +16,8 @@ const MARGIN: Pixels = px(8.);
 pub(crate) enum Place {
     /// Part of a block's text; an empty range is a caret.
     Text(BlockId, Range<usize>),
-    Block(BlockId),
+    /// The first line of a block, beside which its handle goes.
+    FirstLine(BlockId),
     /// Something that marked itself with [`spot`].
     Spot(SharedString),
     At(Point<Pixels>),
@@ -27,7 +28,7 @@ impl Place {
         match self {
             Self::Text(id, range) if range.is_empty() => lines.caret(id, range.start),
             Self::Text(id, range) => lines.range(id, range.clone()),
-            Self::Block(id) => lines.block(id),
+            Self::FirstLine(id) => lines.first_line(id),
             Self::Spot(name) => lines.spot(name),
             Self::At(at) => Some(Bounds::new(*at, Size::default())),
         }
@@ -41,7 +42,7 @@ pub(crate) enum Side {
     Above,
     /// Beside it, tops level, for a menu's own submenu.
     Right,
-    /// To the left of it, tops level.
+    /// To the left of it, middles level.
     Left,
 }
 
@@ -59,8 +60,11 @@ fn settle(target: Bounds<Pixels>, own: Size<Pixels>, side: Side, gap: Pixels, wi
         Side::Above => point(target.left(), above),
         Side::Right if right > far.x && left > MARGIN => point(left, target.top()),
         Side::Right => point(right, target.top()),
-        Side::Left if left < MARGIN => point(right, target.top()),
-        Side::Left => point(left, target.top()),
+        // A handle goes where its block goes, even half out of sight.
+        Side::Left => {
+            let y = target.top() + (target.size.height - own.height) / 2.;
+            return point(left.max(px(0.)), y);
+        }
     };
     point(at.x.min(far.x).max(MARGIN), at.y.min(far.y).max(MARGIN))
 }
@@ -71,13 +75,6 @@ pub(crate) struct Floating {
     pub place: Place,
     pub side: Side,
     pub gap: Pixels,
-}
-
-impl IntoElement for Floating {
-    type Element = Self;
-    fn into_element(self) -> Self {
-        self
-    }
 }
 
 impl Element for Floating {
@@ -148,7 +145,7 @@ impl Element for Floating {
 }
 
 /// Marks where its parent is, for a [`Place::Spot`]. The parent must be `relative`.
-pub(crate) fn spot(name: impl Into<SharedString>, lines: &Lines) -> impl IntoElement + use<> {
+pub(crate) fn spot<N: Into<SharedString>>(name: N, lines: &Lines) -> impl IntoElement + use<N> {
     use gpui_kit::Styled;
     let (name, lines) = (name.into(), lines.clone());
     gpui_kit::canvas(move |bounds, _, _| lines.mark_spot(name, bounds), |_, (), _, _| {})
@@ -161,6 +158,7 @@ pub(crate) fn spot(name: impl Into<SharedString>, lines: &Lines) -> impl IntoEle
 #[cfg(test)]
 mod tests {
     use super::*;
+    use gpui_kit::size;
 
     #[test]
     fn stays_in_the_window() {

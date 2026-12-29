@@ -3,7 +3,7 @@
 
 use jiff::civil::{Date, Weekday, date};
 use jiff::tz::TimeZone;
-use jiff::{Span, Timestamp, ToSpan, Zoned};
+use jiff::{Span, Timestamp, ToSpan, ZonedDateTime};
 
 const WEEKDAYS: [&str; 7] =
     ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"];
@@ -25,7 +25,7 @@ const REMINDER_HOUR: i8 = 9;
 pub(crate) const REMINDER_HINT: &str = "Add a day, like friday, next week or in 3 days";
 
 pub(crate) fn today() -> Date {
-    Zoned::now().date()
+    ZonedDateTime::now().date()
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -69,13 +69,19 @@ fn clock(hour: i8, minute: i8) -> String {
 }
 
 pub(crate) fn reminder_time(stored: &str) -> Option<String> {
-    let at = stored.parse::<Timestamp>().ok()?.to_zoned(TimeZone::system());
-    Some(clock(at.hour(), at.minute()))
+    let (hour, minute) = reminder_clock(stored)?;
+    Some(clock(hour, minute))
+}
+
+/// The hour and minute of a reminder, by this computer's clock.
+pub(crate) fn reminder_clock(stored: &str) -> Option<(i8, i8)> {
+    let at = stored.parse::<Timestamp>().ok()?.to_zoned_datetime(TimeZone::system());
+    Some((at.hour(), at.minute()))
 }
 
 /// The instant to remind at on a day, in this computer's time zone.
 pub(crate) fn reminder_at(day: Date, hour: i8, minute: i8) -> String {
-    let at = day.at(hour, minute, 0, 0).to_zoned(TimeZone::system());
+    let at = day.at(hour, minute, 0, 0).to_zoned_datetime(TimeZone::system());
     at.map(|at| at.timestamp().strftime("%Y-%m-%dT%H:%M:%S.000Z").to_string()).unwrap_or_default()
 }
 

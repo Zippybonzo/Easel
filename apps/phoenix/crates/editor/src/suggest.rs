@@ -8,12 +8,13 @@ use crate::editor::{Editor, TITLE};
 use crate::float::Place;
 use crate::host::{PageHit, People, Person};
 use crate::popup::{Badge, Entry, Menu};
-use gpui_kit::{AppContext, AsyncApp, Context, SharedString, Task};
+use gpui_kit::{AsyncApp, Context, SharedString, Task};
 use phoenix_doc::{BlockId, Props};
+use phoenix_ui::every_emoji;
 use serde_json::{Value, json};
 use std::collections::HashSet;
 use std::rc::Rc;
-use std::sync::{Arc, LazyLock};
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 use unicode_normalization::UnicodeNormalization;
 
@@ -113,6 +114,10 @@ impl Editor {
     /// Keeps the menu with what's typed, or closes it once the caret has moved on.
     pub(crate) fn follow_suggest(&mut self, cx: &mut Context<Self>) {
         let Some(suggest) = &self.suggest else {
+            // The one that offers what a pasted link could be goes once the caret does.
+            if self.menu.take().is_some() {
+                cx.notify();
+            }
             return;
         };
         let caret = self.caret().filter(|caret| caret.block == suggest.block && !self.has_range());
@@ -152,7 +157,7 @@ impl Editor {
                 Trigger::At | Trigger::Pages => ("Mention", 320., 300.),
                 Trigger::Emoji => ("Emoji", 260., 264.),
             };
-            let mut menu = Menu::new(name, place, Vec::new()).size(width, height);
+            let mut menu = Menu::new(name, place, width, height);
             menu.footer = trigger == Trigger::Slash;
             menu
         });
@@ -324,22 +329,6 @@ fn starts_emoji(before: &str) -> bool {
     before.chars().next_back().is_none_or(|c| c.is_whitespace() || "([{\"'".contains(c))
 }
 
-struct Emoji {
-    emoji: &'static str,
-    id: &'static str,
-    words: &'static str,
-}
-
-static EMOJI: LazyLock<Vec<Emoji>> = LazyLock::new(|| {
-    include_str!("../assets/emoji.tsv")
-        .lines()
-        .filter_map(|line| {
-            let mut parts = line.split('\t');
-            Some(Emoji { emoji: parts.next()?, id: parts.next()?, words: parts.next()? })
-        })
-        .collect()
-});
-
 const POPULAR: [&str; 16] = [
     "+1",
     "heart",
@@ -361,34 +350,32 @@ const POPULAR: [&str; 16] = [
 
 fn emoji(query: &str) -> Vec<Entry> {
     let query = query.to_lowercase();
-    let entry = |emoji: &Emoji| {
-        Entry::new(
-            Badge::Emoji(emoji.emoji.into()),
-            format!(":{}:", emoji.id),
-            Act::Text(emoji.emoji.into()),
-        )
-        .group("Emoji")
+    let id_of = |words: &'static str| words.split(' ').next().unwrap_or(words);
+    let entry = |(emoji, words): (&'static str, &'static str)| {
+        let label = format!(":{}:", id_of(words));
+        Entry::new(Badge::Emoji(emoji.into()), label, Act::Text(emoji.into())).group("Emoji")
     };
     if query.is_empty() {
-        let popular = POPULAR.iter().filter_map(|id| EMOJI.iter().find(|emoji| emoji.id == *id));
+        let find = |id: &&str| every_emoji().find(|(_, words)| id_of(words) == *id);
+        let popular = POPULAR.iter().filter_map(find);
         return popular.map(entry).collect();
     }
     if !query.bytes().all(|b| b.is_ascii_alphanumeric() || b"_+-".contains(&b)) {
         return Vec::new();
     }
-    let mut found: Vec<(u32, &Emoji)> = EMOJI
-        .iter()
+    let mut found: Vec<_> = every_emoji()
         .filter_map(|emoji| {
-            let words = || emoji.words.split([' ', '-', '_']);
-            let score = if emoji.id == query {
+            let id = id_of(emoji.1);
+            let words = || emoji.1.split([' ', '-', '_']);
+            let score = if id == query {
                 0
-            } else if emoji.id.starts_with(&query) {
+            } else if id.starts_with(&query) {
                 1
             } else if words().any(|word| word == query) {
                 2
             } else if words().any(|word| word.starts_with(&query)) {
                 3
-            } else if emoji.id.contains(&query) {
+            } else if id.contains(&query) {
                 4
             } else {
                 return None;
@@ -397,7 +384,7 @@ fn emoji(query: &str) -> Vec<Entry> {
         })
         .collect();
     found.sort_by_key(|(score, _)| *score);
-    found.iter().take(40).map(|(_, emoji)| entry(emoji)).collect()
+    found.into_iter().take(40).map(|(_, emoji)| entry(emoji)).collect()
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]

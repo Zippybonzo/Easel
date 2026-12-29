@@ -72,17 +72,19 @@ pub(crate) struct Rows {
     pub at: HashMap<BlockId, usize>,
 }
 
-/// What of the page is showing: open toggles, and which tab of each set is in front.
+/// What of the page is showing: which toggles are open, and which tab of each set is in front.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub(crate) struct Shown {
-    pub open: HashSet<BlockId>,
+    /// Toggles that aren't how they start out: closed, or as the page says.
+    pub flipped: HashSet<BlockId>,
     pub tabs: HashMap<BlockId, BlockId>,
 }
 
 impl Shown {
     /// Whether what's nested in a block can be seen.
     pub fn inside(&self, block: &Block) -> bool {
-        !block.is_toggle() || self.open.contains(&block.id)
+        let starts = block.kind == Kind::ToggleHeading && !block.props.bool("collapsed");
+        !block.is_toggle() || starts != self.flipped.contains(&block.id)
     }
 
     pub fn tab<'a>(&self, tabs: &'a Block) -> Option<&'a Arc<Block>> {
@@ -268,7 +270,7 @@ mod tests {
     }
 
     fn open(ids: &[&str]) -> Shown {
-        Shown { open: ids.iter().map(|id| (*id).into()).collect(), ..Default::default() }
+        Shown { flipped: ids.iter().map(|id| (*id).into()).collect(), ..Default::default() }
     }
 
     #[test]

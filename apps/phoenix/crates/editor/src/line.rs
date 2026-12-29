@@ -1,9 +1,10 @@
 //! One block's text: wrapped, styled, with the selection and caret drawn in it.
 
 use crate::math::Math;
+use crate::tables::Tracks;
 use gpui_kit::{
     App, Bounds, CursorStyle, Element, ElementId, GlobalElementId, Hitbox, HitboxBehavior, Hsla,
-    InspectorElementId, LayoutId, Pixels, Point, RenderImage, ShapedLine, SharedString, Size, Style,
+    InspectorElementId, LayoutId, Pixels, Point, ShapedLine, SharedString, Size, Style,
     TextAlign, TextRun, Window, WrappedLine, fill, point, px, quad, relative, size, transparent_black,
 };
 use phoenix_doc::BlockId;
@@ -11,7 +12,6 @@ use std::cell::RefCell;
 use std::collections::HashMap;
 use std::ops::Range;
 use std::rc::Rc;
-use std::sync::Arc;
 
 pub(crate) const CARET_WIDTH: Pixels = px(1.5);
 
@@ -192,6 +192,9 @@ struct Drawn {
     texts: HashMap<BlockId, (Bounds<Pixels>, Rc<Shaped>)>,
     /// Every block, text or not, without the space around it.
     blocks: HashMap<BlockId, Bounds<Pixels>>,
+    /// The room around a text that belongs to it: a cell's padding, a callout's.
+    areas: HashMap<BlockId, Bounds<Pixels>>,
+    tables: HashMap<BlockId, Rc<Tracks>>,
     /// Buttons and the like that a menu opens beside.
     spots: HashMap<SharedString, Bounds<Pixels>>,
 }
@@ -202,6 +205,8 @@ impl Lines {
         drawn.texts.clear();
         drawn.blocks.clear();
         drawn.spots.clear();
+        drawn.areas.clear();
+        drawn.tables.clear();
     }
 
     fn insert(&self, id: BlockId, bounds: Bounds<Pixels>, shaped: Rc<Shaped>) {
@@ -222,6 +227,22 @@ impl Lines {
 
     pub fn blocks(&self) -> Vec<(BlockId, Bounds<Pixels>)> {
         self.0.borrow().blocks.iter().map(|(id, bounds)| (id.clone(), *bounds)).collect()
+    }
+
+    pub fn mark_area(&self, id: BlockId, bounds: Bounds<Pixels>) {
+        self.0.borrow_mut().areas.insert(id, bounds);
+    }
+
+    pub fn mark_tracks(&self, id: BlockId, tracks: Rc<Tracks>) {
+        self.0.borrow_mut().tables.insert(id, tracks);
+    }
+
+    pub fn tracks(&self, id: &str) -> Option<Rc<Tracks>> {
+        self.0.borrow().tables.get(id).cloned()
+    }
+
+    pub fn each_tracks(&self) -> Vec<(BlockId, Rc<Tracks>)> {
+        self.0.borrow().tables.iter().map(|(id, tracks)| (id.clone(), tracks.clone())).collect()
     }
 
     pub fn mark_spot(&self, name: SharedString, bounds: Bounds<Pixels>) {
@@ -245,6 +266,29 @@ impl Lines {
         let (bounds, shaped) = self.get(id)?;
         let at = shaped.position(offset, Side::RowStart);
         Some(Bounds { origin: bounds.origin + at, size: size(CARET_WIDTH, shaped.line_height) })
+    }
+
+    /// The caret at a point that's on some text, or in the room that belongs to it.
+    pub fn within(&self, at: Point<Pixels>) -> Option<(BlockId, usize)> {
+        let drawn = self.0.borrow();
+        let text = drawn.texts.iter().find(|(_, (bounds, _))| bounds.contains(&at));
+        let area = || {
+            let (id, _) = drawn.areas.iter().find(|(_, bounds)| bounds.contains(&at))?;
+            drawn.texts.get_key_value(id)
+        };
+        let (id, (bounds, shaped)) = text.or_else(area)?;
+        Some((id.clone(), shaped.offset(at - bounds.origin)))
+    }
+
+    /// The first line of a block's text, or the top of a block without any, for its handle.
+    pub fn first_line(&self, id: &str) -> Option<Bounds<Pixels>> {
+        let block = self.block(id)?;
+        let drawn = self.0.borrow();
+        let (top, height) = match drawn.texts.get(id) {
+            Some((bounds, shaped)) => (bounds.top(), shaped.line_height),
+            None => (block.top(), block.size.height.min(px(30.))),
+        };
+        Some(Bounds { origin: point(block.left(), top), size: size(block.size.width, height) })
     }
 
     /// The caret nearest a point: in the text under it, or the closest text if there is none.
@@ -280,7 +324,8 @@ pub(crate) struct Decor {
 
 pub(crate) enum Drawing {
     Icon(SharedString),
-    Picture(Arc<RenderImage>),
+    /// By its address.
+    Picture(SharedString),
     Math(Rc<Math>),
 }
 
@@ -541,6 +586,30 @@ impl Element for Line {
 }
 
 impl Line {
+    /// How wide it is with nothing wrapped.
+    pub fn natural_width(&self, window: &Window) -> Pixels {
+        let mut widest = px(0.);
+        let mut at = 0;
+        for line in self.text.split('\n') {
+            let end = at + line.len();
+            let mut from = 0;
+            let mut runs = Vec::new();
+            for run in &self.runs {
+                let to = from + run.len;
+                let len = to.min(end).saturating_sub(from.max(at));
+                if len > 0 {
+                    runs.push(TextRun { len, ..run.clone() });
+                }
+                from = to;
+            }
+            let text = SharedString::from(line.to_string());
+            let shaped = window.text_system().layout_line(&text, self.font_size, &runs, None);
+            widest = widest.max(shaped.width);
+            at = end + 1;
+        }
+        widest
+    }
+
     fn paint_decor(
         &self,
         decor: &Decor,
@@ -562,10 +631,14 @@ impl Line {
                 let still = gpui_kit::TransformationMatrix::unit();
                 let _ = window.paint_svg(icon(1.), path.clone(), None, still, decor.color, cx);
             }
-            Drawing::Picture(image) => {
+            Drawing::Picture(address) => {
+                let image = phoenix_ui::Images::get(address, window, cx);
+                let Some(image) = image.and_then(|i| i.get_render_image(window, cx)) else {
+                    return;
+                };
                 let area = icon(1.125);
                 let corners = gpui_kit::Corners::all(px(3.));
-                let _ = window.paint_image(area, area, corners, image.clone(), 0, false);
+                let _ = window.paint_image(area, area, corners, image, 0, false);
             }
             Drawing::Math(math) => {
                 let room = if end.y == start.y { end.x - start.x } else { px(0.) };

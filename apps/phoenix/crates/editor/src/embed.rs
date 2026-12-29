@@ -128,7 +128,9 @@ pub(crate) fn web_address(text: &str) -> Option<Url> {
         }
         _ => return None,
     };
-    url.host_str().is_some_and(|host| host.contains('.') || host == "localhost").then_some(url)
+    let safe = url.username().is_empty() && url.password().is_none();
+    let real = url.host_str().is_some_and(|host| host.contains('.') || host == "localhost");
+    (safe && real).then_some(url)
 }
 
 pub(crate) fn provider_of(url: &Url) -> Option<&'static Provider> {
@@ -143,8 +145,25 @@ pub(crate) fn provider_of(url: &Url) -> Option<&'static Provider> {
     by_path.or_else(|| PROVIDERS.iter().filter(on).find(|provider| provider.path.is_none()))
 }
 
+/// Somewhere on the internet, not on this computer or the network it's on, and with no password in
+/// the address.
+fn is_public(url: &Url) -> bool {
+    let name = match url.host() {
+        Some(url::Host::Domain(name)) => name.trim_end_matches('.').to_lowercase(),
+        _ => return false,
+    };
+    let inside = ["localhost", "local", "internal", "lan", "home", "test"];
+    url.username().is_empty()
+        && url.password().is_none()
+        && name.contains('.')
+        && !inside.contains(&name.rsplit('.').next().unwrap_or(""))
+}
+
 /// The address to load for a link, or nothing if it can't be shown in a page.
 pub(crate) fn source(url: &Url) -> Option<String> {
+    if !is_public(url) {
+        return None;
+    }
     let mut url = url.clone();
     if url.scheme() == "http" {
         url.set_scheme("https").ok()?;
