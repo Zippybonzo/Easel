@@ -1,18 +1,20 @@
 use crate::cover::cover_height;
-use crate::header::{PageHost, ROOM_ABOVE};
+use crate::header::ROOM_ABOVE;
+use crate::host::PageHost;
+use crate::names::Names;
 use futures::StreamExt;
 use gpui_kit::{
-    AnyView, App, AppContext, AsyncApp, Context, Entity, Focusable, FontWeight, Hsla,
-    InteractiveElement, IntoElement, ParentElement, Render, SharedString,
+    AnyView, App, AppContext, AsyncApp, Context, Entity, Focusable, FontWeight, Global, Hsla,
+    InteractiveElement, IntoElement, Modifiers, ParentElement, Render, SharedString,
     StatefulInteractiveElement, StyleRefinement, Styled, Subscription, Task, Window, div,
     linear_color_stop, linear_gradient, prelude::FluentBuilder, px,
 };
 use phoenix_client::{Close, Error, Socket, SocketEvent};
 use phoenix_core::{
-    Config, Route, Screen, StoreEvent, WarmPage, go, now, open_in_browser, parse_time,
+    Config, Route, Screen, StoreEvent, WarmPage, follow, now, open_in_browser, parse_time,
     relative_time, store,
 };
-use phoenix_doc::{PageDoc, blocks_from_json};
+use phoenix_doc::{Incoming, PageDoc, blocks_from_json};
 use phoenix_editor::{Editor, EditorEvent, Setup};
 use phoenix_model::{OpenPage, TrailStep};
 use phoenix_ui::{ActiveTheme, Button, IconButton, icon, page_icon};
@@ -45,6 +47,20 @@ pub fn open(id: Arc<str>, window: &mut Window, cx: &mut App) -> Screen {
     })
 }
 
+/// The block to bring up when a page next shows, for links to one.
+struct Aim {
+    page: Arc<str>,
+    block: String,
+}
+
+impl Global for Aim {}
+
+/// Goes to one block of a page, in a new tab if the keys held say so.
+pub fn open_at(page: Arc<str>, block: &str, held: Modifiers, cx: &mut App) {
+    cx.set_global(Aim { page: page.clone(), block: block.into() });
+    follow(Route::Page(page), held, cx);
+}
+
 struct PageScreen {
     id: Arc<str>,
     editor: Entity<Editor>,
@@ -61,18 +77,28 @@ struct PageScreen {
     save: Task<()>,
     writing: Task<()>,
     leave: Task<()>,
-    _subscriptions: [Subscription; 3],
+    /// The block to go to once it's here.
+    aim: Option<String>,
+    /// The server won't take changes from this person any more.
+    read_only: bool,
+    _subscriptions: [Subscription; 4],
 }
 
 impl PageScreen {
     fn new(id: Arc<str>, window: &mut Window, cx: &mut Context<Self>) -> Self {
-        let host = Rc::new(PageHost { id: id.clone() });
+        let names = Names::shared(cx);
+        let host = Rc::new(PageHost { id: id.clone(), names: names.clone() });
         let editor = cx.new(|cx| Editor::new(host, window, cx));
         let subscriptions = [
-            cx.subscribe(&editor, Self::on_editor),
+            cx.subscribe_in(&editor, window, Self::on_editor),
+            cx.subscribe(&names, |this, _, _, cx| {
+                this.editor.update(cx, |editor, cx| editor.pages_changed(cx));
+            }),
             cx.subscribe(&store(cx), |this, _, event, cx| match event {
                 StoreEvent::PageChanged(id) if *id == this.id => this.settle(cx),
-                StoreEvent::SidebarChanged => this.editor.update(cx, |_, cx| cx.notify()),
+                StoreEvent::SidebarChanged => {
+                    this.editor.update(cx, |editor, cx| editor.pages_changed(cx));
+                }
                 _ => {}
             }),
             // What was typed offline has nowhere else to be, so quitting waits for it.
@@ -95,6 +121,8 @@ impl PageScreen {
             save: Task::ready(()),
             writing: Task::ready(()),
             leave: Task::ready(()),
+            aim: None,
+            read_only: false,
             _subscriptions: subscriptions,
         };
         this.fill(cx);
@@ -117,7 +145,7 @@ impl PageScreen {
         self.settle(cx);
         if let Some(doc) = kept {
             self.editor.update(cx, |editor, cx| editor.set_document(doc, cx));
-            self.filled("kept");
+            self.filled("kept", cx);
         } else if let Some(WarmPage { document, .. }) = warm {
             self.show_snapshot(&document.blocks, cx);
         }
@@ -126,14 +154,26 @@ impl PageScreen {
     fn show_snapshot(&mut self, blocks: &serde_json::Value, cx: &mut Context<Self>) {
         let blocks = blocks_from_json(blocks);
         self.editor.update(cx, |editor, cx| editor.show_snapshot(blocks, cx));
-        self.filled("fetched");
+        self.filled("fetched", cx);
         cx.notify();
     }
 
     /// The document is there to be read. `from` is where it came from, for the log.
-    fn filled(&mut self, from: &'static str) {
+    fn filled(&mut self, from: &'static str, cx: &mut Context<Self>) {
+        self.aim(cx);
         if !std::mem::replace(&mut self.filled, true) {
             tracing::debug!(us = self.opened.elapsed().as_micros() as u64, from, "page filled");
+        }
+    }
+
+    fn aim(&mut self, cx: &mut Context<Self>) {
+        if cx.try_global::<Aim>().is_some_and(|aim| aim.page == self.id) {
+            self.aim = Some(cx.remove_global::<Aim>().block);
+        }
+        if let Some(block) = &self.aim
+            && self.editor.update(cx, |editor, cx| editor.go_to(block, cx))
+        {
+            self.aim = None;
         }
     }
 
@@ -150,7 +190,7 @@ impl PageScreen {
             full_width: open.page.full_width,
             small_text: open.page.small_text,
             font: open.page.font.clone().unwrap_or_default().into(),
-            can_edit: open.can_edit(),
+            can_edit: open.can_edit() && !self.read_only,
         };
         self.editor.update(cx, |editor, cx| {
             editor.set_setup(setup, cx);
@@ -161,13 +201,15 @@ impl PageScreen {
     }
 
     fn shown(&mut self, on: bool, window: &mut Window, cx: &mut Context<Self>) {
+        self.editor.update(cx, |editor, cx| editor.set_visible(on, cx));
         if !on {
             self.save_now(cx);
             self.leave = cx.spawn(async move |this, cx: &mut AsyncApp| {
                 cx.background_executor().timer(LINGER).await;
-                let _ = this.update(cx, |this, _| {
+                let _ = this.update(cx, |this, cx| {
                     this.socket = None;
                     this.listen = Task::ready(());
+                    this.editor.update(cx, |editor, cx| editor.disconnected(cx));
                 });
             });
             return;
@@ -177,11 +219,13 @@ impl PageScreen {
             self.connect(cx);
         }
         window.focus(&self.editor.focus_handle(cx), cx);
+        self.aim(cx);
     }
 
     fn connect(&mut self, cx: &mut Context<Self>) {
         self.link = Link::Connecting;
         self.trouble = None;
+        self.read_only = false;
         let id = self.id.clone();
         let store = store(cx);
         let client = store.read(cx).client.clone();
@@ -240,24 +284,34 @@ impl PageScreen {
             SocketEvent::Binary(frame) => {
                 let incoming = self.editor.update(cx, |editor, cx| editor.receive(&frame, cx));
                 self.flush(cx);
-                if let phoenix_doc::Incoming::Document { changed, synced } = incoming {
-                    if synced {
-                        self.filled("live");
-                        self.link = Link::Live;
-                        cx.notify();
+                match incoming {
+                    Incoming::Document { changed, synced } => {
+                        if synced {
+                            self.filled("live", cx);
+                            self.link = Link::Live;
+                            cx.notify();
+                        }
+                        if changed {
+                            self.save_soon(cx);
+                        }
                     }
-                    if changed {
-                        self.save_soon(cx);
+                    Incoming::ReadOnly(reason) => {
+                        tracing::info!(reason, "the server stopped taking changes to this page");
+                        self.read_only = true;
+                        self.settle(cx);
                     }
+                    _ => {}
                 }
             }
             SocketEvent::Text(_) => {}
             SocketEvent::Lost => {
+                self.editor.update(cx, |editor, cx| editor.disconnected(cx));
                 self.link = Link::Lost;
                 cx.notify();
             }
             SocketEvent::Closed(close) => {
                 self.socket = None;
+                self.editor.update(cx, |editor, cx| editor.disconnected(cx));
                 match close {
                     Close::AccessEnded => self.gone(cx),
                     Close::SignedOut => {
@@ -284,7 +338,11 @@ impl PageScreen {
     }
 
     fn flush(&mut self, cx: &mut Context<Self>) {
-        let frames = self.editor.update(cx, |editor, _| editor.take_outgoing());
+        let frames = self.editor.update(cx, |editor, _| {
+            let mut frames = editor.take_outgoing();
+            frames.extend(editor.take_awareness());
+            frames
+        });
         // While offline they're dropped: the next hello sends whatever the server lacks.
         if let Some(socket) = &self.socket {
             for frame in frames {
@@ -319,7 +377,14 @@ impl PageScreen {
         });
     }
 
-    fn on_editor(&mut self, _: Entity<Editor>, event: &EditorEvent, cx: &mut Context<Self>) {
+    fn on_editor(
+        &mut self,
+        _: &Entity<Editor>,
+        event: &EditorEvent,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let held = window.modifiers();
         match event {
             EditorEvent::Edited => {
                 self.flush(cx);
@@ -329,14 +394,18 @@ impl PageScreen {
                 let id = self.id.clone();
                 store(cx).update(cx, |store, cx| store.rename_page(&id, title, cx));
             }
-            EditorEvent::OpenPage(id) => go(Route::Page(id.as_ref().into()), cx),
-            EditorEvent::OpenUrl(url) => self.follow(url, cx),
+            EditorEvent::Moved => self.flush(cx),
+            EditorEvent::PagesChanged => {
+                store(cx).update(cx, |store, cx| store.refresh_sidebar(cx));
+            }
+            EditorEvent::OpenPage(id) => follow(Route::Page(id.as_ref().into()), held, cx),
+            EditorEvent::OpenUrl(url) => self.follow(url, held, cx),
             EditorEvent::OpenInBrowser => open_in_browser(&Route::Page(self.id.clone()), cx),
         }
     }
 
     /// Links into Easel open here, the rest in the browser.
-    fn follow(&self, url: &str, cx: &mut Context<Self>) {
+    fn follow(&mut self, url: &str, held: Modifiers, cx: &mut Context<Self>) {
         let server = cx.global::<Config>().server.clone();
         let Ok(url) = server.join(url) else {
             return;
@@ -344,7 +413,15 @@ impl PageScreen {
         if url.origin() == server.origin()
             && let Some(route) = Route::parse(url.path())
         {
-            return go(route, cx);
+            let block = url.fragment().and_then(|part| part.strip_prefix("block-"));
+            return match (route, block) {
+                (Route::Page(page), Some(block)) if page == self.id && !held.secondary(cx) => {
+                    self.aim = Some(block.into());
+                    self.aim(cx);
+                }
+                (Route::Page(page), Some(block)) => open_at(page, block, held, cx),
+                (route, _) => follow(route, held, cx),
+            };
         }
         // Never hands the system anything that could run.
         if matches!(url.scheme(), "http" | "https" | "mailto" | "tel") {
@@ -353,11 +430,7 @@ impl PageScreen {
     }
 
     fn crumb(&self, step: &TrailStep, color: Hsla, hover: Hsla) -> impl IntoElement + use<> {
-        let title = match (step.title.trim(), &step.first_line) {
-            ("", Some(line)) if !line.trim().is_empty() => line.clone(),
-            ("", _) => "Untitled".into(),
-            _ => step.title.clone(),
-        };
+        let title = step.name();
         let id = step.id.clone();
         div()
             .id(SharedString::from(format!("crumb-{id}")))
@@ -374,7 +447,9 @@ impl PageScreen {
             .text_color(color)
             .child(page_icon(step.icon.as_ref(), "FileText", px(16.)))
             .child(div().min_w_0().truncate().child(SharedString::from(title)))
-            .on_click(move |_, _, cx| go(Route::Page(id.clone()), cx))
+            .on_click(move |event, _, cx| {
+                follow(Route::Page(id.clone()), event.modifiers(), cx)
+            })
     }
 
     fn bar(

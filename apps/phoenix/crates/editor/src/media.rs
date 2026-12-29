@@ -815,19 +815,23 @@ impl Editor {
                             .child(text),
                     ),
             )
-            .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| this.go_to(&id, cx)))
+            .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
+                this.go_to(&id, cx);
+            }))
         }))
     }
 
-    /// Brings a block to the top of the window, and lights it for a moment.
-    pub fn go_to(&mut self, id: &str, cx: &mut Context<Self>) {
+    /// Brings a block to the top of the window, and lights it for a moment. `false` if it isn't
+    /// here, which may only mean not yet.
+    pub fn go_to(&mut self, id: &str, cx: &mut Context<Self>) -> bool {
         let Some(row) = self.rows.row_of(id) else {
-            return;
+            return false;
         };
         self.list.scroll_to(gpui_kit::ListOffset { item_ix: row + 1, offset_in_item: px(-60.) });
         let id: BlockId = id.into();
         self.lit = Some((id, std::time::Instant::now()));
         cx.notify();
+        true
     }
 
     pub(crate) fn page_link(&self, block: &Block, cx: &mut Context<Self>) -> Div {

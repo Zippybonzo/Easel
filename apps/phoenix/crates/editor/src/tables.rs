@@ -585,11 +585,6 @@ impl Editor {
         }
     }
 
-    /// The cell nearest a point, for dragging a selection across them.
-    pub(crate) fn cell_near(&self, table: &BlockId, at: Point<Pixels>) -> Option<(usize, usize)> {
-        Some(self.lines.tracks(table)?.cell(at))
-    }
-
     pub(crate) fn track_near(&self, table: &BlockId, row: bool, at: Point<Pixels>) -> Option<usize> {
         let (y, x) = self.lines.tracks(table)?.cell(at);
         Some(if row { y } else { x })

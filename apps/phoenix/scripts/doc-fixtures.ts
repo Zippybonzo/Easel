@@ -134,8 +134,8 @@ if (mode === "write") {
     const got = outline(yDocToBlocks(doc) as AnyBlock[]);
     // The web app reports one run where Phoenix sees two with a line break between.
     const want = readFileSync(join(dir, name.replace(/bin$/, "txt")), "utf8").replace(
-      /\[([^|\]]*)\|([^\]]*)\]⏎\[\1\|/g,
-      "[$1|$2⏎",
+      /\[([^|\]]*)\|([^\]]*)\](⏎+)\[\1\|/g,
+      "[$1|$2$3",
     );
     if (got !== want) {
       bad++;
