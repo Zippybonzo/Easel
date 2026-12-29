@@ -84,6 +84,34 @@ impl WorkspaceEmoji {
     }
 }
 
+/// Emoji whose short name (`joy`) or meaning fits what was typed after a `:`, the closest first,
+/// with that name.
+pub fn emoji_named(typed: &str) -> impl Iterator<Item = (&'static str, &'static str)> + use<> {
+    let typed = typed.to_lowercase();
+    let mut found: Vec<_> = EMOJI
+        .iter()
+        .flat_map(|(_, list)| list)
+        .filter_map(|emoji| {
+            let mut words = emoji.words.split(' ');
+            let name = words.next()?;
+            let close = if name == typed {
+                0
+            } else if name.starts_with(&typed) {
+                1
+            } else if name.contains(&typed) {
+                2
+            } else if words.any(|word| word.starts_with(&typed)) {
+                3
+            } else {
+                return None;
+            };
+            Some((close, name.len(), emoji.glyph, name))
+        })
+        .collect();
+    found.sort_by_key(|(close, long, ..)| (*close, *long));
+    found.into_iter().map(|(_, _, glyph, name)| (glyph, name))
+}
+
 /// One emoji in a square of `size`. Windows has no flags in its emoji font, so there they're
 /// pictures.
 pub fn emoji_glyph(

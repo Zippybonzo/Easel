@@ -40,6 +40,11 @@ pub fn full_time_label(at: i64) -> String {
     format!("{} at {}", when.strftime("%A, %-d %B %Y"), clock_of(&when, *TWELVE))
 }
 
+/// `Dec 14`, for lists.
+pub fn date_label(at: i64) -> String {
+    zoned(at).strftime("%b %-d").to_string()
+}
+
 /// Two moments on the same day have the same number.
 pub fn day_number(at: i64) -> i32 {
     let date = zoned(at).date();

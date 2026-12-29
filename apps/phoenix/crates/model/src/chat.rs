@@ -35,6 +35,8 @@ pub struct ChatStatus {
     pub emoji: Option<Arc<str>>,
     pub text: Option<Arc<str>>,
     pub until: Option<Arc<str>>,
+    /// `busy` or `away`, when that's what they chose to be.
+    pub mode: Option<Arc<str>>,
 }
 
 impl ChatStatus {
@@ -64,6 +66,24 @@ impl ChatPerson {
     pub fn first_name(&self) -> &str {
         self.name.split_whitespace().next().unwrap_or(&self.name)
     }
+}
+
+/// Someone's card, as `/api/profiles` sends it.
+#[derive(Clone, Debug, Default, PartialEq, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct Profile {
+    pub name: Arc<str>,
+    pub username: Arc<str>,
+    pub avatar_url: Option<Arc<str>>,
+    pub banner_url: Option<Arc<str>>,
+    pub bio: Option<Arc<str>>,
+    pub pronouns: Option<Arc<str>>,
+    /// The colours they picked for their card, as `#rrggbb`.
+    pub accent: Option<Arc<str>>,
+    pub accent2: Option<Arc<str>>,
+    pub role: Arc<str>,
+    pub member_since: Option<Arc<str>>,
+    pub status: Option<ChatStatus>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]

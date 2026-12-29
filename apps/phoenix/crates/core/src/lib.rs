@@ -13,7 +13,7 @@ mod session;
 mod store;
 mod time;
 
-pub use clock::{day_label, day_number, full_time_label, time_label};
+pub use clock::{date_label, day_label, day_number, full_time_label, time_label};
 pub use config::{Config, Saved, WindowPlace};
 pub use presence::Present;
 pub use route::Route;

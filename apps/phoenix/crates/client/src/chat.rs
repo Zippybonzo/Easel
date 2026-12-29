@@ -3,8 +3,8 @@
 use crate::http::{Client, Error, Reply, parse};
 use phoenix_model::{
     ChatAgent, ChatBackground, ChatPerson, ChatSearch, ChessLeaderboard, ChessReply, ChessTurns,
-    CustomEmoji, GifPage, Message, MessagesPage, Notify, PageChip, Reaction, Room, RoomList, Sent,
-    Sticker, Thinking, Whisper,
+    CustomEmoji, GifPage, Message, MessagesPage, Notify, PageChip, PageIcon, Profile, Reaction,
+    Room, RoomList, Sent, Sticker, Thinking, Whisper,
 };
 use reqwest::Method;
 use reqwest::header::CONTENT_TYPE;
@@ -58,6 +58,7 @@ wrapped!(Whispers, whispers: Vec<Whisper>);
 wrapped!(Working, thinking: Vec<Thinking>);
 wrapped!(Stickers, stickers: Vec<Sticker>);
 wrapped!(Emoji, emoji: Vec<CustomEmoji>);
+wrapped!(OneProfile, profile: Profile);
 wrapped!(Pages, pages: Vec<PageChip>);
 
 fn escaped(text: &str) -> String {
@@ -122,6 +123,10 @@ impl Client {
     /// Everyone who can chat here.
     pub fn chat_people(&self) -> Reply<Vec<ChatPerson>> {
         self.unwrapped::<People, _>(self.get("/api/chat/people"))
+    }
+
+    pub fn profile(&self, person: &str) -> Reply<Profile> {
+        self.unwrapped::<OneProfile, _>(self.get(&format!("/api/profiles/{person}")))
     }
 
     pub fn room_members(&self, room: &str) -> Reply<Vec<ChatPerson>> {
@@ -260,6 +265,35 @@ impl Client {
     /// The names of pages mentioned in messages, as far as this person may see them.
     pub fn look_up_pages(&self, ids: &[Arc<str>]) -> Reply<Vec<PageChip>> {
         self.unwrapped::<Pages, _>(self.get(&format!("/api/pages/lookup?ids={}", ids.join(","))))
+    }
+
+    /// Pages whose title fits, for naming one in a message.
+    pub fn find_pages(&self, title: &str) -> Reply<Vec<PageChip>> {
+        #[derive(Deserialize)]
+        #[serde(rename_all = "camelCase")]
+        struct Hit {
+            page_id: Arc<str>,
+            #[serde(default)]
+            title: Arc<str>,
+            #[serde(default, deserialize_with = "phoenix_model::lenient")]
+            icon: Option<PageIcon>,
+            #[serde(default)]
+            row: bool,
+        }
+        wrapped!(Hits, hits: Vec<Hit>);
+        let path = format!("/api/search?titleOnly=1&limit=6&q={}", escaped(title));
+        let found: Reply<Vec<Hit>> = self.unwrapped::<Hits, _>(self.get(&path));
+        self.run(async move {
+            let pages = found.await?.into_iter().filter(|hit| !hit.row);
+            let page = |hit: Hit| PageChip {
+                id: hit.page_id,
+                title: hit.title,
+                icon: hit.icon,
+                no_access: false,
+                archived: false,
+            };
+            Ok(pages.map(page).collect())
+        })
     }
 
     pub fn start_chess(&self, room: &str, challenge: &Value) -> Reply<Sent> {

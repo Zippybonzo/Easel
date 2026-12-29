@@ -5584,6 +5584,8 @@ version = "0.1.0"
 dependencies = [
  "futures",
  "gpui-kit",
+ "image",
+ "jiff 1.1.1",
  "phoenix-client",
  "phoenix-core",
  "phoenix-model",

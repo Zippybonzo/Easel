@@ -32,6 +32,8 @@ pub enum RoomsEvent {
     News(Arc<str>),
     /// A game of chess is waiting for this person's move.
     ChessTurn,
+    /// Someone asked to see one message. See `Rooms::open_at`.
+    Aimed,
 }
 
 struct Kept {
@@ -48,6 +50,14 @@ pub struct Rooms {
     /// Opened without being in them: public channels being looked at.
     visiting: HashMap<Arc<str>, Room>,
     active: Option<Arc<str>>,
+    me: Arc<str>,
+    /// A message to show once its room is open.
+    aim: Option<(Arc<str>, Arc<str>)>,
+    /// What the side panels last listed, so they open with something in them.
+    pub(crate) members: HashMap<Arc<str>, Vec<ChatPerson>>,
+    pub(crate) pins: HashMap<Arc<str>, Vec<phoenix_model::Message>>,
+    /// What to look for when the search screen opens.
+    pub(crate) searching: String,
     people: HashMap<Arc<str>, ChatPerson>,
     agents: HashMap<Arc<str>, ChatAgent>,
     everyone: Option<Vec<Arc<str>>>,
@@ -112,6 +122,11 @@ impl Rooms {
             can_manage_categories: false,
             visiting: HashMap::new(),
             active: None,
+            me: me.id.clone(),
+            aim: None,
+            members: HashMap::new(),
+            pins: HashMap::new(),
+            searching: String::new(),
             people: HashMap::from([(me.id.clone(), me)]),
             agents: HashMap::from([
                 agent(BOT_AGENT, "Easel Bot"),
@@ -329,6 +344,10 @@ impl Rooms {
 
     pub fn agent(&self, id: &str) -> Option<&ChatAgent> {
         self.agents.get(id)
+    }
+
+    pub(crate) fn me(&self) -> &Arc<str> {
+        &self.me
     }
 
     pub(crate) fn agents(&self) -> impl Iterator<Item = &ChatAgent> {
@@ -617,6 +636,19 @@ impl Rooms {
             }
             HubEvent::Unknown => {}
         }
+    }
+
+    /// Opens a room at one of its messages.
+    pub fn open_at(&mut self, room: &Arc<str>, message: &Arc<str>, cx: &mut Context<Self>) {
+        self.aim = Some((room.clone(), message.clone()));
+        cx.emit(RoomsEvent::Aimed);
+        if self.active.as_ref() != Some(room) {
+            go(phoenix_core::Route::Chat(Some(room.clone())), cx);
+        }
+    }
+
+    pub(crate) fn take_aim(&mut self, room: &str) -> Option<Arc<str>> {
+        self.aim.take_if(|(of, _)| of.as_ref() == room).map(|(_, message)| message)
     }
 
     /// Opens the conversation with someone, starting it if there isn't one.

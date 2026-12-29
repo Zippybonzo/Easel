@@ -13,8 +13,8 @@ pub use account::{Me, User, Workspace};
 pub use chat::{
     BOT_AGENT, CHAT_BODY_MAX, ChatAgent, ChatBackground, ChatCategory, ChatPerson, ChatSearch,
     ChatSearchHit, ChatStatus, CustomEmoji, Directory, EASEL_AGENT, FoundRoom, Gif, GifPage,
-    HubEvent, Message, MessageKind, MessagesPage, Notify, PageChip, Reaction, ReplyRef, Room,
-    RoomEvent, RoomKind, RoomList, Sent, Sticker, Thinking, Whisper,
+    HubEvent, Message, MessageKind, MessagesPage, Notify, PageChip, Profile, Reaction, ReplyRef,
+    Room, RoomEvent, RoomKind, RoomList, Sent, Sticker, Thinking, Whisper,
 };
 pub use chess::{
     ChessClock, ChessGame, ChessLeaderboard, ChessReply, ChessStanding, ChessStatus, ChessTurn,
@@ -29,7 +29,7 @@ use serde::de::DeserializeOwned;
 use serde::{Deserialize, Deserializer};
 
 /// A field this version can't read counts as missing.
-pub(crate) fn lenient<'de, D: Deserializer<'de>, T: DeserializeOwned + Default>(
+pub fn lenient<'de, D: Deserializer<'de>, T: DeserializeOwned + Default>(
     from: D,
 ) -> Result<T, D::Error> {
     let value = serde_json::Value::deserialize(from)?;

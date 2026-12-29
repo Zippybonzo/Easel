@@ -4,12 +4,12 @@
 //! stylesheet (see build.rs), so the two can't drift apart.
 
 mod assets;
-mod faces;
 mod calendar;
 mod chip;
 pub mod dates;
 mod dialog;
 mod emoji;
+mod faces;
 mod icon;
 mod icon_picker;
 mod images;
@@ -24,11 +24,11 @@ mod theme;
 mod toast;
 
 pub use assets::Assets;
-pub use faces::{AgentAvatar, person_color};
 pub use calendar::{Calendar, DatePicker, Dates};
 pub use chip::{COLORS, Chip, ColorGrid, EmptyState, color_swatch};
 pub use dialog::{Confirm, DIALOG_MEDIUM, DIALOG_SMALL, DialogFrame};
-pub use emoji::{EmojiPicked, EmojiPicker, WorkspaceEmoji, custom_emoji, emoji_glyph};
+pub use emoji::{EmojiPicked, EmojiPicker, WorkspaceEmoji, custom_emoji, emoji_glyph, emoji_named};
+pub use faces::{AgentAvatar, person_color};
 pub use icon::{Icon, IconName, icon};
 pub use icon_picker::{IconPicked, IconPicker, IconTab, PickerMemory, Uploads};
 pub use images::{Fetch, Images};

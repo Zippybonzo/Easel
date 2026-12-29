@@ -2,6 +2,7 @@
 //! Easel's own tokens for mentions, emoji and pictures (apps/web/src/lib/chat/format.ts and
 //! src/ui/chat/body.tsx, which this has to agree with).
 
+use serde::{Deserialize, Serialize};
 use std::ops::Range;
 use std::sync::Arc;
 use unicode_segmentation::UnicodeSegmentation;
@@ -652,7 +653,7 @@ pub(crate) fn excerpt(body: &str, most: usize, names: &dyn Names) -> String {
 }
 
 /// A label standing for a token while a message is being written.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub(crate) struct Pair {
     pub label: String,
     pub token: String,
