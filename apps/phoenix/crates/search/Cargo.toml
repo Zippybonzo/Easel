@@ -9,5 +9,14 @@ publish.workspace = true
 workspace = true
 
 [dependencies]
+futures.workspace = true
 gpui-kit.workspace = true
+jiff.workspace = true
+phoenix-client.workspace = true
 phoenix-core.workspace = true
+phoenix-model.workspace = true
+phoenix-ui.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+unicode-normalization.workspace = true
+url.workspace = true

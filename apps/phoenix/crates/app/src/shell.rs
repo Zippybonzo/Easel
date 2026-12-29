@@ -19,6 +19,7 @@ use phoenix_core::{
     Command, Config, Route, Saved, SavedTabs, Screen, Store, StoreEvent, WindowPlace, save_session,
 };
 use phoenix_ui::{ActiveTheme, Images, Menu, Mode, OverlayOpen, Place, Spot, Theme, keys, motion};
+use std::rc::Rc;
 use std::time::{Duration, Instant};
 
 /// Screens kept alive after they're left.
@@ -156,6 +157,10 @@ impl Shell {
                         let _ = this.update(cx, |this, cx| this.hold_keyboard(window, cx));
                     });
                 }),
+                // A screen that took the keyboard for something it then didn't draw.
+                cx.on_focus_lost(window, |this: &mut Self, window, cx| {
+                    this.hold_keyboard(window, cx);
+                }),
                 cx.on_app_quit(|this: &mut Self, cx| {
                     // Each screen saves what it has to itself, so they have to outlive this.
                     this.saved.save(cx);
@@ -260,7 +265,7 @@ impl Shell {
                 StoreEvent::SignedOut => {
                     this.sign_out(Some("You’ve been signed out.".into()), window, cx)
                 }
-                StoreEvent::PageChanged(_) | StoreEvent::SidebarChanged => {
+                StoreEvent::PageChanged(_) | StoreEvent::SidebarChanged | StoreEvent::Jump(_) => {
                     this.label_tabs(window, cx)
                 }
             }),
@@ -581,11 +586,30 @@ impl Shell {
                 return;
             }
             let _ = this.update(cx, |this, cx| match command {
-                Command::Find => phoenix_core::go(Route::Search, cx),
+                Command::Find => this.quick_find(window, cx),
                 Command::New => this.new_page(cx),
                 Command::Shortcuts => {}
             });
         });
+    }
+
+    fn quick_find(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Stage::Ready(workspace) = &self.stage else {
+            return;
+        };
+        let on = workspace.tabs.active().route().clone();
+        let (theme, shortcuts) = (cx.weak_entity(), cx.weak_entity());
+        let hooks = phoenix_search::Hooks {
+            theme: Rc::new(move |_, cx| {
+                let mode = if cx.theme().dark { Mode::Light } else { Mode::Dark };
+                let _ = theme.update(cx, |this, cx| this.set_theme(mode, cx));
+            }),
+            shortcuts: Rc::new(move |window, cx| {
+                let command = Command::Shortcuts;
+                let _ = shortcuts.update(cx, |this, cx| this.command(command, window, cx));
+            }),
+        };
+        phoenix_search::open_quick_find(on, hooks, window, cx);
     }
 
     fn toggle_sidebar(&mut self, window: &mut Window, cx: &mut Context<Self>) {
