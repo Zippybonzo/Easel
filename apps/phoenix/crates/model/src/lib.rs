@@ -19,7 +19,7 @@ use serde::de::DeserializeOwned;
 use serde::{Deserialize, Deserializer};
 
 /// A field this version can't read counts as missing.
-pub(crate) fn lenient<'de, D: Deserializer<'de>, T: DeserializeOwned + Default>(
+pub fn lenient<'de, D: Deserializer<'de>, T: DeserializeOwned + Default>(
     from: D,
 ) -> Result<T, D::Error> {
     let value = serde_json::Value::deserialize(from)?;
@@ -27,7 +27,7 @@ pub(crate) fn lenient<'de, D: Deserializer<'de>, T: DeserializeOwned + Default>(
 }
 
 /// A list without the entries this version can't read.
-pub(crate) fn readable<'de, D: Deserializer<'de>, T: DeserializeOwned>(
+pub fn readable<'de, D: Deserializer<'de>, T: DeserializeOwned>(
     from: D,
 ) -> Result<Vec<T>, D::Error> {
     let list = Option::<Vec<serde_json::Value>>::deserialize(from)?.unwrap_or_default();

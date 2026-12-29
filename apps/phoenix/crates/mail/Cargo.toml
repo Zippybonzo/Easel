@@ -9,5 +9,21 @@ publish.workspace = true
 workspace = true
 
 [dependencies]
+ammonia = "4.2"
+base64.workspace = true
+bytes.workspace = true
+futures.workspace = true
 gpui-kit.workspace = true
+jiff.workspace = true
+phoenix-client.workspace = true
 phoenix-core.workspace = true
+# Mail is a database underneath: its views are the folders and its rows the emails.
+phoenix-databases.workspace = true
+phoenix-model.workspace = true
+phoenix-ui.workspace = true
+phoenix-webview.workspace = true
+reqwest.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sys-locale.workspace = true
+tracing.workspace = true
