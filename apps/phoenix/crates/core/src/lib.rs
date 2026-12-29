@@ -13,7 +13,9 @@ mod time;
 
 pub use config::{Config, Saved, WindowPlace};
 pub use route::Route;
-pub use screen::{Screen, elsewhere, open_in_browser};
+pub use screen::{
+    Screen, SidebarHidden, ToggleSidebar, bar_inset, elsewhere, open_in_browser, sidebar_button,
+};
 pub use session::{load_session, save_session};
 pub use store::{Children, Store, StoreEvent, WarmPage, go, store, try_store};
 pub use time::{now, parse_time, relative_time};

@@ -12,9 +12,10 @@ use gpui_kit::{
 };
 use phoenix_client::{Cache, Client};
 use phoenix_core::{
-    Config, Route, Saved, Screen, Store, StoreEvent, WindowPlace, load_session, save_session,
+    Config, Route, Saved, Screen, SidebarHidden, Store, StoreEvent, ToggleSidebar, WindowPlace,
+    load_session, save_session,
 };
-use phoenix_ui::{ActiveTheme, IconButton, Images, Mode, Theme, keys};
+use phoenix_ui::{ActiveTheme, Images, Mode, Theme, keys};
 use std::time::{Duration, Instant};
 
 /// Screens kept alive after they're left.
@@ -22,7 +23,7 @@ const KEEP: usize = 12;
 const NARROWEST: Pixels = px(200.);
 const WIDEST: Pixels = px(480.);
 
-actions!(easel, [Back, Forward, ToggleSidebar, NewPage, Quit, CloseWindow]);
+actions!(easel, [Back, Forward, NewPage, Quit, CloseWindow]);
 
 pub fn bind_keys(cx: &mut App) {
     cx.bind_keys([
@@ -103,11 +104,12 @@ impl Shell {
                     this.save_soon(cx);
                 }),
                 cx.on_app_quit(|this: &mut Self, cx| {
+                    // Each screen saves what it has to itself, so they have to outlive this.
                     this.saved.save(cx);
-                    this.leave_screens(cx);
                     async {}
                 }),
             ];
+            cx.set_global(SidebarHidden(saved.sidebar_hidden));
             let mut this = Self {
                 client,
                 saved,
@@ -332,15 +334,10 @@ impl Shell {
         window.set_window_title(&format!("{name} – Easel"));
     }
 
-    fn leave_screens(&mut self, cx: &mut Context<Self>) {
-        if let Stage::Ready(workspace) = &mut self.stage {
-            workspace.screens.clear();
-        }
-        cx.notify();
-    }
-
     fn toggle_sidebar(&mut self, cx: &mut Context<Self>) {
         self.saved.sidebar_hidden = !self.saved.sidebar_hidden;
+        cx.set_global(SidebarHidden(self.saved.sidebar_hidden));
+        cx.refresh_windows();
         self.save_soon(cx);
         cx.notify();
     }
@@ -411,15 +408,6 @@ impl Shell {
             })
             .child(div().flex_1().min_w_0().h_full().relative().children(screen))
             .when(!hidden, |this| this.child(handle))
-            .when(hidden, |this| {
-                // Until the title bar with tabs has a place for it.
-                this.child(
-                    div().absolute().bottom(px(12.)).left(px(12.)).child(
-                        IconButton::new("show-sidebar", "PanelLeft", "Open sidebar")
-                            .on_click(cx.listener(|this, _, _, cx| this.toggle_sidebar(cx))),
-                    ),
-                )
-            })
             .when(self.resizing, |this| {
                 // Covers everything, so the drag isn't lost to whatever it passes over.
                 this.child(

@@ -9,8 +9,8 @@ use gpui_kit::{
 };
 use phoenix_client::{Close, Error, Socket, SocketEvent};
 use phoenix_core::{
-    Config, Route, Screen, StoreEvent, WarmPage, go, now, open_in_browser, parse_time,
-    relative_time, store,
+    Config, Route, Screen, StoreEvent, WarmPage, bar_inset, go, now, open_in_browser,
+    parse_time, relative_time, sidebar_button, store,
 };
 use phoenix_doc::{PageDoc, blocks_from_json};
 use phoenix_editor::{Editor, EditorEvent, Setup};
@@ -20,7 +20,7 @@ use std::rc::Rc;
 use std::sync::Arc;
 use std::time::Duration;
 
-const SAVE_AFTER: Duration = Duration::from_secs(2);
+const SAVE_AFTER: Duration = Duration::from_secs(1);
 /// How long a page that's been left stays connected, for someone flicking between two.
 const LINGER: Duration = Duration::from_secs(20);
 
@@ -58,8 +58,9 @@ struct PageScreen {
     filled: bool,
     unsaved: bool,
     save: Task<()>,
+    writing: Task<()>,
     leave: Task<()>,
-    _subscriptions: [Subscription; 2],
+    _subscriptions: [Subscription; 3],
 }
 
 impl PageScreen {
@@ -73,6 +74,11 @@ impl PageScreen {
                 StoreEvent::SidebarChanged => this.editor.update(cx, |_, cx| cx.notify()),
                 _ => {}
             }),
+            // What was typed offline has nowhere else to be, so quitting waits for it.
+            cx.on_app_quit(|this: &mut Self, cx| {
+                this.save_now(cx);
+                std::mem::replace(&mut this.writing, Task::ready(()))
+            }),
         ];
         let mut this = Self {
             id,
@@ -85,6 +91,7 @@ impl PageScreen {
             filled: false,
             unsaved: false,
             save: Task::ready(()),
+            writing: Task::ready(()),
             leave: Task::ready(()),
             _subscriptions: subscriptions,
         };
@@ -293,7 +300,12 @@ impl PageScreen {
             return;
         };
         let (cache, name) = (store(cx).read(cx).cache.clone(), self.doc_name());
-        cx.background_spawn(async move { cache.write(&name, &state) }).detach();
+        // One at a time, so an older copy can't land on top of a newer one.
+        let before = std::mem::replace(&mut self.writing, Task::ready(()));
+        self.writing = cx.background_spawn(async move {
+            before.await;
+            cache.write(&name, &state);
+        });
     }
 
     fn on_editor(&mut self, _: Entity<Editor>, event: &EditorEvent, cx: &mut Context<Self>) {
@@ -397,7 +409,8 @@ impl PageScreen {
             .left_0()
             .right_0()
             .h(px(ROOM_ABOVE))
-            .px(px(12.))
+            .pl(bar_inset(cx))
+            .pr(px(12.))
             .flex()
             .items_center()
             .gap(px(4.))
@@ -413,6 +426,9 @@ impl PageScreen {
                     ),
                 ))
             })
+            .children(sidebar_button(cx).map(|button| {
+                div().relative().flex_none().child(button.color(color).hover_color(hover))
+            }))
             .child(div().flex_1().min_w_0().flex().items_center().relative().children(crumbs))
             .when(self.link == Link::Lost, |this| {
                 this.child(
@@ -504,7 +520,7 @@ impl Render for PageScreen {
         if let Some(trouble) = &self.trouble
             && (!self.filled || matches!(trouble, Trouble::Gone))
         {
-            return root.child(self.notice(trouble, cx));
+            return root.child(self.notice(trouble, cx)).child(self.bar(None, false, cx));
         }
         let open = self.page(cx);
         if let Some(open) = open.as_ref().filter(|open| !matches!(open.page.kind.as_ref(), "page" | "")) {
