@@ -411,5 +411,15 @@ export async function bulkWriteRows(input: {
       );
     });
 
+  // An edit to a Mail database row (State, Labels…) is an action on that email. The writes
+  // above skip the one-row path that tells Mail, so tell it here: this is the path the Mail
+  // list's mark read, archive, trash, star and label buttons take.
+  if (updated.length) {
+    const { mailDbOwner, onMailRowEdited } = await import("../../mail/database");
+    if (await mailDbOwner(databaseId))
+      for (const pageId of updated)
+        await onMailRowEdited(databaseId, pageId, patches.get(pageId) ?? {}, actorId);
+  }
+
   return { updated, created };
 }
