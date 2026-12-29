@@ -4,15 +4,15 @@ use crate::host::PageHost;
 use crate::names::Names;
 use futures::StreamExt;
 use gpui_kit::{
-    App, AppContext, AsyncApp, Context, Entity, Focusable, FontWeight, Hsla,
-    InteractiveElement, IntoElement, Modifiers, ParentElement, Render, SharedString,
-    StatefulInteractiveElement, StyleRefinement, Styled, Subscription, Task, Window, div,
-    linear_color_stop, linear_gradient, prelude::FluentBuilder, px,
+    App, AppContext, AsyncApp, Context, Entity, Focusable, FontWeight, Hsla, InteractiveElement,
+    IntoElement, Modifiers, ParentElement, Render, SharedString, StatefulInteractiveElement,
+    StyleRefinement, Styled, Subscription, Task, Window, div, linear_color_stop, linear_gradient,
+    prelude::FluentBuilder, px,
 };
 use phoenix_client::{Close, Error, Socket, SocketEvent};
 use phoenix_core::{
-    Config, Route, Screen, StoreEvent, WarmPage, follow, go_to_block, now, open_in_browser, parse_time,
-    relative_time, store,
+    Config, Route, Screen, StoreEvent, WarmPage, follow, go_to_block, now, open_in_browser,
+    parse_time, relative_time, store,
 };
 use phoenix_databases::Body;
 use phoenix_doc::{Incoming, PageDoc, blocks_from_json};

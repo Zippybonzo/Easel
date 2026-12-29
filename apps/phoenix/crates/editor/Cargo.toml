@@ -17,6 +17,7 @@ base64.workspace = true
 jiff.workspace = true
 phoenix-doc.workspace = true
 phoenix-ui.workspace = true
+phoenix-webview.workspace = true
 ratex-font.workspace = true
 ratex-katex-fonts.workspace = true
 ratex-layout.workspace = true

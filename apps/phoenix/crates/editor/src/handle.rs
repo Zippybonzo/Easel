@@ -554,7 +554,7 @@ impl Editor {
                 })
             }));
         let floating = Floating {
-            child: row.into_any_element(),
+            child: crate::float::covering("editor-toolbar", row),
             lines: self.lines.clone(),
             place: crate::float::Place::Text(start.block.clone(), start.offset..to),
             side: Side::Above,

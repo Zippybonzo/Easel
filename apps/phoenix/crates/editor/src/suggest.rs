@@ -461,7 +461,7 @@ mod tests {
     fn finds_emoji() {
         assert_eq!(emoji("tada")[0].label, ":tada:");
         assert_eq!(emoji("").len(), POPULAR.len());
-        assert!(emoji("party").iter().any(|entry| entry.label == ":tada:"));
+        assert!(emoji("congrat").iter().any(|entry| entry.label == ":tada:"));
         assert!(emoji("no way").is_empty());
         assert!(starts_emoji("") && starts_emoji("a (") && !starts_emoji("10"));
     }

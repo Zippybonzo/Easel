@@ -3,7 +3,7 @@
 
 use crate::act::Act;
 use crate::editor::Editor;
-use crate::float::{Floating, Place, Side, spot};
+use crate::float::{Floating, Place, Side, covering, spot};
 use gpui_kit::{
     AnyElement, App, Context, FontWeight, InteractiveElement, IntoElement, MouseMoveEvent,
     ParentElement, Pixels, Role, ScrollHandle, SharedString, StatefulInteractiveElement, Styled,
@@ -284,7 +284,7 @@ impl Editor {
             .children(about.map(|entry| self.preview(entry, cx)))
             .into_any_element();
         let floating = Floating {
-            child,
+            child: covering("editor-menu", child),
             lines: self.lines.clone(),
             place: menu.place.clone(),
             side: Side::Below,
@@ -320,7 +320,7 @@ impl Editor {
                 )
             });
         deferred(Floating {
-            child: card.into_any_element(),
+            child: covering("editor-about", card),
             lines: self.lines.clone(),
             place: Place::Spot("menu-about".into()),
             side: Side::Right,

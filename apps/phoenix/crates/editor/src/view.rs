@@ -301,13 +301,17 @@ impl Editor {
                 }
             }
             if let Some(color) = edge {
+                let color = solid(color, &theme);
                 run.underline =
                     Some(UnderlineStyle { thickness: px(1.), color: Some(color), wavy: false });
             }
             if marks.strike || look.strike {
                 run.strikethrough = Some(StrikethroughStyle {
                     thickness: px(1.),
-                    color: Some(if look.strike { theme.text_tertiary } else { run.color }),
+                    color: Some(solid(
+                        if look.strike { theme.text_tertiary } else { run.color },
+                        &theme,
+                    )),
                 });
             }
             line.runs.push(run);
@@ -426,6 +430,7 @@ impl Editor {
                     div()
                         .w(px(INDENT))
                         .h(one)
+                        .pr(px(4.))
                         .flex()
                         .flex_none()
                         .items_center()
@@ -473,7 +478,7 @@ impl Editor {
                     1 => "◦",
                     _ => "▪",
                 };
-                let mark = div().text_size(px(20.)).line_height(one).child(bullet);
+                let mark = div().text_size(look.size).line_height(one).child(bullet);
                 beside(
                     mark.text_color(look.color).into_any_element(),
                     self.line(own, &block.text, &look, hint, window, cx),
@@ -548,8 +553,8 @@ impl Editor {
                 self.bookmark(block, window, cx)
             }
             Kind::Equation => self.equation(block, &look, cx),
-            Kind::TableOfContents => self.contents(&look, cx),
-            Kind::Breadcrumb => self.trail(cx),
+            Kind::TableOfContents => div().child(self.contents(&look, cx)),
+            Kind::Breadcrumb => div().child(self.trail(cx)),
             Kind::ChildPage | Kind::LinkToPage => self.page_link(block, cx),
             Kind::Tabs => {
                 bottom = px(-3.);
@@ -1197,6 +1202,11 @@ impl MaxWeight for FontWeight {
 }
 
 /// Underlines what an input method is still working on.
+/// A colour as it looks on the page. GPUI draws a see-through line fainter than it should be.
+pub(crate) fn solid(color: Hsla, theme: &phoenix_ui::Theme) -> Hsla {
+    theme.bg_primary.blend(color)
+}
+
 fn underline(runs: &mut Vec<TextRun>, range: Range<usize>, color: Hsla) {
     let mut at = 0;
     let mut out = Vec::with_capacity(runs.len() + 2);

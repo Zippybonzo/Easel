@@ -6297,6 +6297,7 @@ dependencies = [
  "jiff 1.1.1",
  "phoenix-doc",
  "phoenix-ui",
+ "phoenix-webview",
  "ratex-font",
  "ratex-katex-fonts",
  "ratex-layout",
@@ -6349,6 +6350,7 @@ dependencies = [
  "phoenix-editor",
  "phoenix-model",
  "phoenix-ui",
+ "phoenix-webview",
  "serde_json",
  "tracing",
 ]

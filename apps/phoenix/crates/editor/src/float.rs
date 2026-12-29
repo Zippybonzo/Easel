@@ -148,6 +148,13 @@ impl Element for Floating {
     }
 }
 
+/// Something floating with nothing of a web page showing through it.
+pub(crate) fn covering(name: &'static str, child: impl IntoElement) -> AnyElement {
+    use gpui_kit::{ParentElement, Styled};
+    let child = gpui_kit::div().relative().child(child).child(phoenix_webview::cover(name));
+    child.into_any_element()
+}
+
 /// Marks where its parent is, for a [`Place::Spot`]. The parent must be `relative`.
 pub(crate) fn spot<N: Into<SharedString>>(name: N, lines: &Lines) -> impl IntoElement + use<N> {
     use gpui_kit::Styled;

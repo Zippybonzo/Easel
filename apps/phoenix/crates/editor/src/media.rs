@@ -8,7 +8,7 @@ use crate::gesture::{Edge, Gesture};
 use crate::handle::does;
 use crate::host::{Standing, Synced};
 use crate::math::{LARGER, Math, MathView};
-use crate::view::{COLUMN, Look, Spot, Within};
+use crate::view::{COLUMN, Look, Spot, Within, solid};
 use gpui_kit::{
     AnyElement, App, ClickEvent, ClipboardItem, Context, Div, ElementId, FontWeight, Hsla,
     InteractiveElement, IntoElement, MouseButton, MouseDownEvent, ParentElement, Pixels, Role,
@@ -80,9 +80,9 @@ pub(crate) fn reveal(this: Div, group: &'static str, shown: bool) -> Div {
 }
 
 /// Pinned to the right of a block's top edge, as the web app has it over embeds.
-fn float_bar(group: &'static str, cx: &App) -> Div {
+fn float_bar(group: &'static str, shown: bool, cx: &App) -> Div {
     let theme = cx.theme();
-    reveal(div(), group, false)
+    reveal(div(), group, shown)
         .absolute()
         .right(px(8.))
         .h(px(28.))
@@ -219,7 +219,13 @@ impl Editor {
     }
 
     /// The grips at the sides of something that can be made bigger or smaller.
-    fn grips(&self, block: &Block, tall: bool, cx: &mut Context<Self>) -> Vec<AnyElement> {
+    fn grips(
+        &self,
+        block: &Block,
+        tall: bool,
+        web: bool,
+        cx: &mut Context<Self>,
+    ) -> Vec<AnyElement> {
         if !self.can_edit() {
             return Vec::new();
         }
@@ -227,12 +233,23 @@ impl Editor {
         let ink = Hsla { h: 0., s: 0., l: 0.06, a: 0.6 };
         let held =
             matches!(&self.gesture, Some(Gesture::Resize { block: id, .. }) if *id == block.id);
+        // A web page takes the pointer for itself, so there's no telling that it's over one.
+        let near = web && self.hovered.as_ref() == Some(&block.id);
+        let held = held || near;
         let edges = edges.into_iter().filter(|edge| tall || *edge != Edge::Bottom);
         edges
             .map(|edge| {
                 let id = block.id.clone();
                 let centered = block.props.str("textAlignment") == "center";
+                let cover = near.then(|| {
+                    phoenix_webview::cover(SharedString::from(format!(
+                        "grip-{edge:?}-{}",
+                        block.id
+                    )))
+                });
                 let bar = div()
+                    .relative()
+                    .children(cover)
                     .rounded(px(4.))
                     .bg(ink)
                     .border_1()
@@ -342,7 +359,7 @@ impl Editor {
                     .max_w_full()
                     .child(picture)
                     .child(spot(format!("sized-{}", block.id), &self.lines))
-                    .children(self.grips(block, false, cx)),
+                    .children(self.grips(block, false, false, cx)),
             )
             .children((!caption.is_empty()).then(|| self.caption(block, &caption, cx)))
     }
@@ -457,14 +474,20 @@ impl Editor {
             self.host.clone().web_box(id, source, title.clone().into(), window, cx)
         });
         let framed = web.is_some();
+        let near = framed && self.hovered.as_ref() == Some(id);
+        let dragging = matches!(
+            &self.gesture,
+            Some(Gesture::Resize { .. } | Gesture::Carry { going: true, .. })
+        );
         let body = match web {
+            // It would swallow the pointer half way through a drag.
             Some(web) => div()
                 .h(height)
                 .w_full()
                 .rounded(px(6.))
                 .overflow_hidden()
                 .bg(theme.bg_hover)
-                .child(web)
+                .when(!dragging, |this| this.child(web))
                 .into_any_element(),
             None => {
                 let name = provider.map_or(host.clone(), |provider| provider.name.to_string());
@@ -482,8 +505,9 @@ impl Editor {
         let (open, copy, more) = (url.clone(), url.clone(), block.clone());
         let this = cx.weak_entity();
         let edits = self.can_edit();
-        // The system draws a web page over everything of ours, so the bar goes above it.
-        let bar = float_bar("sized", cx).top(px(if framed { -32. } else { 8. })).child(
+        let cover =
+            near.then(|| phoenix_webview::cover(SharedString::from(format!("embed-bar-{id}"))));
+        let bar = float_bar("sized", near, cx).top(px(8.)).children(cover).child(
             bar_button(("open-embed", id), "View original", cx)
                 .child(icon("ExternalLink").size(px(14.)))
                 .on_click(cx.listener(move |_, _: &ClickEvent, _, cx| {
@@ -548,7 +572,7 @@ impl Editor {
                     .child(body)
                     .child(spot(format!("sized-{id}"), &self.lines))
                     .child(bar)
-                    .when(framed, |this| this.children(self.grips(block, true, cx))),
+                    .when(framed, |this| this.children(self.grips(block, true, true, cx))),
             )
             .children((!caption.is_empty()).then(|| self.caption(block, &caption, cx)))
     }
@@ -824,7 +848,7 @@ impl Editor {
                             .min_w_0()
                             .truncate()
                             .underline()
-                            .text_decoration_color(theme.text_quaternary)
+                            .text_decoration_color(solid(theme.text_quaternary, &theme))
                             .child(text),
                     ),
             )
@@ -917,7 +941,7 @@ impl Editor {
                     .font_weight(FontWeight::MEDIUM)
                     .text_color(theme.text_primary)
                     .underline()
-                    .text_decoration_color(theme.text_quaternary)
+                    .text_decoration_color(solid(theme.text_quaternary, &theme))
                     .when(trashed, |this| this.line_through().opacity(0.6))
                     .child(title),
             )

@@ -2,13 +2,16 @@
 
 use crate::header::header;
 use crate::names::Names;
-use gpui_kit::{AnyElement, App, AppContext, Entity, Global, SharedString, Task, Window};
+use gpui_kit::{
+    AnyElement, App, AppContext, Entity, Global, IntoElement, SharedString, Task, Window,
+};
 use phoenix_client::{Error, Reply, Uploaded};
 use phoenix_core::{Config, Route, store};
 use phoenix_doc::BlockId;
 use phoenix_editor::{
     Create, Created, Host, LinkDetails, PageHit, PageRef, People, Person, Standing, Synced, Upload,
 };
+use phoenix_webview::WebBox;
 use serde_json::Value;
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -217,6 +220,23 @@ impl Host for PageHost {
                 Err(Error::Refused { status: 403 | 404, .. }) => Synced::Denied,
                 Err(_) => Synced::Failed,
             }
+        })
+    }
+
+    fn web_box(
+        &self,
+        block: &BlockId,
+        source: &str,
+        _: SharedString,
+        _: &mut Window,
+        cx: &mut App,
+    ) -> Option<AnyElement> {
+        let server = cx.global::<Config>().server.to_string();
+        phoenix_webview::available(cx).then(|| {
+            WebBox::url(format!("embed-{block}"), source)
+                .referrer(server)
+                .on_failed(|_, cx| cx.refresh_windows())
+                .into_any_element()
         })
     }
 
