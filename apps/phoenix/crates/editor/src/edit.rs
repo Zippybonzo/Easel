@@ -534,10 +534,10 @@ impl Editor {
             let tail = doc.split(&caret.block, caret.offset, Kind::Paragraph);
             doc.insert_text(&caret.block, caret.offset, &first.text, None);
             let ids = doc.insert_after(Some(&caret.block), &blocks);
-            if let (Some(tail), Some(last)) = (tail, ids.last()) {
-                if doc.block(last).is_some_and(|block| block.kind.has_text()) {
-                    doc.merge(last, &tail);
-                }
+            if let (Some(tail), Some(last)) = (tail, ids.last())
+                && doc.block(last).is_some_and(|block| block.kind.has_text())
+            {
+                doc.merge(last, &tail);
             }
             ids
         });

@@ -7,7 +7,7 @@ use gpui_kit::{
     AnyView, App, AppContext, AsyncApp, Context, CursorStyle, Entity, FocusHandle,
     InteractiveElement, IntoElement, KeyBinding, MouseButton, MouseDownEvent, MouseMoveEvent,
     MouseUpEvent, NavigationDirection, ParentElement, Pixels, Render, SharedString,
-    StyleRefinement, Styled, Subscription, Task, Window, WindowBounds, actions, div,
+    StyleRefinement, Styled, Subscription, Task, Window, WindowBounds, actions, canvas, div,
     prelude::FluentBuilder, px,
 };
 use phoenix_client::{Cache, Client};
@@ -296,8 +296,11 @@ impl Shell {
             return;
         };
         let asked = Instant::now();
-        window.on_next_frame(move |_, _| {
-            tracing::debug!(us = asked.elapsed().as_micros() as u64, "switched");
+        // The next frame draws it, and the one after knows that it's been shown.
+        window.on_next_frame(move |window, _| {
+            window.on_next_frame(move |_, _| {
+                tracing::debug!(us = asked.elapsed().as_micros() as u64, "switched");
+            });
         });
         if let Some((_, screen)) = workspace.current() {
             (screen.shown.clone())(false, window, cx);
@@ -489,7 +492,19 @@ impl Render for Shell {
         match &self.stage {
             Stage::Starting => root,
             Stage::SignedOut(view) => root.child(view.clone()),
-            Stage::Ready(workspace) => root.child(self.workspace(workspace, cx)),
+            Stage::Ready(workspace) => root.child(self.workspace(workspace, cx)).when(
+                tracing::enabled!(tracing::Level::TRACE),
+                |this| {
+                    let began = Instant::now();
+                    // Painted last, so this is how long the frame took to lay out and paint.
+                    this.child(canvas(
+                        |_, _, _| {},
+                        move |_, (), _, _| {
+                            tracing::trace!(us = began.elapsed().as_micros() as u64, "frame built");
+                        },
+                    ))
+                },
+            ),
         }
     }
 }

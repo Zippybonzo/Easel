@@ -61,7 +61,7 @@ pub struct Store {
 
 enum Warm {
     Loading,
-    Ready(WarmPage),
+    Ready(Box<WarmPage>),
 }
 
 /// A page got ready before it was opened.
@@ -395,7 +395,7 @@ impl Store {
             let _ = this.update(cx, |this, _| match (page, document) {
                 (Ok(page), Ok(document)) => {
                     let ready = WarmPage { page, document: Arc::new(document) };
-                    this.warm.insert(id, Warm::Ready(ready));
+                    this.warm.insert(id, Warm::Ready(Box::new(ready)));
                 }
                 _ => {
                     this.warm.remove(&id);
@@ -410,7 +410,7 @@ impl Store {
             Warm::Ready(_) => match self.warm.remove(id) {
                 Some(Warm::Ready(page)) => {
                     self.pages.entry(id.into()).or_insert_with(|| page.page.clone());
-                    Some(page)
+                    Some(*page)
                 }
                 _ => None,
             },

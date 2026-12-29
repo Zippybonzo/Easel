@@ -64,7 +64,7 @@ next time that page is open and online. Signing out deletes the cache, unsent ed
 
 "Continue in your browser" opens `/auth/native` with a PKCE challenge and a loopback port, so
 every way of signing in the server offers works, in the browser people already use. The browser sends a
-one-time code to the app on `127.0.0.1`, which exchanges it for an ordinary session
+short-lived code to the app on `127.0.0.1`, which exchanges it for an ordinary session
 (`apps/web/src/server/auth/native.ts`). A username and password also work, in the app itself. The
 session is kept in Keychain, Credential Manager or the Secret Service, or in a file only you can read
 where Linux has no such service.
