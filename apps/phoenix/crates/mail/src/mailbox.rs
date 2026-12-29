@@ -10,6 +10,7 @@ use gpui_kit::{
 use phoenix_client::{Client, Error, Reply, Socket, SocketEvent};
 use phoenix_core::{Store, StoreEvent, store, try_store};
 use phoenix_model::database::Id;
+use phoenix_ui::Toast;
 use reqwest::Method;
 use serde_json::{Value, json};
 use std::collections::{HashMap, HashSet};
@@ -424,9 +425,40 @@ impl Mailbox {
         .detach();
     }
 
+
+    /// Saves something that already shows, and reads the mailbox again. `trouble` is said when
+    /// the server gives no reason of its own.
+    pub fn save(
+        &mut self,
+        method: Method,
+        path: &str,
+        body: Value,
+        trouble: &'static str,
+        cx: &mut Context<Self>,
+    ) {
+        let reply = self.client.send::<Value>(method, path, &body);
+        cx.spawn(async move |this, cx: &mut AsyncApp| {
+            let done = reply.await;
+            let _ = this.update(cx, |this, cx| {
+                if let Err(error) = done {
+                    Toast::new(why(&error, trouble)).error().show(cx);
+                }
+                this.refresh_boot(cx);
+            });
+        })
+        .detach();
+    }
 }
 
 /// Whether anyone is signed in to have mail.
 pub fn there(cx: &App) -> bool {
     try_store(cx).is_some()
+}
+
+/// What to tell someone about a request that failed.
+pub fn why(error: &Error, otherwise: &'static str) -> SharedString {
+    match error {
+        Error::Refused { message, .. } if !message.is_empty() => message.into(),
+        _ => otherwise.into(),
+    }
 }
