@@ -1,7 +1,7 @@
 use crate::{Config, Route, store};
 use gpui_kit::{
-    AnyView, App, AppContext, Context, FontWeight, Global, IntoElement, ParentElement, Pixels, Render, SharedString, Styled, Window,
-    actions, div, px,
+    AnyView, App, AppContext, Context, FontWeight, Global, IntoElement, ParentElement, Pixels,
+    Render, SharedString, Styled, Window, actions, div, px,
 };
 use phoenix_ui::{ActiveTheme, Button, IconButton, icon};
 
@@ -76,9 +76,10 @@ impl Render for Elsewhere {
             .justify_center()
             .gap(px(12.))
             .bg(theme.bg_primary)
-            .children(sidebar_button(cx).map(|button| {
-                div().absolute().top(px(8.)).left(bar_inset(cx)).child(button)
-            }))
+            .children(
+                sidebar_button(cx)
+                    .map(|button| div().absolute().top(px(8.)).left(bar_inset(cx)).child(button)),
+            )
             .child(icon(route.icon()).size(px(28.)).color(theme.text_tertiary))
             .child(
                 div()
@@ -92,7 +93,10 @@ impl Render for Elsewhere {
                             .line_height(px(24.))
                             .font_weight(FontWeight::SEMIBOLD)
                             .text_color(theme.text_primary)
-                            .child(SharedString::from(format!("{} isn’t in Phoenix yet", route.name()))),
+                            .child(SharedString::from(format!(
+                                "{} isn’t in Phoenix yet",
+                                route.name()
+                            ))),
                     )
                     .child(
                         div()

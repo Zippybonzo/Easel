@@ -90,7 +90,8 @@ fn reads_what_the_web_app_writes() {
 
 #[test]
 fn the_rest_snapshot_reads_the_same_as_the_live_document() {
-    let blocks = blocks_from_json(&serde_json::from_str(include_str!("fixtures/rich.json")).unwrap());
+    let blocks =
+        blocks_from_json(&serde_json::from_str(include_str!("fixtures/rich.json")).unwrap());
     assert_eq!(outline(&blocks), RICH_TEXT);
 }
 

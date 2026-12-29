@@ -175,10 +175,8 @@ fn color(value: &str) -> Option<[f32; 4]> {
             _ => None,
         };
     }
-    let inner = value
-        .strip_prefix("rgba(")
-        .or_else(|| value.strip_prefix("rgb("))?
-        .strip_suffix(')')?;
+    let inner =
+        value.strip_prefix("rgba(").or_else(|| value.strip_prefix("rgb("))?.strip_suffix(')')?;
     let parts: Vec<f32> =
         inner.split(',').map(|part| part.trim().parse().ok()).collect::<Option<_>>()?;
     match parts[..] {

@@ -144,10 +144,7 @@ impl Client {
         })
     }
 
-    pub fn get<T: DeserializeOwned + Send + 'static>(
-        &self,
-        path: &str,
-    ) -> Reply<T> {
+    pub fn get<T: DeserializeOwned + Send + 'static>(&self, path: &str) -> Reply<T> {
         self.call(Method::GET, path, None)
     }
 
@@ -183,8 +180,7 @@ impl Client {
         let url = self.url(path);
         // `path` can be a whole address out of a document. Nobody else gets the session.
         let ours = url.origin() == self.inner.base.origin();
-        let mut request =
-            self.inner.http.request(method, url).header(ACCEPT, "application/json");
+        let mut request = self.inner.http.request(method, url).header(ACCEPT, "application/json");
         if !ours {
             return request;
         }

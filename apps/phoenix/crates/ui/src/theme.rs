@@ -87,8 +87,7 @@ impl Theme {
     }
 
     fn apply(mode: Mode, system: WindowAppearance, cx: &mut App) {
-        let system_dark =
-            matches!(system, WindowAppearance::Dark | WindowAppearance::VibrantDark);
+        let system_dark = matches!(system, WindowAppearance::Dark | WindowAppearance::VibrantDark);
         let (dark, colors) = match mode {
             Mode::Light => (false, Colors::light()),
             Mode::Dark => (true, Colors::dark()),
@@ -111,11 +110,12 @@ impl Theme {
         base.tokens.colors.muted_foreground = self.text_tertiary;
         base.tokens.colors.selection = self.selection;
         base.tokens.colors.ring = self.accent;
-        base.scrollbar = base::ScrollbarTheme::new().with_mode(base::ScrollbarMode::Hover).with_styles(
-            base::ScrollbarStyles::default()
-                .thumb(|s| s.bg(thumb).width(px(6.)).inset(px(2.)).radius(px(3.)))
-                .thumb_hover(|s| s.bg(self.text_tertiary)),
-        );
+        base.scrollbar =
+            base::ScrollbarTheme::new().with_mode(base::ScrollbarMode::Hover).with_styles(
+                base::ScrollbarStyles::default()
+                    .thumb(|s| s.bg(thumb).width(px(6.)).inset(px(2.)).radius(px(3.)))
+                    .thumb_hover(|s| s.bg(self.text_tertiary)),
+            );
     }
 
     /// A Notion-style colour name (`red`, `blue`) as text. `None` for the default.

@@ -45,7 +45,8 @@ fn gradient(id: &str) -> impl IntoElement {
             let reach = (w + h) * std::f32::consts::FRAC_1_SQRT_2 / w;
             let at = |stop: f32| 0.5 + (stop - 0.5) * reach;
             for (from, start, to, end) in layers {
-                let (from, to) = (linear_color_stop(from, at(start)), linear_color_stop(to, at(end)));
+                let (from, to) =
+                    (linear_color_stop(from, at(start)), linear_color_stop(to, at(end)));
                 window.paint_quad(fill(bounds, linear_gradient(angle, from, to)));
             }
         },

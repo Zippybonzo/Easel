@@ -46,7 +46,9 @@ const kebab = (name: string) =>
     .replace(/([a-zA-Z])(\d)/g, "$1-$2")
     .toLowerCase();
 for (const [name, component] of Object.entries(all))
-  lucide[kebab(name)] = strip(renderToStaticMarkup(createElement(component as never, { size: 24 })));
+  lucide[kebab(name)] = strip(
+    renderToStaticMarkup(createElement(component as never, { size: 24 })),
+  );
 
 const write = (file: string, drawn: Drawn) => {
   const sorted = Object.fromEntries(Object.entries(drawn).sort(([a], [b]) => (a < b ? -1 : 1)));

@@ -2,15 +2,15 @@ use crate::cover::cover_height;
 use crate::header::{PageHost, ROOM_ABOVE};
 use futures::StreamExt;
 use gpui_kit::{
-    AnyView, App, AppContext, AsyncApp, Context, Entity, Focusable, FontWeight, Hsla, InteractiveElement,
-    IntoElement, ParentElement, Render, SharedString, StatefulInteractiveElement, Styled,
-    StyleRefinement, Subscription, Task, Window, div, linear_color_stop, linear_gradient,
-    prelude::FluentBuilder, px,
+    AnyView, App, AppContext, AsyncApp, Context, Entity, Focusable, FontWeight, Hsla,
+    InteractiveElement, IntoElement, ParentElement, Render, SharedString,
+    StatefulInteractiveElement, StyleRefinement, Styled, Subscription, Task, Window, div,
+    linear_color_stop, linear_gradient, prelude::FluentBuilder, px,
 };
 use phoenix_client::{Close, Error, Socket, SocketEvent};
 use phoenix_core::{
-    Config, Route, Screen, StoreEvent, WarmPage, bar_inset, go, now, open_in_browser,
-    parse_time, relative_time, sidebar_button, store,
+    Config, Route, Screen, StoreEvent, WarmPage, bar_inset, go, now, open_in_browser, parse_time,
+    relative_time, sidebar_button, store,
 };
 use phoenix_doc::{PageDoc, blocks_from_json};
 use phoenix_editor::{Editor, EditorEvent, Setup};
@@ -18,7 +18,7 @@ use phoenix_model::{OpenPage, TrailStep};
 use phoenix_ui::{ActiveTheme, Button, IconButton, icon, page_icon};
 use std::rc::Rc;
 use std::sync::Arc;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 const SAVE_AFTER: Duration = Duration::from_secs(1);
 /// How long a page that's been left stays connected, for someone flicking between two.
@@ -56,6 +56,7 @@ struct PageScreen {
     trouble: Option<Trouble>,
     /// Something to draw has arrived, from wherever.
     filled: bool,
+    opened: Instant,
     unsaved: bool,
     save: Task<()>,
     writing: Task<()>,
@@ -89,6 +90,7 @@ impl PageScreen {
             listen: Task::ready(()),
             trouble: None,
             filled: false,
+            opened: Instant::now(),
             unsaved: false,
             save: Task::ready(()),
             writing: Task::ready(()),
@@ -115,7 +117,7 @@ impl PageScreen {
         self.settle(cx);
         if let Some(doc) = kept {
             self.editor.update(cx, |editor, cx| editor.set_document(doc, cx));
-            self.filled = true;
+            self.filled("kept");
         } else if let Some(WarmPage { document, .. }) = warm {
             self.show_snapshot(&document.blocks, cx);
         }
@@ -124,8 +126,15 @@ impl PageScreen {
     fn show_snapshot(&mut self, blocks: &serde_json::Value, cx: &mut Context<Self>) {
         let blocks = blocks_from_json(blocks);
         self.editor.update(cx, |editor, cx| editor.show_snapshot(blocks, cx));
-        self.filled = true;
+        self.filled("fetched");
         cx.notify();
+    }
+
+    /// The document is there to be read. `from` is where it came from, for the log.
+    fn filled(&mut self, from: &'static str) {
+        if !std::mem::replace(&mut self.filled, true) {
+            tracing::debug!(us = self.opened.elapsed().as_micros() as u64, from, "page filled");
+        }
     }
 
     fn page(&self, cx: &App) -> Option<OpenPage> {
@@ -233,7 +242,7 @@ impl PageScreen {
                 self.flush(cx);
                 if let phoenix_doc::Incoming::Document { changed, synced } = incoming {
                     if synced {
-                        self.filled = true;
+                        self.filled("live");
                         self.link = Link::Live;
                         cx.notify();
                     }
@@ -251,7 +260,9 @@ impl PageScreen {
                 self.socket = None;
                 match close {
                     Close::AccessEnded => self.gone(cx),
-                    Close::SignedOut => store(cx).update(cx, |_, cx| cx.emit(StoreEvent::SignedOut)),
+                    Close::SignedOut => {
+                        store(cx).update(cx, |_, cx| cx.emit(StoreEvent::SignedOut))
+                    }
                     Close::Unavailable(reason) => {
                         tracing::warn!(reason, "the page's live connection was refused");
                         self.link = Link::Lost;
@@ -366,7 +377,12 @@ impl PageScreen {
             .on_click(move |_, _, cx| go(Route::Page(id.clone()), cx))
     }
 
-    fn bar(&self, open: Option<&OpenPage>, over_cover: bool, cx: &mut Context<Self>) -> impl IntoElement {
+    fn bar(
+        &self,
+        open: Option<&OpenPage>,
+        over_cover: bool,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement {
         let theme = cx.theme();
         let (color, hover) = if over_cover {
             (Hsla::white().opacity(0.92), Hsla::white().opacity(0.18))
@@ -506,10 +522,12 @@ impl PageScreen {
                     .child(detail),
             )
             .when(retry, |this| {
-                this.child(div().pt(px(8.)).child(
-                    Button::new("retry", "Try again")
-                        .on_click(cx.listener(|this, _, _, cx| this.connect(cx))),
-                ))
+                this.child(
+                    div().pt(px(8.)).child(
+                        Button::new("retry", "Try again")
+                            .on_click(cx.listener(|this, _, _, cx| this.connect(cx))),
+                    ),
+                )
             })
     }
 }
@@ -523,14 +541,18 @@ impl Render for PageScreen {
             return root.child(self.notice(trouble, cx)).child(self.bar(None, false, cx));
         }
         let open = self.page(cx);
-        if let Some(open) = open.as_ref().filter(|open| !matches!(open.page.kind.as_ref(), "page" | "")) {
+        if let Some(open) =
+            open.as_ref().filter(|open| !matches!(open.page.kind.as_ref(), "page" | ""))
+        {
             let body = self
                 .body
                 .get_or_insert_with(|| phoenix_databases::body(self.id.clone(), window, cx))
                 .clone();
-            return root
-                .child(div().size_full().pt(px(ROOM_ABOVE)).child(body))
-                .child(self.bar(Some(open), false, cx));
+            return root.child(div().size_full().pt(px(ROOM_ABOVE)).child(body)).child(self.bar(
+                Some(open),
+                false,
+                cx,
+            ));
         }
         let cover = open.as_ref().and_then(|open| cover_height(&open.page, window));
         let over_cover = cover.is_some_and(|height| {

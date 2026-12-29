@@ -1,7 +1,7 @@
 //! Drawing the page. Sizes and spacing are the web editor's (apps/web/src/editor/theme/notion.css).
 
-use crate::editor::{Caret, Editor, EditorEvent, Grain, Selection, TITLE};
 use crate::edit::word_at;
+use crate::editor::{Caret, Editor, EditorEvent, Grain, Selection, TITLE};
 use crate::keys::CONTEXT;
 use crate::line::{Line, Wash};
 use crate::rows::{bullets_within, is_box, is_toggle, numbered};
@@ -224,8 +224,10 @@ impl Editor {
                     Some(UnderlineStyle { thickness: px(1.), color: Some(color), wavy: false });
             }
             if marks.strike || look.strike {
-                run.strikethrough =
-                    Some(StrikethroughStyle { thickness: px(1.), color: Some(if look.strike { theme.text_tertiary } else { run.color }) });
+                run.strikethrough = Some(StrikethroughStyle {
+                    thickness: px(1.),
+                    color: Some(if look.strike { theme.text_tertiary } else { run.color }),
+                });
             }
             line.runs.push(run);
         }
@@ -293,136 +295,135 @@ impl Editor {
                 )
                 .child(div().flex_1().min_w_0().child(text))
         };
-        let content: Div = match &block.kind {
-            Kind::Paragraph => {
-                div().child(self.line(Some(id), &block.text, &look, hint, window, cx))
-            }
-            Kind::Heading | Kind::ToggleHeading => {
-                let level = props.level();
-                let scale = look.size / px(16.);
-                let (size, height, above, below) = match level {
-                    1 => (30., 39., 32., 4.),
-                    2 => (24., 31.2, 22., 2.),
-                    3 => (20., 26., 16., 1.),
-                    _ => (16., 24., 12., 1.),
-                };
-                top = px(if within.first { 4. } else { above });
-                bottom = px(below);
-                look.font = self.heading_font();
-                (look.size, look.line_height) = (px(size * scale), px(height * scale));
-                let text = self.line(Some(id), &block.text, &look, hint, window, cx);
-                if block.kind == Kind::ToggleHeading {
+        let content: Div =
+            match &block.kind {
+                Kind::Paragraph => {
+                    div().child(self.line(Some(id), &block.text, &look, hint, window, cx))
+                }
+                Kind::Heading | Kind::ToggleHeading => {
+                    let level = props.level();
+                    let scale = look.size / px(16.);
+                    let (size, height, above, below) = match level {
+                        1 => (30., 39., 32., 4.),
+                        2 => (24., 31.2, 22., 2.),
+                        3 => (20., 26., 16., 1.),
+                        _ => (16., 24., 12., 1.),
+                    };
+                    top = px(if within.first { 4. } else { above });
+                    bottom = px(below);
+                    look.font = self.heading_font();
+                    (look.size, look.line_height) = (px(size * scale), px(height * scale));
+                    let text = self.line(Some(id), &block.text, &look, hint, window, cx);
+                    if block.kind == Kind::ToggleHeading {
+                        let open = self.open.contains(id);
+                        div()
+                            .flex()
+                            .items_start()
+                            .child(self.toggle(id, open, look.line_height, cx))
+                            .child(div().flex_1().min_w_0().child(text))
+                    } else {
+                        div().child(text)
+                    }
+                }
+                Kind::BulletListItem => {
+                    let bullet = match within.bullets % 3 {
+                        0 => "•",
+                        1 => "◦",
+                        _ => "▪",
+                    };
+                    let mark = div().text_size(px(20.)).line_height(one).child(bullet);
+                    beside(
+                        mark.text_color(look.color).into_any_element(),
+                        self.line(Some(id), &block.text, &look, hint, window, cx),
+                    )
+                }
+                Kind::NumberedListItem => {
+                    let mark = div()
+                        .text_size(look.size)
+                        .line_height(one)
+                        .text_color(look.color)
+                        .whitespace_nowrap()
+                        .child(format!("{}.", number.unwrap_or(1)));
+                    beside(
+                        mark.into_any_element(),
+                        self.line(Some(id), &block.text, &look, hint, window, cx),
+                    )
+                }
+                Kind::CheckListItem => {
+                    let checked = props.bool("checked");
+                    if checked {
+                        look.color = theme.text_secondary;
+                        look.strike = true;
+                    }
+                    let mark = self.checkbox(id, checked, cx);
+                    beside(mark, self.line(Some(id), &block.text, &look, hint, window, cx))
+                }
+                Kind::ToggleListItem => {
                     let open = self.open.contains(id);
+                    let text = self.line(Some(id), &block.text, &look, hint, window, cx);
                     div()
                         .flex()
                         .items_start()
-                        .child(self.toggle(id, open, look.line_height, cx))
+                        .child(self.toggle(id, open, one, cx))
                         .child(div().flex_1().min_w_0().child(text))
-                } else {
-                    div().child(text)
                 }
-            }
-            Kind::BulletListItem => {
-                let bullet = match within.bullets % 3 {
-                    0 => "•",
-                    1 => "◦",
-                    _ => "▪",
-                };
-                let mark = div().text_size(px(20.)).line_height(one).child(bullet);
-                beside(
-                    mark.text_color(look.color).into_any_element(),
-                    self.line(Some(id), &block.text, &look, hint, window, cx),
-                )
-            }
-            Kind::NumberedListItem => {
-                let mark = div()
-                    .text_size(look.size)
-                    .line_height(one)
-                    .text_color(look.color)
-                    .whitespace_nowrap()
-                    .child(format!("{}.", number.unwrap_or(1)));
-                beside(
-                    mark.into_any_element(),
-                    self.line(Some(id), &block.text, &look, hint, window, cx),
-                )
-            }
-            Kind::CheckListItem => {
-                let checked = props.bool("checked");
-                if checked {
-                    look.color = theme.text_secondary;
-                    look.strike = true;
-                }
-                let mark = self.checkbox(id, checked, cx);
-                beside(mark, self.line(Some(id), &block.text, &look, hint, window, cx))
-            }
-            Kind::ToggleListItem => {
-                let open = self.open.contains(id);
-                let text = self.line(Some(id), &block.text, &look, hint, window, cx);
-                div()
-                    .flex()
-                    .items_start()
-                    .child(self.toggle(id, open, one, cx))
-                    .child(div().flex_1().min_w_0().child(text))
-            }
-            Kind::Quote => {
-                (top, bottom) = (px(6.), px(6.));
-                div().child(
-                    div()
-                        .border_l(px(3.))
-                        .border_color(look.color)
-                        .pl(px(14.))
-                        .child(self.line(Some(id), &block.text, &look, hint, window, cx)),
-                )
-            }
-            Kind::Callout => return self.callout(block, &look, within, window, cx),
-            Kind::CodeBlock => {
-                (top, bottom) = (px(1.), px(1.));
-                look.font = font(MONO);
-                (look.size, look.line_height) = (look.size * 0.85, look.size * 0.85 * 1.5);
-                look.color = theme.text_primary;
-                div().py(px(0.)).child(
-                    div()
-                        .rounded(px(6.))
-                        .bg(theme.bg_sidebar)
-                        .pt(px(30.))
-                        .px(px(20.))
-                        .pb(px(26.))
-                        .child(self.line(Some(id), &block.text, &look, None, window, cx)),
-                )
-            }
-            Kind::Divider => {
-                div().child(div().my(px(6.)).h(px(1.)).bg(theme.border_strong))
-            }
-            Kind::PageBreak => div().child(
-                div().my(px(6.)).border_t_1().border_dashed().border_color(theme.border_strong),
-            ),
-            Kind::Image => self.image(block, window, cx),
-            Kind::Bookmark => self.bookmark(block, window, cx),
-            Kind::ChildPage | Kind::LinkToPage => self.page_link(block, cx),
-            Kind::Table => match &block.table {
-                Some(table) => {
-                    (top, bottom) = (px(9.), px(12.));
-                    self.table(id, table, &look, window, cx)
-                }
-                None => div(),
-            },
-            Kind::ColumnList => {
-                (top, bottom) = (px(1.), px(2.));
-                let total: f64 =
-                    block.children.iter().map(|c| c.props.number("width").unwrap_or(1.)).sum();
-                div().flex().items_start().gap(px(46.)).children(block.children.iter().map(
-                    |column| {
-                        let width = column.props.number("width").unwrap_or(1.) / total.max(0.1);
+                Kind::Quote => {
+                    (top, bottom) = (px(6.), px(6.));
+                    div().child(
                         div()
-                            .flex_grow(width as f32)
-                            .flex_basis(px(0.))
-                            .min_w_0()
-                            .children(self.nested(&column.children, 0, 0, window, cx))
-                    },
-                ))
-            }
-            _ => self.elsewhere(block, cx),
-        };
+                            .border_l(px(3.))
+                            .border_color(look.color)
+                            .pl(px(14.))
+                            .child(self.line(Some(id), &block.text, &look, hint, window, cx)),
+                    )
+                }
+                Kind::Callout => return self.callout(block, &look, within, window, cx),
+                Kind::CodeBlock => {
+                    (top, bottom) = (px(1.), px(1.));
+                    look.font = font(MONO);
+                    (look.size, look.line_height) = (look.size * 0.85, look.size * 0.85 * 1.5);
+                    look.color = theme.text_primary;
+                    div().py(px(0.)).child(
+                        div()
+                            .rounded(px(6.))
+                            .bg(theme.bg_sidebar)
+                            .pt(px(30.))
+                            .px(px(20.))
+                            .pb(px(26.))
+                            .child(self.line(Some(id), &block.text, &look, None, window, cx)),
+                    )
+                }
+                Kind::Divider => div().child(div().my(px(6.)).h(px(1.)).bg(theme.border_strong)),
+                Kind::PageBreak => div().child(
+                    div().my(px(6.)).border_t_1().border_dashed().border_color(theme.border_strong),
+                ),
+                Kind::Image => self.image(block, window, cx),
+                Kind::Bookmark => self.bookmark(block, window, cx),
+                Kind::ChildPage | Kind::LinkToPage => self.page_link(block, cx),
+                Kind::Table => match &block.table {
+                    Some(table) => {
+                        (top, bottom) = (px(9.), px(12.));
+                        self.table(id, table, &look, window, cx)
+                    }
+                    None => div(),
+                },
+                Kind::ColumnList => {
+                    (top, bottom) = (px(1.), px(2.));
+                    let total: f64 =
+                        block.children.iter().map(|c| c.props.number("width").unwrap_or(1.)).sum();
+                    div().flex().items_start().gap(px(46.)).children(block.children.iter().map(
+                        |column| {
+                            let width = column.props.number("width").unwrap_or(1.) / total.max(0.1);
+                            div()
+                                .flex_grow(width as f32)
+                                .flex_basis(px(0.))
+                                .min_w_0()
+                                .children(self.nested(&column.children, 0, 0, window, cx))
+                        },
+                    ))
+                }
+                _ => self.elsewhere(block, cx),
+            };
         div()
             .pl(px(INDENT * within.depth as f32))
             .pt(px(1.) + top)
@@ -511,7 +512,13 @@ impl Editor {
                             // The room its colour button takes in the web app.
                             .child(div().flex_1().min_w_0().pr(px(32.)).child(text)),
                     )
-                    .child(div().pl(px(32.)).children(self.nested(&block.children, 0, 0, window, cx))),
+                    .child(div().pl(px(32.)).children(self.nested(
+                        &block.children,
+                        0,
+                        0,
+                        window,
+                        cx,
+                    ))),
             )
             .into_any_element()
     }
@@ -530,8 +537,7 @@ impl Editor {
             .when(self.can_edit(), |this| this.cursor_pointer())
             .map(|this| {
                 if checked {
-                    this.bg(theme.accent)
-                        .child(icon("Check").size(px(12.)).color(Hsla::white()))
+                    this.bg(theme.accent).child(icon("Check").size(px(12.)).color(Hsla::white()))
                 } else {
                     this.border(px(1.5))
                         .border_color(theme.text_primary)
@@ -568,12 +574,16 @@ impl Editor {
                     .hover(move |s| s.bg(hover))
                     .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
                     .on_click(
-                        cx.listener(move |this, _: &ClickEvent, _, cx| this.toggle_open(&block, cx)),
+                        cx.listener(move |this, _: &ClickEvent, _, cx| {
+                            this.toggle_open(&block, cx)
+                        }),
                     )
                     .child(
                         canvas(
                             |_, _, _| {},
-                            move |bounds, (), window, _| triangle(bounds.center(), open, color, window),
+                            move |bounds, (), window, _| {
+                                triangle(bounds.center(), open, color, window)
+                            },
                         )
                         .size_full(),
                     ),
@@ -632,10 +642,8 @@ impl Editor {
         let own = |name: &str| SharedString::from(props.str(name).to_string());
         let (title, description, picture, favicon) =
             (own("title"), own("description"), own("imageUrl"), own("favicon"));
-        let picture =
-            (!picture.is_empty()).then(|| Images::get(&picture, window, cx)).flatten();
-        let favicon =
-            (!favicon.is_empty()).then(|| Images::get(&favicon, window, cx)).flatten();
+        let picture = (!picture.is_empty()).then(|| Images::get(&picture, window, cx)).flatten();
+        let favicon = (!favicon.is_empty()).then(|| Images::get(&favicon, window, cx)).flatten();
         let theme = cx.theme();
         let hover = theme.bg_hover;
         let open = url.clone();
@@ -780,9 +788,7 @@ impl Editor {
         look.line_height = look.size * 1.5;
         let (edge, head) = (theme.border_strong, theme.bg_secondary);
         let columns = table.rows.iter().map(Vec::len).max().unwrap_or(0);
-        let width = |i: usize| {
-            px(table.widths.get(i).copied().flatten().unwrap_or(120.).max(120.))
-        };
+        let width = |i: usize| px(table.widths.get(i).copied().flatten().unwrap_or(120.).max(120.));
         let rows = table.rows.iter().enumerate().map(|(r, row)| {
             div().flex().children((0..columns).map(|c| {
                 let header = r < table.header_rows || c < table.header_cols;
@@ -848,7 +854,8 @@ impl Editor {
             .unwrap_or("Open in browser")
             .to_string();
         let url = props.str("url");
-        let file = matches!(block.kind, Kind::Video | Kind::Audio | Kind::File | Kind::Pdf | Kind::Embed);
+        let file =
+            matches!(block.kind, Kind::Video | Kind::Audio | Kind::File | Kind::Pdf | Kind::Embed);
         let url = (file && !url.is_empty()).then(|| SharedString::from(url.to_string()));
         let card = self.card(mark, name, detail.into(), Some(url), cx);
         div().child(card)
@@ -950,7 +957,9 @@ impl Editor {
         let title = self.line(Some(&id), &self.title, &look, Some("Untitled"), window, cx);
         div()
             .child(
-                div().on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation()).child(header),
+                div()
+                    .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+                    .child(header),
             )
             .child(self.column(title).pb(px(8.)))
             .into_any_element()
@@ -1151,28 +1160,31 @@ impl Render for Editor {
             .child(list(state, cx.processor(Self::item)).size_full())
             .child(
                 // Painted last, so the lines it asks about are where they are in this frame.
-                canvas(|_, _, _| {}, move |bounds, (), window, cx| {
-                    window.handle_input(
-                        &focus,
-                        ElementInputHandler::new(bounds, editor.clone()),
-                        cx,
-                    );
-                    editor.update(cx, |this, _| this.reveal = false);
-                    if editor.read(cx).dragging.is_none() {
-                        return;
-                    }
-                    let moved = editor.clone();
-                    window.on_mouse_event(move |event: &MouseMoveEvent, phase, _, cx| {
-                        if phase.bubble() {
-                            moved.update(cx, |this, cx| this.drag_to(event.position, cx));
+                canvas(
+                    |_, _, _| {},
+                    move |bounds, (), window, cx| {
+                        window.handle_input(
+                            &focus,
+                            ElementInputHandler::new(bounds, editor.clone()),
+                            cx,
+                        );
+                        editor.update(cx, |this, _| this.reveal = false);
+                        if editor.read(cx).dragging.is_none() {
+                            return;
                         }
-                    });
-                    window.on_mouse_event(move |event: &MouseUpEvent, phase, _, cx| {
-                        if phase.bubble() && event.button == MouseButton::Left {
-                            editor.update(cx, |this, cx| this.release(event, cx));
-                        }
-                    });
-                })
+                        let moved = editor.clone();
+                        window.on_mouse_event(move |event: &MouseMoveEvent, phase, _, cx| {
+                            if phase.bubble() {
+                                moved.update(cx, |this, cx| this.drag_to(event.position, cx));
+                            }
+                        });
+                        window.on_mouse_event(move |event: &MouseUpEvent, phase, _, cx| {
+                            if phase.bubble() && event.button == MouseButton::Left {
+                                editor.update(cx, |this, cx| this.release(event, cx));
+                            }
+                        });
+                    },
+                )
                 .absolute()
                 .size_full(),
             )

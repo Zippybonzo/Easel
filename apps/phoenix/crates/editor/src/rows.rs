@@ -131,8 +131,13 @@ impl Rows {
             return None;
         }
         let most = old.len().min(new.len()) - head;
-        let tail =
-            old.iter().rev().zip(new.iter().rev()).take(most).take_while(|(a, b)| a.same(b)).count();
+        let tail = old
+            .iter()
+            .rev()
+            .zip(new.iter().rev())
+            .take(most)
+            .take_while(|(a, b)| a.same(b))
+            .count();
         Some((head..old.len() - tail, new.len() - tail - head))
     }
 }

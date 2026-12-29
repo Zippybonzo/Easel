@@ -44,12 +44,11 @@ impl Host for PageHost {
                         (None, _) => this.pt(px(ROOM_ABOVE + small_top)),
                     })
                     .when_some(page.icon_json.as_ref(), |this, icon| {
-                        this.child(
-                            div()
-                                .ml(px(-2.))
-                                .mb(px(12.))
-                                .child(page_icon(Some(icon), "FileText", px(ICON))),
-                        )
+                        this.child(div().ml(px(-2.)).mb(px(12.)).child(page_icon(
+                            Some(icon),
+                            "FileText",
+                            px(ICON),
+                        )))
                     })
                     // Where the web app shows "Add icon" and "Add cover" on hover.
                     .child(div().h(px(32.))),

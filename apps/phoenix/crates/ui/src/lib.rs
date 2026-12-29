@@ -16,10 +16,10 @@ pub use icon::{Icon, IconName, icon};
 pub use images::{Fetch, Images};
 pub use menu::Menu;
 pub use page_icon::{PageIconView, page_icon};
-pub use phoenix_model::PageIcon;
 pub use parts::{
     Avatar, Button, ButtonKind, IconButton, Skeleton, Spinner, field, scrollbar, tooltip,
 };
+pub use phoenix_model::PageIcon;
 pub use theme::{ActiveTheme, Colors, Mode, Theme};
 
 use gpui_kit::App;

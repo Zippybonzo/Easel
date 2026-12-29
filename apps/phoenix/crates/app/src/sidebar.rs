@@ -1,15 +1,17 @@
 //! The sidebar, laid out as the web app's (src/ui/app/sidebar.tsx).
 
 use gpui_kit::{
-    Anchor, AnyElement, App, ClickEvent, Context, DismissEvent, Div, Entity, EventEmitter, FontWeight, Hsla,
-    InteractiveElement, IntoElement, ListAlignment, ListState, MouseButton,
+    Anchor, AnyElement, App, ClickEvent, Context, DismissEvent, Div, Entity, EventEmitter,
+    FontWeight, Hsla, InteractiveElement, IntoElement, ListAlignment, ListState, MouseButton,
     ParentElement, Pixels, Point, Render, Role, SharedString, Stateful, StatefulInteractiveElement,
-    Styled, Subscription, Window, WindowControlArea, div, list,
-    prelude::FluentBuilder, px, relative,
+    Styled, Subscription, Window, WindowControlArea, div, list, prelude::FluentBuilder, px,
+    relative,
 };
 use phoenix_core::{Children, Route, Saved, Store, StoreEvent, go, open_in_browser};
 use phoenix_model::{PageIcon, SidebarNode, Teamspace};
-use phoenix_ui::{ActiveTheme, Avatar, IconButton, IconName, Menu, Mode, Skeleton, icon, page_icon, scrollbar};
+use phoenix_ui::{
+    ActiveTheme, Avatar, IconButton, IconName, Menu, Mode, Skeleton, icon, page_icon, scrollbar,
+};
 use std::collections::BTreeSet;
 use std::sync::Arc;
 
@@ -29,7 +31,11 @@ enum Row {
     /// A section's title. Clicking it folds the section.
     Header(Arc<str>, &'static str),
     Space(Teamspace),
-    Page { node: SidebarNode, depth: usize, section: &'static str },
+    Page {
+        node: SidebarNode,
+        depth: usize,
+        section: &'static str,
+    },
     Note(&'static str, usize),
     /// A page's children on their way.
     Pending(usize),
@@ -110,7 +116,11 @@ impl Sidebar {
                 "private" => &sidebar.private,
                 _ => &Vec::new(),
             };
-            let empty = if section == "teamspaces" { sidebar.teamspaces.is_empty() } else { nodes.is_empty() };
+            let empty = if section == "teamspaces" {
+                sidebar.teamspaces.is_empty()
+            } else {
+                nodes.is_empty()
+            };
             if empty && section != "private" {
                 continue;
             }
@@ -297,7 +307,9 @@ impl Sidebar {
                         })
                         .child(icon(chevron).size(px(12.)).color(theme.text_tertiary)),
                 )
-                .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| this.fold(&id, false, cx))),
+                .on_click(
+                    cx.listener(move |this, _: &ClickEvent, _, cx| this.fold(&id, false, cx)),
+                ),
         )
     }
 
@@ -337,12 +349,10 @@ impl Sidebar {
     fn space(&self, ix: usize, space: Teamspace, cx: &mut Context<Self>) -> Div {
         let theme = cx.theme();
         let mark = match &space.icon {
-            Some(emoji) => page_icon(
-                Some(&PageIcon::Emoji { emoji: emoji.clone() }),
-                "Users",
-                px(19.),
-            )
-            .into_any_element(),
+            Some(emoji) => {
+                page_icon(Some(&PageIcon::Emoji { emoji: emoji.clone() }), "Users", px(19.))
+                    .into_any_element()
+            }
             None => Avatar::new(space.name.clone(), px(18.)).square().into_any_element(),
         };
         let open = !self.folded.contains(&space.id);
@@ -355,7 +365,9 @@ impl Sidebar {
                 .font_weight(FontWeight::MEDIUM)
                 .child(self.twisty(&space.id, open, false, mark, cx))
                 .child(div().flex_1().min_w_0().truncate().child(SharedString::from(space.name)))
-                .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| this.fold(&id, false, cx))),
+                .on_click(
+                    cx.listener(move |this, _: &ClickEvent, _, cx| this.fold(&id, false, cx)),
+                ),
         )
     }
 
@@ -378,13 +390,19 @@ impl Sidebar {
             (_, true) => theme.text_tertiary,
             _ => theme.sidebar_text,
         };
-        let plain: IconName = if node.kind.as_ref() == "database" { "Database" } else { "FileText" };
+        let plain: IconName =
+            if node.kind.as_ref() == "database" { "Database" } else { "FileText" };
         let mark = page_icon(node.icon.as_ref(), plain, px(16.)).into_any_element();
         let mark = if node.has_children && section != "recents" {
             let open = self.unfolded.contains(&node.id);
             self.twisty(&node.id, open, true, mark, cx).into_any_element()
         } else {
-            div().size(px(20.)).flex_none().relative().child(centered().child(mark)).into_any_element()
+            div()
+                .size(px(20.))
+                .flex_none()
+                .relative()
+                .child(centered().child(mark))
+                .into_any_element()
         };
         let (store, warm, id) = (self.store.clone(), node.id.clone(), node.id.clone());
         slot().child(
@@ -670,11 +688,17 @@ impl Render for Sidebar {
                         if loading {
                             this.children((0..8usize).map(|i| {
                                 div().h(px(31.)).pl(px(14.)).flex().items_center().child(
-                                    Skeleton::new(("row", i), px(90. + (i * 37 % 80) as f32), px(12.)),
+                                    Skeleton::new(
+                                        ("row", i),
+                                        px(90. + (i * 37 % 80) as f32),
+                                        px(12.),
+                                    ),
                                 )
                             }))
                         } else {
-                            this.child(list(self.list.clone(), cx.processor(Self::row)).h(relative(1.)))
+                            this.child(
+                                list(self.list.clone(), cx.processor(Self::row)).h(relative(1.)),
+                            )
                         }
                     })
                     .child(scrollbar("sidebar-scroll", &self.list)),

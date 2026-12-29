@@ -1,0 +1,116 @@
+# Easel Phoenix
+
+A native desktop client (`apps/phoenix`) for macOS, Windows and Linux. The whole interface is drawn
+in Rust with [GPUI](https://crates.io/crates/gpui), the GPU renderer behind the Zed editor. There is
+no HTML and no webview; everything on screen comes from Easel's APIs and WebSockets. It lives
+alongside [Easel Desktop](desktop.md), the Electron app, which is still the one people download.
+
+It should look like the web app, and be quicker than it everywhere. When the two differ and Phoenix
+isn't clearly better, the web app is right.
+
+## Where things are
+
+```
+crates/model       what the API sends, as types
+crates/client      HTTP, WebSockets, signing in, the disk cache
+crates/doc         a page's Yjs document: reading it, editing it, syncing it
+crates/ui          theme, fonts, icons, buttons, fields, menus, images
+crates/core        what screens share: Store, Route, Screen, settings, the session
+crates/editor      the page editor
+crates/pages       the page screen: cover, icon, top bar, connection
+crates/<feature>   calendar, chat, databases, inbox, mail, search, settings
+crates/app         the window: signing in, the sidebar, history, shortcuts
+```
+
+A crate only depends on those above it, and features never depend on each other. That is so
+several people can work at once: a feature is its own crate, and a new one touches
+`crates/app/src/screens.rs` in one line.
+
+## Adding a screen
+
+Each feature crate exports a function that makes a `Screen`. Until it's built it returns
+`elsewhere(route, cx)`, which says so and offers the browser.
+
+- Read and change data through `store(cx)`, an `Entity<Store>`. Subscribe to `StoreEvent` to hear
+  about changes. Data only your feature needs belongs in your own crate.
+- Go somewhere with `go(Route::…, cx)`. Never reach for the window's code.
+- Take every colour from `cx.theme()`. The tokens are generated from the web app's
+  `src/ui/tokens.css` at build time (`crates/ui/build.rs`), so a change there changes both apps.
+- Start a top bar at `bar_inset(cx)` with `sidebar_button(cx)` first, so there's a way back when
+  the sidebar is hidden.
+- Give anything clickable a `role` and an `aria_label`.
+- Lists that can be long use `list` or `uniform_list`, which lay out only what's on screen.
+- Implement `Screen::on_shown` to let go of connections when the screen is left. The window keeps
+  the last twelve screens alive, which is why going back is instant.
+- Draw what's in `store.cache` first, then ask the server. A screen shouldn't open on a spinner
+  twice.
+
+A database page belongs to `crates/databases`: `body(id, window, cx)` is what `crates/pages` shows
+below its top bar.
+
+## How a page opens
+
+1. The window opens with what was on screen last time, from the cache: the sidebar, the page, and its
+   Yjs document. The network hasn't been touched yet.
+2. The session comes from the system keychain, and `/api/me` and the sidebar refresh behind it.
+3. The page's WebSocket (`/ws/:pageId`) opens. Both sides send what the other lacks, so edits made
+   offline go up and everyone else's come down.
+4. Hovering a page in the sidebar fetches it, so a first visit is ready by the time it's clicked.
+
+Edits are saved to the cache within a second and when quitting. An edit made offline is sent the
+next time that page is open and online. Signing out deletes the cache, unsent edits included.
+
+## Signing in
+
+"Continue in your browser" opens `/auth/native` with a PKCE challenge and a loopback port, so
+every way of signing in the server offers works, in the browser people already use. The browser sends a
+one-time code to the app on `127.0.0.1`, which exchanges it for an ordinary session
+(`apps/web/src/server/auth/native.ts`). A username and password also work, in the app itself. The
+session is kept in Keychain, Credential Manager or the Secret Service, or in a file only you can read
+where Linux has no such service.
+
+## Running it
+
+```bash
+cd apps/phoenix
+EASEL_PHOENIX_SERVER=http://localhost:8787 cargo run
+```
+
+| Variable | |
+|---|---|
+| `EASEL_PHOENIX_SERVER` | the Easel server (default `https://easel.zippee.me`) |
+| `EASEL_PHOENIX_DATA` | where settings and the cache go, for a second copy that doesn't share yours |
+| `EASEL_PHOENIX_LOG` | log filter; `phoenix=debug,easel_phoenix=debug` logs how long starts and switches take |
+
+Linux needs `libxkbcommon-x11-dev libx11-xcb-dev libwayland-dev libfontconfig-dev libvulkan-dev`.
+macOS needs Xcode, for the Metal compiler.
+
+For a server to point it at, use the local preview in the [README](../README.md) with
+`--var APP_URL:http://localhost:8787`.
+
+`cargo build --profile bench-app` is release speed without the link time. Measure with that: a debug
+build is several times slower.
+
+### Driving it from a script
+
+`--features driver` lets a script click and type, which is how to check a change without a person at
+the screen. Set `GPUI_KIT_DRIVER=socket:/tmp/phoenix.sock` and send it lines such as
+`click 92 458`, `type "hello"`, `key ctrl-z`, `scroll 700 500 0 -600`, `wait 300`, `quit`. On Linux
+run it under `Xvfb` and take screenshots of that; the driver's own `screenshot` isn't there yet.
+
+## Tests
+
+- `cargo test --workspace` covers documents, the editor's editing, routes, and the cache.
+- `scripts/doc-fixtures.ts` checks documents against the web app's own reader and writer, in both
+  directions. Run it after changing `crates/doc`; its header says how.
+- `EASEL_TEST_SERVER=… EASEL_TEST_LOGIN=user:password cargo test -p phoenix-client -- --ignored`
+  signs in to a real server and edits a page.
+
+`.github/workflows/phoenix.yml` runs the first of these with `cargo fmt` and `clippy`, and builds
+the app for all three systems. The builds are workflow artifacts, unsigned, and not released.
+
+## Icons and fonts
+
+`scripts/build-icons.tsx` and `scripts/build-fonts.py` make what's in `crates/ui/assets`. The two
+extra faces exist because GPUI can't space letters: one is Inter set 1% tighter for headings, the
+other JetBrains Mono at the size of inline code.

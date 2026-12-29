@@ -111,9 +111,7 @@ impl RenderOnce for Button {
             .when(!self.busy, |this| this.cursor_pointer().hover(move |s| s.bg(hover)))
             .when(self.busy, |this| this.child(Spinner::new(px(16.)).color(text)))
             .child(self.label)
-            .when_some(self.on_click.filter(|_| !self.busy), |this, handler| {
-                this.on_click(handler)
-            })
+            .when_some(self.on_click.filter(|_| !self.busy), |this, handler| this.on_click(handler))
     }
 }
 
@@ -133,11 +131,7 @@ pub struct IconButton {
 }
 
 impl IconButton {
-    pub fn new(
-        id: impl Into<ElementId>,
-        icon: IconName,
-        label: impl Into<SharedString>,
-    ) -> Self {
+    pub fn new(id: impl Into<ElementId>, icon: IconName, label: impl Into<SharedString>) -> Self {
         Self {
             id: id.into(),
             icon,
@@ -355,9 +349,9 @@ impl RenderOnce for Avatar {
         let letter = self.name.trim().chars().next().unwrap_or('?').to_uppercase().to_string();
         let slot: Div = div().size(self.size).flex_none().rounded(radius).overflow_hidden();
         match picture {
-            Some(image) => slot.child(
-                img(image).size(self.size).rounded(radius).object_fit(ObjectFit::Cover),
-            ),
+            Some(image) => {
+                slot.child(img(image).size(self.size).rounded(radius).object_fit(ObjectFit::Cover))
+            }
             None => slot
                 .flex()
                 .items_center()

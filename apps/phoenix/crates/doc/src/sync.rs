@@ -18,7 +18,10 @@ pub(crate) const UPDATE: u32 = 2;
 #[derive(Clone, Debug, PartialEq)]
 pub enum Incoming {
     /// The document may have changed; `synced` once the server's whole state has arrived.
-    Document { changed: bool, synced: bool },
+    Document {
+        changed: bool,
+        synced: bool,
+    },
     /// Other people's cursors: a y-protocols awareness update.
     Awareness(Vec<u8>),
     /// Edits will be dropped, and why ("This page is locked").

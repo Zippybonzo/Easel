@@ -8,7 +8,9 @@ use std::collections::HashMap;
 use std::sync::Arc;
 use yrs::types::Attrs;
 use yrs::types::text::YChange;
-use yrs::{Any, Out, ReadTxn, Text, Xml, XmlElementRef, XmlFragment, XmlFragmentRef, XmlOut, XmlTextRef};
+use yrs::{
+    Any, Out, ReadTxn, Text, Xml, XmlElementRef, XmlFragment, XmlFragmentRef, XmlOut, XmlTextRef,
+};
 
 pub(crate) const CONTAINER: &str = "blockContainer";
 pub(crate) const GROUP: &str = "blockGroup";
@@ -39,7 +41,9 @@ pub(crate) fn json(any: &Any) -> Value {
         Any::String(value) => Value::String(value.to_string()),
         Any::Array(list) => Value::Array(list.iter().map(json).collect()),
         Any::Map(map) => Value::Object(
-            map.iter().map(|(key, value)| (key.to_string(), json(value))).collect::<JsonMap<_, _>>(),
+            map.iter()
+                .map(|(key, value)| (key.to_string(), json(value)))
+                .collect::<JsonMap<_, _>>(),
         ),
         // Numbers of every width, and anything a later yrs adds.
         other => serde_json::to_value(other).unwrap_or(Value::Null),
@@ -243,11 +247,11 @@ fn read_table<T: ReadTxn>(txn: &T, table: &XmlElementRef) -> Table {
         headers.push(header);
         out.rows.push(cells);
     }
-    out.header_rows = headers.iter().take_while(|row| !row.is_empty() && row.iter().all(|h| *h)).count();
+    out.header_rows =
+        headers.iter().take_while(|row| !row.is_empty() && row.iter().all(|h| *h)).count();
     let columns = headers.first().map_or(0, Vec::len);
-    out.header_cols = (0..columns)
-        .take_while(|&i| headers.iter().all(|row| row.get(i) == Some(&true)))
-        .count();
+    out.header_cols =
+        (0..columns).take_while(|&i| headers.iter().all(|row| row.get(i) == Some(&true))).count();
     if out.header_rows == out.rows.len() && out.header_cols == columns {
         out.header_cols = 0;
     }

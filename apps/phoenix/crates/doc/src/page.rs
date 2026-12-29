@@ -65,15 +65,7 @@ impl PageDoc {
         });
         undo.expand_scope(&doc, &root);
         undo.include_origin(LOCAL);
-        Self {
-            doc,
-            root,
-            blocks: Vec::new(),
-            index: Index::default(),
-            undo,
-            outgoing,
-            revision: 0,
-        }
+        Self { doc, root, blocks: Vec::new(), index: Index::default(), undo, outgoing, revision: 0 }
     }
 
     /// A document from [`PageDoc::state`], as kept on disk between launches.
@@ -286,11 +278,8 @@ fn child_index<T: ReadTxn>(txn: &T, content: &XmlElementRef, node: &XmlTextRef) 
 fn reuse(old: &[Arc<Block>], new: &mut [Arc<Block>]) -> bool {
     let mut same = old.len() == new.len();
     let aligned = same;
-    let by_id: std::collections::HashMap<&str, &Arc<Block>> = if aligned {
-        Default::default()
-    } else {
-        old.iter().map(|b| (b.id.as_ref(), b)).collect()
-    };
+    let by_id: std::collections::HashMap<&str, &Arc<Block>> =
+        if aligned { Default::default() } else { old.iter().map(|b| (b.id.as_ref(), b)).collect() };
     for (i, block) in new.iter_mut().enumerate() {
         let before = old
             .get(i)

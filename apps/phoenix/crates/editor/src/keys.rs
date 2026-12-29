@@ -13,13 +13,49 @@ pub(crate) const CONTEXT: &str = "PageEditor";
 actions!(
     page_editor,
     [
-        Left, Right, Up, Down, WordLeft, WordRight, LineStart, LineEnd, PageStart, PageEnd,
-        SelectLeft, SelectRight, SelectUp, SelectDown, SelectWordLeft, SelectWordRight,
-        SelectLineStart, SelectLineEnd, SelectPageStart, SelectPageEnd, SelectAll,
-        Backspace, Delete, DeleteWordBack, DeleteWordForward, DeleteLineBack,
-        Enter, SoftBreak, Indent, Outdent, Escape,
-        Bold, Italic, Underline, Strike, Code,
-        Undo, Redo, Copy, Cut, Paste, PastePlain, ToggleCheck,
+        Left,
+        Right,
+        Up,
+        Down,
+        WordLeft,
+        WordRight,
+        LineStart,
+        LineEnd,
+        PageStart,
+        PageEnd,
+        SelectLeft,
+        SelectRight,
+        SelectUp,
+        SelectDown,
+        SelectWordLeft,
+        SelectWordRight,
+        SelectLineStart,
+        SelectLineEnd,
+        SelectPageStart,
+        SelectPageEnd,
+        SelectAll,
+        Backspace,
+        Delete,
+        DeleteWordBack,
+        DeleteWordForward,
+        DeleteLineBack,
+        Enter,
+        SoftBreak,
+        Indent,
+        Outdent,
+        Escape,
+        Bold,
+        Italic,
+        Underline,
+        Strike,
+        Code,
+        Undo,
+        Redo,
+        Copy,
+        Cut,
+        Paste,
+        PastePlain,
+        ToggleCheck,
     ]
 );
 
@@ -233,9 +269,9 @@ impl Editor {
             }
             Move::Character(forward) => within(step(&text, from.offset, forward)),
             Move::Word(forward) => within(step_word(&text, from.offset, forward)),
-            Move::Page(false) => within(0).map(|_| {
-                (Caret { block: self.text_at(0).unwrap(), offset: 0 }, None)
-            }),
+            Move::Page(false) => {
+                within(0).map(|_| (Caret { block: self.text_at(0).unwrap(), offset: 0 }, None))
+            }
             Move::Page(true) => {
                 let block = self.text_at(self.rows.texts.len())?;
                 let offset = self.text_of(&block)?.len();
@@ -303,16 +339,18 @@ impl Editor {
         };
         let len = self.text_of(&caret.block).map_or(0, |text| text.len());
         let here = block(&caret.block, len);
-        let body = self.rows.texts.first().zip(self.rows.texts.last()).map(|(first, last)| {
-            Selection {
+        let body =
+            self.rows.texts.first().zip(self.rows.texts.last()).map(|(first, last)| Selection {
                 anchor: Caret { block: first.clone(), offset: 0 },
                 head: Caret {
                     block: last.clone(),
                     offset: self.text_of(last).map_or(0, |text| text.len()),
                 },
-            }
-        });
-        let next = if len == 0 || self.selection.as_ref() == Some(&here) || self.ends().is_some_and(|(a, b)| a.block != b.block) {
+            });
+        let next = if len == 0
+            || self.selection.as_ref() == Some(&here)
+            || self.ends().is_some_and(|(a, b)| a.block != b.block)
+        {
             body.filter(|_| caret.block.as_ref() != TITLE).unwrap_or(here)
         } else {
             here

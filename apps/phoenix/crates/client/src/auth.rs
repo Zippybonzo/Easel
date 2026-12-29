@@ -25,12 +25,10 @@ const fn error(title: &'static str, message: &'static str) -> SignInError {
     SignInError { title, message }
 }
 
-const UNKNOWN: SignInError =
-    error("Sign-in failed", "Something went wrong signing in. Try again.");
+const UNKNOWN: SignInError = error("Sign-in failed", "Something went wrong signing in. Try again.");
 const UNREACHABLE: SignInError =
     error("Couldn’t reach the server", "Check your connection and try again.");
-const EXPIRED: SignInError =
-    error("Sign-in expired", "That sign-in attempt expired. Try again.");
+const EXPIRED: SignInError = error("Sign-in expired", "That sign-in attempt expired. Try again.");
 
 /// The server's own words for each code (app/(auth)/login/page.tsx).
 fn for_code(code: &str) -> SignInError {
@@ -120,7 +118,8 @@ impl Client {
                 .filter_map(|value| value.to_str().ok())
                 .find_map(|cookie| {
                     let (name, rest) = cookie.split_once('=')?;
-                    (name == SESSION_COOKIE).then(|| rest.split(';').next().unwrap_or(rest).to_string())
+                    (name == SESSION_COOKIE)
+                        .then(|| rest.split(';').next().unwrap_or(rest).to_string())
                 });
             match session {
                 Some(session) if location.is_some() => {
@@ -186,7 +185,8 @@ impl Client {
 
     /// Ends the session on the server too, if it answers. It ends here either way.
     pub fn sign_out(&self) -> impl Future<Output = ()> + Send + use<> {
-        let request = self.request(Method::POST, "/api/auth/logout").header(CONTENT_TYPE, "application/json");
+        let request =
+            self.request(Method::POST, "/api/auth/logout").header(CONTENT_TYPE, "application/json");
         self.set_session(None);
         self.set_workspace(None);
         let work = self.run(async move { Ok(request.send().await?.status()) });
@@ -212,7 +212,9 @@ async fn wait_for_code(attempt: &BrowserSignIn, done: &Url) -> Result<String> {
             Some(_) => format!(
                 "HTTP/1.1 303 See Other\r\nLocation: {done}\r\nReferrer-Policy: no-referrer\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
             ),
-            None => "HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n".into(),
+            None => {
+                "HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n".into()
+            }
         };
         let _ = stream.write_all(answer.as_bytes()).await;
         let _ = stream.shutdown().await;

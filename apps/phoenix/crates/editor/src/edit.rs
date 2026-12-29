@@ -314,7 +314,8 @@ impl Editor {
             }
             return;
         }
-        let orders = self.order_of(&start.block).unwrap_or(0)..=self.order_of(&end.block).unwrap_or(0);
+        let orders =
+            self.order_of(&start.block).unwrap_or(0)..=self.order_of(&end.block).unwrap_or(0);
         let ids: Vec<BlockId> =
             orders.filter_map(|i| self.text_at(i)).filter(|id| id.as_ref() != TITLE).collect();
         // Only the outermost: what's nested in them moves along.
@@ -435,7 +436,9 @@ impl Editor {
                     Kind::NumberedListItem => out += &format!("{}. ", row.number.unwrap_or(1)),
                     Kind::CheckListItem if row.block.props.bool("checked") => out += "- [x] ",
                     Kind::CheckListItem => out += "- [ ] ",
-                    Kind::Heading => out += &format!("{} ", "#".repeat(row.block.props.level().into())),
+                    Kind::Heading => {
+                        out += &format!("{} ", "#".repeat(row.block.props.level().into()))
+                    }
                     Kind::Quote => out.push_str("> "),
                     _ => {}
                 }
@@ -563,7 +566,8 @@ impl Editor {
 
 fn is_link(text: &str) -> bool {
     !text.contains(char::is_whitespace)
-        && url::Url::parse(text).is_ok_and(|url| matches!(url.scheme(), "http" | "https" | "mailto"))
+        && url::Url::parse(text)
+            .is_ok_and(|url| matches!(url.scheme(), "http" | "https" | "mailto"))
 }
 
 /// A pasted line, by its Markdown marker if it has one.

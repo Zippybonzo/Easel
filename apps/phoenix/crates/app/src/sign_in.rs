@@ -38,13 +38,14 @@ impl SignIn {
     ) -> Self {
         let login = cx.new(|cx| InputState::new(window, cx));
         let password = cx.new(|cx| InputState::new(window, cx).masked(true));
-        let enter = |this: &mut Self, _: Entity<InputState>, event: &InputEvent, cx: &mut Context<Self>| {
-            if matches!(event, InputEvent::PressEnter { .. }) {
-                this.with_password(cx);
-            } else {
-                cx.notify();
-            }
-        };
+        let enter =
+            |this: &mut Self, _: Entity<InputState>, event: &InputEvent, cx: &mut Context<Self>| {
+                if matches!(event, InputEvent::PressEnter { .. }) {
+                    this.with_password(cx);
+                } else {
+                    cx.notify();
+                }
+            };
         let subscriptions = [cx.subscribe(&login, enter), cx.subscribe(&password, enter)];
         login.update(cx, |login, cx| login.focus(window, cx));
         Self {
@@ -142,109 +143,113 @@ impl Render for SignIn {
         let (danger, danger_edge) = (theme.danger_text, theme.danger.opacity(0.3));
         let waiting = self.busy == Busy::Browser;
         let rule = || div().flex_1().h(px(1.)).bg(line);
-        div()
-            .size_full()
-            .flex()
-            .items_center()
-            .justify_center()
-            .bg(theme.bg_primary)
-            .child(
-                div()
-                    .w(px(360.))
-                    .flex()
-                    .flex_col()
-                    .child(
+        div().size_full().flex().items_center().justify_center().bg(theme.bg_primary).child(
+            div()
+                .w(px(360.))
+                .flex()
+                .flex_col()
+                .child(
+                    div()
+                        .ml(px(-4.))
+                        .mb(px(24.))
+                        .flex()
+                        .items_center()
+                        .gap(px(8.))
+                        .child(icon("Easel").size(px(34.)).color(primary))
+                        .child(
+                            div()
+                                .text_size(px(18.))
+                                .line_height(px(27.))
+                                .font_weight(FontWeight::SEMIBOLD)
+                                .child("Easel"),
+                        ),
+                )
+                .child(
+                    div()
+                        .mb(px(24.))
+                        .text_size(px(24.))
+                        .line_height(px(30.))
+                        .font_family(phoenix_ui::HEADING)
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .child("Welcome back.")
+                        .child(div().text_color(secondary).child("Sign in to Easel")),
+                )
+                .when_some(self.problem.clone(), |this, (title, message)| {
+                    this.child(
                         div()
-                            .ml(px(-4.))
-                            .mb(px(24.))
-                            .flex()
-                            .items_center()
-                            .gap(px(8.))
-                            .child(icon("Easel").size(px(34.)).color(primary))
+                            .mb(px(16.))
+                            .px(px(12.))
+                            .py(px(10.))
+                            .rounded(px(6.))
+                            .border_1()
+                            .border_color(danger_edge)
+                            .text_size(px(13.))
+                            .line_height(px(19.5))
                             .child(
                                 div()
-                                    .text_size(px(18.))
-                                    .line_height(px(27.))
-                                    .font_weight(FontWeight::SEMIBOLD)
-                                    .child("Easel"),
+                                    .text_color(danger)
+                                    .font_weight(FontWeight::MEDIUM)
+                                    .child(title),
+                            )
+                            .when(!message.is_empty(), |this| {
+                                this.child(div().text_color(secondary).child(message))
+                            }),
+                    )
+                })
+                .child(
+                    Button::new(
+                        "browser",
+                        if waiting {
+                            "Finish in your browser…"
+                        } else {
+                            "Continue in your browser"
+                        },
+                    )
+                    .kind(ButtonKind::Primary)
+                    .height(px(36.))
+                    .wide()
+                    .busy(waiting)
+                    .on_click(cx.listener(|this, _, _, cx| this.with_browser(cx))),
+                )
+                .when(waiting, |this| {
+                    this.child(
+                        div().mt(px(8.)).flex().justify_center().child(
+                            Button::new("cancel", "Cancel")
+                                .kind(ButtonKind::Ghost)
+                                .on_click(cx.listener(|this, _, _, cx| this.cancel(cx))),
+                        ),
+                    )
+                })
+                .child(
+                    div()
+                        .my(px(20.))
+                        .flex()
+                        .items_center()
+                        .gap(px(12.))
+                        .text_size(px(12.))
+                        .line_height(px(18.))
+                        .text_color(faint)
+                        .child(rule())
+                        .child("or")
+                        .child(rule()),
+                )
+                .child(
+                    div()
+                        .flex()
+                        .flex_col()
+                        .gap(px(12.))
+                        .child(self.labelled("Username", &self.login, window, cx))
+                        .child(self.labelled("Password", &self.password, window, cx))
+                        .child(
+                            div().pt(px(4.)).child(
+                                Button::new("password", "Sign in with password")
+                                    .height(px(36.))
+                                    .wide()
+                                    .busy(self.busy == Busy::Password)
+                                    .on_click(cx.listener(|this, _, _, cx| this.with_password(cx))),
                             ),
-                    )
-                    .child(
-                        div()
-                            .mb(px(24.))
-                            .text_size(px(24.))
-                            .line_height(px(30.))
-                            .font_family(phoenix_ui::HEADING)
-                            .font_weight(FontWeight::SEMIBOLD)
-                            .child("Welcome back.")
-                            .child(div().text_color(secondary).child("Sign in to Easel")),
-                    )
-                    .when_some(self.problem.clone(), |this, (title, message)| {
-                        this.child(
-                            div()
-                                .mb(px(16.))
-                                .px(px(12.))
-                                .py(px(10.))
-                                .rounded(px(6.))
-                                .border_1()
-                                .border_color(danger_edge)
-                                .text_size(px(13.))
-                                .line_height(px(19.5))
-                                .child(div().text_color(danger).font_weight(FontWeight::MEDIUM).child(title))
-                                .when(!message.is_empty(), |this| {
-                                    this.child(div().text_color(secondary).child(message))
-                                }),
-                        )
-                    })
-                    .child(
-                        Button::new("browser", if waiting { "Finish in your browser…" } else { "Continue in your browser" })
-                            .kind(ButtonKind::Primary)
-                            .height(px(36.))
-                            .wide()
-                            .busy(waiting)
-                            .on_click(cx.listener(|this, _, _, cx| this.with_browser(cx))),
-                    )
-                    .when(waiting, |this| {
-                        this.child(
-                            div().mt(px(8.)).flex().justify_center().child(
-                                Button::new("cancel", "Cancel")
-                                    .kind(ButtonKind::Ghost)
-                                    .on_click(cx.listener(|this, _, _, cx| this.cancel(cx))),
-                            ),
-                        )
-                    })
-                    .child(
-                        div()
-                            .my(px(20.))
-                            .flex()
-                            .items_center()
-                            .gap(px(12.))
-                            .text_size(px(12.))
-                            .line_height(px(18.))
-                            .text_color(faint)
-                            .child(rule())
-                            .child("or")
-                            .child(rule()),
-                    )
-                    .child(
-                        div()
-                            .flex()
-                            .flex_col()
-                            .gap(px(12.))
-                            .child(self.labelled("Username", &self.login, window, cx))
-                            .child(self.labelled("Password", &self.password, window, cx))
-                            .child(
-                                div().pt(px(4.)).child(
-                                    Button::new("password", "Sign in with password")
-                                        .height(px(36.))
-                                        .wide()
-                                        .busy(self.busy == Busy::Password)
-                                        .on_click(
-                                            cx.listener(|this, _, _, cx| this.with_password(cx)),
-                                        ),
-                                ),
-                            ),
-                    ),
-            )
+                        ),
+                ),
+        )
     }
 }

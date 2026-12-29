@@ -13,13 +13,8 @@ pub enum Mark {
 }
 
 impl Mark {
-    pub const ALL: [Mark; 5] = [
-        Mark::Bold,
-        Mark::Italic,
-        Mark::Underline,
-        Mark::Strike,
-        Mark::Code,
-    ];
+    pub const ALL: [Mark; 5] =
+        [Mark::Bold, Mark::Italic, Mark::Underline, Mark::Strike, Mark::Code];
 
     pub fn name(self) -> &'static str {
         match self {
@@ -173,11 +168,7 @@ impl RichText {
         for atom in &self.atoms {
             if offset > atom.range.start && offset < atom.range.end {
                 let middle = (atom.range.start + atom.range.end) / 2;
-                return if offset < middle {
-                    atom.range.start
-                } else {
-                    atom.range.end
-                };
+                return if offset < middle { atom.range.start } else { atom.range.end };
             }
         }
         while !self.text.is_char_boundary(offset) {
@@ -210,29 +201,18 @@ impl Builder {
         let end = self.text.len();
         match self.spans.last_mut() {
             Some(last) if last.range.end == start && last.marks == marks => last.range.end = end,
-            _ => self.spans.push(Span {
-                range: start..end,
-                marks,
-            }),
+            _ => self.spans.push(Span { range: start..end, marks }),
         }
     }
 
     pub fn push_atom(&mut self, name: &str, props: Props) {
         let start = self.text.len();
         self.text.push_str(&atom_label(name, &props));
-        self.atoms.push(Atom {
-            range: start..self.text.len(),
-            name: name.into(),
-            props,
-        });
+        self.atoms.push(Atom { range: start..self.text.len(), name: name.into(), props });
     }
 
     pub fn segment(&mut self, start: usize, child: u32, kind: SegmentKind) {
-        self.segments.push(Segment {
-            range: start..self.text.len(),
-            child,
-            kind,
-        });
+        self.segments.push(Segment { range: start..self.text.len(), child, kind });
     }
 
     pub fn finish(self) -> RichText {

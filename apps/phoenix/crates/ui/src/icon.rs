@@ -1,6 +1,4 @@
-use gpui_kit::{
-    App, Hsla, IntoElement, Pixels, RenderOnce, SharedString, Styled, Window, px, svg,
-};
+use gpui_kit::{App, Hsla, IntoElement, Pixels, RenderOnce, SharedString, Styled, Window, px, svg};
 
 /// A name in the web app's icon set (`@/ui/icons`), such as `"FileText"`.
 pub type IconName = &'static str;

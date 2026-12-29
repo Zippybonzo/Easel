@@ -10,10 +10,7 @@ import { readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import * as Y from "../../web/node_modules/yjs";
-import {
-  blocksToYDoc,
-  yDocToBlocks,
-} from "../../web/src/server/durable-objects/yjs-blocks";
+import { blocksToYDoc, yDocToBlocks } from "../../web/src/server/durable-objects/yjs-blocks";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const fixtures = join(here, "../crates/doc/tests/fixtures");
@@ -60,8 +57,18 @@ const rich = [
     type: "columnList",
     props: {},
     children: [
-      { id: "col-a", type: "column", props: { width: 1 }, children: [block("paragraph", [t("Left")])] },
-      { id: "col-b", type: "column", props: { width: 1 }, children: [block("paragraph", [t("Right")])] },
+      {
+        id: "col-a",
+        type: "column",
+        props: { width: 1 },
+        children: [block("paragraph", [t("Left")])],
+      },
+      {
+        id: "col-b",
+        type: "column",
+        props: { width: 1 },
+        children: [block("paragraph", [t("Right")])],
+      },
     ],
   },
   block("paragraph", [t("End")]),
@@ -89,10 +96,10 @@ const styles = (node: any) =>
     .join(",");
 const outline = (blocks: AnyBlock[], depth = 0): string =>
   blocks
-    .map(
-      (b) => `${"  ".repeat(depth)}${b.type}#${b.id} ${inline(b.content)}`.trimEnd() + "\n" +
-        outline(b.children ?? [], depth + 1),
-    )
+    .map((b) => {
+      const line = `${"  ".repeat(depth)}${b.type}#${b.id} ${inline(b.content)}`.trimEnd();
+      return `${line}\n${outline(b.children ?? [], depth + 1)}`;
+    })
     .join("");
 
 const [mode, dir] = process.argv.slice(2);

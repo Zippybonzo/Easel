@@ -246,8 +246,7 @@ impl PageDoc {
                             && span.marks.link.is_none()
                             && !span.marks.comment))
             });
-        let explicit =
-            (!inherits).then(|| attrs(marks.unwrap_or(&block.text.marks_at(offset))));
+        let explicit = (!inherits).then(|| attrs(marks.unwrap_or(&block.text.marks_at(offset))));
         self.edit(|txn| insert_inline(txn, &content, &block, offset, &text, explicit));
         self.refresh_block(id);
     }
@@ -371,9 +370,11 @@ impl PageDoc {
                     container.remove(txn, group_at);
                 }
             }
-            Node::element(CONTAINER, children)
-                .with("id", new.as_str().into())
-                .insert(txn, &parent, at + 1);
+            Node::element(CONTAINER, children).with("id", new.as_str().into()).insert(
+                txn,
+                &parent,
+                at + 1,
+            );
             Some(())
         })?;
         self.refresh();
@@ -470,7 +471,12 @@ impl PageDoc {
                 _ => Vec::new(),
             };
             if head.kind.has_text() {
-                delete_inline(txn, &head_content, &head.text, head.text.snap(from)..head.text.len());
+                delete_inline(
+                    txn,
+                    &head_content,
+                    &head.text,
+                    head.text.snap(from)..head.text.len(),
+                );
                 for node in &rest {
                     let at = head_content.len(txn);
                     node.insert(txn, &head_content, at);

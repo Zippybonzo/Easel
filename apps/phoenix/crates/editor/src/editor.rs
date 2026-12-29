@@ -1,8 +1,8 @@
 use crate::line::Lines;
 use crate::rows::{Place, Row, Rows};
 use gpui_kit::{
-    AnyElement, App, Context, EventEmitter, FocusHandle, Focusable, ListAlignment,
-    ListOffset, ListState, Pixels, Point, SharedString, Task, Window, px,
+    AnyElement, App, Context, EventEmitter, FocusHandle, Focusable, ListAlignment, ListOffset,
+    ListState, Pixels, Point, SharedString, Task, Window, px,
 };
 use phoenix_doc::{Block, BlockId, Incoming, Marks, PageDoc, RichText};
 use phoenix_ui::PageIcon;
@@ -233,7 +233,8 @@ impl Editor {
         self.synced |= first;
         if doc.revision() != before {
             if let Some([anchor, head]) = anchors {
-                let at = |anchor| doc.resolve(anchor).map(|(block, offset)| Caret { block, offset });
+                let at =
+                    |anchor| doc.resolve(anchor).map(|(block, offset)| Caret { block, offset });
                 self.selection = match (at(&anchor), at(&head)) {
                     (Some(anchor), Some(head)) => Some(Selection { anchor, head }),
                     _ => None,

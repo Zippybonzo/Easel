@@ -1,6 +1,8 @@
 use crate::{Route, Saved};
 use futures::StreamExt;
-use gpui_kit::{App, AppContext, AsyncApp, Context, Entity, EventEmitter, Global, SharedString, Task};
+use gpui_kit::{
+    App, AppContext, AsyncApp, Context, Entity, EventEmitter, Global, SharedString, Task,
+};
 use phoenix_client::{Client, Error, Socket, SocketEvent};
 use phoenix_model::{
     DocumentSnapshot, Me, OpenPage, PageIcon, Sidebar, SidebarNode, Trail, User, Workspace,
@@ -91,8 +93,14 @@ pub fn go(route: Route, cx: &mut App) {
 
 impl Store {
     /// Starts from what was kept last time, if it was this person. `None` when there's nothing.
-    pub fn from_cache(client: &Client, root: &std::path::Path, saved: &Saved, cx: &mut App) -> Option<Entity<Self>> {
-        let cache = phoenix_client::Cache::new(root, saved.user.as_ref()?, saved.workspace.as_ref()?);
+    pub fn from_cache(
+        client: &Client,
+        root: &std::path::Path,
+        saved: &Saved,
+        cx: &mut App,
+    ) -> Option<Entity<Self>> {
+        let cache =
+            phoenix_client::Cache::new(root, saved.user.as_ref()?, saved.workspace.as_ref()?);
         let me: Me = cache.read_json(ME)?;
         let sidebar = cache.read_json(SIDEBAR);
         Self::open(client.clone(), root, me, sidebar, cx)
@@ -311,14 +319,19 @@ impl Store {
         if self.pages.contains_key(id) {
             return;
         }
-        if let Some((page, trail)) = self.cache.read_json::<(OpenPage, Trail)>(&format!("page-{id}"))
+        if let Some((page, trail)) =
+            self.cache.read_json::<(OpenPage, Trail)>(&format!("page-{id}"))
         {
             self.pages.insert(id.clone(), page);
             self.trails.insert(id.clone(), trail);
         }
     }
 
-    pub fn refresh_page(&mut self, id: &Arc<str>, cx: &mut Context<Self>) -> Task<Result<(), Error>> {
+    pub fn refresh_page(
+        &mut self,
+        id: &Arc<str>,
+        cx: &mut Context<Self>,
+    ) -> Task<Result<(), Error>> {
         let (page, trail) = (self.client.page(id), self.client.page_trail(id));
         let id = id.clone();
         cx.spawn(async move |this, cx: &mut AsyncApp| {
@@ -333,7 +346,13 @@ impl Store {
         })
     }
 
-    fn put_page(&mut self, id: &Arc<str>, mut page: OpenPage, trail: Option<Trail>, cx: &mut Context<Self>) {
+    fn put_page(
+        &mut self,
+        id: &Arc<str>,
+        mut page: OpenPage,
+        trail: Option<Trail>,
+        cx: &mut Context<Self>,
+    ) {
         if let Some((title, _)) = self.renames.get(id) {
             page.page.title = title.clone();
         }

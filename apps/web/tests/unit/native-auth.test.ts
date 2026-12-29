@@ -49,7 +49,10 @@ describe("what the app may ask for", () => {
 
 describe("redeeming a code", () => {
   it("starts a session for whoever agreed", async () => {
-    const response = await call(token, { method: "POST", body: { code: await codeFor("ada"), verifier } });
+    const response = await call(token, {
+      method: "POST",
+      body: { code: await codeFor("ada"), verifier },
+    });
     expect(response.status).toBe(200);
     expect((await readSession(response.body.session))?.user.id).toBe("ada");
   });

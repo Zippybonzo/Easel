@@ -8,7 +8,8 @@ mod sidebar;
 mod sign_in;
 
 use gpui_kit::{
-    App, AsyncApp, Bounds, SharedString, TitlebarOptions, WindowBounds, WindowOptions, point, px, size,
+    App, AsyncApp, Bounds, SharedString, TitlebarOptions, WindowBounds, WindowOptions, point, px,
+    size,
 };
 use phoenix_client::Client;
 use phoenix_core::Config;
@@ -66,9 +67,12 @@ fn window_options(saved: &phoenix_core::Saved, cx: &App) -> WindowOptions {
             );
             // The screen it was on may be gone.
             let on_screen = cx.displays().iter().any(|d| d.bounds().intersects(&bounds));
-            let bounds =
-                if on_screen { bounds } else { Bounds::centered(None, bounds.size, cx) };
-            if place.maximized { WindowBounds::Maximized(bounds) } else { WindowBounds::Windowed(bounds) }
+            let bounds = if on_screen { bounds } else { Bounds::centered(None, bounds.size, cx) };
+            if place.maximized {
+                WindowBounds::Maximized(bounds)
+            } else {
+                WindowBounds::Windowed(bounds)
+            }
         }
         None => WindowBounds::centered(None, size(px(1280.), px(860.)), cx),
     };

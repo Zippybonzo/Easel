@@ -1,10 +1,9 @@
 //! One block's text: wrapped, styled, with the selection and caret drawn in it.
 
 use gpui_kit::{
-    App, Bounds, CursorStyle, Element, ElementId, GlobalElementId, Hitbox,
-    HitboxBehavior, Hsla, InspectorElementId, LayoutId, Pixels, Point, SharedString,
-    Size, Style, TextAlign, TextRun, Window, WrappedLine, fill, point, px, quad,
-    relative, size, transparent_black,
+    App, Bounds, CursorStyle, Element, ElementId, GlobalElementId, Hitbox, HitboxBehavior, Hsla,
+    InspectorElementId, LayoutId, Pixels, Point, SharedString, Size, Style, TextAlign, TextRun,
+    Window, WrappedLine, fill, point, px, quad, relative, size, transparent_black,
 };
 use phoenix_doc::BlockId;
 use std::cell::RefCell;
@@ -123,7 +122,8 @@ impl Shaped {
             let within = (offset - start).min(line.len());
             let x = line.unwrapped_layout.x_for_index(within);
             for (i, row) in row_spans(line).enumerate() {
-                if within < row.text.start || (i > 0 && within == row.text.start && side == Side::RowEnd)
+                if within < row.text.start
+                    || (i > 0 && within == row.text.start && side == Side::RowEnd)
                 {
                     break;
                 }
@@ -202,10 +202,7 @@ impl Lines {
     pub fn caret(&self, id: &str, offset: usize) -> Option<Bounds<Pixels>> {
         let (bounds, shaped) = self.get(id)?;
         let at = shaped.position(offset, Side::RowStart);
-        Some(Bounds {
-            origin: bounds.origin + at,
-            size: size(CARET_WIDTH, shaped.line_height),
-        })
+        Some(Bounds { origin: bounds.origin + at, size: size(CARET_WIDTH, shaped.line_height) })
     }
 
     /// The caret nearest a point: in the text under it, or the closest text if there is none.
@@ -285,10 +282,8 @@ impl Element for Line {
             Some((text, run)) if self.text.is_empty() => (text.clone(), vec![run.clone()]),
             _ => (self.text.clone(), self.runs.clone()),
         };
-        let style = Style {
-            size: size(relative(1.).into(), gpui_kit::Length::Auto),
-            ..Default::default()
-        };
+        let style =
+            Style { size: size(relative(1.).into(), gpui_kit::Length::Auto), ..Default::default() };
         let id = window.request_measured_layout(style, move |known, available, window, _| {
             let width = known.width.or(match available.width {
                 gpui_kit::AvailableSpace::Definite(width) => Some(width),
@@ -408,13 +403,7 @@ impl Element for Line {
             let scale = window.scale_factor();
             let mut origin = bounds.origin + at + point(px(-0.5), top);
             origin.x = px((f32::from(origin.x) * scale).round() / scale);
-            window.paint_quad(fill(
-                Bounds {
-                    origin,
-                    size: size(CARET_WIDTH, height),
-                },
-                color,
-            ));
+            window.paint_quad(fill(Bounds { origin, size: size(CARET_WIDTH, height) }, color));
         }
     }
 }

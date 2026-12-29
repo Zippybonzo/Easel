@@ -1,0 +1,96 @@
+name: Easel Phoenix
+
+# Checks and builds Easel Phoenix, the native desktop client (apps/phoenix, docs/phoenix.md), for
+# macOS, Windows and Linux. Every run uploads the apps as workflow artifacts. Nothing here is
+# released: the desktop app people download is still the one desktop.yml builds.
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "apps/phoenix/**"
+      - "apps/web/src/ui/tokens.css"
+      - ".github/workflows/phoenix.yml"
+  pull_request:
+    paths:
+      - "apps/phoenix/**"
+      - "apps/web/src/ui/tokens.css"
+      - ".github/workflows/phoenix.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: phoenix-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: "0"
+
+defaults:
+  run:
+    shell: bash
+    working-directory: apps/phoenix
+
+jobs:
+  check:
+    name: Check
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - name: Libraries
+        working-directory: .
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            libxkbcommon-x11-dev libx11-xcb-dev libwayland-dev libfontconfig-dev libvulkan-dev
+      - run: rustup toolchain install --profile minimal --component rustfmt,clippy
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: apps/phoenix
+      - run: cargo fmt --all --check
+      - run: cargo clippy --workspace --all-targets --locked -- -D warnings
+      - run: cargo test --workspace --locked
+
+  build:
+    name: Build (${{ matrix.name }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: macOS arm64, runner: macos-15, os: mac, target: aarch64-apple-darwin }
+          - { name: macOS x64, runner: macos-15, os: mac, target: x86_64-apple-darwin }
+          - { name: Windows, runner: windows-latest, os: win, target: x86_64-pc-windows-msvc }
+          - { name: Linux, runner: ubuntu-22.04, os: linux, target: x86_64-unknown-linux-gnu }
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - name: Libraries
+        if: matrix.os == 'linux'
+        working-directory: .
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            libxkbcommon-x11-dev libx11-xcb-dev libwayland-dev libfontconfig-dev libvulkan-dev
+      - run: |
+          rustup toolchain install --profile minimal
+          rustup target add ${{ matrix.target }}
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: apps/phoenix
+          key: ${{ matrix.target }}
+      - run: cargo build --release --locked -p easel-phoenix --target ${{ matrix.target }}
+      - name: Package
+        run: |
+          VERSION=$(sed -n '/^\[workspace.package\]/,/^\[/s/^version = "\(.*\)"/\1/p' Cargo.toml)
+          scripts/package.sh ${{ matrix.os }} ${{ matrix.target }} "$VERSION"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: easel-phoenix-${{ matrix.target }}
+          path: apps/phoenix/dist/*
+          if-no-files-found: error
+          retention-days: 14

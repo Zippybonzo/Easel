@@ -6,8 +6,8 @@ use crate::sign_in::{SignIn, SignedIn};
 use gpui_kit::{
     AnyView, App, AppContext, AsyncApp, Context, CursorStyle, Entity, FocusHandle,
     InteractiveElement, IntoElement, KeyBinding, MouseButton, MouseDownEvent, MouseMoveEvent,
-    MouseUpEvent, NavigationDirection, ParentElement, Pixels, Render, SharedString, Styled,
-    StyleRefinement, Subscription, Task, Window, WindowBounds, actions, div,
+    MouseUpEvent, NavigationDirection, ParentElement, Pixels, Render, SharedString,
+    StyleRefinement, Styled, Subscription, Task, Window, WindowBounds, actions, div,
     prelude::FluentBuilder, px,
 };
 use phoenix_client::{Cache, Client};
@@ -233,22 +233,21 @@ impl Shell {
         self.stage = Stage::Starting;
         Store::close(cx);
         let view = cx.new(|cx| SignIn::new(self.client.clone(), problem, window, cx));
-        self._subscriptions.push(cx.subscribe_in(&view, window, |this, _, _: &SignedIn, window, cx| {
-            let session = this.client.session();
-            save_session(session.as_deref(), cx).detach();
-            this.session_ready(window, cx);
-        }));
+        self._subscriptions.push(cx.subscribe_in(
+            &view,
+            window,
+            |this, _, _: &SignedIn, window, cx| {
+                let session = this.client.session();
+                save_session(session.as_deref(), cx).detach();
+                this.session_ready(window, cx);
+            },
+        ));
         self.stage = Stage::SignedOut(view);
         window.set_window_title("Easel Phoenix");
         cx.notify();
     }
 
-    fn sign_out(
-        &mut self,
-        why: Option<SharedString>,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
+    fn sign_out(&mut self, why: Option<SharedString>, window: &mut Window, cx: &mut Context<Self>) {
         if let Some(user) = self.saved.user.take() {
             Cache::forget(&cx.global::<Config>().data, &user);
         }
@@ -296,6 +295,10 @@ impl Shell {
         let Stage::Ready(workspace) = &mut self.stage else {
             return;
         };
+        let asked = Instant::now();
+        window.on_next_frame(move |_, _| {
+            tracing::debug!(us = asked.elapsed().as_micros() as u64, "switched");
+        });
         if let Some((_, screen)) = workspace.current() {
             (screen.shown.clone())(false, window, cx);
         }
