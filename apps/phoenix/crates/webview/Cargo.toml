@@ -1,0 +1,25 @@
+[package]
+name = "phoenix-webview"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[features]
+# As the app's own, for the example.
+driver = ["gpui-kit/driver", "gpui-kit/driver-in-release"]
+
+[dependencies]
+phoenix-ui.workspace = true
+phoenix-webview-host.workspace = true
+futures.workspace = true
+gpui-kit.workspace = true
+raw-window-handle = "0.6"
+serde_json.workspace = true
+tracing.workspace = true
+
+[target.'cfg(not(target_os = "linux"))'.dependencies]
+phoenix-webview-host = { workspace = true, features = ["wry"] }
