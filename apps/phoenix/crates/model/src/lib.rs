@@ -4,10 +4,22 @@
 //! without have a default, and lists drop entries they can't read rather than failing whole.
 
 mod account;
+mod chat;
+mod chess;
 mod page;
 mod sidebar;
 
 pub use account::{Me, User, Workspace};
+pub use chat::{
+    BOT_AGENT, CHAT_BODY_MAX, ChatAgent, ChatBackground, ChatCategory, ChatPerson, ChatSearch,
+    ChatSearchHit, ChatStatus, CustomEmoji, Directory, EASEL_AGENT, FoundRoom, Gif, GifPage,
+    HubEvent, Message, MessageKind, MessagesPage, Notify, PageChip, Reaction, ReplyRef, Room,
+    RoomEvent, RoomKind, RoomList, Sent, Sticker, Thinking, Whisper,
+};
+pub use chess::{
+    ChessClock, ChessGame, ChessLeaderboard, ChessReply, ChessStanding, ChessStatus, ChessTurn,
+    ChessTurns, ClockKind,
+};
 pub use page::{Cover, DocumentSnapshot, OpenPage, Page, PageIcon, PageStyle, Trail, TrailStep};
 pub use sidebar::{
     Item, Preset, Sidebar, SidebarNode, SidebarPrefs, Teamspace, ViewRef, default_items,

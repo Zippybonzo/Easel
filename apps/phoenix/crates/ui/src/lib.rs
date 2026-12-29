@@ -4,6 +4,7 @@
 //! stylesheet (see build.rs), so the two can't drift apart.
 
 mod assets;
+mod faces;
 mod icon;
 mod images;
 mod menu;
@@ -12,6 +13,7 @@ mod parts;
 mod theme;
 
 pub use assets::Assets;
+pub use faces::{AgentAvatar, person_color};
 pub use icon::{Icon, IconName, icon};
 pub use images::{Fetch, Images};
 pub use menu::Menu;

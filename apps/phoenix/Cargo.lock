@@ -5582,8 +5582,19 @@ dependencies = [
 name = "phoenix-chat"
 version = "0.1.0"
 dependencies = [
+ "futures",
  "gpui-kit",
+ "phoenix-client",
  "phoenix-core",
+ "phoenix-model",
+ "phoenix-ui",
+ "rand 0.9.5",
+ "serde",
+ "serde_json",
+ "tracing",
+ "unicode-linebreak",
+ "unicode-segmentation",
+ "url",
 ]
 
 [[package]]
@@ -5614,11 +5625,13 @@ dependencies = [
  "anyhow",
  "futures",
  "gpui-kit",
+ "jiff 1.1.1",
  "phoenix-client",
  "phoenix-model",
  "phoenix-ui",
  "serde",
  "serde_json",
+ "sys-locale",
  "tracing",
  "url",
 ]

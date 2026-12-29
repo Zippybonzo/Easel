@@ -1,5 +1,15 @@
 //! Easel Chat: channels, direct messages and threads. Not drawn yet: this is where it goes.
 
+mod bits;
+mod body;
+mod composer;
+mod dialogs;
+mod rooms;
+
+pub use bits::{RoomIcon, count_pill, person_avatar};
+pub use dialogs::{ChatDialog, open_dialog};
+pub use rooms::{Rooms, RoomsEvent, rooms};
+
 use gpui_kit::{App, Window};
 use phoenix_core::{Route, Screen, elsewhere};
 use std::sync::Arc;
