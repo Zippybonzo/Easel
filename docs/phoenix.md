@@ -39,6 +39,9 @@ Each feature crate exports a function that makes a `Screen`. Until it's built it
   about changes. Data only your feature needs belongs in your own crate.
 - Go somewhere with `go(Route::…, cx)`, or `follow(route, event.modifiers(), cx)` for a click on a
   link, which opens a tab when ⌘ is held. Never reach for the window's code.
+- To open a page at one of its blocks, `go_to_block(&page, block, cx)`. The page takes it with
+  `Store::take_jump` when it's drawn, or on `StoreEvent::Jump` when it's already open.
+- `top_bar(icon, title, cx)` is the bar across the top of a screen that isn't a page.
 - Take every colour from `cx.theme()`. The tokens are generated from the web app's
   `src/ui/tokens.css` at build time (`crates/ui/build.rs`), so a change there changes both apps.
 - The title bar (tabs, back and forward, hiding the sidebar) is the window's. A screen starts below

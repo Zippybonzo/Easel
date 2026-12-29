@@ -33,6 +33,8 @@ pub enum StoreEvent {
     PageChanged(Arc<str>),
     /// Someone came online, left, or arrived where this window is.
     PresenceChanged,
+    /// Someone asked for a block of this page: see [`go_to_block`].
+    Jump(Arc<str>),
     /// The server no longer knows this session.
     SignedOut,
 }
@@ -66,6 +68,7 @@ pub struct Store {
     pub(crate) presence: Presence,
     workspace_socket: Option<(Socket, Task<()>)>,
     refresh: Task<()>,
+    jump: Option<(Arc<str>, Arc<str>)>,
 }
 
 enum Warm {
@@ -103,6 +106,17 @@ pub fn go(route: Route, cx: &mut App) {
 pub fn go_in_new_tab(route: Route, show: bool, cx: &mut App) {
     if let Some(store) = try_store(cx) {
         store.update(cx, |_, cx| cx.emit(StoreEvent::Open { route, show }));
+    }
+}
+
+/// Opens a page at one of its blocks. The page's screen takes it with [`Store::take_jump`] once the
+/// page is drawn, or on [`StoreEvent::Jump`] when it already was.
+pub fn go_to_block(page: &Arc<str>, block: Arc<str>, cx: &mut App) {
+    if let Some(store) = try_store(cx) {
+        store.update(cx, |store, cx| {
+            store.jump = Some((page.clone(), block));
+            cx.emit(StoreEvent::Jump(page.clone()));
+        });
     }
 }
 
@@ -160,6 +174,7 @@ impl Store {
             presence: Presence::default(),
             workspace_socket: None,
             refresh: Task::ready(()),
+            jump: None,
         });
         cx.set_global(Current(store.clone()));
         Some(store)
@@ -510,6 +525,11 @@ impl Store {
                 }
             }
         }
+    }
+
+    /// The block to scroll to on a page that has just opened, once.
+    pub fn take_jump(&mut self, page: &str) -> Option<Arc<str>> {
+        self.jump.take_if(|(to, _)| **to == *page).map(|(_, block)| block)
     }
 
     /// What's known about a page without asking: enough to draw a link to it.

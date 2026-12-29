@@ -20,6 +20,6 @@ pub use route::Route;
 pub use screen::{Command, Screen, elsewhere, open_in_browser};
 pub use session::{load_session, save_session};
 pub use store::{
-    Children, Store, StoreEvent, WarmPage, follow, go, go_in_new_tab, store, try_store,
+    Children, Store, StoreEvent, WarmPage, follow, go, go_in_new_tab, go_to_block, store, try_store,
 };
 pub use time::{now, parse_time, relative_time};
