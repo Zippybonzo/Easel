@@ -67,6 +67,8 @@ pub struct Surface {
     pub naming: Option<Naming>,
     pub list: Listing,
     pub gallery: Gallery,
+    /// The month or week a calendar is turned to. `None` is today's.
+    pub calendar_at: Option<jiff::civil::Date>,
     /// So more rows aren't asked for on every frame.
     more: Option<Task<()>>,
     /// The view on screen and its layout, to start afresh when either changes.
@@ -140,6 +142,7 @@ impl Surface {
             naming: None,
             list: Listing::default(),
             gallery: Gallery::default(),
+            calendar_at: None,
             more: None,
             seen: None,
             side: 96.,
@@ -181,6 +184,7 @@ impl Surface {
         self.board = Board::default();
         self.list = Listing::default();
         self.gallery = Gallery::default();
+        self.calendar_at = None;
         self.naming = None;
         self.across = ScrollHandle::new();
         cx.notify();
