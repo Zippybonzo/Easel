@@ -7,6 +7,7 @@ use phoenix_client::{Client, Error, Socket, SocketEvent};
 use phoenix_model::{
     DocumentSnapshot, Me, OpenPage, PageIcon, Sidebar, SidebarNode, Trail, User, Workspace,
 };
+use phoenix_ui::Toast;
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 use std::time::Duration;
@@ -32,6 +33,10 @@ pub enum StoreEvent {
     PageChanged(Arc<str>),
     /// Someone asked for a block of this page: see [`go_to_block`].
     Jump(Arc<str>),
+    /// A page that was moved, made or put back is where it belongs in the sidebar.
+    Landed(Arc<str>),
+    /// Something was made inside this page or teamspace, so it should show in the sidebar.
+    Unfold(Arc<str>),
     /// The server no longer knows this session.
     SignedOut,
 }
@@ -58,12 +63,19 @@ pub struct Store {
     /// Couldn't reach the server last time it was tried.
     pub offline: bool,
     pub children: HashMap<Arc<str>, Children>,
+    /// What the tab in front shows.
+    pub here: Route,
     pages: HashMap<Arc<str>, OpenPage>,
     trails: HashMap<Arc<str>, Trail>,
     warm: HashMap<Arc<str>, Warm>,
     renames: HashMap<Arc<str>, (Arc<str>, Task<()>)>,
     presence: Option<(Socket, Task<()>)>,
-    refresh: Task<()>,
+    pub(crate) refresh: Task<()>,
+    /// Changes on their way to the server: see `begin_change`.
+    pub(crate) changing: usize,
+    pub(crate) save_prefs: Task<()>,
+    /// Pages opened since the app started, the latest last.
+    pub(crate) visits: Vec<Arc<str>>,
     jump: Option<(Arc<str>, Arc<str>)>,
 }
 
@@ -163,12 +175,16 @@ impl Store {
             sidebar: sidebar.unwrap_or_default(),
             offline: false,
             children: HashMap::new(),
+            here: Route::Home,
             pages: HashMap::new(),
             trails: HashMap::new(),
             warm: HashMap::new(),
             renames: HashMap::new(),
             presence: None,
             refresh: Task::ready(()),
+            changing: 0,
+            save_prefs: Task::ready(()),
+            visits: Vec::new(),
             jump: None,
         });
         cx.set_global(Current(store.clone()));
@@ -238,13 +254,23 @@ impl Store {
         self.refresh = cx.spawn(async move |this, cx| {
             let sidebar = reply.await;
             let _ = this.update(cx, |this, cx| match sidebar {
-                Ok(sidebar) => {
+                Ok(_) if this.changing > 0 => this.offline = false,
+                Ok(mut sidebar) => {
                     this.offline = false;
+                    // A layout changed here a moment ago may not have reached the server.
+                    let own = this.sidebar.prefs.take_if(|own| {
+                        let theirs = sidebar.prefs.as_ref().map_or(0., |prefs| prefs.updated_at);
+                        own.updated_at > theirs
+                    });
+                    if own.is_some() {
+                        sidebar.prefs = own;
+                    }
                     let changed = this.sidebar != sidebar || this.loading;
                     this.loading = false;
                     if changed {
                         let (cache, copy) = (this.cache.clone(), sidebar.clone());
                         this.sidebar = sidebar;
+                        this.lead_with_visits();
                         this.keep_own_titles();
                         cx.background_spawn(async move { cache.write_json(SIDEBAR, &copy) })
                             .detach();
@@ -268,11 +294,12 @@ impl Store {
         }
     }
 
-    fn fetch_children(&mut self, id: Arc<str>, cx: &mut Context<Self>) {
+    pub(crate) fn fetch_children(&mut self, id: Arc<str>, cx: &mut Context<Self>) {
         let reply = self.client.page_children(&id);
         cx.spawn(async move |this, cx| {
             let children = reply.await;
             let _ = this.update(cx, |this, cx| match children {
+                Ok(_) if this.changing > 0 => {}
                 Ok(children) => {
                     let next = Children::Ready(children);
                     if this.children.get(&id) != Some(&next) {
@@ -475,8 +502,8 @@ impl Store {
                             wait = (wait * 2).min(Duration::from_secs(60));
                         }
                         Err(error) => {
-                            tracing::warn!(?error, "couldn't rename the page");
-                            break;
+                            let _ = this.update(cx, |this, cx| this.not_renamed(&id, &error, cx));
+                            return;
                         }
                         Ok(_) => break,
                     }
@@ -489,6 +516,22 @@ impl Store {
         cx.emit(StoreEvent::SidebarChanged);
         cx.emit(StoreEvent::PageChanged(id.clone()));
         cx.notify();
+    }
+
+    /// Puts back what the server has.
+    fn not_renamed(&mut self, id: &Arc<str>, error: &Error, cx: &mut Context<Self>) {
+        tracing::warn!(?error, "couldn't rename the page");
+        self.renames.remove(id);
+        let why = match error {
+            // It says how to unlock it.
+            Error::Refused { message, .. } if message.to_lowercase().contains("locked") => {
+                message.clone()
+            }
+            _ => "Couldn’t rename the page".to_string(),
+        };
+        Toast::new(why).error().show(cx);
+        self.refresh_sidebar(cx);
+        self.refresh_page(id, cx).detach();
     }
 
     /// Titles still being typed win over what the server last said.
@@ -548,7 +591,7 @@ fn collect(text: &str, pages: &mut HashSet<Arc<str>>, all: &mut bool) {
     *all |= !found;
 }
 
-fn nodes<'a>(
+pub(crate) fn nodes<'a>(
     sidebar: &'a Sidebar,
     children: &'a HashMap<Arc<str>, Children>,
 ) -> impl Iterator<Item = &'a SidebarNode> {
@@ -566,7 +609,7 @@ fn nodes<'a>(
         .chain(nested)
 }
 
-fn nodes_mut<'a>(
+pub(crate) fn nodes_mut<'a>(
     sidebar: &'a mut Sidebar,
     children: &'a mut HashMap<Arc<str>, Children>,
 ) -> impl Iterator<Item = &'a mut SidebarNode> {
