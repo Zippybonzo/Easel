@@ -2,9 +2,9 @@
 
 import { clearOfflineDocs } from "@/editor/collab/offline-store";
 import { apiPost } from "@/lib/fetcher";
-import { clearMailCache } from "@/ui/mail/boot-cache";
 import { clearChatDrafts } from "@/ui/chat/drafts-storage";
 import { forgetPushHere } from "@/ui/chat/notifications";
+import { clearMailCache } from "@/ui/mail/boot-cache";
 import { useState } from "react";
 
 export function SwitchAccount({ redirectTo }: { redirectTo: string }) {

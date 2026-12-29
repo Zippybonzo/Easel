@@ -3,10 +3,10 @@
 import { clearOfflineDocs } from "@/editor/collab/offline-store";
 import { apiPost } from "@/lib/fetcher";
 import { Button } from "@/ui/button";
-import { clearMailCache } from "@/ui/mail/boot-cache";
 import { clearChatDrafts } from "@/ui/chat/drafts-storage";
 import { forgetPushHere } from "@/ui/chat/notifications";
 import { useConfirm } from "@/ui/confirm";
+import { clearMailCache } from "@/ui/mail/boot-cache";
 import { useToast } from "@/ui/toast";
 import { useState } from "react";
 import { useWorkspace } from "../providers";

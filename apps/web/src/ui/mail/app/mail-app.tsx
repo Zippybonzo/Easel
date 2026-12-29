@@ -20,9 +20,9 @@ import { Skeleton } from "@/ui/skeleton";
 import { useToast } from "@/ui/toast";
 import dynamic from "next/dynamic";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { MAIL_BOOT_KEY } from "../boot-cache";
 import { openCompose } from "../compose/compose-store";
 import { Onboarding } from "../empty";
-import { MAIL_BOOT_KEY } from "../boot-cache";
 import { publishMailBootstrap } from "../unread";
 import { useMailStream } from "../use-mail-stream";
 import {
