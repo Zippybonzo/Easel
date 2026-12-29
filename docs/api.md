@@ -51,6 +51,7 @@ POST   /api/comments/:id/resolve            POST   /api/comments/:id/reactions
 GET/PUT/DELETE /api/pages/:id/shares        GET/POST/DELETE /api/pages/:id/publish
 
 GET/POST /api/databases                     GET    /api/databases/:id
+GET    /api/databases/:id/open
 POST   /api/databases/:id/query             POST   /api/databases/:id/aggregate
 GET/POST /api/databases/:id/rows            POST   /api/databases/:id/bulk-update
 POST   /api/databases/:id/delete-rows       POST   /api/databases/:id/duplicate-rows
@@ -142,6 +143,15 @@ POST /api/databases/01J.../query
 Returns `{ rows, groups?, aggregations?, nextCursor, total }`. Filters compile to SQL where
 they can; operators SQL cannot express are applied in JavaScript using the same definitions,
 and both paths are tested against each other.
+
+## Opening a database
+
+`GET /api/databases/:id/open` returns what a first paint needs in one request: `{ database,
+level, viewId, result, chart, dateWindow, users, pages, files }`. `database` is the same as
+`GET /api/databases/:id`, `result` is the first page of rows for one view (`?view=`, or else
+the default view), and `users`, `pages` and `files` are what those rows name. A chart view has
+`chart` in place of `result`; dashboards and forms have neither. Pass `timezone`, and `from` and
+`to` (ISO times) for the dates a calendar or timeline shows; `dateWindow` says what was used.
 
 ## Data operations
 
