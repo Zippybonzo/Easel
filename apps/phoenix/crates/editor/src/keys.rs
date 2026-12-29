@@ -261,8 +261,10 @@ impl Editor {
             PastePlain => run!(this, cx, this.paste(true, cx)),
             ToggleCheck => run!(this, cx, {
                 let block = this.caret().and_then(|caret| this.block(&caret.block));
-                if let Some(block) = block.filter(|b| b.kind == phoenix_doc::Kind::CheckListItem) {
-                    this.toggle_check(&block.id, cx);
+                match block.filter(|b| b.kind == phoenix_doc::Kind::CheckListItem) {
+                    Some(block) => this.toggle_check(&block.id, cx),
+                    // For whatever it's part of, such as sending a message.
+                    None => cx.propagate(),
                 }
             }),
             Escape => |this: This, window: &mut Window, cx: Cx| {
@@ -403,7 +405,8 @@ impl Editor {
             Move::Character(forward) => within(step(&text, from.offset, forward)),
             Move::Word(forward) => within(step_word(&text, from.offset, forward)),
             Move::Page(false) => {
-                within(0).map(|_| (Caret { block: self.text_at(0).unwrap(), offset: 0 }, None))
+                let first = self.text_at(0).or_else(|| self.rows.texts.first().cloned())?;
+                Some((Caret { block: first, offset: 0 }, None))
             }
             Move::Page(true) => {
                 let block = self.text_at(self.rows.texts.len())?;

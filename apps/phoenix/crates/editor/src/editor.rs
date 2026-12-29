@@ -1,5 +1,6 @@
 use crate::act::Ask;
 use crate::code::Codes;
+use crate::compact::Compact;
 use crate::dates;
 use crate::gesture::Gesture;
 use crate::host::{Host, Standing};
@@ -51,6 +52,8 @@ pub struct Setup {
     /// `default`, `serif` or `mono`.
     pub font: SharedString,
     pub can_edit: bool,
+    /// Set for a small editor that is part of something else ([`Editor::from_blocks`]).
+    pub compact: Option<Compact>,
 }
 
 /// A place in the text: a block and a byte offset in it. The title counts as a block.
@@ -382,6 +385,7 @@ impl Editor {
             }
         }
         self.rows = rows;
+        self.drop_frames();
         if self.synced {
             self.snapshot = Vec::new();
         }
@@ -422,7 +426,15 @@ impl Editor {
             self.rows.list[place.row].block = block;
             self.list.remeasure_items(place.row + 1..place.row + 2);
         }
+        self.drop_frames();
         cx.notify();
+    }
+
+    /// A small editor's document goes nowhere, so neither do its edits.
+    fn drop_frames(&mut self) {
+        if self.setup.compact.is_some() {
+            self.take_outgoing();
+        }
     }
 
     pub(crate) fn can_edit(&self) -> bool {
@@ -446,7 +458,7 @@ impl Editor {
 
     pub(crate) fn text_at(&self, order: usize) -> Option<BlockId> {
         match order.checked_sub(1) {
-            None => Some(TITLE.into()),
+            None => self.setup.compact.is_none().then(|| TITLE.into()),
             Some(i) => self.rows.texts.get(i).cloned(),
         }
     }
@@ -541,6 +553,9 @@ impl Editor {
     /// Focuses the title of a page with nothing in it, or leaves the caret where it was.
     pub fn focus_start(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         window.focus(&self.focus, cx);
+        if self.setup.compact.is_some() {
+            return self.caret_to_first(cx);
+        }
         if self.selection.is_none() && self.title.is_empty() && self.setup.can_edit {
             self.place_caret(Caret { block: TITLE.into(), offset: 0 }, cx);
         }

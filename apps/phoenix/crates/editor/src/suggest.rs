@@ -81,6 +81,10 @@ impl Editor {
             ":" if starts_emoji(before.strip_suffix(':').unwrap_or("")) => Trigger::Emoji,
             _ => return,
         };
+        // A small editor isn't part of the workspace, so there's nothing to mention or link.
+        if self.setup.compact.is_some() && !matches!(trigger, Trigger::Slash | Trigger::Emoji) {
+            return;
+        }
         let start = caret.offset - trigger.text().len();
         self.start_suggest(trigger, caret.block, start, false, cx);
     }
@@ -171,7 +175,10 @@ impl Editor {
         // What was found for the last query stands in until this one's back.
         let pages = pages.map_or(&[][..], |(_, pages)| pages);
         match trigger {
-            Trigger::Slash => catalog::find(query),
+            Trigger::Slash => {
+                let only = self.setup.compact.as_ref().map_or(&[][..], |compact| compact.blocks);
+                catalog::find_among(query, only)
+            }
             Trigger::Emoji => emoji(query),
             Trigger::Pages => {
                 let group = if query.trim().is_empty() { "Recent" } else { "Pages" };

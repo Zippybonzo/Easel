@@ -31,3 +31,7 @@ unicode-normalization.workspace = true
 unicode-segmentation.workspace = true
 url.workspace = true
 uuid.workspace = true
+
+[features]
+# As the app's own, for the examples.
+driver = ["gpui-kit/driver", "gpui-kit/driver-in-release"]

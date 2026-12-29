@@ -191,6 +191,7 @@ impl PageScreen {
             small_text: open.page.small_text,
             font: open.page.font.clone().unwrap_or_default().into(),
             can_edit: open.can_edit() && !self.read_only,
+            compact: None,
         };
         self.editor.update(cx, |editor, cx| {
             editor.set_setup(setup, cx);

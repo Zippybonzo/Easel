@@ -301,7 +301,7 @@ impl Editor {
                 }
             }
             if let Some(color) = edge {
-                let color = solid(color, &theme);
+                let color = solid(color, theme);
                 run.underline =
                     Some(UnderlineStyle { thickness: px(1.), color: Some(color), wavy: false });
             }
@@ -310,7 +310,7 @@ impl Editor {
                     thickness: px(1.),
                     color: Some(solid(
                         if look.strike { theme.text_tertiary } else { run.color },
-                        &theme,
+                        theme,
                     )),
                 });
             }
@@ -417,7 +417,11 @@ impl Editor {
             .filter(|_| block.kind == Kind::Heading);
         // The room around it, and between its edge and what's in it.
         let (mut top, mut bottom, mut pad) = (px(0.), px(0.), px(3.));
-        let hint = self.hint(block, window);
+        // A small editor says what it's for while there's nothing in it.
+        let asks = (self.setup.compact.as_ref())
+            .filter(|_| within.depth == 0 && self.is_empty())
+            .map(|compact| compact.placeholder);
+        let hint = asks.filter(|hint| !hint.is_empty()).or_else(|| self.hint(block, window));
         let id = &block.id;
         // What's from another page can't have the caret in it.
         let own = (!within.inert).then_some(id);
@@ -1116,6 +1120,9 @@ impl Editor {
     }
 
     fn column(&self, content: impl IntoElement) -> Div {
+        if self.setup.compact.is_some() {
+            return div().w_full().child(content);
+        }
         // A list lays its items out alone, so what centres the column has to come with it.
         div().w_full().flex().justify_center().child(
             div()
@@ -1273,16 +1280,23 @@ impl Render for Editor {
         self.lines.clear();
         let editor = cx.entity();
         let focus = self.focus.clone();
-        let state = self.list.clone();
+        let compact = self.setup.compact.is_some();
+        let label = match &self.setup.compact {
+            Some(compact) => compact.placeholder.into(),
+            None => self.title(),
+        };
         let root = div()
             .id("page-editor")
             .role(Role::Document)
-            .aria_label(self.title())
+            .aria_label(label)
             .key_context(CONTEXT)
             .track_focus(&self.focus)
-            .size_full()
             .relative()
-            .bg(cx.theme().bg_primary)
+            .map(|this| match compact {
+                // As tall as what's in it, on whatever it's put on.
+                true => this.w_full(),
+                false => this.size_full().bg(cx.theme().bg_primary),
+            })
             .on_mouse_down(MouseButton::Left, cx.listener(Self::press))
             .on_mouse_move(cx.listener(|this, event: &MouseMoveEvent, _, cx| {
                 this.typing = false;
@@ -1295,12 +1309,22 @@ impl Render for Editor {
                 }
             }));
         let layers = [
-            self.side_buttons(cx).filter(|_| !self.typing),
+            self.side_buttons(cx).filter(|_| !self.typing && !compact),
             self.toolbar(window, cx),
             self.menu_layer(window, cx),
         ];
+        let body = match compact {
+            // Every row is drawn: there's no scrolling of its own to leave any out.
+            true => {
+                let rows = (1..=self.rows.list.len()).map(|ix| self.item(ix, window, cx));
+                div().flex().flex_col().children(rows.collect::<Vec<_>>()).into_any_element()
+            }
+            false => {
+                list(self.list.clone(), cx.processor(Self::item)).size_full().into_any_element()
+            }
+        };
         self.listen(root, cx)
-            .child(list(state, cx.processor(Self::item)).size_full())
+            .child(body)
             .child(
                 // Painted last, so the lines it asks about are where they are in this frame.
                 canvas(
@@ -1346,9 +1370,11 @@ impl Render for Editor {
                     },
                 )
                 .absolute()
+                .top_0()
+                .left_0()
                 .size_full(),
             )
             .children(layers.into_iter().flatten())
-            .child(scrollbar("page-scroll", &self.list))
+            .when(!compact, |this| this.child(scrollbar("page-scroll", &self.list)))
     }
 }

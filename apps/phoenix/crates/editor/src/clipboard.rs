@@ -147,11 +147,11 @@ impl Editor {
             return self.move_to(caret.block, end, cx);
         }
         let new: Vec<NewBlock> = blocks.iter().map(|block| NewBlock::from(&**block)).collect();
-        self.insert_blocks(&caret, new, cx);
+        self.insert_at_caret(&caret, new, cx);
     }
 
     /// Whole blocks where the caret is, in place of an empty line or splitting one that isn't.
-    fn insert_blocks(&mut self, caret: &Caret, new: Vec<NewBlock>, cx: &mut Context<Self>) {
+    fn insert_at_caret(&mut self, caret: &Caret, new: Vec<NewBlock>, cx: &mut Context<Self>) {
         let Some(here) = self.block(&caret.block) else {
             return;
         };
@@ -366,7 +366,7 @@ impl Editor {
         }
         let blank = self.block(&caret.block).is_some_and(|block| block.is_blank());
         if blank || blocks[0].kind != Kind::Paragraph || caret.offset == 0 {
-            return self.insert_blocks(caret, blocks, cx);
+            return self.insert_at_caret(caret, blocks, cx);
         }
         // The rest of the line the caret was in follows what was pasted.
         let first = blocks.remove(0);

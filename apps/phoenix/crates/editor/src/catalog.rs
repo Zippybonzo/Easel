@@ -307,6 +307,15 @@ impl Item {
     }
 }
 
+/// The slash menu where only some of it is offered. Empty for all of it.
+pub(crate) fn find_among(query: &str, only: &[&str]) -> Vec<Entry> {
+    let mut out = find(query);
+    if !only.is_empty() {
+        out.retain(|entry| matches!(&entry.act, Act::Make(at) if only.contains(&&*ITEMS[*at].key)));
+    }
+    out
+}
+
 /// The slash menu for what's been typed after the slash.
 pub(crate) fn find(query: &str) -> Vec<Entry> {
     let query = query.trim().to_lowercase();

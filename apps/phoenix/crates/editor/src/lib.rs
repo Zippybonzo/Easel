@@ -22,6 +22,7 @@ mod blocks;
 mod catalog;
 mod clipboard;
 mod code;
+mod compact;
 mod dates;
 mod edit;
 mod editor;
@@ -44,6 +45,7 @@ mod suggest;
 mod tables;
 mod view;
 
+pub use compact::Compact;
 pub use editor::{Editor, EditorEvent, Setup};
 pub use host::{
     Create, Created, Host, LinkDetails, NoHost, PageHit, PageRef, People, Person, Standing, Synced,
