@@ -53,6 +53,8 @@ pub struct Rooms {
     me: Arc<str>,
     /// A message to show once its room is open.
     aim: Option<(Arc<str>, Arc<str>)>,
+    /// The list has been asked for since this opened.
+    asked: bool,
     /// What the side panels last listed, so they open with something in them.
     pub(crate) members: HashMap<Arc<str>, Vec<ChatPerson>>,
     pub(crate) pins: HashMap<Arc<str>, Vec<phoenix_model::Message>>,
@@ -104,6 +106,14 @@ impl Rooms {
             }
         })
         .detach();
+        // A session that opened from disk isn't signed in yet.
+        cx.observe(from, |this, _, cx| {
+            if !this.asked {
+                this.refresh(cx);
+                this.follow_hub(cx);
+            }
+        })
+        .detach();
         let kept = from.read(cx).cache.read_json::<RoomList>(LIST);
         let me = &from.read(cx).user;
         let me = ChatPerson {
@@ -124,6 +134,7 @@ impl Rooms {
             active: None,
             me: me.id.clone(),
             aim: None,
+            asked: false,
             members: HashMap::new(),
             pins: HashMap::new(),
             searching: String::new(),
@@ -233,6 +244,7 @@ impl Rooms {
             return;
         }
         let (reply, cache) = (store.client.chat_rooms(), store.cache.clone());
+        self.asked = true;
         self.refresh = cx.spawn(async move |this, cx: &mut AsyncApp| {
             let Ok(list) = reply.await.inspect_err(|error| tracing::debug!(?error, "chat rooms"))
             else {
@@ -264,7 +276,14 @@ impl Rooms {
         }
         let people = list.rooms.iter().flat_map(|room| &room.members).cloned();
         let people = people.map(|person| (person.id.clone(), person)).collect();
+        let names = |rooms: &[Room]| {
+            rooms.iter().map(|room| (room.id.clone(), room.name.clone())).collect::<HashMap<_, _>>()
+        };
+        let renamed = names(&self.list) != names(&list.rooms);
         self.list = list.rooms;
+        if renamed {
+            self.renamed(cx);
+        }
         self.categories = list.categories;
         self.can_manage_categories = list.can_manage_categories;
         if let Some(active) = self.active.clone()

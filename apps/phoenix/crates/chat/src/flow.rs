@@ -898,9 +898,11 @@ impl Element for Flow {
         _: Option<&GlobalElementId>,
         _: Option<&InspectorElementId>,
         window: &mut Window,
-        _: &mut App,
+        cx: &mut App,
     ) -> (LayoutId, ()) {
         let paragraph = self.paragraph.clone();
+        // Chips measure themselves, which can't be done from inside the measuring below.
+        paragraph.shape(window, cx);
         let width = if paragraph.wrap { relative(1.).into() } else { Length::Auto };
         let mut style = Style { size: size(width, Length::Auto), ..Default::default() };
         style.flex_shrink = if paragraph.wrap { 1. } else { 0. };

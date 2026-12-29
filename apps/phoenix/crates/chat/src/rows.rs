@@ -1409,7 +1409,7 @@ impl RoomView {
             .child(label)
             .on_click(cx.listener(|this, _, _, cx| this.go_to_present(cx)));
         let row = div().absolute().bottom(px(12.)).left_0().right_0().flex().justify_center();
-        motion::rise_in(row.child(pill), "jump-pill", cx)
+        row.child(motion::rise_in(pill, "jump-pill", cx))
     }
 
     fn foot(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
@@ -1586,6 +1586,7 @@ fn new_line(cx: &App) -> impl IntoElement + use<> {
         .ml(px(16.))
         .flex()
         .items_center()
+        .gap(px(8.))
         .child(div().flex_1().h(px(1.)).bg(theme.danger_fill))
         .child(
             div()

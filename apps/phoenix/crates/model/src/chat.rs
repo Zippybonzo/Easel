@@ -167,8 +167,9 @@ pub struct Room {
     pub hidden: bool,
     #[serde(default, deserialize_with = "lenient")]
     pub background: Option<ChatBackground>,
+    /// `own` or `shared`, when there is one.
     #[serde(default)]
-    pub background_source: Arc<str>,
+    pub background_source: Option<Arc<str>>,
     #[serde(default, deserialize_with = "lenient")]
     pub shared_background: Option<ChatBackground>,
     #[serde(default)]
@@ -539,6 +540,14 @@ mod tests {
         assert_eq!(directory.people["u"].first_name(), "Ada");
         assert!(matches!(read(r#"{"t":"room"}"#), RoomEvent::Room));
         assert!(matches!(read(r#"{"t":"something-new","x":1}"#), RoomEvent::Unknown));
+    }
+
+    #[test]
+    fn reads_a_room_with_nothing_set() {
+        let text = r#"{"rooms":[{"id":"r","kind":"channel","name":"general","topic":null,"icon":null,"visibility":"public","minRole":"member","teamspaceId":null,"teamspaceLevel":null,"postPolicy":"everyone","categoryId":null,"members":[],"memberCount":3,"joined":true,"notify":"all","hidden":false,"background":null,"backgroundSource":null,"sharedBackground":null,"canShareBackground":true,"lastSeq":8,"lastReadSeq":5,"lastMessageAt":null,"unread":3,"mentions":1,"canPost":true,"canManage":true,"agents":[],"createdAt":"2026-12-29T16:47:12.488Z"}]}"#;
+        let list: RoomList = serde_json::from_str(text).unwrap();
+        assert_eq!(list.rooms.len(), 1);
+        assert_eq!(list.rooms[0].unread, 3);
     }
 
     #[test]

@@ -64,7 +64,7 @@ fn address(room: &Room, background: &ChatBackground) -> Option<Picture> {
     let ChatBackground::Image { file_id, .. } = background else {
         return None;
     };
-    Some(picture_at(room, file_id, room.background_source.as_ref() == "shared"))
+    Some(picture_at(room, file_id, room.background_source.as_deref() == Some("shared")))
 }
 
 pub(crate) fn picture_at(room: &Room, file: &str, shared: bool) -> Picture {
