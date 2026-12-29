@@ -79,6 +79,8 @@ pub(crate) struct Floating {
     pub place: Place,
     pub side: Side,
     pub gap: Pixels,
+    /// The scroll area it's part of, if it should go when its place is scrolled out of that.
+    pub within: Option<Bounds<Pixels>>,
 }
 
 impl Element for Floating {
@@ -121,7 +123,9 @@ impl Element for Floating {
         let own = window.layout_bounds(*child);
         let whole = window.viewport_size();
         // What it belongs to has been scrolled away.
-        if target.bottom() < px(0.) || target.top() > whole.height {
+        let gone =
+            |area: Bounds<Pixels>| target.bottom() <= area.top() || target.top() >= area.bottom();
+        if gone(Bounds::new(Point::default(), whole)) || self.within.is_some_and(gone) {
             return false;
         }
         let at = settle(target, own.size, self.side, self.gap, whole);
