@@ -5632,6 +5632,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "phoenix-desktop"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "rand 0.9.5",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+ "tracing",
+ "url",
+ "windows-registry 0.6.1",
+]
+
+[[package]]
 name = "phoenix-doc"
 version = "0.1.0"
 dependencies = [
@@ -8019,6 +8033,7 @@ dependencies = [
  "idna",
  "percent-encoding",
  "serde",
+ "serde_derive",
 ]
 
 [[package]]

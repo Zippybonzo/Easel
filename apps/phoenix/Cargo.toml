@@ -13,6 +13,7 @@ publish = false
 phoenix-calendar = { path = "crates/calendar" }
 phoenix-chat = { path = "crates/chat" }
 phoenix-databases = { path = "crates/databases" }
+phoenix-desktop = { path = "crates/desktop" }
 phoenix-inbox = { path = "crates/inbox" }
 phoenix-mail = { path = "crates/mail" }
 phoenix-search = { path = "crates/search" }
@@ -46,7 +47,7 @@ tokio-tungstenite = { version = "0.30", features = ["rustls-tls-native-roots"] }
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 unicode-segmentation = "1"
-url = "2"
+url = { version = "2", features = ["serde"] }
 uuid = { version = "1", features = ["v4"] }
 yrs = "0.28"
 
