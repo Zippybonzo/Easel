@@ -3,6 +3,9 @@
 //! server last sent them, so a reload that was already on its way can't put the old state back,
 //! and undoing or failing is only taking the layer off.
 
+// Some of this is for what Mail doesn't draw yet: filter chips, moving a whole conversation.
+#![allow(dead_code)]
+
 use crate::mailbox::{MailEvent, Mailbox};
 use crate::types::Patch;
 use gpui_kit::{App, AsyncApp, Context, SharedString};

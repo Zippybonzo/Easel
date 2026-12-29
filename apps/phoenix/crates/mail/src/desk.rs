@@ -2,13 +2,14 @@
 //! picked and which is open, and everything done to them. The sidebar, the list and the reader
 //! are all drawn from this.
 
+// Some of this is for what Mail doesn't draw yet: filter chips, moving a whole conversation.
+#![allow(dead_code)]
+
 use crate::line::{self, Folder, Line, Switches};
 use crate::mailbox::{MailEvent, Mailbox, mailbox};
 use crate::search::{Chip, narrowing};
 use crate::types::{Boot, Conversation, Info, Patch};
-use gpui_kit::{
-    App, AppContext, Context, Entity, EventEmitter, SharedString, Subscription,
-};
+use gpui_kit::{App, Context, Entity, EventEmitter, SharedString, Subscription};
 use phoenix_databases::{Data, DataEvent, Edit, Phase, fits, me};
 use phoenix_model::database::{FilterGroup, Id, Row, Rows, View};
 use phoenix_ui::{Toast, dates};
@@ -275,8 +276,7 @@ impl Desk {
                 // Gone if it's the change that takes it out. One that never seemed to belong is
                 // for the server to say.
                 Some(changed) => {
-                    let leaves =
-                        changes.may_leave(&row.id) && through(row) && !through(&changed);
+                    let leaves = changes.may_leave(&row.id) && through(row) && !through(&changed);
                     (!leaves).then(|| line::read(&changed, info))
                 }
             });
@@ -288,8 +288,7 @@ impl Desk {
         };
         if let Some(groups) = &rows.groups {
             let by = view.group.as_ref().and_then(|group| data.property(&group.property_id));
-            let tags =
-                by.is_some_and(|p| matches!(&*p.kind, "select" | "multi_select" | "status"));
+            let tags = by.is_some_and(|p| matches!(&*p.kind, "select" | "multi_select" | "status"));
             let none = match by {
                 Some(property) if tags => format!("No {}", property.name.to_lowercase()),
                 _ => "None".into(),
@@ -352,13 +351,21 @@ impl Desk {
         self.data.as_ref().is_none_or(|data| {
             let data = data.read(cx);
             data.phase == Phase::Loading
-                || (data.phase == Phase::Ready && data.rows.is_none() && data.query_trouble.is_none())
+                || (data.phase == Phase::Ready
+                    && data.rows.is_none()
+                    && data.query_trouble.is_none())
         })
     }
 
     pub fn load_more(&mut self, cx: &mut Context<Self>) {
         if let Some(data) = &self.data {
             data.update(cx, |data, cx| data.load_more(cx));
+        }
+    }
+
+    pub fn load_more_in(&mut self, key: &str, cx: &mut Context<Self>) {
+        if let Some(data) = &self.data {
+            data.update(cx, |data, cx| data.load_more_in(key, cx));
         }
     }
 
@@ -413,7 +420,12 @@ impl Desk {
         cx.notify();
     }
 
-    pub fn pick_all(&mut self, ids: impl IntoIterator<Item = Id>, on: bool, cx: &mut Context<Self>) {
+    pub fn pick_all(
+        &mut self,
+        ids: impl IntoIterator<Item = Id>,
+        on: bool,
+        cx: &mut Context<Self>,
+    ) {
         for id in ids {
             if on {
                 self.selected.insert(id);
@@ -568,9 +580,7 @@ impl Desk {
         };
         let label = std::slice::from_ref(label);
         let (add, remove): (&[Id], &[Id]) = if on { (label, &[]) } else { (&[], label) };
-        self.change(lines, &info.props.labels, None, cx, |now| {
-            line::with_labels(now, add, remove)
-        });
+        self.change(lines, &info.props.labels, None, cx, |now| line::with_labels(now, add, remove));
     }
 
     fn change(
@@ -590,8 +600,7 @@ impl Desk {
                 continue;
             };
             let now = self.cell(row, property, cx);
-            let edit =
-                |value: Value| Edit { row: id.clone(), property: property.clone(), value };
+            let edit = |value: Value| Edit { row: id.clone(), property: property.clone(), value };
             let next = to(&now);
             if next != now {
                 edits.push(edit(next));
@@ -624,8 +633,9 @@ impl Desk {
         self.set_states(lines, &vec![("Inbox", false), ("Archived", true)], Some(done), cx);
     }
 
-    pub fn to_inbox(&mut self, lines: &[Line], cx: &mut Context<Self>) {
-        let change = vec![("Inbox", true), ("Archived", false), ("Deleted", false), ("Spam", false)];
+    pub fn back_to_inbox(&mut self, lines: &[Line], cx: &mut Context<Self>) {
+        let change =
+            vec![("Inbox", true), ("Archived", false), ("Deleted", false), ("Spam", false)];
         self.set_states(lines, &change, Some(many(lines.len(), "Moved to Inbox")), cx);
     }
 
@@ -649,7 +659,8 @@ impl Desk {
 
     /// The rows of an email's conversation that this view has.
     fn rows_of(&self, email: &Id, cx: &App) -> Vec<Row> {
-        let Some(line) = self.sections.iter().flat_map(|s| &s.lines).find(|l| l.is_open(Some(email)))
+        let Some(line) =
+            self.sections.iter().flat_map(|s| &s.lines).find(|l| l.is_open(Some(email)))
         else {
             return self.row(email, cx).cloned().into_iter().collect();
         };
@@ -729,7 +740,8 @@ impl Desk {
         let patch = Patch { unread: Some(false), ..Patch::default() };
         let mut edits = self.edits_for(email, &patch, cx);
         edits.retain(|edit| {
-            self.row(&edit.row, cx).is_some_and(|row| row.values.get(&edit.property) != Some(&edit.value))
+            self.row(&edit.row, cx)
+                .is_some_and(|row| row.values.get(&edit.property) != Some(&edit.value))
         });
         self.mailbox.update(cx, |mailbox, cx| {
             mailbox.lay_over(&edits, cx);

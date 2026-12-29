@@ -3,10 +3,11 @@
 use crate::desk::Desk;
 use crate::line::Folder;
 use crate::parts::{parse_icon, write_icon};
+use gpui_kit::base::input::{InputEvent, InputState};
 use gpui_kit::{
     App, AppContext, Context, DismissEvent, Entity, EventEmitter, FocusHandle, Focusable,
-    InteractiveElement, InputEvent, InputState, IntoElement, ParentElement, Render, Role,
-    SharedString, StatefulInteractiveElement, Styled, Subscription, Window, div, px,
+    InteractiveElement, IntoElement, ParentElement, Render, Role, SharedString,
+    StatefulInteractiveElement, Styled, Subscription, Window, div, px,
 };
 use phoenix_core::{Route, open_in_browser};
 use phoenix_model::PageIcon;
@@ -25,37 +26,39 @@ struct Made {
 }
 
 /// What can be done to a view: the same from its row and from the title above the list.
-pub fn menu(menu: Menu, desk: &Entity<Desk>, view: &View, cx: &App) -> Menu {
+pub fn menu(desk: &Entity<Desk>, view: &View, cx: &App) -> impl FnOnce(Menu) -> Menu + use<> {
     let folder = Folder::of(view);
     let only = desk.read(cx).views(cx).len() <= 1;
     let database = desk.read(cx).data.as_ref().map(|data| data.read(cx).id.clone());
     let (rename, copy, delete) = (desk.clone(), desk.clone(), desk.clone());
     let (id, name) = (view.id.clone(), view.name.clone());
-    menu.width(px(220.))
-        .item("Pencil", "Rename", {
-            let id = id.clone();
-            move |window, cx| edit(&rename, &id, window, cx)
-        })
-        .item("Copy", "Duplicate", {
-            let id = id.clone();
-            move |_, cx| duplicate(&copy, &id, cx)
-        })
-        .item("Database", "Open as database", {
-            let id = id.clone();
-            move |_, cx| {
-                if let Some(database) = &database {
-                    open_in_browser(&Route::Page(format!("{database}?v={id}").into()), cx);
+    move |menu: Menu| {
+        menu.width(px(220.))
+            .item("Pencil", "Rename", {
+                let id = id.clone();
+                move |window, cx| edit(&rename, &id, window, cx)
+            })
+            .item("Copy", "Duplicate", {
+                let id = id.clone();
+                move |_, cx| duplicate(&copy, &id, cx)
+            })
+            .item("Database", "Open as database", {
+                let id = id.clone();
+                move |_, cx| {
+                    if let Some(database) = &database {
+                        open_in_browser(&Route::Page(format!("{database}?v={id}").into()), cx);
+                    }
                 }
-            }
-        })
-        .when(folder.is_none_or(|folder| folder == Folder::Inbox), |menu| {
-            menu.rule()
-                .item("Trash2", "Delete view", move |window, cx| {
-                    remove(&delete, &id, &name, window, cx);
-                })
-                .danger()
-                .disabled(only || folder.is_some())
-        })
+            })
+            .when(folder.is_none_or(|folder| folder == Folder::Inbox), |menu| {
+                menu.rule()
+                    .item("Trash2", "Delete view", move |window, cx| {
+                        remove(&delete, &id, &name, window, cx);
+                    })
+                    .danger()
+                    .disabled(only || folder.is_some())
+            })
+    }
 }
 
 fn duplicate(desk: &Entity<Desk>, id: &Id, cx: &mut App) {
@@ -146,12 +149,8 @@ pub fn reorder(desk: &Entity<Desk>, ids: &[Id], cx: &mut App) {
     if places.windows(2).any(|pair| pair[0] == pair[1]) {
         places = (1..=ids.len()).map(|nth| nth as f64 * 1024.).collect();
     }
-    let moved: Vec<(Id, f64)> = ids
-        .iter()
-        .cloned()
-        .zip(places)
-        .filter(|(id, to)| place(id) != Some(*to))
-        .collect();
+    let moved: Vec<(Id, f64)> =
+        ids.iter().cloned().zip(places).filter(|(id, to)| place(id) != Some(*to)).collect();
     data.update(cx, |data, cx| {
         for (id, to) in moved {
             data.change_a_view(&id, json!({ "sortIndex": to }), cx);
@@ -192,7 +191,8 @@ impl Editing {
     fn new(desk: Entity<Desk>, view: &View, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let name = view.name.clone();
         let name = cx.new(|cx| {
-            let mut state = InputState::new(window, cx).placeholder("View name").default_value(name);
+            let mut state =
+                InputState::new(window, cx).placeholder("View name").default_value(name);
             state.select_all(window, cx);
             state
         });
@@ -267,7 +267,9 @@ impl Render for Editing {
                             .hover(move |style| style.bg(hover))
                             .child(page_icon(self.icon.as_ref(), self.fallback, px(18.)))
                             .spot(&self.spot)
-                            .on_click(cx.listener(|this, _, window, cx| this.pick_icon(window, cx))),
+                            .on_click(
+                                cx.listener(|this, _, window, cx| this.pick_icon(window, cx)),
+                            ),
                     )
                     .child(div().flex_1().min_w_0().child(TextInput::new(&self.name))),
             )

@@ -2,6 +2,9 @@
 //! database decides which rows there are and in what order; this turns each into what a line
 //! shows, and folds a conversation's emails into one.
 
+// Some of this is for what Mail doesn't draw yet: filter chips, moving a whole conversation.
+#![allow(dead_code)]
+
 use crate::types::{Info, Patch};
 use gpui_kit::SharedString;
 use jiff::civil::Date;
@@ -92,12 +95,10 @@ pub fn plain(value: Option<&Value>) -> String {
     match value {
         Some(Value::String(text)) => text.clone(),
         Some(Value::Array(parts)) => parts.iter().map(|part| plain(Some(part))).collect(),
-        Some(Value::Object(part)) => {
-            part.get("text").and_then(Value::as_str).map_or_else(
-                || plain(part.get("content")),
-                str::to_string,
-            )
-        }
+        Some(Value::Object(part)) => part
+            .get("text")
+            .and_then(Value::as_str)
+            .map_or_else(|| plain(part.get("content")), str::to_string),
         _ => String::new(),
     }
 }
@@ -121,11 +122,7 @@ pub fn parse_person(raw: &str) -> Named {
     if start && !text[2..].starts_with(|c: char| c.is_alphanumeric() || c == '_') {
         let inside = text[2..].trim().strip_prefix('(').and_then(|rest| rest.split(')').next());
         // "Me <a@b.c>" is someone called Me only to themselves, so it's still me.
-        return Named {
-            name: "me".into(),
-            address: inside.unwrap_or("").trim().into(),
-            me: true,
-        };
+        return Named { name: "me".into(), address: inside.unwrap_or("").trim().into(), me: true };
     }
     if let Some(rest) = text.strip_suffix('>')
         && let Some((name, address)) = rest.rsplit_once('<')
@@ -515,7 +512,10 @@ mod tests {
         assert_eq!(section(Some(&at(date(2026, 3, 9))), today).1, "Yesterday");
         assert_eq!(section(Some(&at(date(2026, 3, 4))), today).1, "Last 7 days");
         assert_eq!(section(Some(&at(date(2026, 2, 9))), today).1, "Last 30 days");
-        assert_eq!(section(Some(&at(date(2026, 1, 5))), today), ("4-2026-00".into(), "January".into()));
+        assert_eq!(
+            section(Some(&at(date(2026, 1, 5))), today),
+            ("4-2026-00".into(), "January".into())
+        );
         assert_eq!(section(Some(&at(date(2025, 12, 5))), today).1, "December 2025");
     }
 }

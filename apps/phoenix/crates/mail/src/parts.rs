@@ -19,9 +19,9 @@ const FACES: [u32; 10] = [
 /// The same address always gets the same colour, and the same one as on the web.
 pub fn face_color(address: &str) -> Hsla {
     let seed = address.to_lowercase();
-    let hash = seed.encode_utf16().fold(0u32, |hash, unit| {
-        hash.wrapping_mul(31).wrapping_add(unit.into())
-    });
+    let hash = seed
+        .encode_utf16()
+        .fold(0u32, |hash, unit| hash.wrapping_mul(31).wrapping_add(unit.into()));
     rgb(FACES[hash as usize % FACES.len()]).into()
 }
 
@@ -47,7 +47,11 @@ pub fn face(name: &str, address: &str, picture: Option<SharedString>, size: Pixe
     if picture.is_some() {
         return Avatar::new(name.to_string(), size).picture(picture).into_any_element();
     }
-    let text = if size < px(24.) { initials(name, address).chars().take(1).collect() } else { initials(name, address) };
+    let text = if size < px(24.) {
+        initials(name, address).chars().take(1).collect()
+    } else {
+        initials(name, address)
+    };
     div()
         .size(size)
         .flex_none()
@@ -104,7 +108,7 @@ pub fn chip_of(label: &Label, cx: &App) -> gpui_kit::Div {
 }
 
 /// An account's colour.
-pub fn dot(color: &str, size: f32, cx: &App) -> impl IntoElement {
+pub fn dot(color: &str, size: f32, cx: &App) -> impl IntoElement + use<> {
     let color = if color == "default" { "gray" } else { color };
     div().size(px(size)).flex_none().rounded_full().bg(cx.theme().dot_color(color))
 }

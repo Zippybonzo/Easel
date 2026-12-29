@@ -20,7 +20,6 @@ use phoenix_ui::{
 };
 use serde_json::json;
 use std::collections::HashMap;
-use std::rc::Rc;
 
 const ROW: f32 = 30.;
 
@@ -84,20 +83,24 @@ impl Sidebar {
                                 this.invisible().group_hover("row", |style| style.visible())
                             })
                             .child(
-                                IconButton::new("more", "MoreHorizontal", format!("{} options", view.name))
-                                    .size(px(20.), px(14.))
-                                    .color(faint)
-                                    .hover_color(theme.bg_active)
-                                    .spot(&spot)
-                                    .on_click(cx.listener(move |this, _, window, cx| {
+                                IconButton::new(
+                                    "more",
+                                    "MoreHorizontal",
+                                    format!("{} options", view.name),
+                                )
+                                .size(px(20.), px(14.))
+                                .color(faint)
+                                .hover_color(theme.bg_active)
+                                .spot(&spot)
+                                .on_click(cx.listener(
+                                    move |this, _, window, cx| {
                                         cx.stop_propagation();
                                         let (desk, view) = (this.desk.clone(), menu.clone());
                                         let place = Place::right(&spot);
-                                        let build = views::menu;
-                                        Menu::show(place, window, cx, |menu| {
-                                            menu.map(|menu| build(menu, &desk, &view))
-                                        });
-                                    })),
+                                        let build = views::menu(&desk, &view, cx);
+                                        Menu::show(place, window, cx, build);
+                                    },
+                                )),
                             ),
                     ),
             )
@@ -149,21 +152,33 @@ impl Sidebar {
                             .invisible()
                             .group_hover("row", |style| style.visible())
                             .child(
-                                IconButton::new("edit", "MoreHorizontal", format!("Edit {}", label.name))
-                                    .size(px(20.), px(14.))
-                                    .color(faint)
-                                    .hover_color(theme.bg_active)
-                                    .on_click(cx.listener(move |this, _, window, cx| {
+                                IconButton::new(
+                                    "edit",
+                                    "MoreHorizontal",
+                                    format!("Edit {}", label.name),
+                                )
+                                .size(px(20.), px(14.))
+                                .color(faint)
+                                .hover_color(theme.bg_active)
+                                .on_click(cx.listener(
+                                    move |this, _, window, cx| {
                                         cx.stop_propagation();
-                                        labels::edit(&this.desk, Some(edit.clone()), false, window, cx);
-                                    })),
+                                        labels::edit(
+                                            &this.desk,
+                                            Some(edit.clone()),
+                                            false,
+                                            window,
+                                            cx,
+                                        );
+                                    },
+                                )),
                             ),
                     ),
             )
             .on_click(cx.listener(move |this, _, _, cx| {
                 this.desk.update(cx, |desk, cx| {
                     let again = desk.label.as_ref() == Some(&id);
-                    desk.set_label(Some(id.clone()).filter(|_| !again), cx);
+                    desk.set_label((!again).then(|| id.clone()), cx);
                 });
             }))
     }
@@ -176,15 +191,11 @@ impl Sidebar {
         cx: &mut Context<Self>,
     ) -> Stateful<Div> {
         let ids: Vec<Id> = rows.iter().map(|(id, _)| id.clone()).collect();
-        let rows = rows.into_iter().map(|(id, row)| {
-            row.on_drag(Held { list, id }, |held, _, _, cx| ghost(held, cx))
-        });
-        div()
-            .id(list)
-            .flex()
-            .flex_col()
-            .children(rows)
-            .on_drag_move(cx.listener(move |this, event: &DragMoveEvent<Held>, _, cx| {
+        let rows = rows
+            .into_iter()
+            .map(|(id, row)| row.on_drag(Held { list, id }, |held, _, _, cx| ghost(held, cx)));
+        div().id(list).flex().flex_col().children(rows).on_drag_move(cx.listener(
+            move |this, event: &DragMoveEvent<Held>, _, cx| {
                 let held = event.drag(cx).clone();
                 if held.list != list {
                     return;
@@ -195,7 +206,8 @@ impl Sidebar {
                 {
                     cx.notify();
                 }
-            }))
+            },
+        ))
     }
 
     fn let_go(&mut self, cx: &mut Context<Self>) {
@@ -205,10 +217,13 @@ impl Sidebar {
         if let Some(ids) = self.labels.drop() {
             let mailbox = self.desk.read(cx).mailbox.clone();
             mailbox.update(cx, |mailbox, cx| {
-                mailbox.change_boot(cx, |boot| {
-                    let place = |label: &Label| ids.iter().position(|id| *id == label.id);
-                    boot.labels.sort_by_key(|label| place(label).unwrap_or(usize::MAX));
-                });
+                mailbox.change_boot(
+                    |boot| {
+                        let place = |label: &Label| ids.iter().position(|id| *id == label.id);
+                        boot.labels.sort_by_key(|label| place(label).unwrap_or(usize::MAX));
+                    },
+                    cx,
+                );
                 mailbox.save(
                     reqwest::Method::PUT,
                     "/api/mail/labels/order",
@@ -328,7 +343,11 @@ impl Sidebar {
                 };
                 let color = account.color.clone();
                 menu = menu
-                    .item("Hourglass", SharedString::from(&account.address), pick(Some(account.id.clone())))
+                    .item(
+                        "Hourglass",
+                        SharedString::from(&account.address),
+                        pick(Some(account.id.clone())),
+                    )
                     .description(about)
                     .disabled(pending)
                     .checked(on)
@@ -364,7 +383,8 @@ impl Render for Sidebar {
         for view in self.desk.read(cx).views(cx) {
             match Folder::of(view) {
                 Some(folder)
-                    if folder != Folder::Inbox && !folders.iter().any(|(one, _)| *one == folder) =>
+                    if folder != Folder::Inbox
+                        && !folders.iter().any(|(one, _)| *one == folder) =>
                 {
                     folders.push((folder, view.clone()));
                 }
@@ -410,8 +430,10 @@ impl Render for Sidebar {
             .collect();
         let labels = self.sortable("labels", labels, cx);
         let workspace = SharedString::from(&store(cx).read(cx).workspace.name);
+        let who = self.who(&boot, cx).into_any_element();
         let theme = cx.theme();
-        let (hover, soft) = (theme.bg_hover, theme.text_secondary);
+        let (hover, soft, sidebar_text) =
+            (theme.bg_hover, theme.text_secondary, theme.sidebar_text);
 
         div()
             .size_full()
@@ -419,7 +441,7 @@ impl Render for Sidebar {
             .flex_col()
             .p(px(8.))
             .on_drop(cx.listener(|this, _: &Held, _, cx| this.let_go(cx)))
-            .child(self.who(&boot, cx))
+            .child(who)
             .child(
                 div()
                     .relative()
@@ -435,15 +457,13 @@ impl Render for Sidebar {
                             .track_scroll(&self.scroll)
                             .px(px(8.))
                             .when(has_views, |this| {
-                                this.child(
-                                    title("Views", cx).mt(px(4.)).child(adds(
-                                        "New view",
-                                        cx.listener(|this, _, window, cx| {
-                                            views::add(&this.desk, window, cx);
-                                        }),
-                                        cx,
-                                    )),
-                                )
+                                this.child(title("Views", cx).mt(px(4.)).child(adds(
+                                    "New view",
+                                    cx.listener(|this, _, window, cx| {
+                                        views::add(&this.desk, window, cx);
+                                    }),
+                                    cx,
+                                )))
                                 .child(own)
                             })
                             .when(!folders.is_empty(), |this| {
@@ -472,9 +492,13 @@ impl Render for Sidebar {
                                                             .group_hover("title", |s| s.visible())
                                                     })
                                                     .child(
-                                                        icon(if folded { "ChevronRight" } else { "ChevronDown" })
-                                                            .size(px(11.))
-                                                            .color(faint),
+                                                        icon(if folded {
+                                                            "ChevronRight"
+                                                        } else {
+                                                            "ChevronDown"
+                                                        })
+                                                        .size(px(11.))
+                                                        .color(faint),
                                                     ),
                                             )
                                             .on_click(cx.listener(|this, _, _, cx| {
@@ -496,7 +520,9 @@ impl Render for Sidebar {
                                 this.child(
                                     row("make-label".into(), words.to_string(), false, cx)
                                         .text_color(faint)
-                                        .child(slot().child(icon("Plus").size(px(14.)).color(faint)))
+                                        .child(
+                                            slot().child(icon("Plus").size(px(14.)).color(faint)),
+                                        )
                                         .child(words)
                                         .on_click(cx.listener(move |this, _, window, cx| {
                                             labels::edit(&this.desk, None, ai, window, cx);
@@ -512,9 +538,7 @@ impl Render for Sidebar {
                     .flex_none()
                     .child(
                         row("settings".into(), "Settings".to_string(), false, cx)
-                            .child(slot().child(
-                                icon("Settings").size(px(16.)).color(theme.sidebar_text),
-                            ))
+                            .child(slot().child(icon("Settings").size(px(16.)).color(sidebar_text)))
                             .child("Settings")
                             .on_click(cx.listener(|this, _, window, cx| {
                                 settings::open(&this.desk, Tab::General, window, cx);

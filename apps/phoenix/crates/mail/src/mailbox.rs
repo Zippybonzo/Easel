@@ -425,7 +425,6 @@ impl Mailbox {
         .detach();
     }
 
-
     /// Saves something that already shows, and reads the mailbox again. `trouble` is said when
     /// the server gives no reason of its own.
     pub fn save(
