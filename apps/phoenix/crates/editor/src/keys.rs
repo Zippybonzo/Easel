@@ -439,7 +439,8 @@ impl Editor {
                 });
                 let next = match cell {
                     Some(next) => next.map(|block| {
-                        let offset = if down { 0 } else { self.text_of(&block).unwrap_or_default().len() };
+                        let offset =
+                            if down { 0 } else { self.text_of(&block).unwrap_or_default().len() };
                         Caret { block, offset }
                     }),
                     None => beside(down).map(|(next, _)| next),

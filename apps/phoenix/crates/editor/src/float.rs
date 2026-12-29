@@ -44,7 +44,13 @@ pub(crate) enum Side {
     Left,
 }
 
-fn settle(target: Bounds<Pixels>, own: Size<Pixels>, side: Side, gap: Pixels, window: Size<Pixels>) -> Point<Pixels> {
+fn settle(
+    target: Bounds<Pixels>,
+    own: Size<Pixels>,
+    side: Side,
+    gap: Pixels,
+    window: Size<Pixels>,
+) -> Point<Pixels> {
     let far = point(window.width - own.width - MARGIN, window.height - own.height - MARGIN);
     let above = target.top() - own.height - gap;
     let below = target.bottom() + gap;

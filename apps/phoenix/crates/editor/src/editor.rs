@@ -12,8 +12,8 @@ use crate::rows::{Place, Row, Rows, Shown};
 use crate::suggest::{Around, Suggest};
 use crate::tables::CellPick;
 use gpui_kit::{
-    App, Context, EventEmitter, FocusHandle, Focusable, ListAlignment, ListOffset,
-    ListState, Pixels, Point, SharedString, Task, Window, px,
+    App, Context, EventEmitter, FocusHandle, Focusable, ListAlignment, ListOffset, ListState,
+    Pixels, Point, SharedString, Task, Window, px,
 };
 use phoenix_doc::{Atom, Block, BlockId, Incoming, Marks, PageDoc, RichText};
 use std::cell::RefCell;

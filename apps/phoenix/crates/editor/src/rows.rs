@@ -174,7 +174,13 @@ impl Rows {
     }
 
     /// A box is one row, but the caret still goes through the texts in it.
-    fn place_all(&mut self, blocks: &[Arc<Block>], row: usize, parent: Option<usize>, shown: &Shown) {
+    fn place_all(
+        &mut self,
+        blocks: &[Arc<Block>],
+        row: usize,
+        parent: Option<usize>,
+        shown: &Shown,
+    ) {
         for block in blocks {
             if matches!(block.kind, Kind::Column | Kind::Tab) {
                 self.place_all(&block.children, row, parent, shown);

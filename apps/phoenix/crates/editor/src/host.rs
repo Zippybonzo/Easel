@@ -157,8 +157,14 @@ pub struct PageHit {
 #[derive(Clone, Debug, PartialEq)]
 pub enum Create {
     /// `inside` is what to put on it, as the web app's blocks; null for nothing.
-    Page { title: String, inside: Value },
-    Database { layout: &'static str, inline: bool },
+    Page {
+        title: String,
+        inside: Value,
+    },
+    Database {
+        layout: &'static str,
+        inline: bool,
+    },
     Base,
 }
 
@@ -186,7 +192,10 @@ pub struct Upload {
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum Synced {
-    Found { blocks: Value, places: u32 },
+    Found {
+        blocks: Value,
+        places: u32,
+    },
     /// The original was deleted.
     Missing,
     /// It's on a page this person can't open.

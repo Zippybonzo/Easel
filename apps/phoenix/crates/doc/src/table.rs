@@ -142,9 +142,10 @@ impl Table {
 
     /// The area a cell covers.
     pub fn place(&self, id: &str) -> Option<Rect> {
-        let (row, i) = self.rows.iter().enumerate().find_map(|(r, row)| {
-            Some((r, row.iter().position(|cell| cell.id.as_ref() == id)?))
-        })?;
+        let (row, i) =
+            self.rows.iter().enumerate().find_map(|(r, row)| {
+                Some((r, row.iter().position(|cell| cell.id.as_ref() == id)?))
+            })?;
         (self.grid().cells.iter()).find(|(r, c, _)| (*r, *c) == (row, i)).map(|(.., area)| *area)
     }
 
@@ -510,9 +511,7 @@ impl PageDoc {
                 let mut wide = Vec::new();
                 for column in area.left..area.right {
                     let (cell, own) = shape.cell(area.top, column)?;
-                    wide.extend(
-                        widths(&cell_props(txn, cell)).get(column - own.left).cloned(),
-                    );
+                    wide.extend(widths(&cell_props(txn, cell)).get(column - own.left).cloned());
                 }
                 let count = into.len(txn);
                 into.remove_range(txn, 0, count);

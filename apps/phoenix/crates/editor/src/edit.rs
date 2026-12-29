@@ -1,7 +1,7 @@
 //! Changing the document. Everything here ends with the caret where the person expects it.
 
-use crate::editor::{Caret, Editor, EditorEvent, Selection, TITLE};
 use crate::act::Ask;
+use crate::editor::{Caret, Editor, EditorEvent, Selection, TITLE};
 use crate::embed;
 use gpui_kit::{Context, SharedString};
 use phoenix_doc::{Anchor, BlockId, Drop, Kind, Mark, NewBlock, PageDoc, RichText, SegmentKind};
@@ -10,7 +10,11 @@ use std::ops::Range;
 
 impl Editor {
     /// Runs one edit on the document, then redraws and says so.
-    pub(crate) fn change<R>(&mut self, cx: &mut Context<Self>, edit: impl FnOnce(&mut PageDoc) -> R) -> R
+    pub(crate) fn change<R>(
+        &mut self,
+        cx: &mut Context<Self>,
+        edit: impl FnOnce(&mut PageDoc) -> R,
+    ) -> R
     where
         R: Default,
     {
@@ -24,7 +28,12 @@ impl Editor {
     }
 
     /// Like [`Editor::change`], for an edit to one block's own text.
-    pub(crate) fn change_text(&mut self, id: &str, cx: &mut Context<Self>, edit: impl FnOnce(&mut PageDoc)) {
+    pub(crate) fn change_text(
+        &mut self,
+        id: &str,
+        cx: &mut Context<Self>,
+        edit: impl FnOnce(&mut PageDoc),
+    ) {
         if let Some(doc) = self.doc.as_mut() {
             edit(doc);
             self.update_block(id, cx);
@@ -199,7 +208,8 @@ impl Editor {
             return false;
         };
         let typed = &block.text.text[..caret.offset];
-        if matches!(typed, "---" | "—-" | "–-" | "___" | "***") && typed.len() == block.text.len() {
+        if matches!(typed, "---" | "—-" | "–-" | "___" | "***") && typed.len() == block.text.len()
+        {
             self.change(cx, |doc| {
                 doc.end_undo_group();
                 doc.delete_range(&caret.block, 0..caret.offset);

@@ -302,10 +302,19 @@ impl Editor {
         let addressed = one
             && matches!(
                 block.kind,
-                Kind::Image | Kind::Video | Kind::Audio | Kind::File | Kind::Pdf | Kind::Embed | Kind::Bookmark
+                Kind::Image
+                    | Kind::Video
+                    | Kind::Audio
+                    | Kind::File
+                    | Kind::Pdf
+                    | Kind::Embed
+                    | Kind::Bookmark
             );
         let captioned = one
-            && matches!(block.kind, Kind::Image | Kind::Video | Kind::Audio | Kind::CodeBlock | Kind::Embed);
+            && matches!(
+                block.kind,
+                Kind::Image | Kind::Video | Kind::Audio | Kind::CodeBlock | Kind::Embed
+            );
         let nests = self.before(&first).is_some_and(|above| above.kind != Kind::Tabs);
         let within = self.rows.at.get(&first).and_then(|at| self.rows.flat[*at].parent).is_some();
         let this = cx.weak_entity();
@@ -316,39 +325,61 @@ impl Editor {
         Menu::show(Place::around(around), window, cx, |menu| {
             menu.label(title)
                 .when(one && can_link, |menu| {
-                    menu.item("Link2", "Copy link to block", act(|this, ids, _, cx| this.copy_link(&ids[0], cx)))
-                        .keys("alt+shift+l")
+                    menu.item(
+                        "Link2",
+                        "Copy link to block",
+                        act(|this, ids, _, cx| this.copy_link(&ids[0], cx)),
+                    )
+                    .keys("alt+shift+l")
                 })
                 .item("Copy", "Duplicate", act(|this, ids, _, cx| this.duplicate_blocks(ids, cx)))
                 .keys("mod+d")
                 .rule()
                 .when(text, |menu| {
-                    menu.submenu("RefreshCw", "Turn into", turn_menu(&this, ids.clone(), one, &block))
+                    menu.submenu(
+                        "RefreshCw",
+                        "Turn into",
+                        turn_menu(&this, ids.clone(), one, &block),
+                    )
                 })
                 .when(equation, |menu| {
-                    menu.item("Sigma", "Edit equation", act(|this, ids, _, cx| {
-                        this.asking = Some(Ask::Equation(ids[0].clone()));
-                        cx.notify();
-                    }))
+                    menu.item(
+                        "Sigma",
+                        "Edit equation",
+                        act(|this, ids, _, cx| {
+                            this.asking = Some(Ask::Equation(ids[0].clone()));
+                            cx.notify();
+                        }),
+                    )
                 })
                 .when(addressed, |menu| {
-                    menu.plain("Replace", act(|this, ids, _, cx| {
-                        this.asking = Some(Ask::Address(ids[0].clone()));
-                        cx.notify();
-                    })).mark(drawn("replace"))
+                    menu.plain(
+                        "Replace",
+                        act(|this, ids, _, cx| {
+                            this.asking = Some(Ask::Address(ids[0].clone()));
+                            cx.notify();
+                        }),
+                    )
+                    .mark(drawn("replace"))
                 })
                 .when(captioned, |menu| {
-                    menu.item("MessageSquareText", "Caption", act(|this, ids, _, cx| {
-                        this.asking = Some(Ask::Caption(ids[0].clone()));
-                        cx.notify();
-                    }))
+                    menu.item(
+                        "MessageSquareText",
+                        "Caption",
+                        act(|this, ids, _, cx| {
+                            this.asking = Some(Ask::Caption(ids[0].clone()));
+                            cx.notify();
+                        }),
+                    )
                 })
                 .when(nests, |menu| {
-                    menu.plain("Indent", act(|this, ids, _, cx| this.nest(ids, false, cx))).mark(drawn("indent-increase"))
+                    menu.plain("Indent", act(|this, ids, _, cx| this.nest(ids, false, cx)))
+                        .mark(drawn("indent-increase"))
                         .keys("mod+]")
                 })
                 .when(within, |menu| {
-                    menu.plain("Outdent", act(|this, ids, _, cx| this.nest(ids, true, cx))).mark(drawn("indent-decrease"))
+                    menu.plain("Outdent", act(|this, ids, _, cx| this.nest(ids, true, cx)))
+                        .mark(drawn("indent-decrease"))
                         .keys("mod+[")
                 })
                 .rule()
@@ -361,10 +392,18 @@ impl Editor {
                 })
                 .when(table.is_some(), |menu| {
                     let table = table.unwrap_or_default();
-                    menu.item("PanelTop", "Header row", act(|this, ids, _, cx| this.toggle_header(&ids[0], true, cx)))
-                        .checked(table.header_rows > 0)
-                        .item("PanelLeft", "Header column", act(|this, ids, _, cx| this.toggle_header(&ids[0], false, cx)))
-                        .checked(table.header_cols > 0)
+                    menu.item(
+                        "PanelTop",
+                        "Header row",
+                        act(|this, ids, _, cx| this.toggle_header(&ids[0], true, cx)),
+                    )
+                    .checked(table.header_rows > 0)
+                    .item(
+                        "PanelLeft",
+                        "Header column",
+                        act(|this, ids, _, cx| this.toggle_header(&ids[0], false, cx)),
+                    )
+                    .checked(table.header_cols > 0)
                 })
                 .rule()
                 .item("Trash2", "Delete", act(|this, ids, _, cx| this.remove_blocks(ids, cx)))
@@ -415,8 +454,9 @@ impl Editor {
         };
         let style = |name: &'static str, mark: Mark, keys, cx: &mut Context<Self>| {
             let drawn = Icon::lucide(&name.to_lowercase()).unwrap_or_else(|| icon("Type"));
-            button(name, drawn, marked(mark), keys)
-                .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| this.toggle_mark(mark, cx)))
+            button(name, drawn, marked(mark), keys).on_click(
+                cx.listener(move |this, _: &ClickEvent, _, cx| this.toggle_mark(mark, cx)),
+            )
         };
         let turn = TURN_INTO.iter().find(|turn| turn.is(&block.kind, &block.props));
         let turn = turn.filter(|_| !block.kind.is_cell());
@@ -428,7 +468,8 @@ impl Editor {
             marks.color.as_deref().unwrap_or("default").to_string(),
             marks.background.as_deref().unwrap_or("default").to_string(),
         );
-        let below = |event: &ClickEvent| Place::at(event.position() + gpui_kit::point(px(-8.), px(16.)));
+        let below =
+            |event: &ClickEvent| Place::at(event.position() + gpui_kit::point(px(-8.), px(16.)));
         let row = div()
             .id("format-bar")
             .role(Role::Toolbar)
@@ -469,13 +510,18 @@ impl Editor {
                     .child(icon("ChevronDown").size(px(12.)).color(theme.text_tertiary))
                     .on_click(move |event, window, cx| {
                         let one = ids.len() == 1;
-                        Menu::show(below(event), window, cx, turn_menu(&this, ids.clone(), one, &block));
+                        Menu::show(
+                            below(event),
+                            window,
+                            cx,
+                            turn_menu(&this, ids.clone(), one, &block),
+                        );
                     })
             }))
             .children(turn.map(|_| rule()))
-            .child(button("Link", icon("Link2"), link_on, "mod+k").on_click(cx.listener(
-                |this, _: &ClickEvent, window, cx| this.edit_link(window, cx),
-            )))
+            .child(button("Link", icon("Link2"), link_on, "mod+k").on_click(
+                cx.listener(|this, _: &ClickEvent, window, cx| this.edit_link(window, cx)),
+            ))
             .child(rule())
             .child(style("Bold", Mark::Bold, "mod+b", cx))
             .child(style("Italic", Mark::Italic, "mod+i", cx))
@@ -485,15 +531,26 @@ impl Editor {
             .child(button("Color", icon("Palette"), false, "").on_click({
                 let this = this.clone();
                 move |event, window, cx| {
-                    Menu::show(below(event), window, cx, color_menu(&this, Colors::Text, now.clone()));
+                    Menu::show(
+                        below(event),
+                        window,
+                        cx,
+                        color_menu(&this, Colors::Text, now.clone()),
+                    );
                 }
             }))
             .children((!block.kind.is_cell()).then(|| {
                 let (this, ids) = (this.clone(), ids.clone());
                 let align = block.props.str_or("textAlignment", "left").to_string();
-                let mark = ALIGN.iter().find(|(name, ..)| *name == align).map_or("AlignLeft", |a| a.2);
+                let mark =
+                    ALIGN.iter().find(|(name, ..)| *name == align).map_or("AlignLeft", |a| a.2);
                 button("Align", icon(mark), false, "").on_click(move |event, window, cx| {
-                    Menu::show(below(event), window, cx, align_menu(&this, ids.clone(), align.clone()));
+                    Menu::show(
+                        below(event),
+                        window,
+                        cx,
+                        align_menu(&this, ids.clone(), align.clone()),
+                    );
                 })
             }));
         let floating = Floating {
@@ -527,16 +584,20 @@ fn align_menu(
     move |menu| {
         ALIGN.iter().fold(menu, |menu, (name, label, mark)| {
             let ids = ids.clone();
-            menu.item(mark, *label, does(&this, move |this, _, cx| {
-                let selection = this.selection.clone();
-                this.change(cx, |doc| {
-                    doc.end_undo_group();
-                    for id in &ids {
-                        doc.set_prop(id, "textAlignment", *name);
-                    }
-                });
-                this.keep(selection, cx);
-            }))
+            menu.item(
+                mark,
+                *label,
+                does(&this, move |this, _, cx| {
+                    let selection = this.selection.clone();
+                    this.change(cx, |doc| {
+                        doc.end_undo_group();
+                        for id in &ids {
+                            doc.set_prop(id, "textAlignment", *name);
+                        }
+                    });
+                    this.keep(selection, cx);
+                }),
+            )
             .checked(now == *name)
         })
     }

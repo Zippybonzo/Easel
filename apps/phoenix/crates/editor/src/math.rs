@@ -3,9 +3,8 @@
 
 use gpui_kit::{
     App, Bounds, Element, ElementId, FillOptions, FillRule, FontId, FontStyle, FontWeight,
-    GlobalElementId, GlyphId, Hsla, InspectorElementId, LayoutId, PathBuilder,
-    PathStyle, Pixels, Point, Rgba, SharedString, Style, TextRun, Window, fill, font, point, px,
-    size,
+    GlobalElementId, GlyphId, Hsla, InspectorElementId, LayoutId, PathBuilder, PathStyle, Pixels,
+    Point, Rgba, SharedString, Style, TextRun, Window, fill, font, point, px, size,
 };
 use ratex_font::{FontId as Face, katex_ttf_glyph_char};
 use ratex_layout::{LayoutOptions, layout, to_display_list};
@@ -135,7 +134,10 @@ impl Math {
                     at.y = px((f32::from(at.y) * scale).round() / scale);
                     let (dash, all) = (size * 0.1, em(*width));
                     if !dashed {
-                        window.paint_quad(fill(Bounds::new(at, gpui_kit::size(all, thick)), tint(color)));
+                        window.paint_quad(fill(
+                            Bounds::new(at, gpui_kit::size(all, thick)),
+                            tint(color),
+                        ));
                         continue;
                     }
                     let mut from = px(0.);
@@ -178,7 +180,14 @@ impl Math {
 struct Outline(Vec<PathCommand>);
 
 impl Outline {
-    fn trace(&self, mut path: PathBuilder, at: Point<Pixels>, size: Pixels, window: &mut Window, color: Hsla) {
+    fn trace(
+        &self,
+        mut path: PathBuilder,
+        at: Point<Pixels>,
+        size: Pixels,
+        window: &mut Window,
+        color: Hsla,
+    ) {
         let place = |x: f64, y: f64| at + point(size * x as f32, size * y as f32);
         for command in &self.0 {
             match *command {

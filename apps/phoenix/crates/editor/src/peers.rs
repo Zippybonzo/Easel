@@ -138,9 +138,8 @@ impl Editor {
             "avatarUrl": me.picture.as_ref().map(|picture| picture.as_ref()),
         });
         let mut state = json!({ "user": user });
-        let caret = |caret: &crate::editor::Caret| {
-            self.doc.as_ref()?.cursor(&caret.block, caret.offset)
-        };
+        let caret =
+            |caret: &crate::editor::Caret| self.doc.as_ref()?.cursor(&caret.block, caret.offset);
         if self.can_edit()
             && let Some(selection) = &self.selection
             && let (Some(anchor), Some(head)) = (caret(&selection.anchor), caret(&selection.head))

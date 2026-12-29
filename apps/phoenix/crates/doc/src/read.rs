@@ -11,7 +11,8 @@ use yrs::branch::Branch;
 use yrs::types::Attrs;
 use yrs::types::text::YChange;
 use yrs::{
-    Any, BranchID, Out, ReadTxn, Text, Xml, XmlElementRef, XmlFragment, XmlFragmentRef, XmlOut, XmlTextRef,
+    Any, BranchID, Out, ReadTxn, Text, Xml, XmlElementRef, XmlFragment, XmlFragmentRef, XmlOut,
+    XmlTextRef,
 };
 
 pub(crate) const CONTAINER: &str = "blockContainer";
@@ -96,7 +97,8 @@ fn read_node<T: ReadTxn>(
                 read_node(txn, &child, &mut children, index);
             }
             let id = id_of(txn, node);
-            index.insert(id.clone(), Handle { container: node.clone(), content: None, table: None });
+            index
+                .insert(id.clone(), Handle { container: node.clone(), content: None, table: None });
             out.push(Arc::new(Block {
                 id,
                 kind: Kind::from_name(tag_of(node)),

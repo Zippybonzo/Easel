@@ -101,9 +101,8 @@ impl Render for EquationForm {
             div().text_color(theme.text_tertiary).child("Preview").into_any_element()
         } else {
             match Math::cached(latex.trim(), self.display) {
-                Ok(math) => {
-                    MathView { math, size: px(16.) * LARGER, color: theme.text_primary }.into_any_element()
-                }
+                Ok(math) => MathView { math, size: px(16.) * LARGER, color: theme.text_primary }
+                    .into_any_element(),
                 Err(why) => div()
                     .text_size(px(12.))
                     .line_height(px(16.))
@@ -353,9 +352,11 @@ impl Render for AddressForm {
             Kind::Bookmark => "Create a visual bookmark from a link".into(),
             Kind::Embed => match embed::provider(&self.provider).filter(|p| p.id != "widget") {
                 Some(provider) => format!("Paste a link from {}", provider.name).into(),
-                None => "Works with any site that allows embedding, including Google Drive, Figma, \
+                None => {
+                    "Works with any site that allows embedding, including Google Drive, Figma, \
                          Miro, Loom and YouTube"
-                    .into(),
+                        .into()
+                }
             },
             _ => format!("Works with any link to {} on the web", noun(&self.kind)).into(),
         };
@@ -374,15 +375,13 @@ impl Render for AddressForm {
             let label = if self.kind == Kind::Bookmark { "Create bookmark" } else { "Embed link" };
             this.child(TextInput::new(&self.link).invalid(self.wrong.is_some()))
                 .children(wrong())
-                .child(
-                    div().w_full().flex().flex_col().child(
-                        Button::new("use-link", label)
-                            .kind(ButtonKind::Primary)
-                            .on_click(cx.listener(|this, _: &ClickEvent, window, cx| {
-                                this.use_link(window, cx);
-                            })),
-                    ),
-                )
+                .child(div().w_full().flex().flex_col().child(
+                    Button::new("use-link", label).kind(ButtonKind::Primary).on_click(cx.listener(
+                        |this, _: &ClickEvent, window, cx| {
+                            this.use_link(window, cx);
+                        },
+                    )),
+                ))
                 .child(
                     div()
                         .text_size(px(12.))
@@ -497,9 +496,8 @@ struct DayForm {
 impl DayForm {
     fn day(&self, cx: &App) -> (Option<Date>, String) {
         let text = self.editor.upgrade().and_then(|editor| editor.read(cx).text_of(&self.block));
-        let atom = text.and_then(|text| {
-            text.atoms.iter().find(|atom| atom.range.start == self.at).cloned()
-        });
+        let atom = text
+            .and_then(|text| text.atoms.iter().find(|atom| atom.range.start == self.at).cloned());
         atom.map_or((None, String::new()), |atom| {
             (dates::from_iso(atom.props.str("date")), atom.props.str("reminder").to_string())
         })
@@ -597,7 +595,8 @@ impl Render for DayForm {
                         move |on, _, cx| {
                             let _ = switch.update(cx, |this, cx| {
                                 let day = this.day(cx).0.unwrap_or_else(dates::today);
-                                let at = if on { dates::usual_reminder(day) } else { String::new() };
+                                let at =
+                                    if on { dates::usual_reminder(day) } else { String::new() };
                                 this.set(day, at, cx);
                                 cx.notify();
                             });
@@ -643,7 +642,16 @@ impl LinkForm {
             _ => {}
         });
         let looking = Task::ready(());
-        Self { editor, ranges, now, link, pages: Vec::new(), looking, wrong: false, _typing: typing }
+        Self {
+            editor,
+            ranges,
+            now,
+            link,
+            pages: Vec::new(),
+            looking,
+            wrong: false,
+            _typing: typing,
+        }
     }
 
     fn look(&mut self, cx: &mut Context<Self>) {
@@ -690,8 +698,9 @@ impl LinkForm {
             typed => format!("https://{typed}"),
         };
         let fine = whole.starts_with("mailto:")
-            || embed::web_address(&whole)
-                .is_some_and(|url| url.host_str().is_some_and(|h| h.contains('.') || h == "localhost"));
+            || embed::web_address(&whole).is_some_and(|url| {
+                url.host_str().is_some_and(|h| h.contains('.') || h == "localhost")
+            });
         if fine && !whole.contains(' ') {
             return self.set(Some(whole), window, cx);
         }
@@ -767,18 +776,24 @@ impl Render for LinkForm {
                             .child(TextInput::new(&self.link).icon("Link2").invalid(self.wrong)),
                     )
                     .when(linked, |this| {
-                        this.child(IconButton::new("open-link", "ExternalLink", "Open link").on_click(
-                            cx.listener(move |this, _: &ClickEvent, window, cx| {
-                                cx.emit(DismissEvent);
-                                let open = open.clone();
-                                back(&this.editor, window, cx, |this, cx| this.follow_link(&open, cx));
-                            }),
-                        ))
-                        .child(IconButton::new("remove-link", "Unlink", "Remove link").on_click(
-                            cx.listener(|this, _: &ClickEvent, window, cx| {
-                                this.set(None, window, cx);
-                            }),
-                        ))
+                        this.child(
+                            IconButton::new("open-link", "ExternalLink", "Open link").on_click(
+                                cx.listener(move |this, _: &ClickEvent, window, cx| {
+                                    cx.emit(DismissEvent);
+                                    let open = open.clone();
+                                    back(&this.editor, window, cx, |this, cx| {
+                                        this.follow_link(&open, cx)
+                                    });
+                                }),
+                            ),
+                        )
+                        .child(
+                            IconButton::new("remove-link", "Unlink", "Remove link").on_click(
+                                cx.listener(|this, _: &ClickEvent, window, cx| {
+                                    this.set(None, window, cx);
+                                }),
+                            ),
+                        )
                     }),
             )
             .children(pages)
@@ -790,7 +805,8 @@ fn page_rows(pages: &[PageHit]) -> Vec<PickRow> {
         .iter()
         .map(|page| {
             let title = if page.title.is_empty() { "Untitled".into() } else { page.title.clone() };
-            let (own, plain) = (page.icon.clone(), if page.database { "Table2" } else { "FileText" });
+            let (own, plain) =
+                (page.icon.clone(), if page.database { "Table2" } else { "FileText" });
             PickRow::new(page.id.to_string(), title)
                 .mark(move |_, _| page_icon(own.as_ref(), plain, px(16.)))
         })
@@ -801,9 +817,7 @@ impl Editor {
     /// Where a form about something goes, once that's on screen.
     pub(crate) fn place_of_ask(&self, ask: &Ask) -> Option<Bounds<Pixels>> {
         match ask {
-            Ask::Inline(id, at) => {
-                float::Place::Text(id.clone(), *at..*at).find(&self.lines)
-            }
+            Ask::Inline(id, at) => float::Place::Text(id.clone(), *at..*at).find(&self.lines),
             Ask::Title(id) => self.lines.spot(&format!("tab-{id}")),
             _ => self.lines.block(ask.block()),
         }
@@ -902,8 +916,10 @@ impl Editor {
                         let title = title.unwrap_or_default();
                         this.change(cx, |doc| {
                             doc.end_undo_group();
-                            let props =
-                                [("pageId", json!(page.as_ref())), ("title", json!(title.as_ref()))];
+                            let props = [
+                                ("pageId", json!(page.as_ref())),
+                                ("title", json!(title.as_ref())),
+                            ];
                             let kind = doc.block(&block).map(|block| block.kind.clone());
                             doc.set_kind(&block, kind.unwrap_or(Kind::LinkToPage), &props);
                         });

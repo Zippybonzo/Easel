@@ -196,7 +196,9 @@ fn builds_what_the_slash_menu_inserts() {
         &[
             NewBlock::new(Kind::ColumnList).children(vec![column(), column(), column()]),
             NewBlock::table(&rows, 1),
-            NewBlock::new(Kind::Callout).prop("icon", "💡").children(vec![NewBlock::paragraph("in")]),
+            NewBlock::new(Kind::Callout)
+                .prop("icon", "💡")
+                .children(vec![NewBlock::paragraph("in")]),
         ],
     );
     assert_eq!(page.block(&ids[0]).unwrap().children.len(), 3);

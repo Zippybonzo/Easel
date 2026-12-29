@@ -4,8 +4,8 @@ use crate::math::Math;
 use crate::tables::Tracks;
 use gpui_kit::{
     App, Bounds, CursorStyle, Element, ElementId, GlobalElementId, Hitbox, HitboxBehavior, Hsla,
-    InspectorElementId, LayoutId, Pixels, Point, ShapedLine, SharedString, Size, Style,
-    TextAlign, TextRun, Window, WrappedLine, fill, point, px, quad, relative, size, transparent_black,
+    InspectorElementId, LayoutId, Pixels, Point, ShapedLine, SharedString, Size, Style, TextAlign,
+    TextRun, Window, WrappedLine, fill, point, px, quad, relative, size, transparent_black,
 };
 use phoenix_doc::BlockId;
 use std::cell::RefCell;
@@ -573,15 +573,18 @@ impl Element for Line {
                     origin: point(caret.left(), caret.top() - height),
                     size: size(name.width + px(8.), height),
                 };
-                let corners = gpui_kit::Corners {
-                    bottom_left: px(0.),
-                    ..gpui_kit::Corners::all(px(3.))
-                };
+                let corners =
+                    gpui_kit::Corners { bottom_left: px(0.), ..gpui_kit::Corners::all(px(3.)) };
                 // Over whatever comes later on the page, which would otherwise cover it.
                 window.paint_layer(|window| {
                     let border = transparent_black();
                     window.paint_quad(quad(
-                        tag, corners, peer.color, px(0.), border, Default::default(),
+                        tag,
+                        corners,
+                        peer.color,
+                        px(0.),
+                        border,
+                        Default::default(),
                     ));
                     let at = tag.origin + point(px(4.), px(0.));
                     let _ = name.paint(at, height, TextAlign::Left, None, window, cx);

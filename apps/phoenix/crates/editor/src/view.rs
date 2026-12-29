@@ -195,7 +195,13 @@ impl Editor {
         for atom in &text.atoms {
             let named = atom.range.start + labels::before_title(atom, &text.text);
             let room = atom.range.start + atom.room;
-            cuts.extend([atom.range.start, room, named, atom.range.end - atom.tail, atom.range.end]);
+            cuts.extend([
+                atom.range.start,
+                room,
+                named,
+                atom.range.end - atom.tail,
+                atom.range.end,
+            ]);
             self.decorate(atom, look, line, cx);
         }
         cuts.extend(look.paints.iter().flat_map(|p| [p.range.start, p.range.end]));
@@ -428,159 +434,157 @@ impl Editor {
                 )
                 .child(div().flex_1().min_w_0().child(text))
         };
-        let content: Div =
-            match &block.kind {
-                Kind::Paragraph => {
-                    div().child(self.line(own, &block.text, &look, hint, window, cx))
-                }
-                Kind::Heading | Kind::ToggleHeading => {
-                    let level = props.level();
-                    let scale = look.size / px(16.);
-                    let (size, height, above, below) = match level {
-                        1 => (30., 39., 32., 4.),
-                        2 => (24., 31., 22., 2.),
-                        3 => (20., 26., 16., 1.),
-                        _ => (16., 24., 12., 1.),
-                    };
-                    let toggles = block.kind == Kind::ToggleHeading;
-                    let above = match within.spot {
-                        Spot::Usual => above,
-                        Spot::PageFirst | Spot::CalloutFirst => 4.,
-                        Spot::ColumnFirst => 0.,
-                        Spot::Callout => 10.,
-                    };
-                    (top, bottom) = if toggles { (px(0.), px(0.)) } else { (px(above), px(below)) };
-                    look.font = self.heading_font();
-                    (look.size, look.line_height) = (px(size * scale), px(height * scale));
-                    let text = self.line(own, &block.text, &look, hint, window, cx);
-                    if toggles {
-                        let open = self.shown.inside(block);
-                        div()
-                            .flex()
-                            .items_start()
-                            .child(self.toggle(block, open, look.line_height, cx))
-                            .child(div().flex_1().min_w_0().child(text))
-                    } else {
-                        div().child(text)
-                    }
-                }
-                Kind::BulletListItem => {
-                    let bullet = match within.bullets % 3 {
-                        0 => "•",
-                        1 => "◦",
-                        _ => "▪",
-                    };
-                    let mark = div().text_size(px(20.)).line_height(one).child(bullet);
-                    beside(
-                        mark.text_color(look.color).into_any_element(),
-                        self.line(own, &block.text, &look, hint, window, cx),
-                    )
-                }
-                Kind::NumberedListItem => {
-                    let mark = div()
-                        .text_size(look.size)
-                        .line_height(one)
-                        .text_color(look.color)
-                        .whitespace_nowrap()
-                        .child(format!("{}.", number.unwrap_or(1)));
-                    beside(
-                        mark.into_any_element(),
-                        self.line(own, &block.text, &look, hint, window, cx),
-                    )
-                }
-                Kind::CheckListItem => {
-                    let checked = props.bool("checked");
-                    if checked {
-                        look.color = theme.text_secondary;
-                        look.strike = true;
-                    }
-                    let mark = self.checkbox(id, checked, cx);
-                    beside(mark, self.line(own, &block.text, &look, hint, window, cx))
-                }
-                Kind::ToggleListItem => {
+        let content: Div = match &block.kind {
+            Kind::Paragraph => div().child(self.line(own, &block.text, &look, hint, window, cx)),
+            Kind::Heading | Kind::ToggleHeading => {
+                let level = props.level();
+                let scale = look.size / px(16.);
+                let (size, height, above, below) = match level {
+                    1 => (30., 39., 32., 4.),
+                    2 => (24., 31., 22., 2.),
+                    3 => (20., 26., 16., 1.),
+                    _ => (16., 24., 12., 1.),
+                };
+                let toggles = block.kind == Kind::ToggleHeading;
+                let above = match within.spot {
+                    Spot::Usual => above,
+                    Spot::PageFirst | Spot::CalloutFirst => 4.,
+                    Spot::ColumnFirst => 0.,
+                    Spot::Callout => 10.,
+                };
+                (top, bottom) = if toggles { (px(0.), px(0.)) } else { (px(above), px(below)) };
+                look.font = self.heading_font();
+                (look.size, look.line_height) = (px(size * scale), px(height * scale));
+                let text = self.line(own, &block.text, &look, hint, window, cx);
+                if toggles {
                     let open = self.shown.inside(block);
-                    let text = self.line(own, &block.text, &look, hint, window, cx);
                     div()
                         .flex()
                         .items_start()
-                        .child(self.toggle(block, open, one, cx))
+                        .child(self.toggle(block, open, look.line_height, cx))
                         .child(div().flex_1().min_w_0().child(text))
+                } else {
+                    div().child(text)
                 }
-                Kind::Quote => {
-                    (top, bottom) = (px(6.), px(6.));
-                    div().child(
+            }
+            Kind::BulletListItem => {
+                let bullet = match within.bullets % 3 {
+                    0 => "•",
+                    1 => "◦",
+                    _ => "▪",
+                };
+                let mark = div().text_size(px(20.)).line_height(one).child(bullet);
+                beside(
+                    mark.text_color(look.color).into_any_element(),
+                    self.line(own, &block.text, &look, hint, window, cx),
+                )
+            }
+            Kind::NumberedListItem => {
+                let mark = div()
+                    .text_size(look.size)
+                    .line_height(one)
+                    .text_color(look.color)
+                    .whitespace_nowrap()
+                    .child(format!("{}.", number.unwrap_or(1)));
+                beside(
+                    mark.into_any_element(),
+                    self.line(own, &block.text, &look, hint, window, cx),
+                )
+            }
+            Kind::CheckListItem => {
+                let checked = props.bool("checked");
+                if checked {
+                    look.color = theme.text_secondary;
+                    look.strike = true;
+                }
+                let mark = self.checkbox(id, checked, cx);
+                beside(mark, self.line(own, &block.text, &look, hint, window, cx))
+            }
+            Kind::ToggleListItem => {
+                let open = self.shown.inside(block);
+                let text = self.line(own, &block.text, &look, hint, window, cx);
+                div()
+                    .flex()
+                    .items_start()
+                    .child(self.toggle(block, open, one, cx))
+                    .child(div().flex_1().min_w_0().child(text))
+            }
+            Kind::Quote => {
+                (top, bottom) = (px(6.), px(6.));
+                div().child(
+                    div().border_l(px(3.)).border_color(look.color).pl(px(14.)).child(self.line(
+                        own,
+                        &block.text,
+                        &look,
+                        hint,
+                        window,
+                        cx,
+                    )),
+                )
+            }
+            Kind::Callout => self.callout(block, &look, within, window, cx),
+            Kind::CodeBlock => {
+                (top, bottom, pad) = (px(4.), px(4.), px(0.));
+                look.font = font(MONO);
+                (look.size, look.line_height) = (look.size * 0.85, look.size * 0.85 * 1.5);
+                look.color = theme.text_primary;
+                self.code(block, &look, own.is_some(), window, cx)
+            }
+            Kind::Divider => div().child(div().my(px(6.)).h(px(1.)).bg(theme.border_strong)),
+            Kind::PageBreak => div().child(
+                div().my(px(6.)).border_t_1().border_dashed().border_color(theme.border_strong),
+            ),
+            Kind::Image => self.image(block, window, cx),
+            Kind::Video | Kind::Audio | Kind::File | Kind::Pdf => {
+                pad = px(4.);
+                self.file(block, cx)
+            }
+            Kind::Embed => {
+                pad = px(4.);
+                self.embed(block, window, cx)
+            }
+            Kind::Bookmark => {
+                pad = px(4.);
+                self.bookmark(block, window, cx)
+            }
+            Kind::Equation => self.equation(block, &look, cx),
+            Kind::TableOfContents => self.contents(&look, cx),
+            Kind::Breadcrumb => self.trail(cx),
+            Kind::ChildPage | Kind::LinkToPage => self.page_link(block, cx),
+            Kind::Tabs => {
+                bottom = px(-3.);
+                self.tabs(block, within, window, cx)
+            }
+            Kind::SyncedBlock => self.synced(block, within, window, cx),
+            Kind::Table => match &block.table {
+                Some(table) => {
+                    (top, bottom) = (px(12.), px(10.));
+                    self.table(id, table, &look, own.is_some(), window, cx)
+                }
+                None => div(),
+            },
+            Kind::ColumnList => {
+                let spot = Spot::ColumnFirst;
+                let flat = Within { inert: within.inert, spot, ..Default::default() };
+                (top, bottom) = (px(2.), px(2.));
+                let total: f64 =
+                    block.children.iter().map(|c| c.props.number("width").unwrap_or(1.)).sum();
+                div().flex().items_start().gap(px(46.)).children(block.children.iter().map(
+                    |column| {
+                        let width = column.props.number("width").unwrap_or(1.) / total.max(0.1);
                         div()
-                            .border_l(px(3.))
-                            .border_color(look.color)
-                            .pl(px(14.))
-                            .child(self.line(own, &block.text, &look, hint, window, cx)),
-                    )
-                }
-                Kind::Callout => {
-                    self.callout(block, &look, within, window, cx)
-                }
-                Kind::CodeBlock => {
-                    (top, bottom, pad) = (px(4.), px(4.), px(0.));
-                    look.font = font(MONO);
-                    (look.size, look.line_height) = (look.size * 0.85, look.size * 0.85 * 1.5);
-                    look.color = theme.text_primary;
-                    self.code(block, &look, own.is_some(), window, cx)
-                }
-                Kind::Divider => div().child(div().my(px(6.)).h(px(1.)).bg(theme.border_strong)),
-                Kind::PageBreak => div().child(
-                    div().my(px(6.)).border_t_1().border_dashed().border_color(theme.border_strong),
-                ),
-                Kind::Image => self.image(block, window, cx),
-                Kind::Video | Kind::Audio | Kind::File | Kind::Pdf => {
-                    pad = px(4.);
-                    self.file(block, cx)
-                }
-                Kind::Embed => {
-                    pad = px(4.);
-                    self.embed(block, window, cx)
-                }
-                Kind::Bookmark => {
-                    pad = px(4.);
-                    self.bookmark(block, window, cx)
-                }
-                Kind::Equation => self.equation(block, &look, cx),
-                Kind::TableOfContents => self.contents(&look, cx),
-                Kind::Breadcrumb => self.trail(cx),
-                Kind::ChildPage | Kind::LinkToPage => self.page_link(block, cx),
-                Kind::Tabs => {
-                    bottom = px(-3.);
-                    self.tabs(block, within, window, cx)
-                }
-                Kind::SyncedBlock => self.synced(block, within, window, cx),
-                Kind::Table => match &block.table {
-                    Some(table) => {
-                        (top, bottom) = (px(12.), px(10.));
-                        self.table(id, table, &look, own.is_some(), window, cx)
-                    }
-                    None => div(),
-                },
-                Kind::ColumnList => {
-                    let spot = Spot::ColumnFirst;
-                    let flat = Within { inert: within.inert, spot, ..Default::default() };
-                    (top, bottom) = (px(2.), px(2.));
-                    let total: f64 =
-                        block.children.iter().map(|c| c.props.number("width").unwrap_or(1.)).sum();
-                    div().flex().items_start().gap(px(46.)).children(block.children.iter().map(
-                        |column| {
-                            let width = column.props.number("width").unwrap_or(1.) / total.max(0.1);
-                            div()
-                                .flex_grow(width as f32)
-                                .flex_basis(px(0.))
-                                .min_w_0()
-                                .children(self.nested(&column.children, flat, window, cx))
-                        },
-                    ))
-                }
-                _ => match self.host.clone().draw(block, window, cx) {
-                    Some(drawn) => div().child(drawn),
-                    None => self.elsewhere(block, cx),
-                },
-            };
+                            .flex_grow(width as f32)
+                            .flex_basis(px(0.))
+                            .min_w_0()
+                            .children(self.nested(&column.children, flat, window, cx))
+                    },
+                ))
+            }
+            _ => match self.host.clone().draw(block, window, cx) {
+                Some(drawn) => div().child(drawn),
+                None => self.elsewhere(block, cx),
+            },
+        };
         let above = match within.spot {
             Spot::ColumnFirst => px(0.),
             Spot::CalloutFirst => px(2.),
@@ -632,7 +636,8 @@ impl Editor {
                                     wash_over(wash.opacity(strength));
                                 }
                                 if let Some(since) = lit {
-                                    let left = 1. - since.elapsed().as_secs_f32() / LIT.as_secs_f32();
+                                    let left =
+                                        1. - since.elapsed().as_secs_f32() / LIT.as_secs_f32();
                                     if left > 0. {
                                         wash_over(flash.opacity(flash.a * left.min(0.5) * 2.));
                                         window.request_animation_frame();
@@ -748,7 +753,8 @@ impl Editor {
         let picked = match &lucide {
             Some(_) => PageIcon::Lucide {
                 name: named.as_str().into(),
-                color: Some(block.props.str("iconColor").into()).filter(|c: &Arc<str>| !c.is_empty()),
+                color: Some(block.props.str("iconColor").into())
+                    .filter(|c: &Arc<str>| !c.is_empty()),
             },
             None => PageIcon::Emoji { emoji: emoji.as_str().into() },
         };
@@ -1028,12 +1034,15 @@ impl Editor {
         Menu::show(place, window, cx, |menu| {
             COLORS.iter().fold(menu.label("Background color"), |menu, (name, label)| {
                 let id = id.clone();
-                menu.plain(*label, does(&this, move |this, _, cx| {
-                    this.change(cx, |doc| {
-                        doc.end_undo_group();
-                        doc.set_kind(&id, Kind::Callout, &[("color", json!(name))]);
-                    });
-                }))
+                menu.plain(
+                    *label,
+                    does(&this, move |this, _, cx| {
+                        this.change(cx, |doc| {
+                            doc.end_undo_group();
+                            doc.set_kind(&id, Kind::Callout, &[("color", json!(name))]);
+                        });
+                    }),
+                )
                 .mark(move |_, cx| color_swatch(name, true, cx))
                 .checked(now == *name)
             })
@@ -1136,14 +1145,14 @@ impl Editor {
         let shades = row.shades.len();
         let within = Within { depth, bullets, spot, shades, ..Default::default() };
         let block = self.block_view(&row.block, row.number, within, window, cx);
-        let hollow = row.block.is_toggle()
-            && row.block.children.is_empty()
-            && self.shown.inside(&row.block);
+        let hollow =
+            row.block.is_toggle() && row.block.children.is_empty() && self.shown.inside(&row.block);
         let hollow = hollow.then(|| self.empty_toggle(depth + 1, cx));
         let theme = cx.theme();
-        let shades = row.shades.iter().filter_map(|shade| {
-            Some(shade_box(theme.background_color(&shade.color)?, shade))
-        });
+        let shades = row
+            .shades
+            .iter()
+            .filter_map(|shade| Some(shade_box(theme.background_color(&shade.color)?, shade)));
         let shades: Vec<_> = shades.collect();
         self.column(div().relative().children(shades).child(block).children(hollow))
             .into_any_element()
@@ -1294,7 +1303,8 @@ impl Render for Editor {
                         );
                         editor.update(cx, |this, cx| {
                             this.reveal = false;
-                            let around = this.asking.as_ref().and_then(|ask| this.place_of_ask(ask));
+                            let around =
+                                this.asking.as_ref().and_then(|ask| this.place_of_ask(ask));
                             if let Some(around) = around
                                 && let Some(ask) = this.asking.take()
                             {

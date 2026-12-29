@@ -192,7 +192,8 @@ impl Editor {
                 self.put(&at, NewBlock::table(&rows, 1), cx);
             }
             Make::Columns(count) => {
-                let column = || NewBlock::new(Kind::Column).prop("width", 1).children(vec![blank()]);
+                let column =
+                    || NewBlock::new(Kind::Column).prop("width", 1).children(vec![blank()]);
                 let columns = (0..*count).map(|_| column()).collect();
                 self.put(&at, NewBlock::new(Kind::ColumnList).children(columns), cx);
             }
@@ -287,9 +288,8 @@ impl Editor {
                 }
                 Err(why) => {
                     tracing::warn!("couldn't create a {what}: {why}");
-                    let text = format!(
-                        "Couldn’t create the {what}. Check your connection and try again."
-                    );
+                    let text =
+                        format!("Couldn’t create the {what}. Check your connection and try again.");
                     Toast::new(text).error().show(cx);
                 }
             });
@@ -317,8 +317,12 @@ impl Editor {
         let id = self.change(cx, |doc| {
             if empty && simple {
                 // The same block, so what's nested in it stays.
-                let props: Vec<(&str, Value)> =
-                    new.props.0.iter().map(|(name, value)| (name.as_str(), value.clone())).collect();
+                let props: Vec<(&str, Value)> = new
+                    .props
+                    .0
+                    .iter()
+                    .map(|(name, value)| (name.as_str(), value.clone()))
+                    .collect();
                 doc.set_kind(&at, new.kind, &props);
                 return Some(at);
             }
@@ -393,9 +397,8 @@ impl Editor {
     /// Puts the selection back after an edit that didn't move any text.
     pub(crate) fn keep(&mut self, selection: Option<Selection>, cx: &mut Context<Self>) {
         if let Some(selection) = selection {
-            let there = |caret: &Caret| {
-                caret.block.as_ref() == TITLE || self.block(&caret.block).is_some()
-            };
+            let there =
+                |caret: &Caret| caret.block.as_ref() == TITLE || self.block(&caret.block).is_some();
             if there(&selection.anchor) && there(&selection.head) {
                 self.set_selection(selection, cx);
                 self.reveal = false;
@@ -426,14 +429,14 @@ impl Editor {
         let Some(block) = self.block(id) else {
             return;
         };
-        let title: String = block.text.readable(0..block.text.len()).trim().chars().take(2000).collect();
+        let title: String =
+            block.text.readable(0..block.text.len()).trim().chars().take(2000).collect();
         let inside = phoenix_doc::blocks_to_json(&block.children);
         let making = self.host.clone().create(Create::Page { title: title.clone(), inside }, cx);
         let id = id.clone();
         self.once_made("page", making, cx, move |this, page, cx| {
             let title = if title.is_empty() { "Untitled".into() } else { title };
-            let link =
-                NewBlock::new(Kind::ChildPage).prop("pageId", page.id).prop("title", title);
+            let link = NewBlock::new(Kind::ChildPage).prop("pageId", page.id).prop("title", title);
             this.swap(&id, link, cx);
         });
     }
@@ -490,7 +493,9 @@ impl Editor {
     fn paste_as(&mut self, kind: PasteAs, pasted: Pasted, cx: &mut Context<Self>) {
         let Pasted { url, block, start, len, page } = pasted;
         let there = self.text_of(&block).is_some_and(|text| match &page {
-            Some(page) => text.atoms.iter().any(|a| a.range.start == start && a.props.str("id") == page),
+            Some(page) => {
+                text.atoms.iter().any(|a| a.range.start == start && a.props.str("id") == page)
+            }
             None => text.text.get(start..start + len) == Some(&url),
         });
         let already = if page.is_some() { PasteAs::Mention } else { PasteAs::Url };
@@ -559,7 +564,13 @@ impl Editor {
     }
 
     /// Text that links to itself.
-    pub(crate) fn put_link(&mut self, block: &BlockId, at: usize, url: &str, cx: &mut Context<Self>) {
+    pub(crate) fn put_link(
+        &mut self,
+        block: &BlockId,
+        at: usize,
+        url: &str,
+        cx: &mut Context<Self>,
+    ) {
         self.change(cx, |doc| {
             doc.insert_text(block, at, url, None);
             doc.set_link(block, at..at + url.len(), Some(url));

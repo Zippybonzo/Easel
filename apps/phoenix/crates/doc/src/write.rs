@@ -268,7 +268,11 @@ fn new_id() -> String {
     uuid::Uuid::new_v4().to_string()
 }
 
-pub(crate) fn position<T: ReadTxn>(txn: &T, parent: &impl XmlFragment, node: &XmlElementRef) -> Option<u32> {
+pub(crate) fn position<T: ReadTxn>(
+    txn: &T,
+    parent: &impl XmlFragment,
+    node: &XmlElementRef,
+) -> Option<u32> {
     parent
         .children(txn)
         .position(|child| matches!(&child, XmlOut::Element(element) if element == node))
@@ -310,11 +314,12 @@ fn build(block: &NewBlock) -> Node {
 
 fn build_row(row: &[Arc<Block>]) -> Node {
     let cell = |cell: &Arc<Block>| {
-        let node =
-            new_cell(cell.kind == Kind::TableHeader, inline_nodes(&cell.text, &cell.kind));
-        cell.props.0.iter().filter(|(_, value)| !value.is_null()).fold(node, |node, (name, v)| {
-            node.with(name, any(v))
-        })
+        let node = new_cell(cell.kind == Kind::TableHeader, inline_nodes(&cell.text, &cell.kind));
+        cell.props
+            .0
+            .iter()
+            .filter(|(_, value)| !value.is_null())
+            .fold(node, |node, (name, v)| node.with(name, any(v)))
     };
     Node::element("tableRow", row.iter().map(cell).collect())
 }
@@ -925,9 +930,7 @@ fn drop_nodes(
         let mut columns = vec![column(vec![own])];
         columns.insert(usize::from(!left), column(nodes.to_vec()));
         parent.remove(txn, at);
-        Node::element(COLUMN_LIST, columns)
-            .with("id", new_id().into())
-            .insert(txn, &parent, at);
+        Node::element(COLUMN_LIST, columns).with("id", new_id().into()).insert(txn, &parent, at);
         return Some(());
     }
     let (list, at) = place(txn, &parent)?;

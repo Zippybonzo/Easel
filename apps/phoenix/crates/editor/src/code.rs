@@ -73,8 +73,8 @@ const LANGUAGES: [(&str, &str, &[&str]); 48] = [
     ("objective-c", "Objective C", &["objc"]),
 ];
 
-fn languages() -> impl Iterator<Item = &'static (&'static str, &'static str, &'static [&'static str])>
-{
+fn languages()
+-> impl Iterator<Item = &'static (&'static str, &'static str, &'static [&'static str])> {
     LANGUAGES.iter()
 }
 
@@ -151,7 +151,8 @@ fn paint(code: &str, lang: &str, dark: bool) -> Vec<Paint> {
                 continue;
             };
             let color = crate::peers::hex(&style.foreground.as_hex());
-            let Some(color) = color.filter(|_| !range.is_empty() && code.is_char_boundary(range.end))
+            let Some(color) =
+                color.filter(|_| !range.is_empty() && code.is_char_boundary(range.end))
             else {
                 continue;
             };

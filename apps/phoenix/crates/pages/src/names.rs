@@ -50,11 +50,7 @@ impl Names {
                 }
             })
             .detach();
-            Self {
-                found: HashMap::new(),
-                changed: Instant::now(),
-                wanted: RefCell::default(),
-            }
+            Self { found: HashMap::new(), changed: Instant::now(), wanted: RefCell::default() }
         });
         cx.set_global(Shared(names.clone()));
         names

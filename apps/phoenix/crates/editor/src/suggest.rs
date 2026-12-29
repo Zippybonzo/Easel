@@ -209,7 +209,8 @@ impl Editor {
         let shown: Vec<&Person> = ranked.iter().take(6).map(|(person, _)| *person).collect();
         let people = shown.iter().map(|person| {
             let name = if person.name.trim().is_empty() { &person.username } else { &person.name };
-            let twins = shown.iter().filter(|other| fold(&other.name) == fold(&person.name)).count();
+            let twins =
+                shown.iter().filter(|other| fold(&other.name) == fold(&person.name)).count();
             let twins = twins > 1 && !person.username.is_empty();
             let props = json!({ "kind": "user", "id": *person.id, "label": name.as_ref() });
             Entry::new(

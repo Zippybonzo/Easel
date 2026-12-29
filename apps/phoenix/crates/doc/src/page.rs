@@ -1,12 +1,13 @@
 use crate::block::{Block, BlockId};
 use crate::read::{
-    CONTAINER, Index, cell_id, elements, id_of, read_block, read_cell, read_page, tag_of};
+    CONTAINER, Index, cell_id, elements, id_of, read_block, read_cell, read_page, tag_of,
+};
 use crate::sync::{self, Frame, Incoming};
 use crate::table::Table;
 use crate::text::SegmentKind;
+use serde_json::Value;
 use std::collections::HashSet;
 use std::sync::{Arc, Mutex};
-use serde_json::Value;
 use yrs::types::{DeepObservable, Event, TypeRef};
 use yrs::updates::decoder::Decode;
 use yrs::updates::encoder::Encode;

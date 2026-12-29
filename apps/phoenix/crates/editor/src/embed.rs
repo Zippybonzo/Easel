@@ -139,9 +139,10 @@ pub(crate) fn provider_of(url: &Url) -> Option<&'static Provider> {
         provider.hosts.contains(&host.as_str())
             || provider.suffixes.iter().any(|suffix| host.ends_with(suffix))
     };
-    let by_path = PROVIDERS.iter().filter(on).find(|p| {
-        p.path.is_some_and(|path| url.path().starts_with(path))
-    });
+    let by_path = PROVIDERS
+        .iter()
+        .filter(on)
+        .find(|p| p.path.is_some_and(|path| url.path().starts_with(path)));
     by_path.or_else(|| PROVIDERS.iter().filter(on).find(|provider| provider.path.is_none()))
 }
 
@@ -297,7 +298,11 @@ fn google_file(kind: &str, url: &Url) -> Option<String> {
     let slides = kind == "presentation";
     match parts(url).as_slice() {
         [first, "d", "e", id, ..] if *first == kind => {
-            let end = if slides { "embed?start=false&loop=false" } else { "pubhtml?widget=true&headers=false" };
+            let end = if slides {
+                "embed?start=false&loop=false"
+            } else {
+                "pubhtml?widget=true&headers=false"
+            };
             Some(format!("https://docs.google.com/{kind}/d/e/{id}/{end}"))
         }
         [first, "d", id, ..] if *first == kind => {
@@ -369,7 +374,10 @@ fn figma(url: &Url) -> Option<String> {
     if url.path().starts_with("/embed") {
         return same(url);
     }
-    build("https://www.figma.com/embed", &[("embed_host", "easel".into()), ("url", url.to_string())])
+    build(
+        "https://www.figma.com/embed",
+        &[("embed_host", "easel".into()), ("url", url.to_string())],
+    )
 }
 
 fn maps(url: &Url) -> Option<String> {
@@ -389,9 +397,10 @@ fn maps(url: &Url) -> Option<String> {
     };
     let at = parts.iter().find_map(|part| part.strip_prefix('@'));
     let mut numbers = at.unwrap_or("").split(',');
-    let near = numbers.next().zip(numbers.next()).filter(|(a, b)| {
-        a.parse::<f64>().is_ok() && b.parse::<f64>().is_ok()
-    });
+    let near = numbers
+        .next()
+        .zip(numbers.next())
+        .filter(|(a, b)| a.parse::<f64>().is_ok() && b.parse::<f64>().is_ok());
     let zoom = near.and_then(|_| numbers.next()?.strip_suffix('z')?.parse::<f64>().ok());
     let asked = place.or_else(|| param(url, "q")).or_else(|| param(url, "query"));
     let query = asked.or_else(|| near.map(|(a, b)| format!("{a},{b}")))?;
@@ -490,23 +499,55 @@ mod tests {
     #[test]
     fn embeds_what_the_web_app_embeds() {
         for (link, want) in [
-            ("https://www.youtube.com/watch?v=abc_123&t=1m5s", "https://www.youtube.com/embed/abc_123?start=65"),
+            (
+                "https://www.youtube.com/watch?v=abc_123&t=1m5s",
+                "https://www.youtube.com/embed/abc_123?start=65",
+            ),
             ("https://youtu.be/abc?list=PL1", "https://www.youtube.com/embed/abc?list=PL1"),
-            ("https://www.youtube.com/playlist?list=PL1", "https://www.youtube.com/embed/videoseries?list=PL1"),
+            (
+                "https://www.youtube.com/playlist?list=PL1",
+                "https://www.youtube.com/embed/videoseries?list=PL1",
+            ),
             ("https://vimeo.com/12345/ab12", "https://player.vimeo.com/video/12345?h=ab12"),
-            ("https://www.figma.com/file/x", "https://www.figma.com/embed?embed_host=easel&url=https%3A%2F%2Fwww.figma.com%2Ffile%2Fx"),
-            ("https://docs.google.com/document/d/ID/edit", "https://docs.google.com/document/d/ID/preview"),
-            ("https://docs.google.com/presentation/d/ID/edit", "https://docs.google.com/presentation/d/ID/embed?start=false&loop=false"),
-            ("https://drive.google.com/drive/folders/F", "https://drive.google.com/embeddedfolderview?id=F#grid"),
-            ("https://calendar.google.com/calendar/u/0?cid=YUBiLmM", "https://calendar.google.com/calendar/embed?src=a%40b.c"),
-            ("https://www.google.com/maps/place/Big+Ben/@51.5,-0.12,17z", "https://www.google.com/maps?q=Big+Ben&z=17&output=embed"),
-            ("https://open.spotify.com/intl-de/track/T?si=1", "https://open.spotify.com/embed/track/T"),
-            ("https://x.com/a/status/123?s=20", "https://platform.twitter.com/embed/Tweet.html?id=123"),
+            (
+                "https://www.figma.com/file/x",
+                "https://www.figma.com/embed?embed_host=easel&url=https%3A%2F%2Fwww.figma.com%2Ffile%2Fx",
+            ),
+            (
+                "https://docs.google.com/document/d/ID/edit",
+                "https://docs.google.com/document/d/ID/preview",
+            ),
+            (
+                "https://docs.google.com/presentation/d/ID/edit",
+                "https://docs.google.com/presentation/d/ID/embed?start=false&loop=false",
+            ),
+            (
+                "https://drive.google.com/drive/folders/F",
+                "https://drive.google.com/embeddedfolderview?id=F#grid",
+            ),
+            (
+                "https://calendar.google.com/calendar/u/0?cid=YUBiLmM",
+                "https://calendar.google.com/calendar/embed?src=a%40b.c",
+            ),
+            (
+                "https://www.google.com/maps/place/Big+Ben/@51.5,-0.12,17z",
+                "https://www.google.com/maps?q=Big+Ben&z=17&output=embed",
+            ),
+            (
+                "https://open.spotify.com/intl-de/track/T?si=1",
+                "https://open.spotify.com/embed/track/T",
+            ),
+            (
+                "https://x.com/a/status/123?s=20",
+                "https://platform.twitter.com/embed/Tweet.html?id=123",
+            ),
             ("http://example.com/page", "https://example.com/page"),
         ] {
             assert_eq!(source(&Url::parse(link).unwrap()).as_deref(), Some(want), "{link}");
         }
-        for link in ["https://gist.github.com/a/abcde", "https://loom.com/", "https://x.com/someone"] {
+        for link in
+            ["https://gist.github.com/a/abcde", "https://loom.com/", "https://x.com/someone"]
+        {
             assert_eq!(source(&Url::parse(link).unwrap()), None, "{link}");
         }
     }
@@ -514,7 +555,9 @@ mod tests {
     #[test]
     fn reads_addresses() {
         assert_eq!(web_address(" example.com/a ").unwrap().as_str(), "https://example.com/a");
-        assert!(web_address("just words").is_none() && web_address("javascript:alert(1)").is_none());
+        assert!(
+            web_address("just words").is_none() && web_address("javascript:alert(1)").is_none()
+        );
         assert!(web_address("hello").is_none() && web_address("mailto:a@b.c").is_none());
         assert_eq!(link_label("https://www.example.com/a/"), "example.com/a");
         assert_eq!(height("https://open.spotify.com/track/T", ""), 152.);

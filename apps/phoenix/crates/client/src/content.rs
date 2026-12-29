@@ -236,7 +236,8 @@ impl Client {
 
     async fn put_file(&self, name: String, bytes: Vec<u8>) -> Result<Uploaded> {
         let (size, mime) = (bytes.len() as u64, mime_of(&name).to_string());
-        let hash = Sha256::digest(&bytes).iter().map(|byte| format!("{byte:02x}")).collect::<String>();
+        let hash =
+            Sha256::digest(&bytes).iter().map(|byte| format!("{byte:02x}")).collect::<String>();
         let body = json!({ "name": name, "mime": mime, "size": size, "sha256": hash });
         let place: Presigned = self.send(Method::POST, "/api/files/presign", &body).await?;
         let id = place.file_id;

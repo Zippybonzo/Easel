@@ -51,7 +51,6 @@ impl Entry {
         self.group = group.into();
         self
     }
-
 }
 
 pub(crate) struct Menu {
@@ -107,7 +106,9 @@ impl Menu {
     fn step(&self, by: isize) -> Option<usize> {
         let count = self.entries.len() as isize;
         let from = self.lit.map_or(if by > 0 { -1 } else { count }, |ix| ix as isize);
-        (1..=count).map(|i| (from + by * i).rem_euclid(count) as usize).find(|ix| self.can_pick(*ix))
+        (1..=count)
+            .map(|i| (from + by * i).rem_euclid(count) as usize)
+            .find(|ix| self.can_pick(*ix))
     }
 
     /// Where the entry is among everything drawn in the list.
@@ -126,7 +127,8 @@ impl Menu {
 
     fn starts_group(&self, ix: usize) -> bool {
         let group = &self.entries[ix].group;
-        !group.is_empty() && ix.checked_sub(1).is_none_or(|above| self.entries[above].group != *group)
+        !group.is_empty()
+            && ix.checked_sub(1).is_none_or(|above| self.entries[above].group != *group)
     }
 }
 
@@ -141,7 +143,12 @@ pub(crate) enum MenuKey {
 
 impl Editor {
     /// Offers a key to the open menu. True if that's where it went.
-    pub(crate) fn menu_key(&mut self, key: MenuKey, window: &mut Window, cx: &mut Context<Self>) -> bool {
+    pub(crate) fn menu_key(
+        &mut self,
+        key: MenuKey,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> bool {
         let Some(menu) = &mut self.menu else {
             return false;
         };
@@ -225,8 +232,8 @@ impl Editor {
                     .into_any_element(),
             );
         }
-        let about = (menu.lit.and_then(|ix| menu.entries.get(ix)))
-            .filter(|entry| !entry.about.is_empty());
+        let about =
+            (menu.lit.and_then(|ix| menu.entries.get(ix))).filter(|entry| !entry.about.is_empty());
         let child = div()
             .relative()
             .id("page-menu")
@@ -304,18 +311,12 @@ impl Editor {
                     .text_color(theme.text_primary)
                     .child(entry.label.clone()),
             )
-            .child(
-                div().mt(px(2.)).text_color(theme.text_secondary).child(entry.about.clone()),
-            )
+            .child(div().mt(px(2.)).text_color(theme.text_secondary).child(entry.about.clone()))
             .when(!entry.hint.is_empty(), |this| {
                 let space = entry.hint.len() <= 4 && !entry.hint.contains(['@', ':', '[']);
                 let how = format!("Type {}{}", entry.hint, if space { " and a space" } else { "" });
                 this.child(
-                    div()
-                        .mt(px(8.))
-                        .text_size(px(12.))
-                        .text_color(theme.text_tertiary)
-                        .child(how),
+                    div().mt(px(8.)).text_size(px(12.)).text_color(theme.text_tertiary).child(how),
                 )
             });
         deferred(Floating {
@@ -366,9 +367,7 @@ impl Editor {
             .rounded(px(6.))
             .cursor_pointer()
             .text_color(theme.text_primary)
-            .when(lit, |this| {
-                this.bg(theme.bg_hover).child(spot("menu-about", &self.lines))
-            })
+            .when(lit, |this| this.bg(theme.bg_hover).child(spot("menu-about", &self.lines)))
             .children(badge)
             .child(div().flex_1().min_w_0().truncate().child(entry.label.clone()))
             .when(!entry.hint.is_empty(), |this| {
@@ -395,18 +394,22 @@ pub(crate) fn badge_view(badge: &Badge, color: gpui_kit::Hsla, cx: &App) -> Opti
     let theme = cx.theme();
     let slot = div().size(px(20.)).flex().flex_none().items_center().justify_center();
     let size = px(16.);
-    Some(match badge {
-        Badge::Nothing => return None,
-        Badge::Icon(name) => slot.child(icon(name).size(size).color(color)),
-        Badge::Emoji(emoji) => {
-            slot.text_size(px(18.)).line_height(px(20.)).text_color(theme.emoji_ink).child(emoji.clone())
+    Some(
+        match badge {
+            Badge::Nothing => return None,
+            Badge::Icon(name) => slot.child(icon(name).size(size).color(color)),
+            Badge::Emoji(emoji) => slot
+                .text_size(px(18.))
+                .line_height(px(20.))
+                .text_color(theme.emoji_ink)
+                .child(emoji.clone()),
+            Badge::Page(own, fallback) => slot.child(page_icon(own.as_ref(), fallback, size)),
+            Badge::Person(name, picture) => {
+                slot.child(Avatar::new(name.clone(), px(20.)).picture(picture.clone()))
+            }
         }
-        Badge::Page(own, fallback) => slot.child(page_icon(own.as_ref(), fallback, size)),
-        Badge::Person(name, picture) => {
-            slot.child(Avatar::new(name.clone(), px(20.)).picture(picture.clone()))
-        }
-    }
-    .into_any_element())
+        .into_any_element(),
+    )
 }
 
 #[cfg(test)]

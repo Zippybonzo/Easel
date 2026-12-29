@@ -207,7 +207,12 @@ impl Element for TableGrid {
             window.paint_quad(rule(area.right() - one, area.top(), one, area.size.height));
             window.paint_quad(rule(area.left(), area.bottom() - one, area.size.width, one));
             if cell.area.left == 0 {
-                window.paint_quad(rule(area.left() - one, area.top() - one, one, area.size.height + one));
+                window.paint_quad(rule(
+                    area.left() - one,
+                    area.top() - one,
+                    one,
+                    area.size.height + one,
+                ));
             }
             if cell.area.top == 0 {
                 window.paint_quad(rule(area.left(), area.top() - one, area.size.width, one));
@@ -217,10 +222,8 @@ impl Element for TableGrid {
             cell.child.paint(window, cx);
         }
         let ring = |area: Bounds<Pixels>, tint: Hsla| {
-            let area = Bounds {
-                origin: area.origin - point(one, one),
-                size: area.size + size(one, one),
-            };
+            let area =
+                Bounds { origin: area.origin - point(one, one), size: area.size + size(one, one) };
             gpui_kit::quad(area, px(2.), tint, px(2.), self.accent, Default::default())
         };
         if let Some(area) = self.picked {
@@ -244,9 +247,8 @@ fn area_of(tracks: &Tracks, area: Rect) -> Bounds<Pixels> {
 /// Widths for the columns, the way a browser gives them out: what's in them on one line if there's
 /// room for that, and otherwise what room there is, shared by how much each could use.
 fn share(columns: &[(Option<f32>, f32)], room: f32) -> Vec<Pixels> {
-    let wanted: Vec<f32> = (columns.iter())
-        .map(|(set, natural)| set.unwrap_or(*natural).max(NARROWEST))
-        .collect();
+    let wanted: Vec<f32> =
+        (columns.iter()).map(|(set, natural)| set.unwrap_or(*natural).max(NARROWEST)).collect();
     let total: f32 = wanted.iter().sum();
     let give: f32 = (columns.iter().zip(&wanted))
         .filter(|((set, _), _)| set.is_none())
@@ -299,7 +301,8 @@ impl Editor {
                 .background_color(cell.props.str("backgroundColor"))
                 .unwrap_or(if header { theme.bg_secondary } else { theme.bg_primary });
             let line = self.line(own.then_some(&cell.id), &cell.text, &look, None, window, cx);
-            if area.right - area.left == 1 && table.widths.get(area.left).copied().flatten().is_none()
+            if area.right - area.left == 1
+                && table.widths.get(area.left).copied().flatten().is_none()
             {
                 let width = f32::from(line.natural_width(window)) + 19.;
                 natural[area.left] = natural[area.left].max(width.ceil());
@@ -441,8 +444,7 @@ impl Editor {
                 continue;
             }
             let table = id.clone();
-            let (hover, count) =
-                (theme.bg_active, if by_row { grid.rows } else { grid.columns });
+            let (hover, count) = (theme.bg_active, if by_row { grid.rows } else { grid.columns });
             let label = if by_row { "Add a row" } else { "Add a column" };
             let child = div()
                 .id(SharedString::from(format!("add-{by_row}-{id}")))
@@ -553,8 +555,10 @@ impl Editor {
             .bg(fill)
             .text_color(ink)
             .when(!carried, |this| this.cursor_grab().hover(move |s| s.text_color(hover)))
-            .children(phoenix_ui::Icon::lucide(if by_row { "grip-vertical" } else { "grip-horizontal" })
-                .map(|icon| icon.size(px(12.))))
+            .children(
+                phoenix_ui::Icon::lucide(if by_row { "grip-vertical" } else { "grip-horizontal" })
+                    .map(|icon| icon.size(px(12.))),
+            )
             .on_mouse_down(
                 MouseButton::Left,
                 cx.listener(move |this, event: &MouseDownEvent, window, cx| {
@@ -586,7 +590,12 @@ impl Editor {
         }
     }
 
-    pub(crate) fn track_near(&self, table: &BlockId, row: bool, at: Point<Pixels>) -> Option<usize> {
+    pub(crate) fn track_near(
+        &self,
+        table: &BlockId,
+        row: bool,
+        at: Point<Pixels>,
+    ) -> Option<usize> {
         let (y, x) = self.lines.tracks(table)?.cell(at);
         Some(if row { y } else { x })
     }
@@ -773,7 +782,8 @@ impl Editor {
 
     fn add_track(&mut self, table: &BlockId, row: bool, at: usize, cx: &mut Context<Self>) {
         let place = self.caret().and_then(|caret| self.cell_place(&caret.block));
-        let place = place.filter(|(own, ..)| own == table).map(|(_, _, area)| (area.top, area.left));
+        let place =
+            place.filter(|(own, ..)| own == table).map(|(_, _, area)| (area.top, area.left));
         self.change(cx, |doc| {
             doc.end_undo_group();
             if row { doc.insert_row(table, at) } else { doc.insert_column(table, at) }
@@ -871,9 +881,21 @@ impl Editor {
                             this.cells = None;
                             this.change(cx, |doc| {
                                 doc.end_undo_group();
-                                if row { doc.remove_row(table, at) } else { doc.remove_column(table, at) }
+                                if row {
+                                    doc.remove_row(table, at)
+                                } else {
+                                    doc.remove_column(table, at)
+                                }
                             });
-                            this.caret_in_cell(table, if row { (at.saturating_sub(1), 0) } else { (0, at.saturating_sub(1)) }, cx);
+                            this.caret_in_cell(
+                                table,
+                                if row {
+                                    (at.saturating_sub(1), 0)
+                                } else {
+                                    (0, at.saturating_sub(1))
+                                },
+                                cx,
+                            );
                         }),
                     )
                     .danger()
@@ -916,14 +938,16 @@ impl Editor {
         cx: &mut Context<Self>,
     ) {
         // The cells already picked, if it's one of those.
-        let within = self.picked_cells().filter(|(own, _, area)| *own == table && area.contains(at.0, at.1));
+        let within =
+            self.picked_cells().filter(|(own, _, area)| *own == table && area.contains(at.0, at.1));
         let (ids, area) = match within {
             Some((_, ids, area)) => (ids, area),
             None => {
                 let Some(own) = self.block(&table).and_then(|block| block.table.clone()) else {
                     return;
                 };
-                let (Some(cell), Some((_, _, area))) = (own.cell(at.0, at.1), own.grid().at(at.0, at.1))
+                let (Some(cell), Some((_, _, area))) =
+                    (own.cell(at.0, at.1), own.grid().at(at.0, at.1))
                 else {
                     return;
                 };

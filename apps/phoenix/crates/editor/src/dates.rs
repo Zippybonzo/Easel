@@ -239,11 +239,8 @@ pub(crate) fn wants_day(query: &str) -> bool {
 pub(crate) fn suggestions(query: &str, today: Date) -> Vec<Suggestion> {
     let text = query.trim().to_lowercase();
     let tomorrow = today.tomorrow().unwrap_or(today);
-    let plain = |title: &str, date: Date| Suggestion {
-        title: title.into(),
-        date,
-        reminder: String::new(),
-    };
+    let plain =
+        |title: &str, date: Date| Suggestion { title: title.into(), date, reminder: String::new() };
     if let Some(rest) = remind(&text) {
         let (day, time) = split_time(rest);
         let Some(date) = (if day.is_empty() { Some(today) } else { parse(day, today) }) else {
@@ -315,9 +312,8 @@ mod tests {
 
     #[test]
     fn suggests_dates_and_reminders() {
-        let titles = |query: &str| {
-            suggestions(query, NOW).into_iter().map(|s| s.title).collect::<Vec<_>>()
-        };
+        let titles =
+            |query: &str| suggestions(query, NOW).into_iter().map(|s| s.title).collect::<Vec<_>>();
         assert_eq!(titles(""), ["Today", "Tomorrow", "Remind me tomorrow 9:00 AM"]);
         assert_eq!(titles("to"), ["Today", "Tomorrow"]);
         assert_eq!(titles("tom"), ["Tomorrow"]);

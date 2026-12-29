@@ -26,15 +26,40 @@ pub(crate) enum Grain {
 
 #[derive(Clone, Debug)]
 pub(crate) enum Gesture {
-    Text { from: Selection, grain: Grain },
+    Text {
+        from: Selection,
+        grain: Grain,
+    },
     /// A box drawn from empty space, picking the blocks it touches.
-    Marquee { from: Point<Pixels>, scrolled: Pixels, going: bool, nearest: Option<BlockId> },
+    Marquee {
+        from: Point<Pixels>,
+        scrolled: Pixels,
+        going: bool,
+        nearest: Option<BlockId>,
+    },
     /// Blocks held by their handle.
-    Carry { ids: Vec<BlockId>, from: Point<Pixels>, going: bool, over: Option<(Drop, Bounds<Pixels>)> },
+    Carry {
+        ids: Vec<BlockId>,
+        from: Point<Pixels>,
+        going: bool,
+        over: Option<(Drop, Bounds<Pixels>)>,
+    },
     /// The edge of a table's column.
-    Column { table: BlockId, column: usize, from: Pixels, width: f32 },
+    Column {
+        table: BlockId,
+        column: usize,
+        from: Pixels,
+        width: f32,
+    },
     /// A table's row or column held by its handle.
-    Track { table: BlockId, row: bool, at: usize, from: Point<Pixels>, going: bool, to: Option<usize> },
+    Track {
+        table: BlockId,
+        row: bool,
+        at: usize,
+        from: Point<Pixels>,
+        going: bool,
+        to: Option<usize>,
+    },
     /// The edge of a picture or an embed.
     Resize {
         block: BlockId,
@@ -367,13 +392,16 @@ impl Editor {
                 let going = this.update(cx, |this, cx| {
                     let still = match &this.gesture {
                         None => return false,
-                        Some(Gesture::Marquee { going, .. } | Gesture::Carry { going, .. }) => !going,
+                        Some(Gesture::Marquee { going, .. } | Gesture::Carry { going, .. }) => {
+                            !going
+                        }
                         Some(Gesture::Column { .. } | Gesture::Resize { .. }) => true,
                         Some(_) => false,
                     };
                     let view = this.list.viewport_bounds();
                     let y = this.pointer.y;
-                    let into = (y - (view.bottom() - EDGE)).max(px(0.)) - (view.top() + EDGE - y).max(px(0.));
+                    let into = (y - (view.bottom() - EDGE)).max(px(0.))
+                        - (view.top() + EDGE - y).max(px(0.));
                     if still || into == px(0.) {
                         return true;
                     }

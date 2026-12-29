@@ -74,7 +74,12 @@ impl Editor {
     }
 
     /// A key while blocks are picked. True if that's all it means.
-    pub(crate) fn arrow_blocks(&mut self, arrow: Arrow, extend: bool, cx: &mut Context<Self>) -> bool {
+    pub(crate) fn arrow_blocks(
+        &mut self,
+        arrow: Arrow,
+        extend: bool,
+        cx: &mut Context<Self>,
+    ) -> bool {
         if self.picked.is_empty() {
             return false;
         }
@@ -85,7 +90,8 @@ impl Editor {
             Arrow::Down | Arrow::Right => 1,
         };
         let at = self.rows.at.get(if extend || by > 0 { &to } else { &from }).copied();
-        let next = at.and_then(|at| at.checked_add_signed(by)).and_then(|at| self.rows.flat.get(at));
+        let next =
+            at.and_then(|at| at.checked_add_signed(by)).and_then(|at| self.rows.flat.get(at));
         let Some(next) = next.map(|flat| flat.id.clone()) else {
             return true;
         };
@@ -248,8 +254,12 @@ impl Editor {
 
     /// The block under a point, the innermost one, and otherwise the nearest above or below. The
     /// margins count as part of the block beside them.
-    pub(crate) fn block_near(&self, at: gpui_kit::Point<Pixels>) -> Option<(BlockId, Bounds<Pixels>)> {
-        let gap = |v: Pixels, low: Pixels, high: Pixels| (low - v).max(v - high).max(gpui_kit::px(0.));
+    pub(crate) fn block_near(
+        &self,
+        at: gpui_kit::Point<Pixels>,
+    ) -> Option<(BlockId, Bounds<Pixels>)> {
+        let gap =
+            |v: Pixels, low: Pixels, high: Pixels| (low - v).max(v - high).max(gpui_kit::px(0.));
         let mut best: Option<((i64, i64, i64), BlockId, Bounds<Pixels>)> = None;
         for (id, bounds) in self.lines.blocks() {
             let Some(flat) = self.rows.at.get(&id) else {

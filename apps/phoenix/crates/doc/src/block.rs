@@ -194,4 +194,3 @@ impl Block {
         self.kind == Kind::Paragraph && self.text.is_empty() && self.children.is_empty()
     }
 }
-

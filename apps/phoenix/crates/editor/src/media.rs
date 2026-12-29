@@ -12,8 +12,8 @@ use crate::view::{COLUMN, Look, Spot, Within};
 use gpui_kit::{
     AnyElement, App, ClickEvent, ClipboardItem, Context, Div, ElementId, FontWeight, Hsla,
     InteractiveElement, IntoElement, MouseButton, MouseDownEvent, ParentElement, Pixels, Role,
-    SharedString, Stateful, StatefulInteractiveElement, Styled, StyledImage, Window,
-    div, img, prelude::FluentBuilder, px, relative,
+    SharedString, Stateful, StatefulInteractiveElement, Styled, StyledImage, Window, div, img,
+    prelude::FluentBuilder, px, relative,
 };
 use phoenix_doc::{Block, BlockId, Drop, Kind, NewBlock};
 use phoenix_ui::{
@@ -179,7 +179,8 @@ impl Editor {
             .map(|this| {
                 if sending {
                     let name = block.props.str_or("name", "file").to_string();
-                    this.child(phoenix_ui::Spinner::new(px(16.))).child(format!("Uploading {name}…"))
+                    this.child(phoenix_ui::Spinner::new(px(16.)))
+                        .child(format!("Uploading {name}…"))
                 } else {
                     this.child(icon(mark).size(px(16.)).color(theme.text_tertiary)).child(label)
                 }
@@ -224,7 +225,8 @@ impl Editor {
         }
         let edges = [Edge::Left, Edge::Right, Edge::Bottom];
         let ink = Hsla { h: 0., s: 0., l: 0.06, a: 0.6 };
-        let held = matches!(&self.gesture, Some(Gesture::Resize { block: id, .. }) if *id == block.id);
+        let held =
+            matches!(&self.gesture, Some(Gesture::Resize { block: id, .. }) if *id == block.id);
         let edges = edges.into_iter().filter(|edge| tall || *edge != Edge::Bottom);
         edges
             .map(|edge| {
@@ -257,7 +259,11 @@ impl Editor {
                             .top_0()
                             .bottom_0()
                             .w(px(14.))
-                            .child(reveal(bar.w(px(6.)).h(px(48.)).max_h(relative(0.4)), "sized", held))
+                            .child(reveal(
+                                bar.w(px(6.)).h(px(48.)).max_h(relative(0.4)),
+                                "sized",
+                                held,
+                            ))
                             .cursor_col_resize(),
                     });
                 grip.on_mouse_down(
@@ -275,8 +281,15 @@ impl Editor {
                         let most = this.lines.block(&id).map_or(COLUMN, |block| block.size.width);
                         let (start, most) = (f32::from(start), f32::from(most));
                         let (block, from) = (id.clone(), event.position);
-                        let resize =
-                            Gesture::Resize { block, edge, centered, from, start, now: start, most };
+                        let resize = Gesture::Resize {
+                            block,
+                            edge,
+                            centered,
+                            from,
+                            start,
+                            now: start,
+                            most,
+                        };
                         this.begin(resize, window, cx);
                     }),
                 )
@@ -285,12 +298,7 @@ impl Editor {
             .collect()
     }
 
-    pub(crate) fn image(
-        &self,
-        block: &Block,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) -> Div {
+    pub(crate) fn image(&self, block: &Block, window: &mut Window, cx: &mut Context<Self>) -> Div {
         let props = &block.props;
         let address = SharedString::from(props.str("url").to_string());
         if address.is_empty() {
@@ -386,7 +394,11 @@ impl Editor {
             .text_color(theme.text_primary)
             .cursor_pointer()
             .hover(move |s| s.bg(hover))
-            .child(icon(if plays { "PlayCircle" } else { mark }).size(px(18.)).color(theme.text_secondary))
+            .child(
+                icon(if plays { "PlayCircle" } else { mark })
+                    .size(px(18.))
+                    .color(theme.text_secondary),
+            )
             .child(div().min_w_0().truncate().child(name))
             .child(div().flex_none().text_size(px(12.)).text_color(theme.text_tertiary).child(note))
             .on_click(cx.listener(move |_, _: &ClickEvent, _, cx| {
@@ -415,12 +427,7 @@ impl Editor {
         None
     }
 
-    pub(crate) fn embed(
-        &self,
-        block: &Block,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) -> Div {
+    pub(crate) fn embed(&self, block: &Block, window: &mut Window, cx: &mut Context<Self>) -> Div {
         let props = &block.props;
         let url = SharedString::from(props.str("url").to_string());
         let id = &block.id;
@@ -505,7 +512,9 @@ impl Editor {
                             menu.item("Pencil", "Replace link", ask(Ask::Address))
                                 .item("MessageSquareText", "Caption", ask(Ask::Caption))
                                 .item("Copy", "Copy link", move |_, cx| {
-                                    cx.write_to_clipboard(ClipboardItem::new_string(copy.to_string()));
+                                    cx.write_to_clipboard(ClipboardItem::new_string(
+                                        copy.to_string(),
+                                    ));
                                     Toast::new("Link copied").show(cx);
                                 })
                                 .rule()
@@ -734,12 +743,12 @@ impl Editor {
                 .text_size(look.size)
                 .line_height(look.line_height)
                 .text_color(theme.text_tertiary)
-                .child("Add an equation").into_any_element()
+                .child("Add an equation")
+                .into_any_element()
         } else {
             match Math::cached(latex, true) {
-                Ok(math) => {
-                    MathView { math, size: look.size * LARGER, color: look.color }.into_any_element()
-                }
+                Ok(math) => MathView { math, size: look.size * LARGER, color: look.color }
+                    .into_any_element(),
                 // As KaTeX has it: the source, in red.
                 Err(_) => div()
                     .font_family(MONO)
@@ -1030,14 +1039,21 @@ impl Editor {
                             .tooltip(tooltip("Add tab"))
                             .child(icon("Plus").size(px(16.))),
                     )
-                    .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
-                        this.add_tab(&add, cx);
-                    })),
+                    .on_click(cx.listener(
+                        move |this, _: &ClickEvent, _, cx| {
+                            this.add_tab(&add, cx);
+                        },
+                    )),
                 )
             });
         let inside = self.shown.tab(block).cloned();
         let inside = inside.map(|tab| {
-            self.nested(&tab.children, Within { depth: 0, bullets: 0, spot: Spot::Usual, ..within }, window, cx)
+            self.nested(
+                &tab.children,
+                Within { depth: 0, bullets: 0, spot: Spot::Usual, ..within },
+                window,
+                cx,
+            )
         });
         div().child(strip).child(div().pt(px(6.)).children(inside.into_iter().flatten()))
     }
@@ -1052,9 +1068,8 @@ impl Editor {
             return;
         };
         let title = format!("Tab {}", block.children.len() + 1);
-        let tab = NewBlock::new(Kind::Tab)
-            .prop("title", title)
-            .children(vec![NewBlock::paragraph("")]);
+        let tab =
+            NewBlock::new(Kind::Tab).prop("title", title).children(vec![NewBlock::paragraph("")]);
         let new = self.change(cx, |doc| {
             doc.end_undo_group();
             doc.insert_after(Some(&last.id), &[tab]).pop()
@@ -1084,26 +1099,46 @@ impl Editor {
         };
         Menu::show(Place::around(at).gap(px(6.)), window, cx, |menu| {
             menu.width(px(220.))
-                .item("Pencil", "Rename", act(|this, _, tab, cx| {
-                    this.asking = Some(Ask::Title(tab.clone()));
-                    cx.notify();
-                }))
-                .item("Copy", "Duplicate", act(|this, tabs, tab, cx| {
-                    let new = this.change(cx, |doc| {
-                        doc.end_undo_group();
-                        doc.duplicate(std::slice::from_ref(tab)).pop()
-                    });
-                    if let Some(new) = new {
-                        this.show_tab(tabs, &new, cx);
-                    }
-                }))
+                .item(
+                    "Pencil",
+                    "Rename",
+                    act(|this, _, tab, cx| {
+                        this.asking = Some(Ask::Title(tab.clone()));
+                        cx.notify();
+                    }),
+                )
+                .item(
+                    "Copy",
+                    "Duplicate",
+                    act(|this, tabs, tab, cx| {
+                        let new = this.change(cx, |doc| {
+                            doc.end_undo_group();
+                            doc.duplicate(std::slice::from_ref(tab)).pop()
+                        });
+                        if let Some(new) = new {
+                            this.show_tab(tabs, &new, cx);
+                        }
+                    }),
+                )
                 .rule()
-                .item("ArrowLeft", "Move left", act(|this, tabs, tab, cx| this.move_tab(tabs, tab, false, cx)))
+                .item(
+                    "ArrowLeft",
+                    "Move left",
+                    act(|this, tabs, tab, cx| this.move_tab(tabs, tab, false, cx)),
+                )
                 .disabled(ix == 0)
-                .item("ArrowRight", "Move right", act(|this, tabs, tab, cx| this.move_tab(tabs, tab, true, cx)))
+                .item(
+                    "ArrowRight",
+                    "Move right",
+                    act(|this, tabs, tab, cx| this.move_tab(tabs, tab, true, cx)),
+                )
                 .disabled(ix + 1 == count)
                 .rule()
-                .item("Trash2", "Delete tab", act(|this, tabs, tab, cx| this.remove_tab(tabs, tab, cx)))
+                .item(
+                    "Trash2",
+                    "Delete tab",
+                    act(|this, tabs, tab, cx| this.remove_tab(tabs, tab, cx)),
+                )
                 .danger()
         });
     }
@@ -1115,7 +1150,11 @@ impl Editor {
         let Some(at) = block.children.iter().position(|own| own.id == *tab) else {
             return;
         };
-        let to = if right { block.children.get(at + 1) } else { at.checked_sub(1).map(|i| &block.children[i]) };
+        let to = if right {
+            block.children.get(at + 1)
+        } else {
+            at.checked_sub(1).map(|i| &block.children[i])
+        };
         if let Some(to) = to.map(|to| to.id.clone()) {
             let to = if right { Drop::After(to) } else { Drop::Before(to) };
             self.change(cx, |doc| {
@@ -1198,7 +1237,12 @@ impl Editor {
                 Err(why) => vec![say(why)],
             }
         } else {
-            self.nested(&block.children, Within { depth: 0, bullets: 0, spot: Spot::Usual, ..within }, window, cx)
+            self.nested(
+                &block.children,
+                Within { depth: 0, bullets: 0, spot: Spot::Usual, ..within },
+                window,
+                cx,
+            )
         };
         let orange = theme.text_color("orange").unwrap_or(theme.accent);
         let label = match places {
@@ -1361,4 +1405,3 @@ fn tab_icon(value: &str) -> Option<AnyElement> {
     };
     Some(page_icon(Some(&icon), "FileText", px(15.)).into_any_element())
 }
-

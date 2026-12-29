@@ -117,9 +117,7 @@ fn label(name: &str, props: &Props) -> Label {
                 day => dates::short(day, today),
             };
             match dates::reminder_time(props.str("reminder")) {
-                Some(time) => {
-                    Label { text: format!("@{day} {time}"), tail: room(1.25), room: 0 }
-                }
+                Some(time) => Label { text: format!("@{day} {time}"), tail: room(1.25), room: 0 },
                 None => Label { text: format!("@{day}"), ..Default::default() },
             }
         }
@@ -176,7 +174,8 @@ mod tests {
         assert_eq!(label("mention", &date).text, "@Tomorrow");
         let person = props(json!({ "kind": "user", "label": "Ada" }));
         assert_eq!(label("mention", &person).text, "@Ada");
-        let link = props(json!({ "kind": "link", "url": "https://www.a.com/b", "label": "A page" }));
+        let link =
+            props(json!({ "kind": "link", "url": "https://www.a.com/b", "label": "A page" }));
         assert_eq!(label("mention", &link).text, "a.com A page");
     }
 

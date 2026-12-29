@@ -13,6 +13,8 @@ mod socket;
 pub use api::Created;
 pub use auth::{BrowserSignIn, SignInError};
 pub use cache::{Cache, write_atomic};
-pub use content::{Around, FoundPage, LinkPreview, Member, NewBase, NewDatabase, SyncedOriginal, Uploaded, mime_of};
+pub use content::{
+    Around, FoundPage, LinkPreview, Member, NewBase, NewDatabase, SyncedOriginal, Uploaded, mime_of,
+};
 pub use http::{Client, Error, Reply, Result};
 pub use socket::{Close, Socket, SocketEvent};

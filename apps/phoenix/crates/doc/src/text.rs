@@ -208,7 +208,9 @@ impl RichText {
     pub fn readable(&self, range: Range<usize>) -> String {
         let mut out = String::new();
         let mut at = range.start;
-        for atom in self.atoms.iter().filter(|a| a.range.start >= range.start && a.range.end <= range.end) {
+        for atom in
+            self.atoms.iter().filter(|a| a.range.start >= range.start && a.range.end <= range.end)
+        {
             out += &self.text[at..atom.range.start];
             if atom.name.as_ref() == "inlineEquation" {
                 out += &format!("${}$", atom.props.str("latex"));
@@ -291,7 +293,13 @@ impl Builder {
             self.text.push('…');
         }
         let [room, tail] = [label.room, label.tail].map(|room| room * FILL.len_utf8());
-        self.atoms.push(Atom { range: start..self.text.len(), room, tail, name: name.into(), props });
+        self.atoms.push(Atom {
+            range: start..self.text.len(),
+            room,
+            tail,
+            name: name.into(),
+            props,
+        });
     }
 
     pub fn segment(&mut self, start: usize, child: u32, kind: SegmentKind) {

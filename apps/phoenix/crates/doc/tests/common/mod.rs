@@ -88,4 +88,3 @@ pub fn at(page: &PageDoc, id: &str, needle: &str) -> usize {
 pub fn text(page: &PageDoc, id: &str) -> String {
     page.block(id).unwrap().text.text.to_string()
 }
-

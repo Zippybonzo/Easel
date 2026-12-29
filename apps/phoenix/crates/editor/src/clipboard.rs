@@ -76,7 +76,12 @@ impl Editor {
                     let kind = Kind::Paragraph;
                     let blank = NewBlock::new(kind.clone());
                     let block = Block {
-                        id, kind, props: blank.props, text, table: None, children: Vec::new(),
+                        id,
+                        kind,
+                        props: blank.props,
+                        text,
+                        table: None,
+                        children: Vec::new(),
                     };
                     out.push((0, block));
                 }
@@ -474,9 +479,17 @@ pub(crate) fn markdown(blocks: &[Arc<Block>]) -> String {
                 _ => text,
             };
             if !line.is_empty() || block.kind == Kind::Paragraph {
-                out.push(line.split('\n').map(|line| format!("{pad}{line}")).collect::<Vec<_>>().join("\n"));
+                out.push(
+                    line.split('\n')
+                        .map(|line| format!("{pad}{line}"))
+                        .collect::<Vec<_>>()
+                        .join("\n"),
+                );
             }
-            let box_ = matches!(block.kind, Kind::ColumnList | Kind::Column | Kind::Tabs | Kind::Tab | Kind::SyncedBlock);
+            let box_ = matches!(
+                block.kind,
+                Kind::ColumnList | Kind::Column | Kind::Tabs | Kind::Tab | Kind::SyncedBlock
+            );
             walk(&block.children, if box_ { depth } else { depth + 1 }, out);
         }
     }
@@ -627,7 +640,10 @@ fn from_markdown(text: &str) -> Vec<NewBlock> {
         }
     }
     // Nests only in list items and the like; an indented paragraph is just a paragraph.
-    fn build(lines: &mut std::iter::Peekable<std::vec::IntoIter<(usize, NewBlock)>>, least: usize) -> Vec<NewBlock> {
+    fn build(
+        lines: &mut std::iter::Peekable<std::vec::IntoIter<(usize, NewBlock)>>,
+        least: usize,
+    ) -> Vec<NewBlock> {
         let mut out: Vec<NewBlock> = Vec::new();
         while let Some((deep, mut block)) = lines.next_if(|(deep, _)| *deep >= least) {
             if block.kind.is_list_item() || block.kind == Kind::Quote {

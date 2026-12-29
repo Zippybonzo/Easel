@@ -20,7 +20,10 @@ pub(crate) enum Make {
     Tabs,
     Synced,
     Page,
-    Database { layout: &'static str, inline: bool },
+    Database {
+        layout: &'static str,
+        inline: bool,
+    },
     Base,
     /// Types this, which opens its own menu.
     Trigger(&'static str),
@@ -342,7 +345,10 @@ mod tests {
 
     #[test]
     fn finds_what_the_web_app_would() {
-        assert_eq!(titles("")[..7], ["Text", "Page", "To-do list", "Heading 1", "Table view", "Bulleted list", "Text"]);
+        assert_eq!(
+            titles("")[..7],
+            ["Text", "Page", "To-do list", "Heading 1", "Table view", "Bulleted list", "Text"]
+        );
         assert!(!titles("").iter().any(|title| title.starts_with("Turn into")));
         assert_eq!(titles("h2")[0], "Heading 2");
         assert_eq!(titles("todo")[0], "To-do list");

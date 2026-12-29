@@ -42,14 +42,7 @@ pub struct Awareness {
 
 impl Awareness {
     pub fn new(me: u64) -> Self {
-        Self {
-            me,
-            clock: 0,
-            state: None,
-            due: false,
-            sent: Instant::now(),
-            others: HashMap::new(),
-        }
+        Self { me, clock: 0, state: None, due: false, sent: Instant::now(), others: HashMap::new() }
     }
 
     /// Everyone else here, in a steady order.
@@ -85,7 +78,8 @@ impl Awareness {
             let client = client.get();
             if client == self.me {
                 // The server withdrew us, or kept an older copy: say again how it is.
-                if entry.clock >= self.clock && (entry.json.as_ref() == GONE) == self.state.is_some()
+                if entry.clock >= self.clock
+                    && (entry.json.as_ref() == GONE) == self.state.is_some()
                 {
                     self.clock = entry.clock;
                     self.due = true;
@@ -137,8 +131,7 @@ impl Awareness {
         self.clock += 1;
         let json = self.state.as_ref().map_or_else(|| GONE.into(), Value::to_string);
         let entry = AwarenessUpdateEntry { clock: self.clock, json: json.into() };
-        let update =
-            AwarenessUpdate { clients: HashMap::from([(ClientID::new(self.me), entry)]) };
+        let update = AwarenessUpdate { clients: HashMap::from([(ClientID::new(self.me), entry)]) };
         Some(sync::encode_awareness(&update.encode_v1()))
     }
 }
