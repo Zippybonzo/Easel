@@ -21,6 +21,7 @@ mod prompt;
 mod property;
 mod room;
 mod rules;
+mod selection;
 mod strip;
 mod surface;
 mod table;

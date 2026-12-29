@@ -332,6 +332,10 @@ impl Surface {
                 div().truncate().child(self.title.read(cx).value()).into_any_element()
             });
         let body = self.body(side, column, f32::from(room.height), window, cx);
+        let bar = match self.selection_bar(cx) {
+            Some(bar) => bar,
+            None => self.toolbar(column, window, cx).into_any_element(),
+        };
         div()
             .id("database")
             .size_full()
@@ -343,7 +347,7 @@ impl Surface {
             .text_color(ink)
             .child(div().flex_none().child(head(window, cx)))
             .child(title.pt(px(4.)))
-            .child(div().px(px(side)).pt(px(10.)).child(self.toolbar(column, window, cx)))
+            .child(div().px(px(side)).pt(px(10.)).child(bar))
             .child(div().pt(px(15.)).child(body))
             .child(div().h(px(BELOW)))
             .into_any_element()
