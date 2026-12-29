@@ -24,6 +24,7 @@ A pnpm workspace:
 |---|---|
 | `apps/web` | Easel itself: the Next.js app and the Cloudflare Worker |
 | `apps/desktop` | **Easel Desktop**, the Electron app for macOS, Windows and Linux, downloadable from `/download` ([docs/desktop.md](docs/desktop.md)) |
+| `apps/phoenix` | **Easel Phoenix**, a native desktop client in Rust, in progress ([docs/phoenix.md](docs/phoenix.md)) |
 | `apps/raycast` | The Raycast extension: search, new pages and Easel Agent from the keyboard ([its README](apps/raycast/README.md)) |
 | `packages/desktop-bridge` | The typed contract between the web app and the desktop app |
 

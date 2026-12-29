@@ -1,0 +1,18 @@
+heading#block-1 Plan [bold|bold]
+paragraph#block-2 Hello [bold,italic|world], see [@https://example.com/a|the docs] 👩‍👩‍👧 naïve⏎second line
+bulletListItem#block-7 One
+  bulletListItem#block-3 Nested a
+  numberedListItem#block-5 Nested b
+    paragraph#block-4 Deep
+  bulletListItem#block-6 Nested c
+checkListItem#block-8 Done
+callout#block-9 [textColor=red|Careful]
+codeBlock#block-10 let a = 1;⏎let b = 2;
+divider#block-11
+table#block-12
+columnList#cols
+  column#col-a
+    paragraph#block-13 Left
+  column#col-b
+    paragraph#block-14 Right
+paragraph#block-15 End

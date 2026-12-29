@@ -1,0 +1,799 @@
+//! Edits, as Yjs transactions shaped the way y-prosemirror writes them.
+
+use crate::block::{Block, BlockId, Kind};
+use crate::page::{LOCAL, PageDoc, byte_offset, utf16_len};
+use crate::read::{CONTAINER, GROUP, HARD_BREAK, elements, tag_of};
+use crate::text::{Mark, Marks, RichText, SegmentKind};
+use serde_json::Value;
+use std::collections::HashMap;
+use std::ops::Range;
+use std::sync::Arc;
+use yrs::types::Attrs;
+use yrs::types::text::YChange;
+use yrs::{
+    Any, Out, ReadTxn, Text, Transact, TransactionMut, Xml, XmlElementPrelim, XmlElementRef,
+    XmlFragment, XmlOut, XmlTextPrelim, XmlTextRef,
+};
+
+/// A block to insert.
+#[derive(Clone, Debug)]
+pub struct NewBlock {
+    pub kind: Kind,
+    pub props: Vec<(&'static str, Value)>,
+    pub text: String,
+}
+
+impl NewBlock {
+    pub fn new(kind: Kind) -> Self {
+        Self { kind, props: Vec::new(), text: String::new() }
+    }
+
+    pub fn paragraph(text: impl Into<String>) -> Self {
+        Self { text: text.into(), ..Self::new(Kind::Paragraph) }
+    }
+
+    pub fn prop(mut self, name: &'static str, value: impl Into<Value>) -> Self {
+        self.props.push((name, value.into()));
+        self
+    }
+}
+
+/// A detached copy of part of the tree. Yjs can't move a node, only delete it and insert its like.
+#[derive(Clone)]
+enum Node {
+    Element { tag: Arc<str>, attrs: Vec<(Arc<str>, Any)>, children: Vec<Node> },
+    Text(Vec<(String, Option<Attrs>)>),
+}
+
+impl Node {
+    fn element(tag: &str, children: Vec<Node>) -> Self {
+        Node::Element { tag: tag.into(), attrs: Vec::new(), children }
+    }
+
+    fn with(mut self, name: &str, value: Any) -> Self {
+        if let Node::Element { attrs, .. } = &mut self {
+            attrs.retain(|(key, _)| key.as_ref() != name);
+            attrs.push((name.into(), value));
+        }
+        self
+    }
+
+    fn read<T: ReadTxn>(txn: &T, node: &XmlOut) -> Option<Self> {
+        match node {
+            XmlOut::Element(element) => Some(Node::Element {
+                tag: tag_of(element).into(),
+                attrs: element
+                    .attributes(txn)
+                    .filter_map(|(name, value)| match value {
+                        Out::Any(any) => Some((name.into(), any)),
+                        _ => None,
+                    })
+                    .collect(),
+                children: element.children(txn).filter_map(|c| Node::read(txn, &c)).collect(),
+            }),
+            XmlOut::Text(text) => Some(Node::Text(chunks(txn, text))),
+            XmlOut::Fragment(_) => None,
+        }
+    }
+
+    fn insert(&self, txn: &mut TransactionMut, parent: &impl XmlFragment, at: u32) {
+        match self {
+            Node::Element { tag, attrs, children } => {
+                let element = parent.insert(txn, at, XmlElementPrelim::empty(tag.clone()));
+                for (name, value) in attrs {
+                    element.insert_attribute(txn, name.clone(), value.clone());
+                }
+                for (i, child) in children.iter().enumerate() {
+                    child.insert(txn, &element, i as u32);
+                }
+            }
+            Node::Text(chunks) => {
+                let text = parent.insert(txn, at, XmlTextPrelim::new(""));
+                write_chunks(txn, &text, 0, chunks);
+            }
+        }
+    }
+}
+
+fn chunks<T: ReadTxn>(txn: &T, text: &XmlTextRef) -> Vec<(String, Option<Attrs>)> {
+    text.diff(txn, YChange::identity)
+        .into_iter()
+        .filter_map(|chunk| match chunk.insert {
+            Out::Any(Any::String(value)) => {
+                Some((value.to_string(), chunk.attributes.map(|attrs| *attrs)))
+            }
+            _ => None,
+        })
+        .collect()
+}
+
+fn write_chunks(
+    txn: &mut TransactionMut,
+    text: &XmlTextRef,
+    mut at: u32,
+    chunks: &[(String, Option<Attrs>)],
+) {
+    for (value, attrs) in chunks {
+        text.insert_with_attributes(txn, at, value, attrs.clone().unwrap_or_default());
+        at += utf16_len(value);
+    }
+}
+
+fn any(value: &Value) -> Any {
+    match value {
+        Value::Null => Any::Null,
+        Value::Bool(value) => (*value).into(),
+        Value::Number(value) => value.as_f64().unwrap_or(0.0).into(),
+        Value::String(value) => value.as_str().into(),
+        Value::Array(list) => Any::Array(list.iter().map(any).collect::<Vec<_>>().into()),
+        Value::Object(map) => Any::from(
+            map.iter().map(|(key, value)| (key.clone(), any(value))).collect::<HashMap<_, _>>(),
+        ),
+    }
+}
+
+/// A mark that is on holds an empty object: y-prosemirror stores each mark's attributes.
+fn on() -> Any {
+    Any::from(HashMap::<String, Any>::new())
+}
+
+fn link_value(href: &str) -> Any {
+    any(&serde_json::json!({
+        "href": href, "target": "_blank", "rel": "noopener noreferrer nofollow",
+        "class": null, "title": null,
+    }))
+}
+
+fn attrs(marks: &Marks) -> Attrs {
+    let mut out = Attrs::new();
+    for mark in Mark::ALL {
+        if marks.has(mark) {
+            out.insert(mark.name().into(), on());
+        }
+    }
+    for (name, value) in [("textColor", &marks.color), ("backgroundColor", &marks.background)] {
+        if let Some(value) = value {
+            out.insert(name.into(), any(&serde_json::json!({ "stringValue": value })));
+        }
+    }
+    if let Some(href) = &marks.link {
+        out.insert("link".into(), link_value(href));
+    }
+    out
+}
+
+fn new_id() -> String {
+    uuid::Uuid::new_v4().to_string()
+}
+
+fn position<T: ReadTxn>(txn: &T, parent: &impl XmlFragment, node: &XmlElementRef) -> Option<u32> {
+    parent
+        .children(txn)
+        .position(|child| matches!(&child, XmlOut::Element(element) if element == node))
+        .map(|i| i as u32)
+}
+
+/// The element a block sits in (a `blockGroup` or a `column`) and its place there.
+fn place<T: ReadTxn>(txn: &T, container: &XmlElementRef) -> Option<(XmlElementRef, u32)> {
+    let parent = container.parent()?.into_xml_element()?;
+    let at = position(txn, &parent, container)?;
+    Some((parent, at))
+}
+
+fn group_of<T: ReadTxn>(txn: &T, container: &XmlElementRef) -> Option<XmlElementRef> {
+    elements(txn, container).into_iter().find(|child| tag_of(child) == GROUP)
+}
+
+fn build(block: &NewBlock) -> Node {
+    let mut content = Node::element(block.kind.name(), inline_nodes(&block.text, &block.kind));
+    for (name, value) in &block.props {
+        content = content.with(name, any(value));
+    }
+    Node::element(CONTAINER, vec![content]).with("id", new_id().into())
+}
+
+/// Plain text as a block's children: line breaks are elements, except in code.
+fn inline_nodes(text: &str, kind: &Kind) -> Vec<Node> {
+    if !kind.has_text() || text.is_empty() {
+        return Vec::new();
+    }
+    if kind.is_code() {
+        return vec![Node::Text(vec![(text.to_string(), None)])];
+    }
+    let mut out = Vec::new();
+    for (i, line) in text.split('\n').enumerate() {
+        if i > 0 {
+            out.push(Node::element(HARD_BREAK, Vec::new()));
+        }
+        if !line.is_empty() {
+            out.push(Node::Text(vec![(line.to_string(), None)]));
+        }
+    }
+    out
+}
+
+impl PageDoc {
+    fn edit<R>(&mut self, change: impl FnOnce(&mut TransactionMut) -> R) -> R {
+        let doc = self.doc.clone();
+        let mut txn = doc.transact_mut_with(LOCAL);
+        change(&mut txn)
+    }
+
+    fn content(&self, id: &str) -> Option<XmlElementRef> {
+        self.index.get(id)?.content.clone()
+    }
+
+    fn container(&self, id: &str) -> Option<XmlElementRef> {
+        Some(self.index.get(id)?.container.clone())
+    }
+
+    /// Types `text` at `offset`. `marks` are the styles to give it; `None` continues those around
+    /// it, comments included.
+    pub fn insert_text(&mut self, id: &str, offset: usize, text: &str, marks: Option<&Marks>) {
+        let (Some(content), Some(block)) = (self.content(id), self.block(id)) else {
+            return;
+        };
+        if text.is_empty() || !block.kind.has_text() {
+            return;
+        }
+        let text = text.replace("\r\n", "\n").replace('\r', "\n");
+        let offset = block.text.snap(offset);
+        let inherits = marks.is_none()
+            && block.text.spans.iter().any(|span| {
+                span.range.start < offset
+                    && (offset < span.range.end
+                        || (offset == span.range.end
+                            && span.marks.link.is_none()
+                            && !span.marks.comment))
+            });
+        let explicit = (!inherits).then(|| attrs(marks.unwrap_or(&block.text.marks_at(offset))));
+        self.edit(|txn| insert_inline(txn, &content, &block, offset, &text, explicit));
+        self.refresh_block(id);
+    }
+
+    pub fn delete_range(&mut self, id: &str, range: Range<usize>) {
+        let (Some(content), Some(block)) = (self.content(id), self.block(id)) else {
+            return;
+        };
+        if range.is_empty() {
+            return;
+        }
+        self.edit(|txn| delete_inline(txn, &content, &block.text, range));
+        self.refresh_block(id);
+    }
+
+    /// Turns a style on or off over a range.
+    pub fn set_mark(&mut self, id: &str, range: Range<usize>, mark: Mark, enable: bool) {
+        self.format(id, range, mark.name(), if enable { on() } else { Any::Null });
+    }
+
+    /// Links a range, or unlinks it with `None`.
+    pub fn set_link(&mut self, id: &str, range: Range<usize>, href: Option<&str>) {
+        self.format(id, range, "link", href.map_or(Any::Null, link_value));
+    }
+
+    /// `name` is `textColor` or `backgroundColor`; `None` goes back to the default.
+    pub fn set_color(&mut self, id: &str, range: Range<usize>, name: &str, color: Option<&str>) {
+        let value =
+            color.map_or(Any::Null, |color| any(&serde_json::json!({ "stringValue": color })));
+        self.format(id, range, name, value);
+    }
+
+    fn format(&mut self, id: &str, range: Range<usize>, name: &str, value: Any) {
+        let (Some(content), Some(block)) = (self.content(id), self.block(id)) else {
+            return;
+        };
+        self.edit(|txn| {
+            for segment in &block.text.segments {
+                let start = segment.range.start.max(range.start);
+                let end = segment.range.end.min(range.end);
+                if segment.kind != SegmentKind::Text || start >= end {
+                    continue;
+                }
+                let Some(XmlOut::Text(text)) = content.get(txn, segment.child) else {
+                    continue;
+                };
+                let at = utf16_len(&block.text.text[segment.range.start..start]);
+                let len = utf16_len(&block.text.text[start..end]);
+                let attrs = Attrs::from([(name.into(), value.clone())]);
+                text.format(txn, at, len, attrs);
+            }
+        });
+        self.refresh_block(id);
+    }
+
+    pub fn set_prop(&mut self, id: &str, name: &str, value: impl Into<Value>) {
+        let Some(content) = self.content(id).or_else(|| self.container(id)) else {
+            return;
+        };
+        let value = any(&value.into());
+        self.edit(|txn| {
+            content.insert_attribute(txn, name.to_string(), value);
+        });
+        self.refresh_block(id);
+    }
+
+    /// Turns a block into another kind, keeping its text, colours and nested blocks.
+    pub fn set_kind(&mut self, id: &str, kind: Kind, props: &[(&str, Value)]) {
+        let (Some(content), Some(block)) = (self.content(id), self.block(id)) else {
+            return;
+        };
+        self.edit(|txn| {
+            if block.kind == kind {
+                for (name, value) in props {
+                    content.insert_attribute(txn, name.to_string(), any(value));
+                }
+                return;
+            }
+            let Some((container, at)) = place(txn, &content) else {
+                return;
+            };
+            let children = if !kind.has_text() {
+                Vec::new()
+            } else if kind.is_code() || block.kind.is_code() {
+                inline_nodes(&block.text.text, &kind)
+            } else {
+                content.children(txn).filter_map(|c| Node::read(txn, &c)).collect()
+            };
+            let mut node = Node::element(kind.name(), children);
+            for name in ["textColor", "backgroundColor", "textAlignment"] {
+                if let Some(value) = block.props.0.get(name) {
+                    node = node.with(name, any(value));
+                }
+            }
+            for (name, value) in props {
+                node = node.with(name, any(value));
+            }
+            container.remove(txn, at);
+            node.insert(txn, &container, at);
+        });
+        self.refresh();
+    }
+
+    /// Splits a block at the caret. The text after it, and anything nested, moves to a new block of
+    /// `kind` below, whose id comes back.
+    pub fn split(&mut self, id: &str, offset: usize, kind: Kind) -> Option<BlockId> {
+        let (container, content, block) = (self.container(id)?, self.content(id)?, self.block(id)?);
+        let offset = block.text.snap(offset);
+        let new = new_id();
+        self.edit(|txn| {
+            let (parent, at) = place(txn, &container)?;
+            let tail = inline_from(txn, &content, &block.text, offset);
+            delete_inline(txn, &content, &block.text, offset..block.text.len());
+            let mut children = vec![Node::element(kind.name(), tail)];
+            // Nested blocks follow the text they were under.
+            if offset > 0
+                && let Some(group) = group_of(txn, &container)
+            {
+                children.extend(Node::read(txn, &XmlOut::Element(group.clone())));
+                if let Some(group_at) = position(txn, &container, &group) {
+                    container.remove(txn, group_at);
+                }
+            }
+            Node::element(CONTAINER, children).with("id", new.as_str().into()).insert(
+                txn,
+                &parent,
+                at + 1,
+            );
+            Some(())
+        })?;
+        self.refresh();
+        Some(new.into())
+    }
+
+    /// Inserts blocks straight after `id` (at the end of the page without one).
+    pub fn insert_after(&mut self, id: Option<&str>, blocks: &[NewBlock]) -> Vec<BlockId> {
+        let nodes: Vec<Node> = blocks.iter().map(build).collect();
+        let ids = nodes
+            .iter()
+            .filter_map(|node| match node {
+                Node::Element { attrs, .. } => attrs.iter().find_map(|(_, id)| match id {
+                    Any::String(id) => Some(id.clone()),
+                    _ => None,
+                }),
+                Node::Text(_) => None,
+            })
+            .collect();
+        let container = id.and_then(|id| self.container(id));
+        let root = self.root.clone();
+        self.edit(|txn| {
+            let target = container.and_then(|container| place(txn, &container));
+            let (parent, at) = match target {
+                Some((parent, at)) => (parent, at + 1),
+                None => match elements(txn, &root).into_iter().find(|e| tag_of(e) == GROUP) {
+                    Some(group) => {
+                        let len = group.len(txn);
+                        (group, len)
+                    }
+                    None => (root.insert(txn, 0, XmlElementPrelim::empty(GROUP)), 0),
+                },
+            };
+            for (i, node) in nodes.iter().enumerate() {
+                node.insert(txn, &parent, at + i as u32);
+            }
+        });
+        self.refresh();
+        ids
+    }
+
+    /// Removes blocks along with everything nested in them.
+    pub fn remove(&mut self, ids: &[BlockId]) {
+        let containers: Vec<_> = ids.iter().filter_map(|id| self.container(id)).collect();
+        let root = self.root.clone();
+        self.edit(|txn| {
+            for container in &containers {
+                take_out(txn, container, false);
+            }
+            keep_a_line(txn, &root);
+        });
+        self.refresh();
+    }
+
+    /// Joins `id` onto the end of `into`; what was nested in it takes its place. Returns where the
+    /// two meet.
+    pub fn merge(&mut self, into: &str, id: &str) -> Option<usize> {
+        let end = self.block(into)?.text.len();
+        self.delete_across(into, end, id, 0);
+        Some(end)
+    }
+
+    /// Deletes from `from` in the block `first` to `to` in `last`, a later block, joining what is
+    /// left of the two. Blocks between go; anything nested in them that comes after `last` stays.
+    pub fn delete_across(&mut self, first: &str, from: usize, last: &str, to: usize) {
+        let order = self.order();
+        let place_of = |id: &str| order.iter().position(|b| b.id.as_ref() == id);
+        let (Some(start), Some(end)) = (place_of(first), place_of(last)) else {
+            return;
+        };
+        if start >= end {
+            return;
+        }
+        let (head, tail) = (order[start].clone(), order[end].clone());
+        let (Some(head_content), tail_content) = (self.content(first), self.content(last)) else {
+            return;
+        };
+        let doomed: Vec<_> = order[start + 1..=end]
+            .iter()
+            .rev()
+            .filter(|b| !matches!(b.kind, Kind::ColumnList | Kind::Column))
+            .filter_map(|b| self.container(&b.id))
+            .collect();
+        let root = self.root.clone();
+        self.edit(|txn| {
+            let rest = match &tail_content {
+                Some(content) if tail.kind.has_text() => {
+                    if head.kind.is_code() != tail.kind.is_code() {
+                        inline_nodes(&tail.text.text[tail.text.snap(to)..], &head.kind)
+                    } else {
+                        inline_from(txn, content, &tail.text, tail.text.snap(to))
+                    }
+                }
+                _ => Vec::new(),
+            };
+            if head.kind.has_text() {
+                delete_inline(
+                    txn,
+                    &head_content,
+                    &head.text,
+                    head.text.snap(from)..head.text.len(),
+                );
+                for node in &rest {
+                    let at = head_content.len(txn);
+                    node.insert(txn, &head_content, at);
+                }
+                join_texts(txn, &head_content);
+            }
+            for container in &doomed {
+                take_out(txn, container, true);
+            }
+            keep_a_line(txn, &root);
+        });
+        self.refresh();
+    }
+
+    /// Nests a block under the one above it. False if there is nothing to nest it under.
+    pub fn indent(&mut self, id: &str) -> bool {
+        let Some(container) = self.container(id) else {
+            return false;
+        };
+        let done = self
+            .edit(|txn| {
+                let (parent, at) = place(txn, &container)?;
+                let above = parent.get(txn, at.checked_sub(1)?)?.into_xml_element()?;
+                if tag_of(&above) != CONTAINER {
+                    return None;
+                }
+                let node = Node::read(txn, &XmlOut::Element(container.clone()))?;
+                parent.remove(txn, at);
+                let group = match group_of(txn, &above) {
+                    Some(group) => group,
+                    None => {
+                        let len = above.len(txn);
+                        above.insert(txn, len, XmlElementPrelim::empty(GROUP))
+                    }
+                };
+                let len = group.len(txn);
+                node.insert(txn, &group, len);
+                Some(())
+            })
+            .is_some();
+        self.refresh();
+        done
+    }
+
+    /// Moves a nested block out beside its parent. The blocks after it, which were its siblings,
+    /// become nested in it, so nothing changes order on screen.
+    pub fn outdent(&mut self, id: &str) -> bool {
+        let Some(container) = self.container(id) else {
+            return false;
+        };
+        let done = self
+            .edit(|txn| {
+                let (group, at) = place(txn, &container)?;
+                let outer = group.parent()?.into_xml_element()?;
+                if tag_of(&group) != GROUP || tag_of(&outer) != CONTAINER {
+                    return None;
+                }
+                let (target, outer_at) = place(txn, &outer)?;
+                let following: Vec<Node> = group
+                    .children(txn)
+                    .skip(at as usize + 1)
+                    .filter_map(|child| Node::read(txn, &child))
+                    .collect();
+                let mut node = Node::read(txn, &XmlOut::Element(container.clone()))?;
+                if let Node::Element { children, .. } = &mut node
+                    && !following.is_empty()
+                {
+                    match children.iter_mut().find_map(|child| match child {
+                        Node::Element { tag, children, .. } if tag.as_ref() == GROUP => {
+                            Some(children)
+                        }
+                        _ => None,
+                    }) {
+                        Some(nested) => nested.extend(following),
+                        None => children.push(Node::element(GROUP, following)),
+                    }
+                }
+                let count = group.len(txn) - at;
+                group.remove_range(txn, at, count);
+                drop_if_empty(txn, &group);
+                node.insert(txn, &target, outer_at + 1);
+                Some(())
+            })
+            .is_some();
+        self.refresh();
+        done
+    }
+
+    /// Moves a block, and what is nested in it, to just before or after another.
+    pub fn move_beside(&mut self, id: &str, target: &str, after: bool) -> bool {
+        let (Some(container), Some(beside)) = (self.container(id), self.container(target)) else {
+            return false;
+        };
+        if self.block(id).is_none_or(|block| contains(&block, target)) {
+            return false;
+        }
+        let done = self
+            .edit(|txn| {
+                let node = Node::read(txn, &XmlOut::Element(container.clone()))?;
+                place(txn, &beside)?;
+                let (from, at) = place(txn, &container)?;
+                from.remove(txn, at);
+                let (parent, at) = place(txn, &beside)?;
+                node.insert(txn, &parent, at + u32::from(after));
+                drop_if_empty(txn, &from);
+                Some(())
+            })
+            .is_some();
+        self.refresh();
+        done
+    }
+
+    /// Every block in reading order, nested ones after the block they are in.
+    pub fn order(&self) -> Vec<Arc<Block>> {
+        fn walk(list: &[Arc<Block>], out: &mut Vec<Arc<Block>>) {
+            for block in list {
+                out.push(block.clone());
+                walk(&block.children, out);
+            }
+        }
+        let mut out = Vec::new();
+        walk(&self.blocks, &mut out);
+        out
+    }
+}
+
+fn contains(block: &Block, id: &str) -> bool {
+    block.id.as_ref() == id || block.children.iter().any(|child| contains(child, id))
+}
+
+/// Removes a block. With `hoist`, what is nested in it moves up into its place first.
+fn take_out(txn: &mut TransactionMut, container: &XmlElementRef, hoist: bool) {
+    let Some((parent, at)) = place(txn, container) else {
+        return;
+    };
+    let nested: Vec<Node> = if hoist {
+        group_of(txn, container)
+            .map(|group| group.children(txn).filter_map(|c| Node::read(txn, &c)).collect())
+            .unwrap_or_default()
+    } else {
+        Vec::new()
+    };
+    parent.remove(txn, at);
+    for (i, node) in nested.iter().enumerate() {
+        node.insert(txn, &parent, at + i as u32);
+    }
+    drop_if_empty(txn, &parent);
+}
+
+/// A nested `blockGroup` with nothing in it isn't valid ProseMirror, and nor is a bare column.
+fn drop_if_empty(txn: &mut TransactionMut, parent: &XmlElementRef) {
+    if parent.len(txn) > 0 {
+        return;
+    }
+    if tag_of(parent) == "column" {
+        build(&NewBlock::paragraph("")).insert(txn, parent, 0);
+    } else if let Some(outer) = parent.parent().and_then(XmlOut::into_xml_element)
+        && let Some(at) = position(txn, &outer, parent)
+    {
+        outer.remove(txn, at);
+    }
+}
+
+fn keep_a_line(txn: &mut TransactionMut, root: &yrs::XmlFragmentRef) {
+    let group = match elements(txn, root).into_iter().find(|e| tag_of(e) == GROUP) {
+        Some(group) => group,
+        None => root.insert(txn, 0, XmlElementPrelim::empty(GROUP)),
+    };
+    if group.len(txn) == 0 {
+        build(&NewBlock::paragraph("")).insert(txn, &group, 0);
+    }
+}
+
+fn insert_inline(
+    txn: &mut TransactionMut,
+    content: &XmlElementRef,
+    block: &Block,
+    offset: usize,
+    text: &str,
+    explicit: Option<Attrs>,
+) {
+    let segments = &block.text.segments;
+    let within = |s: &&crate::text::Segment| {
+        s.kind == SegmentKind::Text && s.range.start <= offset && offset <= s.range.end
+    };
+    let (mut child, mut node, mut at) = match segments.iter().find(within) {
+        Some(segment) => match content.get(txn, segment.child) {
+            Some(XmlOut::Text(node)) => {
+                let at = utf16_len(&block.text.text[segment.range.start..offset]);
+                (segment.child, node, at)
+            }
+            _ => return,
+        },
+        // Between two elements, or in an empty line: a run of its own.
+        None => {
+            let child = segments
+                .iter()
+                .find(|s| s.range.start >= offset)
+                .map_or_else(|| content.len(txn), |s| s.child);
+            (child, content.insert(txn, child, XmlTextPrelim::new("")), 0)
+        }
+    };
+    let lines: Vec<&str> =
+        if block.kind.is_code() { vec![text] } else { text.split('\n').collect() };
+    for (i, line) in lines.iter().enumerate() {
+        if i > 0 {
+            // Whatever follows the caret goes below the break.
+            let rest = split_chunks(txn, &node, at);
+            content.insert(txn, child + 1, XmlElementPrelim::empty(HARD_BREAK));
+            node = content.insert(txn, child + 2, XmlTextPrelim::new(""));
+            write_chunks(txn, &node, 0, &rest);
+            child += 2;
+            at = 0;
+        }
+        if line.is_empty() {
+            continue;
+        }
+        match &explicit {
+            Some(attrs) => node.insert_with_attributes(txn, at, line, attrs.clone()),
+            None => node.insert(txn, at, line),
+        }
+        at += utf16_len(line);
+    }
+}
+
+/// Cuts a run at `at` and hands back what came after.
+fn split_chunks(
+    txn: &mut TransactionMut,
+    node: &XmlTextRef,
+    at: u32,
+) -> Vec<(String, Option<Attrs>)> {
+    let rest = chunks_from(chunks(txn, node), at);
+    let len = node.len(txn);
+    if len > at {
+        node.remove_range(txn, at, len - at);
+    }
+    rest
+}
+
+fn chunks_from(list: Vec<(String, Option<Attrs>)>, at: u32) -> Vec<(String, Option<Attrs>)> {
+    let mut seen = 0;
+    let mut out = Vec::new();
+    for (value, attrs) in list {
+        let len = utf16_len(&value);
+        if seen + len > at {
+            let cut = byte_offset(&value, at.saturating_sub(seen));
+            out.push((value[cut..].to_string(), attrs));
+        }
+        seen += len;
+    }
+    out
+}
+
+/// A copy of a line's content from `offset` on.
+fn inline_from<T: ReadTxn>(
+    txn: &T,
+    content: &XmlElementRef,
+    text: &RichText,
+    offset: usize,
+) -> Vec<Node> {
+    let mut out = Vec::new();
+    for segment in text.segments.iter().filter(|s| s.range.end > offset) {
+        let Some(node) = content.get(txn, segment.child) else {
+            continue;
+        };
+        match (&node, segment.kind) {
+            (XmlOut::Text(run), SegmentKind::Text) if segment.range.start < offset => {
+                let at = utf16_len(&text.text[segment.range.start..offset]);
+                out.push(Node::Text(chunks_from(chunks(txn, run), at)));
+            }
+            _ => out.extend(Node::read(txn, &node)),
+        }
+    }
+    out
+}
+
+fn delete_inline(
+    txn: &mut TransactionMut,
+    content: &XmlElementRef,
+    text: &RichText,
+    range: Range<usize>,
+) {
+    let mut removed_node = false;
+    for segment in text.segments.iter().rev() {
+        let start = segment.range.start.max(range.start);
+        let end = segment.range.end.min(range.end);
+        if start >= end {
+            continue;
+        }
+        if segment.kind != SegmentKind::Text {
+            content.remove(txn, segment.child);
+            removed_node = true;
+            continue;
+        }
+        if let Some(XmlOut::Text(run)) = content.get(txn, segment.child) {
+            let at = utf16_len(&text.text[segment.range.start..start]);
+            run.remove_range(txn, at, utf16_len(&text.text[start..end]));
+        }
+    }
+    if removed_node {
+        join_texts(txn, content);
+    }
+}
+
+/// ProseMirror keeps a stretch of text in one run; two side by side become one.
+fn join_texts(txn: &mut TransactionMut, content: &XmlElementRef) {
+    let mut at = content.len(txn);
+    while at > 1 {
+        at -= 1;
+        let (Some(XmlOut::Text(left)), Some(XmlOut::Text(right))) =
+            (content.get(txn, at - 1), content.get(txn, at))
+        else {
+            continue;
+        };
+        let moved = chunks(txn, &right);
+        let end = left.len(txn);
+        write_chunks(txn, &left, end, &moved);
+        content.remove(txn, at);
+    }
+}

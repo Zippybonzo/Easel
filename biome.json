@@ -19,7 +19,11 @@
       "apps/desktop/out",
       "apps/desktop/release",
       "apps/desktop/build/Easel.icon",
-      "apps/web/.dev.vars*"
+      "apps/web/.dev.vars*",
+      "apps/phoenix/target",
+      "apps/phoenix/dist",
+      "apps/phoenix/crates/ui/assets",
+      "apps/phoenix/crates/doc/tests/fixtures"
     ]
   },
   "formatter": {

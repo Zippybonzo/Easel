@@ -1,0 +1,565 @@
+use crate::cover::cover_height;
+use crate::header::{PageHost, ROOM_ABOVE};
+use futures::StreamExt;
+use gpui_kit::{
+    AnyView, App, AppContext, AsyncApp, Context, Entity, Focusable, FontWeight, Hsla,
+    InteractiveElement, IntoElement, ParentElement, Render, SharedString,
+    StatefulInteractiveElement, StyleRefinement, Styled, Subscription, Task, Window, div,
+    linear_color_stop, linear_gradient, prelude::FluentBuilder, px,
+};
+use phoenix_client::{Close, Error, Socket, SocketEvent};
+use phoenix_core::{
+    Config, Route, Screen, StoreEvent, WarmPage, bar_inset, go, now, open_in_browser, parse_time,
+    relative_time, sidebar_button, store,
+};
+use phoenix_doc::{PageDoc, blocks_from_json};
+use phoenix_editor::{Editor, EditorEvent, Setup};
+use phoenix_model::{OpenPage, TrailStep};
+use phoenix_ui::{ActiveTheme, Button, IconButton, icon, page_icon};
+use std::rc::Rc;
+use std::sync::Arc;
+use std::time::{Duration, Instant};
+
+const SAVE_AFTER: Duration = Duration::from_secs(1);
+/// How long a page that's been left stays connected, for someone flicking between two.
+const LINGER: Duration = Duration::from_secs(20);
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Link {
+    Connecting,
+    Live,
+    Lost,
+}
+
+enum Trouble {
+    /// Deleted, or no longer shared with them.
+    Gone,
+    Failed(SharedString),
+}
+
+pub fn open(id: Arc<str>, window: &mut Window, cx: &mut App) -> Screen {
+    let page = cx.new(|cx| PageScreen::new(id, window, cx));
+    let shown = page.downgrade();
+    Screen::new(page).on_shown(move |on, window, cx| {
+        let _ = shown.update(cx, |this, cx| this.shown(on, window, cx));
+    })
+}
+
+struct PageScreen {
+    id: Arc<str>,
+    editor: Entity<Editor>,
+    /// For a page that is a database.
+    body: Option<AnyView>,
+    link: Link,
+    socket: Option<Socket>,
+    listen: Task<()>,
+    trouble: Option<Trouble>,
+    /// Something to draw has arrived, from wherever.
+    filled: bool,
+    opened: Instant,
+    unsaved: bool,
+    save: Task<()>,
+    writing: Task<()>,
+    leave: Task<()>,
+    _subscriptions: [Subscription; 3],
+}
+
+impl PageScreen {
+    fn new(id: Arc<str>, window: &mut Window, cx: &mut Context<Self>) -> Self {
+        let host = Rc::new(PageHost { id: id.clone() });
+        let editor = cx.new(|cx| Editor::new(host, window, cx));
+        let subscriptions = [
+            cx.subscribe(&editor, Self::on_editor),
+            cx.subscribe(&store(cx), |this, _, event, cx| match event {
+                StoreEvent::PageChanged(id) if *id == this.id => this.settle(cx),
+                StoreEvent::SidebarChanged => this.editor.update(cx, |_, cx| cx.notify()),
+                _ => {}
+            }),
+            // What was typed offline has nowhere else to be, so quitting waits for it.
+            cx.on_app_quit(|this: &mut Self, cx| {
+                this.save_now(cx);
+                std::mem::replace(&mut this.writing, Task::ready(()))
+            }),
+        ];
+        let mut this = Self {
+            id,
+            editor,
+            body: None,
+            link: Link::Connecting,
+            socket: None,
+            listen: Task::ready(()),
+            trouble: None,
+            filled: false,
+            opened: Instant::now(),
+            unsaved: false,
+            save: Task::ready(()),
+            writing: Task::ready(()),
+            leave: Task::ready(()),
+            _subscriptions: subscriptions,
+        };
+        this.fill(cx);
+        this
+    }
+
+    fn doc_name(&self) -> String {
+        format!("doc-{}", self.id)
+    }
+
+    /// Draws what's already here: the document as it was last time, or what hovering fetched.
+    fn fill(&mut self, cx: &mut Context<Self>) {
+        let id = self.id.clone();
+        let (kept, warm) = store(cx).update(cx, |store, _| {
+            let warm = store.take_warm(&id);
+            store.recall_page(&id);
+            (store.cache.read(&self.doc_name()), warm)
+        });
+        let kept = kept.and_then(|state| PageDoc::from_state(&state).ok());
+        self.settle(cx);
+        if let Some(doc) = kept {
+            self.editor.update(cx, |editor, cx| editor.set_document(doc, cx));
+            self.filled("kept");
+        } else if let Some(WarmPage { document, .. }) = warm {
+            self.show_snapshot(&document.blocks, cx);
+        }
+    }
+
+    fn show_snapshot(&mut self, blocks: &serde_json::Value, cx: &mut Context<Self>) {
+        let blocks = blocks_from_json(blocks);
+        self.editor.update(cx, |editor, cx| editor.show_snapshot(blocks, cx));
+        self.filled("fetched");
+        cx.notify();
+    }
+
+    /// The document is there to be read. `from` is where it came from, for the log.
+    fn filled(&mut self, from: &'static str) {
+        if !std::mem::replace(&mut self.filled, true) {
+            tracing::debug!(us = self.opened.elapsed().as_micros() as u64, from, "page filled");
+        }
+    }
+
+    fn page(&self, cx: &App) -> Option<OpenPage> {
+        store(cx).read(cx).page(&self.id).cloned()
+    }
+
+    /// Brings the editor in line with the page's own settings.
+    fn settle(&mut self, cx: &mut Context<Self>) {
+        let Some(open) = self.page(cx) else {
+            return;
+        };
+        let setup = Setup {
+            full_width: open.page.full_width,
+            small_text: open.page.small_text,
+            font: open.page.font.clone().unwrap_or_default().into(),
+            can_edit: open.can_edit(),
+        };
+        self.editor.update(cx, |editor, cx| {
+            editor.set_setup(setup, cx);
+            editor.set_title(&open.page.title, cx);
+            editor.header_changed(cx);
+        });
+        cx.notify();
+    }
+
+    fn shown(&mut self, on: bool, window: &mut Window, cx: &mut Context<Self>) {
+        if !on {
+            self.save_now(cx);
+            self.leave = cx.spawn(async move |this, cx: &mut AsyncApp| {
+                cx.background_executor().timer(LINGER).await;
+                let _ = this.update(cx, |this, _| {
+                    this.socket = None;
+                    this.listen = Task::ready(());
+                });
+            });
+            return;
+        }
+        self.leave = Task::ready(());
+        if self.socket.is_none() && !matches!(self.trouble, Some(Trouble::Gone)) {
+            self.connect(cx);
+        }
+        window.focus(&self.editor.focus_handle(cx), cx);
+    }
+
+    fn connect(&mut self, cx: &mut Context<Self>) {
+        self.link = Link::Connecting;
+        self.trouble = None;
+        let id = self.id.clone();
+        let store = store(cx);
+        let client = store.read(cx).client.clone();
+        if client.session().is_none() {
+            // Drawn from disk before the keychain answered. The window shows it again after.
+            return;
+        }
+        let details = store.update(cx, |store, cx| store.refresh_page(&id, cx));
+        cx.spawn(async move |this, cx: &mut AsyncApp| {
+            let result = details.await;
+            let _ = this.update(cx, |this, cx| match result {
+                Ok(()) => {}
+                Err(Error::Refused { status: 403 | 404, .. }) => this.gone(cx),
+                // Fine as long as there's something to look at.
+                Err(_) if this.filled => {}
+                Err(error) => {
+                    this.trouble = Some(Trouble::Failed(error.to_string().into()));
+                    cx.notify();
+                }
+            });
+        })
+        .detach();
+        if !self.filled {
+            // One round trip, where the live document takes three.
+            let snapshot = client.page_document(&id);
+            cx.spawn(async move |this, cx: &mut AsyncApp| {
+                if let Ok(snapshot) = snapshot.await {
+                    let _ = this.update(cx, |this, cx| {
+                        if !this.filled {
+                            this.show_snapshot(&snapshot.blocks, cx);
+                        }
+                    });
+                }
+            })
+            .detach();
+        }
+        let (socket, mut events) = client.socket(&format!("/ws/{id}"));
+        self.socket = Some(socket);
+        self.listen = cx.spawn(async move |this, cx: &mut AsyncApp| {
+            while let Some(event) = events.next().await {
+                if this.update(cx, |this, cx| this.on_socket(event, cx)).is_err() {
+                    break;
+                }
+            }
+        });
+    }
+
+    fn on_socket(&mut self, event: SocketEvent, cx: &mut Context<Self>) {
+        match event {
+            SocketEvent::Open => {
+                let hello = self.editor.update(cx, |editor, _| editor.hello());
+                if let Some(socket) = &self.socket {
+                    socket.send(hello);
+                }
+            }
+            SocketEvent::Binary(frame) => {
+                let incoming = self.editor.update(cx, |editor, cx| editor.receive(&frame, cx));
+                self.flush(cx);
+                if let phoenix_doc::Incoming::Document { changed, synced } = incoming {
+                    if synced {
+                        self.filled("live");
+                        self.link = Link::Live;
+                        cx.notify();
+                    }
+                    if changed {
+                        self.save_soon(cx);
+                    }
+                }
+            }
+            SocketEvent::Text(_) => {}
+            SocketEvent::Lost => {
+                self.link = Link::Lost;
+                cx.notify();
+            }
+            SocketEvent::Closed(close) => {
+                self.socket = None;
+                match close {
+                    Close::AccessEnded => self.gone(cx),
+                    Close::SignedOut => {
+                        store(cx).update(cx, |_, cx| cx.emit(StoreEvent::SignedOut))
+                    }
+                    Close::Unavailable(reason) => {
+                        tracing::warn!(reason, "the page's live connection was refused");
+                        self.link = Link::Lost;
+                        cx.notify();
+                    }
+                }
+            }
+        }
+    }
+
+    fn gone(&mut self, cx: &mut Context<Self>) {
+        let id = self.id.clone();
+        store(cx).update(cx, |store, _| store.forget_page(&id));
+        self.unsaved = false;
+        self.save = Task::ready(());
+        self.socket = None;
+        self.trouble = Some(Trouble::Gone);
+        cx.notify();
+    }
+
+    fn flush(&mut self, cx: &mut Context<Self>) {
+        let frames = self.editor.update(cx, |editor, _| editor.take_outgoing());
+        // While offline they're dropped: the next hello sends whatever the server lacks.
+        if let Some(socket) = &self.socket {
+            for frame in frames {
+                socket.send(frame);
+            }
+        }
+    }
+
+    fn save_soon(&mut self, cx: &mut Context<Self>) {
+        if std::mem::replace(&mut self.unsaved, true) {
+            return;
+        }
+        self.save = cx.spawn(async move |this, cx: &mut AsyncApp| {
+            cx.background_executor().timer(SAVE_AFTER).await;
+            let _ = this.update(cx, |this, cx| this.save_now(cx));
+        });
+    }
+
+    fn save_now(&mut self, cx: &mut Context<Self>) {
+        if !std::mem::take(&mut self.unsaved) {
+            return;
+        }
+        let Some(state) = self.editor.read(cx).document().map(PageDoc::state) else {
+            return;
+        };
+        let (cache, name) = (store(cx).read(cx).cache.clone(), self.doc_name());
+        // One at a time, so an older copy can't land on top of a newer one.
+        let before = std::mem::replace(&mut self.writing, Task::ready(()));
+        self.writing = cx.background_spawn(async move {
+            before.await;
+            cache.write(&name, &state);
+        });
+    }
+
+    fn on_editor(&mut self, _: Entity<Editor>, event: &EditorEvent, cx: &mut Context<Self>) {
+        match event {
+            EditorEvent::Edited => {
+                self.flush(cx);
+                self.save_soon(cx);
+            }
+            EditorEvent::TitleChanged(title) => {
+                let id = self.id.clone();
+                store(cx).update(cx, |store, cx| store.rename_page(&id, title, cx));
+            }
+            EditorEvent::OpenPage(id) => go(Route::Page(id.as_ref().into()), cx),
+            EditorEvent::OpenUrl(url) => self.follow(url, cx),
+            EditorEvent::OpenInBrowser => open_in_browser(&Route::Page(self.id.clone()), cx),
+        }
+    }
+
+    /// Links into Easel open here, the rest in the browser.
+    fn follow(&self, url: &str, cx: &mut Context<Self>) {
+        let server = cx.global::<Config>().server.clone();
+        let Ok(url) = server.join(url) else {
+            return;
+        };
+        if url.origin() == server.origin()
+            && let Some(route) = Route::parse(url.path())
+        {
+            return go(route, cx);
+        }
+        // Never hands the system anything that could run.
+        if matches!(url.scheme(), "http" | "https" | "mailto" | "tel") {
+            cx.open_url(url.as_str());
+        }
+    }
+
+    fn crumb(&self, step: &TrailStep, color: Hsla, hover: Hsla) -> impl IntoElement + use<> {
+        let title = match (step.title.trim(), &step.first_line) {
+            ("", Some(line)) if !line.trim().is_empty() => line.clone(),
+            ("", _) => "Untitled".into(),
+            _ => step.title.clone(),
+        };
+        let id = step.id.clone();
+        div()
+            .id(SharedString::from(format!("crumb-{id}")))
+            .h(px(29.))
+            .min_w_0()
+            .max_w(px(180.))
+            .flex()
+            .items_center()
+            .gap(px(4.))
+            .px(px(6.))
+            .rounded(px(6.))
+            .cursor_pointer()
+            .hover(move |s| s.bg(hover))
+            .text_color(color)
+            .child(page_icon(step.icon.as_ref(), "FileText", px(16.)))
+            .child(div().min_w_0().truncate().child(SharedString::from(title)))
+            .on_click(move |_, _, cx| go(Route::Page(id.clone()), cx))
+    }
+
+    fn bar(
+        &self,
+        open: Option<&OpenPage>,
+        over_cover: bool,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement {
+        let theme = cx.theme();
+        let (color, hover) = if over_cover {
+            (Hsla::white().opacity(0.92), Hsla::white().opacity(0.18))
+        } else {
+            (theme.text_secondary, theme.bg_hover)
+        };
+        let trail = store(cx).read(cx).trail(&self.id).cloned().unwrap_or_default();
+        let mut steps = trail.ancestors;
+        if let Some(open) = open {
+            steps.push(TrailStep {
+                id: self.id.clone(),
+                title: open.page.title.clone(),
+                first_line: None,
+                icon: open.page.icon_json.clone(),
+                kind: open.page.kind.clone(),
+            });
+        }
+        let folded = steps.len() > 4;
+        if folded {
+            steps.drain(1..steps.len() - 2);
+        }
+        let mut crumbs = Vec::new();
+        for (i, step) in steps.iter().enumerate() {
+            if i > 0 {
+                let slash = div().flex_none().text_color(color.opacity(0.5)).child("/");
+                crumbs.push(slash.into_any_element());
+            }
+            if i == 1 && folded {
+                crumbs.push(div().px(px(4.)).text_color(color).child("… /").into_any_element());
+            }
+            crumbs.push(self.crumb(step, color, hover).into_any_element());
+        }
+        let edited = open
+            .and_then(|open| parse_time(open.page.last_edited_at.as_deref()?))
+            .map(|then| format!("Edited {}", relative_time(then, now())));
+        let id = self.id.clone();
+        div()
+            .absolute()
+            .top_0()
+            .left_0()
+            .right_0()
+            .h(px(ROOM_ABOVE))
+            .pl(bar_inset(cx))
+            .pr(px(12.))
+            .flex()
+            .items_center()
+            .gap(px(4.))
+            .text_size(px(14.))
+            .line_height(px(21.))
+            .when(!over_cover, |this| this.bg(theme.bg_primary))
+            .when(over_cover, |this| {
+                this.child(div().absolute().top_0().left_0().right_0().h(px(72.)).bg(
+                    linear_gradient(
+                        180.,
+                        linear_color_stop(Hsla::black().opacity(0.5), 0.),
+                        linear_color_stop(Hsla::black().opacity(0.), 1.),
+                    ),
+                ))
+            })
+            .children(sidebar_button(cx).map(|button| {
+                div().relative().flex_none().child(button.color(color).hover_color(hover))
+            }))
+            .child(div().flex_1().min_w_0().flex().items_center().relative().children(crumbs))
+            .when(self.link == Link::Lost, |this| {
+                this.child(
+                    div()
+                        .id("offline")
+                        .relative()
+                        .flex()
+                        .flex_none()
+                        .items_center()
+                        .gap(px(6.))
+                        .px(px(8.))
+                        .text_size(px(12.))
+                        .text_color(color)
+                        .child(icon("WifiOff").size(px(14.)).color(color))
+                        .child("Offline")
+                        .tooltip(phoenix_ui::tooltip(
+                            "What you write is kept here and sent when you’re back online",
+                        )),
+                )
+            })
+            .when_some(edited, |this, edited| {
+                this.child(
+                    div()
+                        .relative()
+                        .flex_none()
+                        .px(px(8.))
+                        .text_size(px(12.))
+                        .line_height(px(18.))
+                        .text_color(color)
+                        .child(edited),
+                )
+            })
+            .child(
+                div().relative().child(
+                    IconButton::new("open-in-browser", "ExternalLink", "Open in browser")
+                        .size(px(28.), px(16.))
+                        .color(color)
+                        .hover_color(hover)
+                        .on_click(move |_, _, cx| open_in_browser(&Route::Page(id.clone()), cx)),
+                ),
+            )
+    }
+
+    fn notice(&self, trouble: &Trouble, cx: &mut Context<Self>) -> impl IntoElement {
+        let theme = cx.theme();
+        let (title, detail, retry): (&str, SharedString, bool) = match trouble {
+            Trouble::Gone => (
+                "This page isn’t available",
+                "It may have been deleted, or it’s no longer shared with you.".into(),
+                false,
+            ),
+            Trouble::Failed(message) => ("Couldn’t open this page", message.clone(), true),
+        };
+        div()
+            .size_full()
+            .bg(theme.bg_primary)
+            .flex()
+            .flex_col()
+            .items_center()
+            .justify_center()
+            .gap(px(4.))
+            .child(
+                div()
+                    .text_size(px(16.))
+                    .line_height(px(24.))
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .text_color(theme.text_primary)
+                    .child(title.to_string()),
+            )
+            .child(
+                div()
+                    .text_size(px(14.))
+                    .line_height(px(21.))
+                    .text_color(theme.text_secondary)
+                    .child(detail),
+            )
+            .when(retry, |this| {
+                this.child(
+                    div().pt(px(8.)).child(
+                        Button::new("retry", "Try again")
+                            .on_click(cx.listener(|this, _, _, cx| this.connect(cx))),
+                    ),
+                )
+            })
+    }
+}
+
+impl Render for PageScreen {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let root = div().size_full().relative();
+        if let Some(trouble) = &self.trouble
+            && (!self.filled || matches!(trouble, Trouble::Gone))
+        {
+            return root.child(self.notice(trouble, cx)).child(self.bar(None, false, cx));
+        }
+        let open = self.page(cx);
+        if let Some(open) =
+            open.as_ref().filter(|open| !matches!(open.page.kind.as_ref(), "page" | ""))
+        {
+            let body = self
+                .body
+                .get_or_insert_with(|| phoenix_databases::body(self.id.clone(), window, cx))
+                .clone();
+            return root.child(div().size_full().pt(px(ROOM_ABOVE)).child(body)).child(self.bar(
+                Some(open),
+                false,
+                cx,
+            ));
+        }
+        let cover = open.as_ref().and_then(|open| cover_height(&open.page, window));
+        let over_cover = cover.is_some_and(|height| {
+            let at = self.editor.read(cx).scroll_position();
+            at.item_ix == 0 && at.offset_in_item < height - px(ROOM_ABOVE)
+        });
+        root.child(self.editor.clone().cached(StyleRefinement::default().size_full()))
+            .child(self.bar(open.as_ref(), over_cover, cx))
+    }
+}
