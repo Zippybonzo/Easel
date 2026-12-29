@@ -1,24 +1,30 @@
 /**
- * Writes crates/editor/assets/emoji.tsv: what the editor's `:` menu searches. One emoji a line,
- * as `emoji, shortcode, name and keywords`, from the set the web app uses.
+ * Writes the emoji the web app's picker offers (@emoji-mart/data) as a small JSON file Easel
+ * Phoenix embeds. Run from apps/web, whose node_modules has the data:
  *
- * Run from apps/web: pnpm exec tsx ../phoenix/scripts/build-emoji.ts
+ *   cd apps/web && pnpm exec tsx ../phoenix/scripts/build-emoji.ts
+ *
+ * [category, [emoji, name, words to search, the five skin tones if it has them][]][]
  */
 import { writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { join } from "node:path";
 
-type Emoji = { id: string; name: string; keywords: string[]; skins: { native: string }[] };
+const require = createRequire(join(process.cwd(), "package.json"));
+const data = require("@emoji-mart/data");
 
-const load = createRequire(join(process.cwd(), "package.json"));
-const { categories, emojis } = load("@emoji-mart/data") as {
-  categories: { emojis: string[] }[];
-  emojis: Record<string, Emoji>;
-};
-const lines = categories
-  .flatMap((category) => category.emojis)
-  .map((id) => emojis[id]!)
-  .map(({ id, name, keywords, skins }) =>
-    [skins[0]!.native, id, [name.toLowerCase(), ...keywords].join(" ")].join("\t"),
-  );
-writeFileSync(join(__dirname, "../crates/editor/assets/emoji.tsv"), `${lines.join("\n")}\n`);
+const drawn = data.categories.map((category: { id: string; emojis: string[] }) => [
+  category.id,
+  category.emojis.map((id) => {
+    const { name, keywords, skins } = data.emojis[id];
+    const words = [...new Set([id, ...keywords].map((word: string) => word.toLowerCase()))];
+    const [plain, ...tones] = skins.map((skin: { native: string }) => skin.native);
+    return tones.length === 5
+      ? [plain, name, words.join(" "), tones]
+      : [plain, name, words.join(" ")];
+  }),
+]);
+writeFileSync(
+  join(import.meta.dirname, "../crates/ui/assets/emoji/emoji.json"),
+  `${JSON.stringify(drawn).replace(/\],\[/g, "],\n[")}\n`,
+);

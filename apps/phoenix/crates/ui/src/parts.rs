@@ -1,10 +1,12 @@
-use crate::{ActiveTheme, IconName, Images, icon};
+use crate::motion::fade_in;
+use crate::{ActiveTheme, IconName, Images, Spot, icon, shortcut};
 use gpui_kit::base::{Scrollbar, ScrollbarHandle};
 use gpui_kit::{
     Animation, AnimationExt, AnyView, App, AppContext, ClickEvent, Context, Div, ElementId,
-    FontWeight, Hsla, InteractiveElement, IntoElement, ObjectFit, ParentElement, Pixels, Render,
-    RenderOnce, Role, SharedString, StatefulInteractiveElement, Styled, StyledImage,
-    Transformation, Window, div, ease_in_out, img, percentage, prelude::FluentBuilder, px, svg,
+    FocusHandle, FontWeight, Hsla, InteractiveElement, IntoElement, ObjectFit, ParentElement,
+    Pixels, Render, RenderOnce, Role, SharedString, StatefulInteractiveElement, Styled,
+    StyledImage, Transformation, Window, div, ease_in_out, img, percentage, prelude::FluentBuilder,
+    px, svg,
 };
 use std::time::Duration;
 
@@ -14,10 +16,18 @@ type OnClick = Box<dyn Fn(&ClickEvent, &mut Window, &mut App)>;
 pub enum ButtonKind {
     /// The one thing to do here.
     Primary,
+    /// The same on a tint, where a solid one would shout.
+    SoftPrimary,
+    /// The one thing to do here, when it can't be taken back.
+    DangerFill,
     #[default]
     Outline,
     /// No edge until it's hovered.
     Ghost,
+    /// The same, quieter.
+    Subtle,
+    /// The same, in red.
+    Danger,
 }
 
 #[derive(IntoElement)]
@@ -28,6 +38,12 @@ pub struct Button {
     busy: bool,
     wide: bool,
     height: Pixels,
+    small: bool,
+    icon: Option<IconName>,
+    trailing: Option<IconName>,
+    disabled: bool,
+    focus: Option<FocusHandle>,
+    spot: Option<Spot>,
     on_click: Option<OnClick>,
 }
 
@@ -40,6 +56,12 @@ impl Button {
             busy: false,
             wide: false,
             height: px(32.),
+            small: false,
+            icon: None,
+            trailing: None,
+            disabled: false,
+            focus: None,
+            spot: None,
             on_click: None,
         }
     }
@@ -65,6 +87,40 @@ impl Button {
         self
     }
 
+    /// 28px tall, for a toolbar or a row.
+    pub fn small(mut self) -> Self {
+        (self.small, self.height) = (true, px(28.));
+        self
+    }
+
+    pub fn icon(mut self, icon: IconName) -> Self {
+        self.icon = Some(icon);
+        self
+    }
+
+    /// An icon after the label: the arrow of one that opens a menu.
+    pub fn trailing(mut self, icon: IconName) -> Self {
+        self.trailing = Some(icon);
+        self
+    }
+
+    pub fn disabled(mut self, disabled: bool) -> Self {
+        self.disabled = disabled;
+        self
+    }
+
+    /// The handle that puts the keyboard on it.
+    pub fn focus(mut self, focus: &FocusHandle) -> Self {
+        self.focus = Some(focus.clone());
+        self
+    }
+
+    /// What it opens hangs off here, and it stays lit while that's open.
+    pub fn spot(mut self, spot: &Spot) -> Self {
+        self.spot = Some(spot.clone());
+        self
+    }
+
     pub fn on_click(
         mut self,
         handler: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
@@ -77,41 +133,64 @@ impl Button {
 impl RenderOnce for Button {
     fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
         let theme = cx.theme();
-        let white = Hsla::white();
-        let (bg, hover, text, edge) = match self.kind {
-            ButtonKind::Primary => (theme.accent_fill, theme.accent_fill_hover, white, None),
-            ButtonKind::Outline => {
-                (theme.bg_primary, theme.bg_hover, theme.text_primary, Some(theme.border_strong))
+        let (white, clear) = (Hsla::white(), gpui_kit::transparent_black());
+        let (wash, press) = (theme.bg_hover, theme.bg_active);
+        let (bg, hover, active, text) = match self.kind {
+            ButtonKind::Primary => {
+                (theme.accent_fill, theme.accent_fill_hover, theme.accent_fill_hover, white)
             }
-            ButtonKind::Ghost => {
-                (gpui_kit::transparent_black(), theme.bg_hover, theme.text_primary, None)
+            ButtonKind::SoftPrimary => {
+                (theme.accent_bg, theme.accent_bg_hover, theme.accent_bg_hover, theme.accent_text)
             }
+            ButtonKind::DangerFill => {
+                let fill = theme.danger_fill;
+                (fill, fill.opacity(0.85), fill.opacity(0.7), white)
+            }
+            ButtonKind::Outline | ButtonKind::Ghost => (clear, wash, press, theme.text_primary),
+            ButtonKind::Subtle => (clear, wash, press, theme.text_secondary),
+            ButtonKind::Danger => (clear, wash, press, theme.danger_text),
         };
-        let focus = theme.shadow_focus.clone();
+        let edge = (self.kind == ButtonKind::Outline).then_some(theme.border_strong);
+        let focus = theme.focus_ring();
+        let idle = self.busy || self.disabled;
+        let open = self.spot.as_ref().is_some_and(Spot::is_open);
+        let glyph = px(if self.small { 14. } else { 16. });
         div()
             .id(self.id)
             .role(Role::Button)
             .aria_label(self.label.clone())
+            .map(|this| match &self.focus {
+                Some(focus) => this.track_focus(focus),
+                None => this,
+            })
             .tab_index(0)
             .focus_visible(move |s| s.shadow(focus.clone()))
             .h(self.height)
-            .px(px(12.))
+            .px(px(if self.small { 8. } else { 12. }))
             .flex()
             .flex_none()
             .items_center()
             .justify_center()
-            .gap(px(8.))
+            .gap(px(6.))
             .rounded(px(6.))
-            .bg(bg)
+            .bg(if open { active } else { bg })
             .text_color(text)
             .text_size(px(14.))
+            .line_height(px(20.))
+            .whitespace_nowrap()
             .font_weight(FontWeight::MEDIUM)
             .when(self.wide, |this| this.w_full())
+            .when(self.disabled, |this| this.opacity(0.4))
             .when_some(edge, |this, edge| this.border_1().border_color(edge))
-            .when(!self.busy, |this| this.cursor_pointer().hover(move |s| s.bg(hover)))
-            .when(self.busy, |this| this.child(Spinner::new(px(16.)).color(text)))
+            .when(!idle, |this| {
+                this.cursor_pointer().hover(move |s| s.bg(hover)).active(move |s| s.bg(active))
+            })
+            .when(self.busy, |this| this.child(Spinner::new(px(14.)).color(text)))
+            .children(self.icon.filter(|_| !self.busy).map(|name| icon(name).size(glyph)))
             .child(self.label)
-            .when_some(self.on_click.filter(|_| !self.busy), |this, handler| this.on_click(handler))
+            .children(self.trailing.map(|name| icon(name).size(px(14.))))
+            .children(self.spot.as_ref().map(Spot::mark))
+            .when_some(self.on_click.filter(|_| !idle), |this, handler| this.on_click(handler))
     }
 }
 
@@ -127,6 +206,8 @@ pub struct IconButton {
     hover: Option<Hsla>,
     disabled: bool,
     open: bool,
+    keys: Option<SharedString>,
+    spot: Option<Spot>,
     on_click: Option<OnClick>,
 }
 
@@ -142,6 +223,8 @@ impl IconButton {
             hover: None,
             disabled: false,
             open: false,
+            keys: None,
+            spot: None,
             on_click: None,
         }
     }
@@ -167,6 +250,18 @@ impl IconButton {
         self
     }
 
+    /// Its shortcut, for the tooltip, written as `mod+shift+k`.
+    pub fn keys(mut self, combo: &str) -> Self {
+        self.keys = Some(shortcut(combo));
+        self
+    }
+
+    /// What it opens hangs off here, and it stays lit while that's open.
+    pub fn spot(mut self, spot: &Spot) -> Self {
+        self.spot = Some(spot.clone());
+        self
+    }
+
     /// Whether what it opens is open: it stays lit, and its tooltip keeps out of the way.
     pub fn open(mut self, open: bool) -> Self {
         self.open = open;
@@ -188,8 +283,9 @@ impl RenderOnce for IconButton {
         let color = self.color.unwrap_or(theme.text_secondary);
         let (hover, active, faint) = (theme.bg_hover, theme.bg_active, theme.text_quaternary);
         let (hover, active) = self.hover.map_or((hover, active), |color| (color, color));
-        let focus = theme.shadow_focus.clone();
-        let label = self.label.clone();
+        let focus = theme.focus_ring();
+        let hint = Hint { label: self.label.clone(), keys: self.keys, detail: None };
+        let open = self.open || self.spot.as_ref().is_some_and(Spot::is_open);
         div()
             .id(self.id)
             .role(Role::Button)
@@ -211,40 +307,78 @@ impl RenderOnce for IconButton {
                 this.cursor_pointer()
                     .hover(move |s| s.bg(hover))
                     .active(move |s| s.bg(active))
-                    .when(self.open, |this| this.bg(active))
-                    .when(!self.open, |this| this.tooltip(tooltip(label)))
+                    .when(open, |this| this.bg(active))
+                    .when(!open, |this| this.tooltip(hint.build()))
                     .when_some(self.on_click, |this, handler| this.on_click(handler))
             })
+            .children(self.spot.as_ref().map(Spot::mark))
     }
 }
 
-struct TooltipView(SharedString);
+/// What a tooltip says, when it's more than a name: `.tooltip(Hint::new("New page").keys("mod+n").build())`.
+#[derive(Clone)]
+pub struct Hint {
+    label: SharedString,
+    keys: Option<SharedString>,
+    detail: Option<SharedString>,
+}
 
-impl Render for TooltipView {
+impl Hint {
+    pub fn new(label: impl Into<SharedString>) -> Self {
+        Self { label: label.into(), keys: None, detail: None }
+    }
+
+    /// Written as `mod+shift+k`.
+    pub fn keys(mut self, combo: &str) -> Self {
+        self.keys = Some(shortcut(combo));
+        self
+    }
+
+    pub fn detail(mut self, detail: impl Into<SharedString>) -> Self {
+        self.detail = Some(detail.into());
+        self
+    }
+
+    pub fn build(self) -> impl Fn(&mut Window, &mut App) -> AnyView {
+        move |_, cx| cx.new(|_| self.clone()).into()
+    }
+}
+
+impl Render for Hint {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = cx.theme();
-        div().pt(px(4.)).child(
-            div()
-                .max_w(px(320.))
-                .px(px(8.))
-                .py(px(4.))
-                .rounded(px(6.))
-                .bg(theme.bg_tooltip)
-                .shadow(theme.shadow_popover.clone())
-                .text_color(Hsla::white().opacity(0.9))
-                .font_family(theme.sans())
-                .font_weight(FontWeight::MEDIUM)
-                .text_size(px(12.))
-                .line_height(px(17.))
-                .child(self.0.clone()),
-        )
+        let white = Hsla::white();
+        let hint = div()
+            .max_w(px(260.))
+            .px(px(8.))
+            .py(px(5.))
+            .rounded(px(5.))
+            .bg(theme.bg_tooltip)
+            .shadow(theme.shadow_popover.clone())
+            .text_color(white.opacity(0.9))
+            .font_family(theme.sans())
+            .font_weight(FontWeight::MEDIUM)
+            .text_size(px(12.))
+            .line_height(px(16.))
+            .child(div().flex().gap(px(6.)).child(self.label.clone()).children(
+                self.keys.clone().map(|keys| {
+                    div().text_size(px(11.)).text_color(white.opacity(0.55)).child(keys)
+                }),
+            ))
+            .children(self.detail.clone().map(|detail| {
+                div()
+                    .mt(px(2.))
+                    .font_weight(FontWeight::NORMAL)
+                    .text_color(white.opacity(0.6))
+                    .child(detail)
+            }));
+        div().pt(px(4.)).child(fade_in(hint, "tooltip", cx))
     }
 }
 
 /// For `.tooltip(…)`.
 pub fn tooltip(label: impl Into<SharedString>) -> impl Fn(&mut Window, &mut App) -> AnyView {
-    let label = label.into();
-    move |_, cx| cx.new(|_| TooltipView(label.clone())).into()
+    Hint::new(label).build()
 }
 
 #[derive(IntoElement)]
