@@ -34,6 +34,7 @@ import {
   UserPlus,
   Users,
 } from "@/ui/icons";
+import { clearMailCache } from "@/ui/mail/boot-cache";
 import { StatusLine } from "@/ui/profile/bits";
 import { openStatusDialog } from "@/ui/profile/status-dialog-host";
 import type { DesktopAccount, DesktopSettingsInfo } from "@easel/desktop-bridge";
@@ -123,6 +124,7 @@ async function logOut() {
   } finally {
     await clearOfflineDocs().catch(() => {});
     clearChatDrafts();
+    clearMailCache();
     window.location.assign("/login");
   }
 }

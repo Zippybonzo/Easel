@@ -36,6 +36,7 @@ import { useToast } from "@/ui/toast";
 import { Tooltip } from "@/ui/tooltip";
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ColorDot } from "../bits";
+import { prefetchMailRow } from "../email-view";
 import { isTypingTarget, keysTakenElsewhere, mailChanged, useMailApp } from "./context";
 import {
   type MailLine,
@@ -711,6 +712,7 @@ const iconButton =
 
 function Line(props: LineProps) {
   const { line, options, active, focused, selected } = props;
+  const peekTimer = useRef(0);
   const account = props.showSource ? accountForSource(props.boot, line.sourceId) : null;
   const labels = props.showLabels
     ? line.labelIds
@@ -725,6 +727,13 @@ function Line(props: LineProps) {
       aria-selected={selected}
       data-mail-line={line.id}
       data-row-id={line.id}
+      onPointerEnter={(e) => {
+        if (e.pointerType !== "mouse") return;
+        window.clearTimeout(peekTimer.current);
+        peekTimer.current = window.setTimeout(() => prefetchMailRow(line.id), 80);
+      }}
+      onPointerLeave={() => window.clearTimeout(peekTimer.current)}
+      onPointerDown={() => prefetchMailRow(line.id)}
       onClick={(e) => {
         if (e.shiftKey || e.metaKey || e.ctrlKey || props.selecting) {
           e.preventDefault();

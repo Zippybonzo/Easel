@@ -6,6 +6,7 @@ import { Button } from "@/ui/button";
 import { clearChatDrafts } from "@/ui/chat/drafts-storage";
 import { forgetPushHere } from "@/ui/chat/notifications";
 import { useConfirm } from "@/ui/confirm";
+import { clearMailCache } from "@/ui/mail/boot-cache";
 import { useToast } from "@/ui/toast";
 import { useState } from "react";
 import { useWorkspace } from "../providers";
@@ -112,6 +113,7 @@ export function AccountSettings({
                 } catch {}
                 await clearOfflineDocs().catch(() => {});
                 clearChatDrafts();
+                clearMailCache();
                 window.location.assign("/login");
               }}
             >
