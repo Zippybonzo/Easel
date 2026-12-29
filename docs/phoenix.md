@@ -83,9 +83,9 @@ next time that page is open and online. Signing out deletes the cache, unsent ed
 - **Fields:** `TextInput`, `TextArea`, `Select`, `Checkbox`, `Switch`, `Slider`, `Segments`,
   `RadioGroup`, with `labelled` and `setting` for laying them out.
 - **`open_cover`** fills the whole window, over everything.
-- Observe the `OverlayOpen` global to know that something is open. A system webview has to hide
-  meanwhile, because it always covers what the app draws. Toasts don't count: `Toast::on_screen`
-  says where they are.
+- Observe the `OverlayOpen` global to know that something is open. A system webview always
+  covers what the app draws, so it has to hide or leave gaps meanwhile: `overlays_on_screen` says
+  where menus are and whether a dialog is open, and `Toast::on_screen` where toasts are.
 
 ## Signing in
 
