@@ -9,12 +9,16 @@ mod instance;
 mod link;
 mod preferences;
 mod system;
+mod tray;
+mod window;
 
 pub use handover::Handover;
 pub use instance::{Claim, claim};
 pub use link::Link;
 pub use preferences::Preferences;
-pub use system::{open_at_login, register_links};
+pub use system::{open_at_login, opens_at_login, register_links};
+pub use tray::{Tray, TrayPick};
+pub use window::{hide_window, show_unread, unhide_window, use_window};
 
 use serde::{Deserialize, Serialize};
 
@@ -71,7 +75,8 @@ mod tests {
         let launch = Launch::read(args(&["easel://search", "easel://new-page"]), nothing());
         assert_eq!(launch.link.as_deref(), Some("easel://search"));
 
-        let json = br#"{"server":"https://easel.example/","session":"abc","command":["/opt/easel"]}"#;
+        let json =
+            br#"{"server":"https://easel.example/","session":"abc","command":["/opt/easel"]}"#;
         let launch = Launch::read(args(&[HANDOVER]), &json[..]);
         assert_eq!(launch.handover.unwrap().session, "abc");
         // Without the argument standard input is left alone: it may be a terminal.

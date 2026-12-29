@@ -2,6 +2,7 @@
 #![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
 
 mod images;
+mod launch;
 mod screens;
 mod shell;
 mod sidebar;
@@ -27,16 +28,22 @@ fn main() -> anyhow::Result<()> {
                 .unwrap_or_else(|_| "warn,phoenix=info".into()),
         )
         .init();
-    let config = Config::from_env()?;
+    let mut config = Config::from_env()?;
+    let Some(launch) = launch::begin(&mut config)? else {
+        return Ok(());
+    };
     let client = Client::new(config.server.clone())?;
-    gpui_kit::application().with_assets(phoenix_ui::Assets).run(move |cx: &mut App| {
-        let saved = config.load();
+    let app = gpui_kit::application().with_assets(phoenix_ui::Assets);
+    launch.hear(&app);
+    app.run(move |cx: &mut App| {
+        let mut saved = config.load();
         gpui_kit::init(cx);
         phoenix_ui::init(Mode::from_name(&saved.theme), cx);
         phoenix_editor::bind_keys(cx);
         shell::bind_keys(cx);
         images::install(client.clone(), cx);
         cx.set_global(config);
+        launch.install(&mut saved, cx);
         cx.on_window_closed(|cx, _| {
             if cx.windows().is_empty() {
                 cx.quit();
