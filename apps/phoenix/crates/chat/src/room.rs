@@ -16,7 +16,7 @@ use gpui_kit::{
     px,
 };
 use phoenix_client::{Error, Messages, Reply as Answer};
-use phoenix_core::{Config, Route, Screen, StoreEvent, go, store, time_label};
+use phoenix_core::{Config, Route, Screen, StoreEvent, follow, store, time_label};
 use phoenix_model::{
     CHAT_BODY_MAX, Message, MessageKind, MessagesPage, ReplyRef, Room, RoomKind, Thinking,
 };
@@ -1177,10 +1177,10 @@ impl RoomView {
     ) {
         match does {
             Does::Person(id) => crate::person::show(id, at, &self.rooms, window, cx),
-            Does::Room(id) => go(Route::Chat(Some(id.clone())), cx),
-            Does::Page(id) => go(Route::Page(id.clone()), cx),
+            Does::Room(id) => follow(Route::Chat(Some(id.clone())), window.modifiers(), cx),
+            Does::Page(id) => follow(Route::Page(id.clone()), window.modifiers(), cx),
             Does::Link(to) => match in_app(to, cx) {
-                Some(route) => go(route, cx),
+                Some(route) => follow(route, window.modifiers(), cx),
                 None => {
                     if let Ok(url) = cx.global::<Config>().server.join(to) {
                         cx.open_url(url.as_str());

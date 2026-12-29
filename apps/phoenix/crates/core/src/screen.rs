@@ -1,50 +1,63 @@
 use crate::{Config, Route, store};
 use gpui_kit::{
-    AnyView, App, AppContext, Context, FontWeight, Global, IntoElement, ParentElement, Pixels,
-    Render, SharedString, Styled, Window, actions, div, px,
+    AnyView, App, AppContext, Context, FontWeight, IntoElement, ParentElement, Render,
+    SharedString, Styled, Window, div, px,
 };
-use phoenix_ui::{ActiveTheme, Button, IconButton, icon};
+use phoenix_ui::{ActiveTheme, Button, icon};
+use std::rc::Rc;
 
 /// A screen the window can show. It stays alive for a while after it's left, so going back to it
 /// is instant; `shown` is how it knows to let go of its connections meanwhile.
 #[derive(Clone)]
 pub struct Screen {
     pub view: AnyView,
-    pub shown: std::rc::Rc<dyn Fn(bool, &mut Window, &mut App)>,
+    pub shown: Rc<dyn Fn(bool, &mut Window, &mut App)>,
+    /// Drawn in place of the workspace's sidebar, at its width, while this is on screen.
+    pub sidebar: Option<AnyView>,
+    pub commands: Rc<dyn Fn(Command, &mut Window, &mut App) -> bool>,
+}
+
+/// Something asked for from the title bar or by a shortcut that a screen may have its own idea of.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Command {
+    /// ⌘K, or the search button.
+    Find,
+    /// ⌘⇧N, or the new page button.
+    New,
+    /// ⌘/, the list of keyboard shortcuts.
+    Shortcuts,
 }
 
 impl Screen {
     pub fn new(view: impl Into<AnyView>) -> Self {
-        Self { view: view.into(), shown: std::rc::Rc::new(|_, _, _| {}) }
+        Self {
+            view: view.into(),
+            shown: Rc::new(|_, _, _| {}),
+            sidebar: None,
+            commands: Rc::new(|_, _, _| false),
+        }
     }
 
     /// Called with `true` when it comes on screen and `false` when it goes.
     pub fn on_shown(mut self, shown: impl Fn(bool, &mut Window, &mut App) + 'static) -> Self {
-        self.shown = std::rc::Rc::new(shown);
+        self.shown = Rc::new(shown);
         self
     }
-}
 
-actions!(easel, [ToggleSidebar]);
+    /// Fill it: it's given the width the person chose, and hides and floats out as theirs does.
+    pub fn with_sidebar(mut self, sidebar: impl Into<AnyView>) -> Self {
+        self.sidebar = Some(sidebar.into());
+        self
+    }
 
-/// Whether the sidebar is hidden, which leaves the way back to it with the screen's top bar.
-pub struct SidebarHidden(pub bool);
-
-impl Global for SidebarHidden {}
-
-/// Where a top bar starts. On a Mac the window's own buttons are there when the sidebar isn't.
-pub fn bar_inset(cx: &App) -> Pixels {
-    let hidden = cx.global::<SidebarHidden>().0;
-    px(if hidden && cfg!(target_os = "macos") { 84. } else { 12. })
-}
-
-/// The button that brings the sidebar back, while it's hidden. It goes first in a top bar.
-pub fn sidebar_button(cx: &App) -> Option<IconButton> {
-    cx.global::<SidebarHidden>().0.then(|| {
-        IconButton::new("open-sidebar", "PanelLeft", "Open sidebar")
-            .size(px(28.), px(16.))
-            .on_click(|_, window, cx| window.dispatch_action(Box::new(ToggleSidebar), cx))
-    })
+    /// Asked first about each [`Command`]. Say `true` to have dealt with it.
+    pub fn on_command(
+        mut self,
+        command: impl Fn(Command, &mut Window, &mut App) -> bool + 'static,
+    ) -> Self {
+        self.commands = Rc::new(command);
+        self
+    }
 }
 
 pub fn open_in_browser(route: &Route, cx: &App) {
@@ -69,17 +82,12 @@ impl Render for Elsewhere {
         let route = self.route.clone();
         div()
             .size_full()
-            .relative()
             .flex()
             .flex_col()
             .items_center()
             .justify_center()
             .gap(px(12.))
             .bg(theme.bg_primary)
-            .children(
-                sidebar_button(cx)
-                    .map(|button| div().absolute().top(px(8.)).left(bar_inset(cx)).child(button)),
-            )
             .child(icon(route.icon()).size(px(28.)).color(theme.text_tertiary))
             .child(
                 div()

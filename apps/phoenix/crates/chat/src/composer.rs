@@ -21,7 +21,7 @@ use phoenix_core::store;
 use phoenix_model::{CHAT_BODY_MAX, ChatAgent, ChatPerson, Message, PageChip, RoomKind, Sent};
 use phoenix_ui::{
     ActiveTheme, EmojiPicked, EmojiPicker, Hint, Icon, IconButton, MarksSpot, Place, SANS, Spinner,
-    Spot, Theme, custom_emoji, emoji_glyph, emoji_named, icon, keys, motion, open_popover,
+    Spot, Theme, custom_emoji, emoji_glyph, every_emoji, icon, keys, motion, open_popover,
     page_icon, tooltip,
 };
 use serde::{Deserialize, Serialize};
@@ -1353,4 +1353,29 @@ fn gif_button(spot: &Spot, theme: &Theme) -> Stateful<Div> {
                 .font_weight(FontWeight::EXTRA_BOLD)
                 .child("GIF"),
         )
+}
+
+/// Emoji whose short name (`joy`) or meaning fits what was typed after a `:`, the closest first,
+/// with that name.
+fn emoji_named(typed: &str) -> impl Iterator<Item = (&'static str, &'static str)> + use<> {
+    let mut found: Vec<_> = every_emoji()
+        .filter_map(|(glyph, words)| {
+            let mut words = words.split(' ');
+            let name = words.next()?;
+            let close = if name == typed {
+                0
+            } else if name.starts_with(typed) {
+                1
+            } else if name.contains(typed) {
+                2
+            } else if words.any(|word| word.starts_with(typed)) {
+                3
+            } else {
+                return None;
+            };
+            Some((close, name.len(), glyph, name))
+        })
+        .collect();
+    found.sort_by_key(|(close, long, ..)| (*close, *long));
+    found.into_iter().map(|(_, _, glyph, name)| (glyph, name))
 }

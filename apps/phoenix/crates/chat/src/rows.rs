@@ -15,7 +15,7 @@ use gpui_kit::{
     StatefulInteractiveElement, Styled, Window, canvas, div, list, prelude::FluentBuilder, px,
     relative,
 };
-use phoenix_core::{Route, bar_inset, day_label, full_time_label, go, sidebar_button, time_label};
+use phoenix_core::{Route, day_label, full_time_label, go, time_label};
 use phoenix_model::{BOT_AGENT, Message, MessageKind, Reaction, ReplyRef, Room, RoomKind, Whisper};
 use phoenix_ui::{
     ActiveTheme, Button, ButtonKind, EmojiPicked, EmojiPicker, EmptyState, IconButton, IconName,
@@ -1277,14 +1277,13 @@ impl RoomView {
         div()
             .h(px(48.))
             .flex_none()
-            .pl(bar_inset(cx))
+            .pl(px(14.))
             .pr(px(12.))
             .flex()
             .items_center()
             .gap(px(8.))
             .border_b_1()
             .border_color(theme.border)
-            .children(sidebar_button(cx))
             .child(
                 div()
                     .flex_1()
@@ -1674,14 +1673,6 @@ impl Render for RoomView {
                 .flex()
                 .flex_col()
                 .bg(theme.bg_primary)
-                .child(
-                    div()
-                        .h(px(48.))
-                        .pl(bar_inset(cx))
-                        .flex()
-                        .items_center()
-                        .children(sidebar_button(cx)),
-                )
                 .child(
                     div().flex_1().flex().items_center().justify_center().child(
                         EmptyState::new("This conversation isn’t here")
