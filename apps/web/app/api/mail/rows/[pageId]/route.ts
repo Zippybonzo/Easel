@@ -1,5 +1,6 @@
 import { notFound } from "@/lib/errors";
 import { json, requireAuthContext, route } from "@/server/api/handler";
+import { waitUntil } from "@/server/cf";
 import { first } from "@/server/db/client";
 import { requireMail } from "@/server/mail/context";
 import { mailDbOwner } from "@/server/mail/database";
@@ -13,7 +14,7 @@ import { requirePermission } from "@/server/permissions";
  * (and opening it reads it). A teammate the email's page was shared with gets that one
  * message, read-only: sharing an email shares the email, not the mailbox.
  */
-export const GET = route(async (_request, { params }) => {
+export const GET = route(async (request, { params }) => {
   const { pageId } = await params;
   const { user } = await requireAuthContext();
   const page = await first<{ database_id: string | null }>(
@@ -49,11 +50,20 @@ export const GET = route(async (_request, { params }) => {
   if (!detail) throw notFound("That email isn’t here any more");
   // Any unread email in the conversation counts: the one opened may already be read while a
   // sibling keeps the whole conversation (and Gmail's copy of it) unread.
+  // `?peek=1` is a prefetch (hovering a row): it reads nothing. The marking runs after the
+  // answer is on its way, so opening an email never waits on it.
+  const peek = new URL(request.url).searchParams.get("peek") === "1";
   if (
+    !peek &&
     detail.kind === "message" &&
     (detail.message.unread || detail.thread.unread || detail.messages?.some((m) => m.unread))
   ) {
-    await patchThreads(ctx, [detail.thread.id], { unread: false });
+    const threadId = detail.thread.id;
+    waitUntil(
+      patchThreads(ctx, [threadId], { unread: false }).catch((e) =>
+        console.error("mail read mark failed", (e as Error)?.message),
+      ),
+    );
     detail.thread = { ...detail.thread, unread: false };
     detail.message = { ...detail.message, unread: false };
     detail.messages = detail.messages?.map((m) => ({ ...m, unread: false }));

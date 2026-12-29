@@ -65,6 +65,7 @@ const ShortcutsDialog = dynamic(
   { ssr: false },
 );
 
+const BOOT_KEY = "easel:mail-bootstrap";
 const SYNC_EVERY_MS = 60_000;
 
 const LAYOUTS: LayoutOverrides = {
@@ -88,7 +89,20 @@ function ReaderHost(props: PeekRenderProps & { onShown: (id: string | null) => v
  */
 export function MailApp() {
   const { toast } = useToast();
+  // The last bootstrap this browser saw paints the mailbox at once; the real one replaces it.
   const [boot, setBoot] = useState<MailBootstrap | null>(null);
+  useEffect(() => {
+    try {
+      const saved = localStorage.getItem(BOOT_KEY);
+      if (saved && !bootRef.current) {
+        const parsed = JSON.parse(saved) as MailBootstrap;
+        if (parsed?.database?.id) {
+          setBoot(parsed);
+          publishMailBootstrap(parsed);
+        }
+      }
+    } catch {}
+  }, []);
   const [bootFailed, setBootFailed] = useState<string | null>(null);
   const bootRef = useRef<MailBootstrap | null>(null);
   bootRef.current = boot;
@@ -110,6 +124,9 @@ export function MailApp() {
           `/api/mail/bootstrap${setUp.current ? "" : "?setup=1"}`,
         );
         setUp.current = true;
+        try {
+          localStorage.setItem(BOOT_KEY, JSON.stringify(next));
+        } catch {}
         setBoot(next);
         setBootFailed(null);
         publishMailBootstrap(next);

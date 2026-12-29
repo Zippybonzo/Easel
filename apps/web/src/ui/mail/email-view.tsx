@@ -52,9 +52,30 @@ const sizeText = (bytes: number) =>
 
 export type MessageDetail = Extract<MailRowDetail, { kind: "message" }>;
 
+// Emails already fetched (or prefetched on hover) paint at once on open; the open itself always
+// refetches, so what stays on screen is the server's.
+const CACHE_MAX = 40;
+const detailCache = new Map<string, MailRowDetail>();
+const peeking = new Set<string>();
+const remember = (id: string, d: MailRowDetail) => {
+  detailCache.delete(id);
+  detailCache.set(id, d);
+  if (detailCache.size > CACHE_MAX) detailCache.delete(detailCache.keys().next().value!);
+};
+
+/** Fetches an email ahead of its opening (hover, focus). Reads nothing. */
+export function prefetchMailRow(pageId: string): void {
+  if (detailCache.has(pageId) || peeking.has(pageId)) return;
+  peeking.add(pageId);
+  apiGet<MailRowDetail>(`/api/mail/rows/${pageId}?peek=1`)
+    .then((d) => remember(pageId, d))
+    .catch(() => {})
+    .finally(() => peeking.delete(pageId));
+}
+
 /** The email behind a page: loaded, kept fresh as mail changes, with its actions. */
 export function useEmailDetail(pageId: string) {
-  const [detail, setDetail] = useState<MailRowDetail | null>(null);
+  const [detail, setDetail] = useState<MailRowDetail | null>(() => detailCache.get(pageId) ?? null);
   const [failed, setFailed] = useState<string | null>(null);
   // Only the newest request for the email on screen lands: an answer for the email that was
   // open before (stepping on with J, or after archiving) never paints over the next one.
@@ -67,6 +88,7 @@ export function useEmailDetail(pageId: string) {
     const ticket = ++latest.current;
     apiGet<MailRowDetail>(`/api/mail/rows/${pageId}`)
       .then((d) => {
+        remember(pageId, d);
         if (ticket !== latest.current) return;
         setDetail(d);
         setFailed(null);
@@ -77,7 +99,7 @@ export function useEmailDetail(pageId: string) {
       });
   }, [pageId]);
   useEffect(() => {
-    setDetail(null);
+    setDetail(detailCache.get(pageId) ?? null);
     setFailed(null);
     load();
     const again = () => load();
