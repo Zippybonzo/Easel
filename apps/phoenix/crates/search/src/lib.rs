@@ -1,8 +1,17 @@
-//! Quick find and search results. Not drawn yet: this is where it goes.
+//! Quick find and the search page.
 
-use gpui_kit::{App, Window};
-use phoenix_core::{Route, Screen, elsewhere};
+mod bar;
+mod commands;
+mod data;
+mod filters;
+mod matching;
+mod memory;
+mod preview;
+mod quick;
+mod range;
+mod results;
+mod sections;
+mod syntax;
 
-pub fn open(_: &mut Window, cx: &mut App) -> Screen {
-    elsewhere(Route::Search, cx)
-}
+pub use quick::{Hooks, bind_keys, open_quick_find};
+pub use results::open;
