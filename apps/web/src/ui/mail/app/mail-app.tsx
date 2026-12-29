@@ -12,6 +12,7 @@ import { cn } from "@/lib/cn";
 import { ApiError, apiGet, apiPatch, apiPost, apiPut } from "@/lib/fetcher";
 import type { LabelDTO, MailBootstrap } from "@/lib/mail/types";
 import { useDesktopMode } from "@/ui/app/desktop-mode";
+import { useWorkspace } from "@/ui/app/providers";
 import { Button } from "@/ui/button";
 import { ErrorBoundary } from "@/ui/error-boundary";
 import { AlertTriangle, ArrowLeft, Hourglass, Mail, Menu as MenuIcon, SquarePen } from "@/ui/icons";
@@ -20,7 +21,7 @@ import { Skeleton } from "@/ui/skeleton";
 import { useToast } from "@/ui/toast";
 import dynamic from "next/dynamic";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { MAIL_BOOT_KEY } from "../boot-cache";
+import { readMailCache, writeMailCache } from "../boot-cache";
 import { openCompose } from "../compose/compose-store";
 import { Onboarding } from "../empty";
 import { publishMailBootstrap } from "../unread";
@@ -89,20 +90,16 @@ function ReaderHost(props: PeekRenderProps & { onShown: (id: string | null) => v
  */
 export function MailApp() {
   const { toast } = useToast();
+  const userId = useWorkspace().user.id;
   // The last bootstrap this browser saw paints the mailbox at once; the real one replaces it.
   const [boot, setBoot] = useState<MailBootstrap | null>(null);
   useEffect(() => {
-    try {
-      const saved = localStorage.getItem(MAIL_BOOT_KEY);
-      if (saved && !bootRef.current) {
-        const parsed = JSON.parse(saved) as MailBootstrap;
-        if (parsed?.database?.id) {
-          setBoot(parsed);
-          publishMailBootstrap(parsed);
-        }
-      }
-    } catch {}
-  }, []);
+    const saved = readMailCache(userId);
+    if (saved && !bootRef.current) {
+      setBoot(saved);
+      publishMailBootstrap(saved);
+    }
+  }, [userId]);
   const [bootFailed, setBootFailed] = useState<string | null>(null);
   const bootRef = useRef<MailBootstrap | null>(null);
   bootRef.current = boot;
@@ -124,9 +121,7 @@ export function MailApp() {
           `/api/mail/bootstrap${setUp.current ? "" : "?setup=1"}`,
         );
         setUp.current = true;
-        try {
-          localStorage.setItem(MAIL_BOOT_KEY, JSON.stringify(next));
-        } catch {}
+        writeMailCache(userId, next);
         setBoot(next);
         setBootFailed(null);
         publishMailBootstrap(next);
@@ -146,7 +141,7 @@ export function MailApp() {
       return result;
     })();
     return bootInflight.current;
-  }, []);
+  }, [userId]);
   useEffect(() => {
     void refreshBoot();
     const warm = () => void import("./mail-reader");
