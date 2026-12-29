@@ -29,7 +29,15 @@ mod value;
 use gpui_kit::{AnyView, App, AppContext, Pixels, Window};
 use std::rc::Rc;
 use std::sync::Arc;
+
 pub use surface::Head;
+// For screens that are a database underneath, such as Mail.
+pub use cells::{Within, cell};
+pub use data::{Data, DataEvent, Dates, Edit, Phase};
+pub use filters::{active as active_rules, open as open_filters, open_sorts};
+pub use menus::settings as open_settings;
+pub use rules::{fits, me};
+pub use value::{Chip, Named, Shown};
 
 /// A page that is a database.
 pub struct Body {

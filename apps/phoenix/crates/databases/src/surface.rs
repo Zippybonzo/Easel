@@ -246,9 +246,9 @@ impl Surface {
             .line_height(px(21.))
             .text_color(ink)
             .child(div().flex_none().child(head(window, cx)))
-            .child(title)
-            .child(div().px(px(side)).pt(px(8.)).child(self.toolbar(column, window, cx)))
-            .child(div().pt(px(8.)).child(body))
+            .child(title.pt(px(4.)))
+            .child(div().px(px(side)).pt(px(10.)).child(self.toolbar(column, window, cx)))
+            .child(div().pt(px(15.)).child(body))
             .child(div().h(px(BELOW)))
             .into_any_element()
     }
