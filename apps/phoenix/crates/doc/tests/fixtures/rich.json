@@ -1,0 +1,402 @@
+[
+ {
+  "id": "block-1",
+  "type": "heading",
+  "props": {
+   "backgroundColor": "default",
+   "textColor": "default",
+   "textAlignment": "left",
+   "level": 2,
+   "isToggleable": false
+  },
+  "children": [],
+  "content": [
+   {
+    "type": "text",
+    "text": "Plan ",
+    "styles": {}
+   },
+   {
+    "type": "text",
+    "text": "bold",
+    "styles": {
+     "bold": true
+    }
+   }
+  ]
+ },
+ {
+  "id": "block-2",
+  "type": "paragraph",
+  "props": {
+   "backgroundColor": "default",
+   "textColor": "default",
+   "textAlignment": "left"
+  },
+  "children": [],
+  "content": [
+   {
+    "type": "text",
+    "text": "Hello ",
+    "styles": {}
+   },
+   {
+    "type": "text",
+    "text": "world",
+    "styles": {
+     "bold": true,
+     "italic": true
+    }
+   },
+   {
+    "type": "text",
+    "text": ", see ",
+    "styles": {}
+   },
+   {
+    "type": "link",
+    "href": "https://example.com/a",
+    "content": [
+     {
+      "type": "text",
+      "text": "the docs",
+      "styles": {}
+     }
+    ]
+   },
+   {
+    "type": "text",
+    "text": " 👩‍👩‍👧 naïve\nsecond line",
+    "styles": {}
+   }
+  ]
+ },
+ {
+  "id": "block-7",
+  "type": "bulletListItem",
+  "props": {
+   "backgroundColor": "default",
+   "textColor": "default",
+   "textAlignment": "left"
+  },
+  "children": [
+   {
+    "id": "block-3",
+    "type": "bulletListItem",
+    "props": {
+     "backgroundColor": "default",
+     "textColor": "default",
+     "textAlignment": "left"
+    },
+    "children": [],
+    "content": [
+     {
+      "type": "text",
+      "text": "Nested a",
+      "styles": {}
+     }
+    ]
+   },
+   {
+    "id": "block-5",
+    "type": "numberedListItem",
+    "props": {
+     "backgroundColor": "default",
+     "textColor": "default",
+     "textAlignment": "left"
+    },
+    "children": [
+     {
+      "id": "block-4",
+      "type": "paragraph",
+      "props": {
+       "backgroundColor": "default",
+       "textColor": "default",
+       "textAlignment": "left"
+      },
+      "children": [],
+      "content": [
+       {
+        "type": "text",
+        "text": "Deep",
+        "styles": {}
+       }
+      ]
+     }
+    ],
+    "content": [
+     {
+      "type": "text",
+      "text": "Nested b",
+      "styles": {}
+     }
+    ]
+   },
+   {
+    "id": "block-6",
+    "type": "bulletListItem",
+    "props": {
+     "backgroundColor": "default",
+     "textColor": "default",
+     "textAlignment": "left"
+    },
+    "children": [],
+    "content": [
+     {
+      "type": "text",
+      "text": "Nested c",
+      "styles": {}
+     }
+    ]
+   }
+  ],
+  "content": [
+   {
+    "type": "text",
+    "text": "One",
+    "styles": {}
+   }
+  ]
+ },
+ {
+  "id": "block-8",
+  "type": "checkListItem",
+  "props": {
+   "backgroundColor": "default",
+   "textColor": "default",
+   "textAlignment": "left",
+   "checked": true
+  },
+  "children": [],
+  "content": [
+   {
+    "type": "text",
+    "text": "Done",
+    "styles": {}
+   }
+  ]
+ },
+ {
+  "id": "block-9",
+  "type": "callout",
+  "props": {
+   "backgroundColor": "blue",
+   "textColor": "default",
+   "textAlignment": "left",
+   "icon": "💡",
+   "iconName": "",
+   "iconColor": "",
+   "color": "gray"
+  },
+  "children": [],
+  "content": [
+   {
+    "type": "text",
+    "text": "Careful",
+    "styles": {
+     "textColor": "red"
+    }
+   }
+  ]
+ },
+ {
+  "id": "block-10",
+  "type": "codeBlock",
+  "props": {
+   "language": "rust",
+   "caption": "",
+   "wrap": false,
+   "view": "split"
+  },
+  "children": [],
+  "content": [
+   {
+    "type": "text",
+    "text": "let a = 1;\nlet b = 2;",
+    "styles": {}
+   }
+  ]
+ },
+ {
+  "id": "block-11",
+  "type": "divider",
+  "props": {
+   "backgroundColor": "default",
+   "textColor": "default",
+   "textAlignment": "left"
+  },
+  "children": []
+ },
+ {
+  "id": "block-12",
+  "type": "table",
+  "props": {
+   "textColor": "default"
+  },
+  "children": [],
+  "content": {
+   "type": "tableContent",
+   "columnWidths": [
+    120,
+    null
+   ],
+   "rows": [
+    {
+     "cells": [
+      {
+       "type": "tableCell",
+       "content": [
+        {
+         "type": "text",
+         "text": "A",
+         "styles": {}
+        }
+       ],
+       "props": {
+        "colspan": 1,
+        "rowspan": 1,
+        "backgroundColor": "default",
+        "textColor": "default",
+        "textAlignment": "left"
+       }
+      },
+      {
+       "type": "tableCell",
+       "content": [
+        {
+         "type": "text",
+         "text": "B",
+         "styles": {}
+        }
+       ],
+       "props": {
+        "colspan": 1,
+        "rowspan": 1,
+        "backgroundColor": "default",
+        "textColor": "default",
+        "textAlignment": "left"
+       }
+      }
+     ]
+    },
+    {
+     "cells": [
+      {
+       "type": "tableCell",
+       "content": [
+        {
+         "type": "text",
+         "text": "1",
+         "styles": {}
+        }
+       ],
+       "props": {
+        "colspan": 1,
+        "rowspan": 1,
+        "backgroundColor": "default",
+        "textColor": "default",
+        "textAlignment": "left"
+       }
+      },
+      {
+       "type": "tableCell",
+       "content": [
+        {
+         "type": "text",
+         "text": "two\nlines",
+         "styles": {
+          "code": true
+         }
+        }
+       ],
+       "props": {
+        "colspan": 1,
+        "rowspan": 1,
+        "backgroundColor": "default",
+        "textColor": "default",
+        "textAlignment": "left"
+       }
+      }
+     ]
+    }
+   ],
+   "headerRows": 1
+  }
+ },
+ {
+  "id": "cols",
+  "type": "columnList",
+  "props": {},
+  "children": [
+   {
+    "id": "col-a",
+    "type": "column",
+    "props": {
+     "width": 1
+    },
+    "children": [
+     {
+      "id": "block-13",
+      "type": "paragraph",
+      "props": {
+       "backgroundColor": "default",
+       "textColor": "default",
+       "textAlignment": "left"
+      },
+      "children": [],
+      "content": [
+       {
+        "type": "text",
+        "text": "Left",
+        "styles": {}
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "id": "col-b",
+    "type": "column",
+    "props": {
+     "width": 1
+    },
+    "children": [
+     {
+      "id": "block-14",
+      "type": "paragraph",
+      "props": {
+       "backgroundColor": "default",
+       "textColor": "default",
+       "textAlignment": "left"
+      },
+      "children": [],
+      "content": [
+       {
+        "type": "text",
+        "text": "Right",
+        "styles": {}
+       }
+      ]
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "id": "block-15",
+  "type": "paragraph",
+  "props": {
+   "backgroundColor": "default",
+   "textColor": "default",
+   "textAlignment": "left"
+  },
+  "children": [],
+  "content": [
+   {
+    "type": "text",
+    "text": "End",
+    "styles": {}
+   }
+  ]
+ }
+]

@@ -1,0 +1,13 @@
+[package]
+name = "phoenix-inbox"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+gpui-kit.workspace = true
+phoenix-core.workspace = true

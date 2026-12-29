@@ -1,0 +1,19 @@
+//! What every screen shares: who is signed in, the workspace's data, where things are kept, and
+//! how screens open each other.
+//!
+//! A feature is a crate with a function that makes its [`Screen`]. It reads and changes data
+//! through the [`Store`], and moves around with [`go`]. It never needs the window's own code.
+
+mod config;
+mod route;
+mod screen;
+mod session;
+mod store;
+mod time;
+
+pub use config::{Config, Saved, WindowPlace};
+pub use route::Route;
+pub use screen::{Screen, elsewhere, open_in_browser};
+pub use session::{load_session, save_session};
+pub use store::{Children, Store, StoreEvent, WarmPage, go, store, try_store};
+pub use time::{now, parse_time, relative_time};

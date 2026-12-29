@@ -1,0 +1,420 @@
+//! One block's text: wrapped, styled, with the selection and caret drawn in it.
+
+use gpui_kit::{
+    App, Bounds, CursorStyle, Element, ElementId, GlobalElementId, Hitbox,
+    HitboxBehavior, Hsla, InspectorElementId, LayoutId, Pixels, Point, SharedString,
+    Size, Style, TextAlign, TextRun, Window, WrappedLine, fill, point, px, quad,
+    relative, size, transparent_black,
+};
+use phoenix_doc::BlockId;
+use std::cell::RefCell;
+use std::collections::HashMap;
+use std::ops::Range;
+use std::rc::Rc;
+
+pub(crate) const CARET_WIDTH: Pixels = px(1.5);
+
+/// Where text wraps, one offset has two places: the end of a row and the start of the next.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Side {
+    RowEnd,
+    RowStart,
+}
+
+/// One row of a wrapped line: the text it holds and where that runs in the unwrapped line.
+struct RowSpan {
+    text: Range<usize>,
+    x: Range<Pixels>,
+}
+
+fn row_spans(line: &WrappedLine) -> impl Iterator<Item = RowSpan> {
+    let layout = line.unwrapped_layout.clone();
+    let ends: Vec<_> = line
+        .wrap_boundaries()
+        .iter()
+        .map(|at| {
+            let glyph = &layout.runs[at.run_ix].glyphs[at.glyph_ix];
+            (glyph.index, glyph.position.x)
+        })
+        .chain([(layout.len, layout.width)])
+        .collect();
+    let mut from = (0, px(0.));
+    ends.into_iter().map(move |to| {
+        let row = RowSpan { text: from.0..to.0, x: from.1..to.1 };
+        from = to;
+        row
+    })
+}
+
+/// A block's text once wrapped to a width.
+pub(crate) struct Shaped {
+    lines: Rc<Vec<WrappedLine>>,
+    line_height: Pixels,
+    len: usize,
+    align: TextAlign,
+    /// The width it's aligned within.
+    width: Pixels,
+}
+
+impl Shaped {
+    fn new(
+        text: SharedString,
+        font_size: Pixels,
+        line_height: Pixels,
+        runs: &[TextRun],
+        width: Option<Pixels>,
+        align: TextAlign,
+        window: &Window,
+    ) -> Self {
+        let len = text.len();
+        let lines = window
+            .text_system()
+            .shape_text(text, font_size, runs, width, None)
+            .map(|lines| lines.into_vec())
+            .unwrap_or_default();
+        let mut shaped = Self { lines: Rc::new(lines), line_height, len, align, width: px(0.) };
+        shaped.width = width.unwrap_or_else(|| shaped.size().width);
+        shaped
+    }
+
+    fn line_size(&self, line: &WrappedLine) -> Size<Pixels> {
+        line.size(self.line_height)
+    }
+
+    pub fn size(&self) -> Size<Pixels> {
+        let mut total = size(px(0.), px(0.));
+        for line in self.lines.iter() {
+            let line = self.line_size(line);
+            total.width = total.width.max(line.width);
+            total.height += line.height;
+        }
+        total.height = total.height.max(self.line_height);
+        total
+    }
+
+    /// Each hard line with the offset it starts at and how far down it is.
+    fn placed(&self) -> impl Iterator<Item = (usize, Pixels, &WrappedLine)> {
+        let (mut start, mut top) = (0, px(0.));
+        self.lines.iter().map(move |line| {
+            let here = (start, top, line);
+            start += line.len() + 1;
+            top += self.line_size(line).height;
+            here
+        })
+    }
+
+    /// How far in a row starts, for text that isn't on the left.
+    fn inset(&self, row: &RowSpan) -> Pixels {
+        let spare = self.width - (row.x.end - row.x.start);
+        match self.align {
+            TextAlign::Left => px(0.),
+            TextAlign::Center => spare / 2.,
+            TextAlign::Right => spare,
+        }
+    }
+
+    /// The top left of the caret at `offset`.
+    pub fn position(&self, offset: usize, side: Side) -> Point<Pixels> {
+        let mut last = point(px(0.), px(0.));
+        for (start, top, line) in self.placed() {
+            if offset < start {
+                break;
+            }
+            let within = (offset - start).min(line.len());
+            let x = line.unwrapped_layout.x_for_index(within);
+            for (i, row) in row_spans(line).enumerate() {
+                if within < row.text.start || (i > 0 && within == row.text.start && side == Side::RowEnd)
+                {
+                    break;
+                }
+                let x = x.min(row.x.end) - row.x.start + self.inset(&row);
+                last = point(x, top + self.line_height * i as f32);
+            }
+        }
+        last
+    }
+
+    pub fn offset(&self, at: Point<Pixels>) -> usize {
+        let mut best = 0;
+        for (start, top, line) in self.placed() {
+            let height = self.line_size(line).height;
+            if at.y < top && start > 0 {
+                break;
+            }
+            let row = (((at.y - top) / self.line_height).max(0.) as usize)
+                .min(line.wrap_boundaries().len());
+            if let Some(row) = row_spans(line).nth(row) {
+                let x = at.x - self.inset(&row) + row.x.start;
+                let nearest = line.unwrapped_layout.closest_index_for_x(x.max(row.x.start));
+                best = start + nearest.clamp(row.text.start, row.text.end);
+            }
+            if at.y < top + height {
+                break;
+            }
+        }
+        best.min(self.len)
+    }
+
+    /// The boxes a range covers, one a row. `tail` runs the last on past the text, for a selection
+    /// that carries on into the next block.
+    pub fn boxes(&self, range: Range<usize>, tail: bool, width: Pixels) -> Vec<Bounds<Pixels>> {
+        let from = self.position(range.start, Side::RowStart);
+        let to = self.position(range.end, Side::RowEnd);
+        let row = |x: Pixels, y: Pixels, right: Pixels| Bounds {
+            origin: point(x, y),
+            size: size((right - x).max(px(0.)), self.line_height),
+        };
+        let end = if tail { (to.x + px(6.)).min(width.max(to.x)) } else { to.x };
+        if to.y <= from.y {
+            return vec![row(from.x, from.y, end)];
+        }
+        // Rows that wrap run to the edge, unless the text sits somewhere else in the width.
+        let mut out = vec![row(from.x, from.y, width)];
+        let mut y = from.y + self.line_height;
+        while y < to.y - px(0.5) {
+            out.push(row(px(0.), y, width));
+            y += self.line_height;
+        }
+        out.push(row(px(0.), to.y, end));
+        out
+    }
+}
+
+/// Where every block's text was drawn in the last frame, for turning a click into a caret and a
+/// caret into a place on screen.
+#[derive(Clone, Default)]
+pub(crate) struct Lines(Rc<RefCell<HashMap<BlockId, (Bounds<Pixels>, Rc<Shaped>)>>>);
+
+impl Lines {
+    pub fn clear(&self) {
+        self.0.borrow_mut().clear();
+    }
+
+    fn insert(&self, id: BlockId, bounds: Bounds<Pixels>, shaped: Rc<Shaped>) {
+        self.0.borrow_mut().insert(id, (bounds, shaped));
+    }
+
+    pub fn get(&self, id: &str) -> Option<(Bounds<Pixels>, Rc<Shaped>)> {
+        self.0.borrow().get(id).cloned()
+    }
+
+    /// The caret at `offset`, in window coordinates.
+    pub fn caret(&self, id: &str, offset: usize) -> Option<Bounds<Pixels>> {
+        let (bounds, shaped) = self.get(id)?;
+        let at = shaped.position(offset, Side::RowStart);
+        Some(Bounds {
+            origin: bounds.origin + at,
+            size: size(CARET_WIDTH, shaped.line_height),
+        })
+    }
+
+    /// The caret nearest a point: in the text under it, or the closest text if there is none.
+    pub fn hit(&self, at: Point<Pixels>) -> Option<(BlockId, usize)> {
+        let lines = self.0.borrow();
+        let (id, (bounds, shaped)) = lines.iter().min_by_key(|(_, (bounds, _))| {
+            let gap = |v: Pixels, low: Pixels, high: Pixels| {
+                f32::from((low - v).max(v - high).max(px(0.))) as i64
+            };
+            // Rows first, then whichever column is nearest.
+            gap(at.y, bounds.top(), bounds.bottom()) * 10_000
+                + gap(at.x, bounds.left(), bounds.right())
+        })?;
+        Some((id.clone(), shaped.offset(at - bounds.origin)))
+    }
+}
+
+/// A rounded wash behind part of the text: inline code and highlights.
+#[derive(Clone)]
+pub(crate) struct Wash {
+    pub range: Range<usize>,
+    pub color: Hsla,
+}
+
+pub(crate) struct Line {
+    /// The block it belongs to, if the caret can go in it.
+    pub id: Option<BlockId>,
+    pub text: SharedString,
+    pub runs: Vec<TextRun>,
+    pub font_size: Pixels,
+    pub line_height: Pixels,
+    pub align: TextAlign,
+    /// Shown, muted, while there's no text.
+    pub placeholder: Option<(SharedString, TextRun)>,
+    pub washes: Vec<Wash>,
+    pub links: Vec<Range<usize>>,
+    pub selection: Option<(Range<usize>, bool)>,
+    pub selection_color: Hsla,
+    pub caret: Option<(usize, Hsla)>,
+    /// Scroll the caret into view.
+    pub reveal: Option<usize>,
+    pub lines: Lines,
+}
+
+#[derive(Default)]
+pub(crate) struct Layout(Rc<RefCell<Option<(Option<Pixels>, Rc<Shaped>)>>>);
+
+pub(crate) struct Prepared {
+    shaped: Rc<Shaped>,
+    text: Hitbox,
+    links: Vec<Hitbox>,
+}
+
+impl Element for Line {
+    type RequestLayoutState = Layout;
+    type PrepaintState = Prepared;
+
+    fn id(&self) -> Option<ElementId> {
+        None
+    }
+
+    fn source_location(&self) -> Option<&'static std::panic::Location<'static>> {
+        None
+    }
+
+    fn request_layout(
+        &mut self,
+        _: Option<&GlobalElementId>,
+        _: Option<&InspectorElementId>,
+        window: &mut Window,
+        _: &mut App,
+    ) -> (LayoutId, Layout) {
+        let layout = Layout::default();
+        let (cell, font_size, line_height) = (layout.0.clone(), self.font_size, self.line_height);
+        let align = self.align;
+        let (text, runs) = match &self.placeholder {
+            Some((text, run)) if self.text.is_empty() => (text.clone(), vec![run.clone()]),
+            _ => (self.text.clone(), self.runs.clone()),
+        };
+        let style = Style {
+            size: size(relative(1.).into(), gpui_kit::Length::Auto),
+            ..Default::default()
+        };
+        let id = window.request_measured_layout(style, move |known, available, window, _| {
+            let width = known.width.or(match available.width {
+                gpui_kit::AvailableSpace::Definite(width) => Some(width),
+                _ => None,
+            });
+            if let Some((measured, shaped)) = cell.borrow().as_ref()
+                && *measured == width
+            {
+                return shaped.size();
+            }
+            let shaped =
+                Shaped::new(text.clone(), font_size, line_height, &runs, width, align, window);
+            let size = shaped.size();
+            *cell.borrow_mut() = Some((width, Rc::new(shaped)));
+            size
+        });
+        (id, layout)
+    }
+
+    fn prepaint(
+        &mut self,
+        _: Option<&GlobalElementId>,
+        _: Option<&InspectorElementId>,
+        bounds: Bounds<Pixels>,
+        layout: &mut Layout,
+        window: &mut Window,
+        _: &mut App,
+    ) -> Prepared {
+        let mut shaped = layout.0.borrow().as_ref().map(|(_, shaped)| shaped.clone());
+        if shaped.is_none() {
+            shaped = Some(Rc::new(Shaped::new(
+                self.text.clone(),
+                self.font_size,
+                self.line_height,
+                &self.runs,
+                Some(bounds.size.width),
+                self.align,
+                window,
+            )));
+        }
+        let mut shaped = shaped.unwrap();
+        if self.text.is_empty() && self.placeholder.is_some() {
+            // The placeholder is only paint. The caret goes by the text.
+            shaped = Rc::new(Shaped { lines: shaped.lines.clone(), len: 0, ..*shaped });
+        }
+        if let Some(id) = &self.id {
+            self.lines.insert(id.clone(), bounds, shaped.clone());
+        }
+        if let Some(offset) = self.reveal {
+            let at = bounds.origin + shaped.position(offset, Side::RowStart);
+            // A little room, so the caret never sits on the very edge.
+            window.request_autoscroll(Bounds {
+                origin: at - point(px(0.), px(24.)),
+                size: size(CARET_WIDTH, self.line_height + px(48.)),
+            });
+        }
+        let links = self
+            .links
+            .iter()
+            .flat_map(|range| shaped.boxes(range.clone(), false, bounds.size.width))
+            .map(|mut area| {
+                area.origin += bounds.origin;
+                window.insert_hitbox(area, HitboxBehavior::Normal)
+            })
+            .collect();
+        Prepared { shaped, text: window.insert_hitbox(bounds, HitboxBehavior::Normal), links }
+    }
+
+    fn paint(
+        &mut self,
+        _: Option<&GlobalElementId>,
+        _: Option<&InspectorElementId>,
+        bounds: Bounds<Pixels>,
+        _: &mut Layout,
+        prepared: &mut Prepared,
+        window: &mut Window,
+        cx: &mut App,
+    ) {
+        window.set_cursor_style(CursorStyle::IBeam, &prepared.text);
+        for link in &prepared.links {
+            window.set_cursor_style(CursorStyle::PointingHand, link);
+        }
+        let shaped = &prepared.shaped;
+        for wash in &self.washes {
+            let inset = ((self.line_height - self.font_size * 1.3) / 2.).max(px(0.));
+            for area in shaped.boxes(wash.range.clone(), false, bounds.size.width) {
+                let area = Bounds {
+                    origin: bounds.origin + area.origin + point(px(-3.), inset),
+                    size: size(area.size.width + px(6.), area.size.height - inset * 2.),
+                };
+                window.paint_quad(quad(
+                    area,
+                    px(3.),
+                    wash.color,
+                    px(0.),
+                    transparent_black(),
+                    Default::default(),
+                ));
+            }
+        }
+        if let Some((range, tail)) = &self.selection {
+            for mut area in shaped.boxes(range.clone(), *tail, bounds.size.width) {
+                area.origin += bounds.origin;
+                window.paint_quad(fill(area, self.selection_color));
+            }
+        }
+        for (_, top, line) in shaped.placed() {
+            let origin = bounds.origin + point(px(0.), top);
+            let area = Bounds { origin, size: size(shaped.width, self.line_height) };
+            let _ = line.paint(origin, self.line_height, shaped.align, Some(area), window, cx);
+        }
+        if let Some((offset, color)) = self.caret {
+            let at = shaped.position(offset, Side::RowStart);
+            let height = (self.font_size * 1.3).min(self.line_height);
+            let top = (self.line_height - height) / 2.;
+            // On a whole pixel, or it's thicker in some places than in others.
+            let scale = window.scale_factor();
+            let mut origin = bounds.origin + at + point(px(-0.5), top);
+            origin.x = px((f32::from(origin.x) * scale).round() / scale);
+            window.paint_quad(fill(
+                Bounds {
+                    origin,
+                    size: size(CARET_WIDTH, height),
+                },
+                color,
+            ));
+        }
+    }
+}
