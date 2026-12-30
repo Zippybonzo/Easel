@@ -77,7 +77,8 @@ pub struct Sidebar {
     fade: Task<()>,
     /// The page whose ancestors have been opened.
     revealed: Option<Arc<str>>,
-    _subscriptions: [Subscription; 2],
+    mail_unread: Entity<phoenix_mail::Unread>,
+    _subscriptions: [Subscription; 3],
 }
 
 impl EventEmitter<SideEvent> for Sidebar {}
@@ -94,6 +95,8 @@ impl Sidebar {
             StoreEvent::Unfold(id) => this.show_inside(id.clone(), cx),
             _ => {}
         });
+        let mail_unread = phoenix_mail::unread(cx);
+        let mail_counted = cx.observe(&mail_unread, |_, _, cx| cx.notify());
         let chat = phoenix_chat::rooms(cx);
         let rooms_changed = cx.subscribe(&chat, |this, _, event, cx| {
             if matches!(event, RoomsEvent::Changed) {
@@ -116,7 +119,8 @@ impl Sidebar {
             landed: None,
             fade: Task::ready(()),
             revealed: None,
-            _subscriptions: [subscription, rooms_changed],
+            mail_unread,
+            _subscriptions: [subscription, rooms_changed, mail_counted],
         };
         this.name_rooms(cx);
         this.lay_out(cx);
@@ -431,7 +435,11 @@ impl Sidebar {
             (Some(a), b) => a == b,
             (None, _) => false,
         };
-        let badge = if route == Some(Route::Inbox) { self.store.read(cx).unread } else { 0 };
+        let badge = match route {
+            Some(Route::Inbox) => self.store.read(cx).unread,
+            Some(Route::Mail) => self.mail_unread.read(cx).count(),
+            _ => 0,
+        };
         let color = if active { theme.text_primary } else { theme.sidebar_text };
         let label = built_in_name(&id).unwrap_or_default();
         let mark = match &*id {

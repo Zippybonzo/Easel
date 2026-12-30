@@ -1,6 +1,6 @@
 //! What the server says about someone's mail (src/lib/mail/types.ts in the web app).
 
-// Some of this is for what Mail doesn't draw yet: filter chips, moving a whole conversation.
+// Some of this is for what Mail doesn't draw yet, like moving a whole conversation.
 #![allow(dead_code)]
 
 use phoenix_model::database::Id;

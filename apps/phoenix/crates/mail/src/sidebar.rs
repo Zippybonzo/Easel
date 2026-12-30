@@ -360,7 +360,7 @@ impl Sidebar {
                     settings::open(&add, Tab::Accounts, window, cx);
                 })
                 .item("Settings", "Mail settings", move |window, cx| {
-                    settings::open(&all, Tab::Accounts, window, cx);
+                    settings::open(&all, Tab::General, window, cx);
                 })
                 .rule()
                 .item("ArrowLeft", format!("Back to {workspace}"), |_, cx| go(Route::Home, cx))

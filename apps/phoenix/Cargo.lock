@@ -6479,6 +6479,7 @@ dependencies = [
  "serde_json",
  "sys-locale",
  "tracing",
+ "url",
 ]
 
 [[package]]

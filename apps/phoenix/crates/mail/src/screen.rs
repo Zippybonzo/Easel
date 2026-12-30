@@ -1,20 +1,20 @@
 //! The Mail screen: the list, and beside it the open email or the one being written.
 
-use crate::compose::{Answering, Compose, ComposeEvent};
+use crate::compose::{Answering, Compose, ComposeEvent, Start};
 use crate::desk::{Desk, DeskEvent};
 use crate::line::Folder;
 use crate::list::{self, Item};
 use crate::reader::{Reader, ReaderEvent};
-use crate::{shortcuts, views};
-use gpui_kit::base::input::{InputEvent, InputState};
+use crate::types::Draft;
+use crate::searchbar::{self, SearchBar};
+use crate::{settings, shortcuts, views};
 use gpui_kit::{
     AppContext, Context, Entity, FocusHandle, InteractiveElement, IntoElement, KeyDownEvent,
     ParentElement, Render, ScrollStrategy, SharedString, Styled, Subscription,
     UniformListScrollHandle, Window, div, prelude::FluentBuilder, px, uniform_list,
 };
-use phoenix_core::{Route, open_in_browser};
 use phoenix_ui::{
-    ActiveTheme, Button, ButtonKind, EmptyState, IconButton, Menu, Place, Spinner, Spot, TextInput,
+    ActiveTheme, Button, ButtonKind, EmptyState, IconButton, Menu, Place, Spinner, Spot,
     scrollbar,
 };
 use std::ops::Range;
@@ -25,7 +25,7 @@ pub struct MailScreen {
     pub desk: Entity<Desk>,
     reader: Entity<Reader>,
     compose: Option<(Entity<Compose>, Subscription)>,
-    search: Entity<InputState>,
+    search: Entity<SearchBar>,
     scroll: UniformListScrollHandle,
     focus: FocusHandle,
     items: Rc<Vec<Item>>,
@@ -39,7 +39,7 @@ impl MailScreen {
     pub fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
         let desk = cx.new(Desk::new);
         let reader = cx.new(|cx| Reader::new(desk.clone(), cx));
-        let search = cx.new(|cx| InputState::new(window, cx).placeholder("Search mail"));
+        let search = cx.new(|cx| SearchBar::new(desk.clone(), window, cx));
         let watch = vec![
             cx.observe(&desk, |_, _, cx| cx.notify()),
             cx.subscribe_in(&desk, window, |this: &mut Self, _, event, window, cx| match event {
@@ -53,7 +53,7 @@ impl MailScreen {
                 DeskEvent::Opened => {
                     if this.desk.read(cx).open.is_some() {
                         if let Some((compose, _)) = &this.compose {
-                            compose.update(cx, |compose, cx| compose.close(window, cx));
+                            compose.update(cx, |compose, cx| compose.close(cx));
                         }
                         window.focus(&this.focus, cx);
                     }
@@ -61,26 +61,22 @@ impl MailScreen {
                 DeskEvent::Search(words) => {
                     let words = words.clone();
                     this.search.update(cx, |search, cx| {
-                        search.set_value(words.clone(), window, cx);
+                        search.set(words, window, cx);
                         search.focus(window, cx);
                     });
-                    this.desk.update(cx, |desk, cx| desk.search(words, cx));
                 }
             }),
-            cx.subscribe_in(&search, window, |this: &mut Self, search, event, window, cx| {
-                match event {
-                    InputEvent::Change => {
-                        let words: SharedString = search.read(cx).value().to_string().into();
-                        this.desk.update(cx, |desk, cx| desk.search(words, cx));
-                    }
-                    InputEvent::PressEnter { .. } => window.focus(&this.focus, cx),
-                    _ => {}
-                }
+            cx.subscribe_in(&search, window, |this: &mut Self, _, _: &searchbar::Done, window, cx| {
+                window.focus(&this.focus, cx);
             }),
             cx.subscribe_in(&reader, window, |this: &mut Self, _, event, window, cx| {
-                let ReaderEvent::Reply { message, thread, account, all } = event;
-                let answering = Answering { message, thread, account, all: *all };
-                this.write(Some(answering), window, cx);
+                match event {
+                    ReaderEvent::Reply { message, thread, account, all } => {
+                        let answering = Answering { message, thread, account, all: *all };
+                        this.write(Some(answering), window, cx);
+                    }
+                    ReaderEvent::Draft(draft) => this.resume((**draft).clone(), window, cx),
+                }
             }),
         ];
         Self {
@@ -107,13 +103,41 @@ impl MailScreen {
             // One at a time.
             return compose.update(cx, |_, cx| cx.notify());
         }
+        self.compose_from(answering.map_or(Start::New, Start::Reply), window, cx);
+    }
+
+    /// Carries on with a draft.
+    fn resume(&mut self, mut draft: Draft, window: &mut Window, cx: &mut Context<Self>) {
+        self.desk.update(cx, |desk, cx| desk.close(cx));
+        if let Some((compose, _)) = &self.compose {
+            if compose.read(cx).draft == draft.id {
+                return;
+            }
+            compose.update(cx, |compose, cx| compose.close(cx));
+        }
+        // What was last written here may not have been read back yet.
+        if let Some(mine) = self.desk.read(cx).mailbox.read(cx).written.get(&draft.id) {
+            draft = Draft {
+                send_at: draft.send_at,
+                send_state: draft.send_state,
+                send_error: draft.send_error,
+                ..mine.clone()
+            };
+        }
+        self.compose_from(Start::Draft(Box::new(draft)), window, cx);
+    }
+
+    fn compose_from(&mut self, start: Start, window: &mut Window, cx: &mut Context<Self>) {
         let desk = self.desk.clone();
-        let compose = cx.new(|cx| Compose::new(desk, answering, window, cx));
-        let watch = cx.subscribe_in(&compose, window, |this: &mut Self, _, event, window, cx| {
+        let compose = cx.new(|cx| Compose::new(desk, start, window, cx));
+        let watch = cx.subscribe_in(&compose, window, |this: &mut Self, from, event, window, cx| {
             let ComposeEvent::Closed = event;
-            this.compose = None;
-            window.focus(&this.focus, cx);
-            cx.notify();
+            // One that was already replaced closes by itself.
+            if this.compose.as_ref().is_some_and(|(compose, _)| compose == from) {
+                this.compose = None;
+                window.focus(&this.focus, cx);
+                cx.notify();
+            }
         });
         self.compose = Some((compose, watch));
         cx.notify();
@@ -135,8 +159,9 @@ impl MailScreen {
         // Fields have the keys while they're typed in; Escape still gets out of them.
         if !self.focus.is_focused(window) {
             if key == "escape" && self.compose.is_none() {
-                self.search.update(cx, |search, cx| search.set_value("", window, cx));
-                self.desk.update(cx, |desk, cx| desk.search(SharedString::default(), cx));
+                self.search.update(cx, |search, cx| {
+                    search.set(SharedString::default(), window, cx);
+                });
                 window.focus(&self.focus, cx);
                 cx.stop_propagation();
             }
@@ -265,11 +290,7 @@ impl MailScreen {
                 )
             })
             .child(div().flex_1())
-            .child(
-                div()
-                    .w(px(if narrow { 130. } else { 220. }))
-                    .child(TextInput::new(&self.search).icon("Search").clearable().height(px(28.))),
-            )
+            .child(div().w(px(if narrow { 130. } else { 220. })).child(self.search.clone()))
             .child(
                 IconButton::new("sync", "RefreshCw", "Check for new mail")
                     .size(px(28.), px(16.))
@@ -381,12 +402,14 @@ impl MailScreen {
                 .child(
                     EmptyState::new("Set up Mail")
                         .icon("Mail")
-                        .description("Connect an inbox or claim an address in your browser."),
+                        .description("Connect an inbox or claim an address."),
                 )
                 .child(
-                    Button::new("connect", "Open in browser")
-                        .kind(ButtonKind::Primary)
-                        .on_click(|_, _, cx| open_in_browser(&Route::Mail, cx)),
+                    Button::new("connect", "Add an inbox").kind(ButtonKind::Primary).on_click(
+                        cx.listener(|this, _, window, cx| {
+                            settings::open(&this.desk, settings::Tab::Accounts, window, cx);
+                        }),
+                    ),
                 ),
         )
     }
@@ -419,6 +442,7 @@ impl Render for MailScreen {
             .when(narrow, |this| this.w(px(380.)).flex_none().border_r_1().border_color(border))
             .when(!narrow, |this| this.flex_1().min_w_0())
             .child(header)
+            .children(searchbar::chips(&self.desk, cx))
             .child(body);
         div()
             .id("mail")

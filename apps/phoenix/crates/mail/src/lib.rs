@@ -13,6 +13,7 @@ mod reader;
 mod reorder;
 mod screen;
 mod search;
+mod searchbar;
 mod settings;
 mod shortcuts;
 mod sidebar;

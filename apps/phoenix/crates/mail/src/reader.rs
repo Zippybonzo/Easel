@@ -5,13 +5,13 @@ use crate::html::{self, Look};
 use crate::line::{Line, long_when, time};
 use crate::mailbox::MailEvent;
 use crate::parts::{chip_of, face};
-use crate::types::{Attachment, Conversation, Detail, Message};
+use crate::types::{Attachment, Conversation, Detail, Draft, Message};
 use gpui_kit::{
     AnyElement, App, AppContext, AsyncApp, Context, Entity, EventEmitter, FontWeight,
     InteractiveElement, IntoElement, ParentElement, Pixels, Render, Role, ScrollHandle,
     SharedString, StatefulInteractiveElement, Styled, Window, div, prelude::FluentBuilder, px,
 };
-use phoenix_core::{Config, Route, open_in_browser};
+use phoenix_core::Config;
 use phoenix_databases::Strip;
 use phoenix_model::database::Id;
 use phoenix_ui::{ActiveTheme, Button, ButtonKind, IconButton, Spinner, Toast, icon, scrollbar};
@@ -24,6 +24,8 @@ const INLINE_MOST: u64 = 4 * 1024 * 1024;
 
 pub enum ReaderEvent {
     Reply { message: Box<Message>, thread: Id, account: Id, all: bool },
+    /// What's open is a draft, to carry on writing.
+    Draft(Box<Draft>),
 }
 
 struct Body {
@@ -131,6 +133,13 @@ impl Reader {
                 match detail {
                     Ok(detail) => {
                         let detail = Rc::new(detail);
+                        // A draft changes as it's written, so it's asked for every time.
+                        if let Detail::Draft { draft } = &*detail {
+                            if this.id.as_ref() == Some(&id) {
+                                cx.emit(ReaderEvent::Draft(draft.clone()));
+                            }
+                            return;
+                        }
                         mailbox.update(cx, |mailbox, _| mailbox.keep_email(&id, detail.clone()));
                         if this.id.as_ref() != Some(&id) {
                             return;
@@ -549,15 +558,7 @@ impl Render for Reader {
                 };
                 return frame.child(waiting);
             }
-            Some(Detail::Draft { .. }) => {
-                return frame.child(
-                    middle(div().text_size(px(14.)).child("Drafts open in your browser for now."))
-                        .child(
-                            Button::new("open-draft", "Open in browser")
-                                .on_click(|_, _, cx| open_in_browser(&Route::Mail, cx)),
-                        ),
-                );
-            }
+            Some(Detail::Draft { .. }) => return frame.child(middle(Spinner::new(px(20.)))),
             Some(Detail::Message(conversation)) => (**conversation).clone(),
         };
         let extras = self.extras(cx).filter(|_| !conversation.shared);

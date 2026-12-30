@@ -26,5 +26,6 @@ phoenix-webview.workspace = true
 reqwest.workspace = true
 serde.workspace = true
 serde_json.workspace = true
+url.workspace = true
 sys-locale.workspace = true
 tracing.workspace = true

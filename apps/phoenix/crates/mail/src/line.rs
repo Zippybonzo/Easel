@@ -2,7 +2,7 @@
 //! database decides which rows there are and in what order; this turns each into what a line
 //! shows, and folds a conversation's emails into one.
 
-// Some of this is for what Mail doesn't draw yet: filter chips, moving a whole conversation.
+// Some of this is for what Mail doesn't draw yet, like moving a whole conversation.
 #![allow(dead_code)]
 
 use crate::types::{Info, Patch};

@@ -2,7 +2,7 @@
 //! emails already fetched, and keeping up with what arrives.
 
 use crate::changes::Changes;
-use crate::types::{Boot, Detail};
+use crate::types::{Boot, Detail, Draft};
 use futures::StreamExt;
 use gpui_kit::{
     App, AppContext, AsyncApp, Context, Entity, EntityId, EventEmitter, Global, SharedString, Task,
@@ -67,6 +67,8 @@ pub struct Mailbox {
     /// How many screens are showing it.
     shown: usize,
     pub changes: Changes,
+    /// Drafts as last written here, which may be newer than what's been read back.
+    pub written: HashMap<Id, Draft>,
     emails: HashMap<Id, Kept>,
     peeking: HashSet<Id>,
     clock: u64,
@@ -123,6 +125,7 @@ impl Mailbox {
             set_up: false,
             shown: 0,
             changes: Changes::default(),
+            written: HashMap::new(),
             emails: HashMap::new(),
             peeking: HashSet::new(),
             clock: 0,
@@ -419,7 +422,7 @@ impl Mailbox {
             let _ = this.update(cx, |this, cx| {
                 this.peeking.remove(&id);
                 // Opening it for real may have got there first, and knows more.
-                if let Ok(detail) = detail
+                if let Ok(detail @ Detail::Message(_)) = detail
                     && !this.emails.contains_key(&id)
                 {
                     this.keep_email(&id, Rc::new(detail));

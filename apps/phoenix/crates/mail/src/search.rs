@@ -1,9 +1,6 @@
 //! Search as chips: `from:` and `to:` people, `label:`, `has:attachment`, `is:unread`. Each is an
 //! ordinary condition on the Mail database, so it narrows whichever view is open.
 
-// Some of this is for what Mail doesn't draw yet: filter chips, moving a whole conversation.
-#![allow(dead_code)]
-
 use crate::types::Info;
 use gpui_kit::SharedString;
 use phoenix_model::database::{Condition, Filter, FilterGroup, Id};

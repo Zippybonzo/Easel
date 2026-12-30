@@ -2,7 +2,7 @@
 //! picked and which is open, and everything done to them. The sidebar, the list and the reader
 //! are all drawn from this.
 
-// Some of this is for what Mail doesn't draw yet: filter chips, moving a whole conversation.
+// Some of this is for what Mail doesn't draw yet, like moving a whole conversation.
 #![allow(dead_code)]
 
 use crate::line::{self, Folder, Line, Switches};
