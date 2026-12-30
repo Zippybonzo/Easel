@@ -64,7 +64,10 @@ Each feature crate exports a function that makes a `Screen`. Until it's built it
   twice.
 
 A database page belongs to `crates/databases`: `body(id, window, cx)` is what `crates/pages` shows
-below its top bar.
+below its top bar. A row's page gets its properties under the title from `row_strip(database, row,
+cx)`, which other features use too. The crate draws tables, boards, lists, galleries, calendars and
+charts; the other layouts offer the browser. A formula is edited as text and the server works out
+its type.
 
 ## How a page opens
 
@@ -101,6 +104,49 @@ next time that page is open and online. Signing out deletes the cache, unsent ed
 - Observe the `OverlayOpen` global to know that something is open. A system webview always
   covers what the app draws, so it has to hide or leave gaps meanwhile: `overlays_on_screen` says
   where menus are and whether a dialog is open, and `Toast::on_screen` where toasts are.
+
+## The editor
+
+`crates/editor` draws a `phoenix_doc::PageDoc` and edits it. It knows nothing of the network: the
+page screen feeds it frames and sends what it queues, and answers what it asks for (people, pages,
+uploads, web boxes) through the `Host` trait. `src/lib.rs` says what each file is for.
+
+A small editor for a field inside something else, such as a message being written, comes from
+`Editor::from_blocks(host, &json, Compact { placeholder, blocks }, window, cx)`. It has no title
+or side handles, is as tall as what's in it and syncs nowhere; read it back with `blocks_json()`.
+`blocks` limits the slash menu (empty for all of it), and ⌘/Ctrl+Enter is left for whatever it's in,
+except on a to-do. It has no scrolling of its own, and only a GPUI `list` around it will follow the
+caret. `cargo run -p phoenix-editor --example compact` shows one.
+
+Mermaid previews, video and audio playback and PDF pages aren't drawn yet.
+
+Web embeds need the webview helper beside the app
+(`cargo build -p phoenix-webview-host --features wry`, and `libwebkit2gtk-4.1-dev` on Linux). Under
+Xvfb they're black unless `WEBKIT_DISABLE_COMPOSITING_MODE=1` is set.
+
+## Chat
+
+`crates/chat` is Easel Chat: the home screen, conversations, the composer, side panels, search, the
+room dialogs and chess. A room's socket is only open while someone else is in the room, as on the
+web, so messages posted by a script with nobody present appear on the next visit. To try live
+updates, run a second copy with its own `EASEL_PHOENIX_DATA`, signed in as someone else.
+
+Chess differs from the web app in two places. The engine that reviews a game is a small one of
+Easel's own in Rust (`chess/engine.rs`), not Stockfish, so its grades won't always match the web's.
+The pieces are vector outlines taken from DejaVu Sans.
+
+## Settings, updates and switching
+
+`crates/settings` draws Settings (this computer and Phoenix itself; the account and workspace are
+changed on the web), Templates (the workspace's own; the built-in gallery is on the web) and Trash.
+
+Easel Desktop offers to switch once the release server lists a build at `/desktop/phoenix.json`
+(`apps/desktop/src/main/phoenix-release.ts` has the shape), which it doesn't yet. It starts Phoenix
+with the session on standard input and quits; Settings → Switch back starts it again. To try that with
+a build of your own, run Easel Desktop with `EASEL_PHOENIX_APP=/path/to/easel-phoenix`.
+
+"Check for updates" reads the same list (`EASEL_UPDATE_SERVER` points it elsewhere) and downloads a
+newer build in the browser. Phoenix doesn't replace itself.
 
 ## Signing in
 

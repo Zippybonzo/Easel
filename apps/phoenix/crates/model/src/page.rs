@@ -76,6 +76,9 @@ pub struct Page {
     pub archived: bool,
     #[serde(default)]
     pub last_edited_at: Option<Arc<str>>,
+    /// The database this page is a row of.
+    #[serde(default)]
+    pub database_id: Option<Arc<str>>,
 }
 
 /// `GET /api/pages/:id`

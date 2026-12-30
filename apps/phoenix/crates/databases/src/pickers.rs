@@ -7,10 +7,11 @@ use crate::date::{self, Habits, Order};
 use crate::prompt;
 use crate::value::{self, Chip};
 use gpui_kit::{
-    App, AppContext, AsyncApp, Entity, ParentElement, SharedString, Styled, Task, Window, div, px,
+    App, AppContext, AsyncApp, Entity, ParentElement, PathPromptOptions, SharedString, Styled,
+    Task, Window, div, px,
 };
 use jiff::civil::DateTime;
-use phoenix_client::Error;
+use phoenix_client::{Client, Error};
 use phoenix_core::store;
 use phoenix_model::database::{Id, LinkedPage, Property, Row, SelectOption};
 use phoenix_ui::dates::{DateOrder, DateStyle};
@@ -39,7 +40,8 @@ pub fn open(
     open_all(data, std::slice::from_ref(row), property, place, typed, window, cx);
 }
 
-/// The same for many rows at once: they all get what the first ends up with.
+/// The same for many rows at once. They all get the value picked; in a list, what's picked goes
+/// into or out of each, and what else each holds stays.
 pub fn open_all(
     data: &Entity<Data>,
     rows: &[Id],
@@ -69,9 +71,33 @@ pub fn open_all(
             data.update(cx, |data, cx| data.edit(edits, cx));
         }
     };
+    // What they all have, which is what's shown as picked.
     let held = {
-        let (data, row, property) = (data.clone(), row.clone(), property.clone());
-        move |cx: &App| data.read(cx).value_of(&row, &property)
+        let (data, rows, property) = (data.clone(), rows.to_vec(), property.clone());
+        move |cx: &App| {
+            let data = data.read(cx);
+            common(rows.iter().map(|row| data.value_of(row, &property)))
+        }
+    };
+    // In or out of every row's list: out only if all of them had it.
+    let flip = {
+        let (data, rows, property, held) =
+            (data.clone(), rows.to_vec(), property.clone(), held.clone());
+        move |id: &str, cx: &mut App| {
+            let off = held(cx).as_array().is_some_and(|list| list.iter().any(|v| v == id));
+            let here = data.read(cx);
+            let edits = rows.iter().filter_map(|row| {
+                let value = here.value_of(row, &property);
+                let has = value.as_array().is_some_and(|list| list.iter().any(|v| v == id));
+                (has == off).then(|| Edit {
+                    row: row.clone(),
+                    property: property.clone(),
+                    value: toggled(&value, id),
+                })
+            });
+            let edits = edits.collect();
+            data.update(cx, |data, cx| data.edit(edits, cx));
+        }
     };
     match &*about.kind {
         "checkbox" => set(json!(now != json!(true)), cx),
@@ -84,14 +110,14 @@ pub fn open_all(
         }
         "multi_select" => {
             options(&about, &held(cx), true, place, typed, window, cx, move |id, _, cx| {
-                set(toggled(&held(cx), &id), cx);
+                flip(&id, cx);
             });
         }
-        "person" => people(data, &now, place, typed, window, cx, move |id, _, cx| {
-            set(toggled(&held(cx), &id), cx);
+        "person" => people(data, &held(cx), place, typed, window, cx, move |id, _, cx| {
+            flip(&id, cx);
         }),
-        "relation" => relation(data, &about, &now, place, typed, window, cx, {
-            move |id, cx| set(toggled(&held(cx), &id), cx)
+        "relation" => relation(data, &about, &held(cx), place, typed, window, cx, {
+            move |id, cx| flip(&id, cx)
         }),
         "date" => {
             let reminder = now.get("reminder").cloned();
@@ -129,6 +155,18 @@ pub fn open_all(
             });
         }
     }
+}
+
+/// What every value has: for lists the entries they share, otherwise the value if it's one.
+fn common(mut values: impl Iterator<Item = Value>) -> Value {
+    let first = values.next().unwrap_or(Value::Null);
+    values.fold(first, |shared, value| match (shared, value) {
+        (Value::Array(shared), Value::Array(value)) => {
+            Value::Array(shared.into_iter().filter(|v| value.contains(v)).collect())
+        }
+        (shared, value) if shared == value => shared,
+        _ => Value::Null,
+    })
 }
 
 /// A list with `id` put in, or taken out if it was there.
@@ -431,10 +469,14 @@ fn files(
     let (set, held, client) = (Rc::new(set), held.clone(), store(cx).read(cx).client.clone());
     Menu::show(place, window, cx, move |menu| {
         let menu = menu.width(px(280.));
-        if list.is_empty() {
-            return menu.plain("No files yet", |_, _| {}).disabled(true);
-        }
-        list.into_iter().fold(menu, |menu, (id, name)| {
+        let add = {
+            let (set, held, client) = (set.clone(), held.clone(), client.clone());
+            move |window: &mut Window, cx: &mut App| {
+                upload(client.clone(), held.clone(), set.clone(), window, cx);
+            }
+        };
+        let menu = menu.item("FileUp", "Upload a file", add);
+        list.into_iter().fold(menu.rule(), |menu, (id, name)| {
             let (set, held, client) = (set.clone(), held.clone(), client.clone());
             menu.submenu("FileText", name, move |menu| {
                 let (address, gone) = (client.url(&format!("/api/files/{id}")), id.clone());
@@ -445,6 +487,75 @@ fn files(
             })
         })
     });
+}
+
+/// Asks for files, sends them, and adds them to what the cell holds.
+fn upload(
+    client: Client,
+    held: Value,
+    set: Rc<impl Fn(Value, &mut App) + 'static>,
+    window: &mut Window,
+    cx: &mut App,
+) {
+    let paths = cx.prompt_for_paths(PathPromptOptions {
+        files: true,
+        directories: false,
+        multiple: true,
+        prompt: Some("Upload".into()),
+    });
+    window
+        .spawn(cx, async move |cx| {
+            let Ok(Ok(Some(paths))) = paths.await else {
+                return;
+            };
+            let mut held = held.as_array().cloned().unwrap_or_default();
+            for path in paths {
+                let name = path.file_name().map(|name| name.to_string_lossy().into_owned());
+                let name = name.unwrap_or_else(|| "file".into());
+                let mime = mime_of(&name);
+                let read = cx.background_spawn(async move { std::fs::read(path) });
+                let sent = match read.await {
+                    Ok(bytes) => client.upload(&name, mime, bytes).await.map_err(|e| e.to_string()),
+                    Err(error) => Err(error.to_string()),
+                };
+                let done = cx.update(|_, cx| match sent {
+                    Ok(id) => {
+                        let id = json!(id.as_ref());
+                        if !held.contains(&id) {
+                            held.push(id);
+                            set(Value::Array(held.clone()), cx);
+                        }
+                    }
+                    Err(error) => {
+                        Toast::new(format!("Couldn’t upload “{name}”. {error}")).error().show(cx);
+                    }
+                });
+                if done.is_err() {
+                    return;
+                }
+            }
+        })
+        .detach();
+}
+
+/// What the server is told a file is, so that pictures and PDFs open as themselves.
+fn mime_of(name: &str) -> &'static str {
+    let end = name.rsplit('.').next().unwrap_or_default().to_ascii_lowercase();
+    match end.as_str() {
+        "png" => "image/png",
+        "jpg" | "jpeg" => "image/jpeg",
+        "gif" => "image/gif",
+        "webp" => "image/webp",
+        "svg" => "image/svg+xml",
+        "pdf" => "application/pdf",
+        "txt" | "md" => "text/plain",
+        "csv" => "text/csv",
+        "json" => "application/json",
+        "zip" => "application/zip",
+        "mp4" => "video/mp4",
+        "mp3" => "audio/mpeg",
+        _ => "application/octet-stream",
+    }
 }
 
 // ----- dates ------------------------------------------------------------------------------------

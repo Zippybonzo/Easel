@@ -46,7 +46,11 @@ fn has_lines(kind: &str) -> bool {
     matches!(kind, "title" | "text" | "url" | "email" | "phone" | "formula" | "rollup")
 }
 
-fn config(data: &Entity<Data>, id: &Id, change: Value) -> impl Fn(&mut Window, &mut App) + 'static {
+pub(crate) fn config(
+    data: &Entity<Data>,
+    id: &Id,
+    change: Value,
+) -> impl Fn(&mut Window, &mut App) + 'static {
     let (data, id) = (data.clone(), id.clone());
     move |_, cx| {
         data.update(cx, |data, cx| {
@@ -56,7 +60,7 @@ fn config(data: &Entity<Data>, id: &Id, change: Value) -> impl Fn(&mut Window, &
 }
 
 /// A setting with a few answers, each a value to save.
-fn answers(
+pub(crate) fn answers(
     menu: Menu,
     data: &Entity<Data>,
     property: &Property,
@@ -78,12 +82,14 @@ fn answers(
     .hint(hint.unwrap_or_default())
 }
 
-fn named<const N: usize>(list: [(&'static str, &'static str); N]) -> Vec<(Value, SharedString)> {
+pub(crate) fn named<const N: usize>(
+    list: [(&'static str, &'static str); N],
+) -> Vec<(Value, SharedString)> {
     list.iter().map(|(id, name)| (json!(id), SharedString::from(*name))).collect()
 }
 
 /// How a number looks, whether it's typed or worked out.
-fn number_settings(menu: Menu, data: &Entity<Data>, property: &Property) -> Menu {
+pub(crate) fn number_settings(menu: Menu, data: &Entity<Data>, property: &Property) -> Menu {
     let key = if &*property.kind == "number" { "format" } else { "numberFormat" };
     let formats =
         number::FORMATS.iter().map(|(id, name)| (json!(id), SharedString::from(*name))).collect();
@@ -118,7 +124,11 @@ fn number_settings(menu: Menu, data: &Entity<Data>, property: &Property) -> Menu
     })
 }
 
-fn colors(menu: Menu, now: &str, pick: impl Fn(&'static str, &mut App) + Clone + 'static) -> Menu {
+pub(crate) fn colors(
+    menu: Menu,
+    now: &str,
+    pick: impl Fn(&'static str, &mut App) + Clone + 'static,
+) -> Menu {
     COLORS.iter().fold(menu, |menu, (id, name)| {
         let pick = pick.clone();
         menu.plain(*name, move |_, cx| pick(id, cx))
@@ -155,15 +165,19 @@ fn refuse(name: &str, cx: &mut App) {
     Toast::new(format!("“{name}” is already an option here")).error().show(cx);
 }
 
-fn option_menu(
+fn option_path(property: &Property, option: &SelectOption) -> String {
+    format!("/api/properties/{}/options/{}", property.id, option.id)
+}
+
+/// Renaming and recolouring an option, which a board's columns can do too.
+pub fn option_looks(
     menu: Menu,
     data: &Entity<Data>,
     property: &Property,
     option: &SelectOption,
     at: &Place,
 ) -> Menu {
-    let path = format!("/api/properties/{}/options/{}", property.id, option.id);
-    let patch = |body: Value| send(data, Method::PATCH, path.clone(), body);
+    let path = option_path(property, option);
     let rename = {
         let (data, property, at) = (data.clone(), property.clone(), at.clone());
         let (path, id, now) = (path.clone(), option.id.clone(), option.name.clone());
@@ -179,19 +193,28 @@ fn option_menu(
             });
         }
     };
-    let menu = menu.item("Pencil", "Rename", rename);
-    let menu = {
-        let (data, path, now) = (data.clone(), path.clone(), option.color.clone());
-        menu.submenu("Palette", "Colour", move |menu| {
-            let (data, path) = (data.clone(), path.clone());
-            colors(menu, &now, move |color, cx| {
-                data.update(cx, |data, cx| {
-                    let what = "Couldn’t save the property";
-                    data.change(Method::PATCH, &path, &json!({ "color": color }), what, cx);
-                });
-            })
+    let (data, now) = (data.clone(), option.color.clone());
+    menu.item("Pencil", "Rename", rename).submenu("Palette", "Colour", move |menu| {
+        let (data, path) = (data.clone(), path.clone());
+        colors(menu, &now, move |color, cx| {
+            data.update(cx, |data, cx| {
+                let what = "Couldn’t save the property";
+                data.change(Method::PATCH, &path, &json!({ "color": color }), what, cx);
+            });
         })
-    };
+    })
+}
+
+fn option_menu(
+    menu: Menu,
+    data: &Entity<Data>,
+    property: &Property,
+    option: &SelectOption,
+    at: &Place,
+) -> Menu {
+    let path = option_path(property, option);
+    let patch = |body: Value| send(data, Method::PATCH, path.clone(), body);
+    let menu = option_looks(menu, data, property, option, at);
     let status = &*property.kind == "status";
     let groups = status_groups(property);
     let own = option.group.as_deref().or_else(|| groups.first().map(|(id, _)| id.as_str()));
@@ -219,36 +242,78 @@ fn option_menu(
             })
         })
     });
-    let (data, name) = (data.clone(), option.name.clone());
-    menu.rule()
-        .item("Trash2", "Delete option", move |window, cx| {
-            #[derive(Deserialize)]
-            struct Usage {
-                count: u32,
-            }
-            let client = phoenix_core::store(cx).read(cx).client.clone();
-            let used = client.get::<Usage>(&format!("{path}/usage"));
-            let delete = send(&data, Method::DELETE, path.clone(), json!({}));
-            let name = name.clone();
-            window
-                .spawn(cx, async move |cx| {
-                    let count = used.await.map_or(0, |used| used.count);
-                    let _ = cx.update(|window, cx| {
-                        if count == 0 {
-                            return delete(window, cx);
+    let ask = |name: &str| format!("Delete the option “{name}”?");
+    delete_option(menu.rule(), data, property, option, "Delete option", ask, "row")
+}
+
+/// Asks first when anything has it.
+pub fn delete_option(
+    menu: Menu,
+    data: &Entity<Data>,
+    property: &Property,
+    option: &SelectOption,
+    label: &'static str,
+    ask: impl Fn(&str) -> String,
+    each: &'static str,
+) -> Menu {
+    #[derive(Deserialize)]
+    struct Usage {
+        count: u32,
+    }
+    let path = option_path(property, option);
+    let (data, title) = (data.clone(), ask(&option.name));
+    menu.item("Trash2", label, move |window, cx| {
+        let client = phoenix_core::store(cx).read(cx).client.clone();
+        let used = client.get::<Usage>(&format!("{path}/usage"));
+        let delete = send(&data, Method::DELETE, path.clone(), json!({}));
+        let title = title.clone();
+        window
+            .spawn(cx, async move |cx| {
+                let count = used.await.map_or(0, |used| used.count);
+                let _ = cx.update(|window, cx| {
+                    if count == 0 {
+                        return delete(window, cx);
+                    }
+                    let detail = match (each, count) {
+                        ("card", 1) => {
+                            "1 card is in this group. The card itself is not deleted.".into()
                         }
-                        let rows = if count == 1 { "row" } else { "rows" };
-                        Confirm::new(format!("Delete the option “{name}”?"))
-                            .detail(format!(
-                                "It is used by {count} {rows}, which will lose this value."
-                            ))
-                            .action("Delete option")
-                            .ask(window, cx, delete);
-                    });
-                })
-                .detach();
-        })
-        .danger()
+                        ("card", _) => format!(
+                            "{count} cards are in this group. The cards themselves are not deleted."
+                        ),
+                        (_, 1) => "It is used by 1 row, which will lose this value.".into(),
+                        _ => format!("It is used by {count} rows, which will lose this value."),
+                    };
+                    Confirm::new(title).detail(detail).action(label).ask(window, cx, delete);
+                });
+            })
+            .detach();
+    })
+    .danger()
+}
+
+/// Names a new option, as a board does for a new column.
+pub fn ask_for_option(
+    data: &Entity<Data>,
+    property: &Property,
+    group: Option<String>,
+    place: impl Into<Place>,
+    window: &mut Window,
+    cx: &mut App,
+) {
+    let (data, property) = (data.clone(), property.clone());
+    let empty = SharedString::default();
+    prompt::text(place, "Option name", empty, window, cx, move |name, window, cx| {
+        if taken(&property, &name, None) {
+            return refuse(&name, cx);
+        }
+        let path = format!("/api/properties/{}/options", property.id);
+        let body = match &group {
+            Some(group) => json!({ "name": name, "group": group }),
+            None => json!({ "name": name }),
+        };
+        send(&data, Method::POST, path, body)(window, cx);
+    });
 }
 
 fn options_menu(menu: Menu, data: &Entity<Data>, property: &Property, at: &Place) -> Menu {
@@ -280,19 +345,7 @@ fn options_menu(menu: Menu, data: &Entity<Data>, property: &Property, at: &Place
         let (data, property, at) = (data.clone(), property.clone(), at.clone());
         let group = status.then(|| group.clone());
         menu = menu.item("Plus", "Add option", move |window, cx| {
-            let (data, property, group) = (data.clone(), property.clone(), group.clone());
-            let empty = SharedString::default();
-            prompt::text(at.clone(), "Option name", empty, window, cx, move |name, window, cx| {
-                if taken(&property, &name, None) {
-                    return refuse(&name, cx);
-                }
-                let path = format!("/api/properties/{}/options", property.id);
-                let body = match &group {
-                    Some(group) => json!({ "name": name, "group": group }),
-                    None => json!({ "name": name }),
-                };
-                send(&data, Method::POST, path, body)(window, cx);
-            });
+            ask_for_option(&data, &property, group.clone(), at.clone(), window, cx);
         });
     }
     menu
@@ -305,9 +358,9 @@ fn configure(menu: Menu, data: &Entity<Data>, property: &Property, at: &Place) -
     let id = property.id.clone();
     match &*property.kind {
         "number" => number_settings(menu, data, property),
-        "formula" | "rollup" if property.text("resultType") == Some("number") => {
-            number_settings(menu, data, property)
-        }
+        "formula" => crate::settings::formula(menu, data, property, at),
+        "relation" => crate::settings::relation(menu, data, property, at),
+        "rollup" => crate::settings::rollup(menu, data, property, at),
         "select" | "multi_select" | "status" => options_menu(menu, data, property, at),
         "date" | "created_time" | "last_edited_time" => {
             let dates = named([
@@ -366,22 +419,22 @@ fn configure(menu: Menu, data: &Entity<Data>, property: &Property, at: &Place) -
 }
 
 fn has_settings(property: &Property) -> bool {
-    match &*property.kind {
-        "formula" | "rollup" => property.text("resultType") == Some("number"),
-        kind => matches!(
-            kind,
-            "number"
-                | "select"
-                | "multi_select"
-                | "status"
-                | "date"
-                | "created_time"
-                | "last_edited_time"
-                | "person"
-                | "url"
-                | "unique_id"
-        ),
-    }
+    matches!(
+        &*property.kind,
+        "number"
+            | "formula"
+            | "relation"
+            | "rollup"
+            | "select"
+            | "multi_select"
+            | "status"
+            | "date"
+            | "created_time"
+            | "last_edited_time"
+            | "person"
+            | "url"
+            | "unique_id"
+    )
 }
 
 /// The first part of a column's menu: what the property is.

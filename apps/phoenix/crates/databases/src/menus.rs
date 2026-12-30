@@ -142,7 +142,15 @@ fn layout_options(menu: Menu, data: &Entity<Data>, view: &View, properties: &[Pr
             let name = if limit > 100 { "All".into() } else { format!("{limit} pages").into() };
             (json!(limit), name)
         });
-        pick_one(menu, data, "Rows3", "Load limit", "loadLimit", &json!(now), choices.to_vec())
+        pick_one(
+            menu,
+            data,
+            "ChevronsUpDown",
+            "Load limit",
+            "loadLimit",
+            &json!(now),
+            choices.to_vec(),
+        )
     };
     let cards = |menu| {
         let unset = if &*view.layout == "gallery" { "cover" } else { "none" };
@@ -268,6 +276,9 @@ pub fn settings(data: &Entity<Data>, place: Place, window: &mut Window, cx: &mut
             .when(can && matches!(&*view.layout, "table" | "board"), |menu| {
                 group_menu(menu, &data, &view, true, &properties)
             });
+        let menu = menu.when(can && columns, |menu| {
+            crate::settings::color_menu(menu, &data, &view, &properties, &at)
+        });
         let (id, locked) = (view.id.clone(), view.locked);
         let lock = to(&data, move |data, cx| {
             data.change_a_view(&id, json!({ "locked": !locked }), cx);
@@ -562,7 +573,7 @@ impl Surface {
             let menu = menu
                 .item("WrapText", "Wrap text", wrap)
                 .checked(wrapped)
-                .submenu("MoveHorizontal", "Width", widths)
+                .submenu("ArrowLeftRight", "Width", widths)
                 .item(
                     "Pin",
                     if frozen { "Unfreeze columns" } else { "Freeze up to column" },

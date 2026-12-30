@@ -63,6 +63,8 @@ export type SavedState = {
   sharedSidebar: boolean;
   /** The version that last ran, to tell an update's first launch apart (updater.ts). */
   installedVersion: string | null;
+  /** Where Easel Phoenix was put, once someone has switched to it (phoenix.ts). */
+  phoenix: { program: string } | null;
 };
 
 const DEFAULTS: SavedState = {
@@ -86,6 +88,7 @@ const DEFAULTS: SavedState = {
   sidebarWorkspace: null,
   sharedSidebar: false,
   installedVersion: null,
+  phoenix: null,
 };
 
 /** Before any page has reported its theme: Easel's "System" default, as the OS has it. */

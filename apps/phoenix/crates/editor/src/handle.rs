@@ -149,6 +149,11 @@ impl Editor {
         }
     }
 
+    /// Where the page scrolls. A small editor has no scrolling of its own.
+    fn scroll_area(&self) -> Option<gpui_kit::Bounds<gpui_kit::Pixels>> {
+        self.setup.compact.is_none().then(|| self.list.viewport_bounds())
+    }
+
     /// The "+" and the handle to the left of the block under the pointer.
     pub(crate) fn side_buttons(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
         let carrying = match &self.gesture {
@@ -228,6 +233,7 @@ impl Editor {
             place: crate::float::Place::FirstLine(id),
             side: Side::Left,
             gap: px(4.),
+            within: self.scroll_area(),
         };
         Some(floating.into_any_element())
     }
@@ -559,6 +565,7 @@ impl Editor {
             place: crate::float::Place::Text(start.block.clone(), start.offset..to),
             side: Side::Above,
             gap: px(6.),
+            within: self.scroll_area(),
         };
         Some(deferred(floating).with_priority(1).into_any_element())
     }

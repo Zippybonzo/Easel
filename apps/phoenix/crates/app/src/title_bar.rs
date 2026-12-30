@@ -734,10 +734,10 @@ fn controls(window: &Window, cx: &App) -> Vec<Stateful<Div>> {
             .child(icon(mark).size(px(if close { 16. } else { 13. })))
             // Windows does these itself, from the area.
             .when(!cfg!(target_os = "windows"), |this| {
-                this.on_click(move |_, window, _| match area {
+                this.on_click(move |_, window, cx| match area {
                     WindowControlArea::Min => window.minimize_window(),
                     WindowControlArea::Max => window.zoom_window(),
-                    _ => window.remove_window(),
+                    _ => crate::launch::close(window, cx),
                 })
             })
     })

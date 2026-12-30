@@ -289,7 +289,7 @@ fn rule_at<'a>(filter: &'a mut FilterGroup, path: &[usize]) -> Option<&'a mut Co
     }
 }
 
-fn nothing() -> FilterGroup {
+pub(crate) fn nothing() -> FilterGroup {
     FilterGroup { op: "and".into(), conditions: Vec::new() }
 }
 
@@ -338,12 +338,12 @@ fn pick_property(
     let here = data.read(cx);
     let likely = likely_filter(here);
     let row = |p: &Property| {
-        let picture = property_icon(p);
-        let _ = &picture;
         let about = p.clone();
         let row =
             PickRow::new(SharedString::from(p.id.clone()), SharedString::from(p.name.clone()))
-                .mark(move |_, _| property_icon(&about).size(px(15.)));
+                .mark(move |_, cx| {
+                    property_icon(&about).size(px(15.)).color(cx.theme().text_secondary)
+                });
         if likely.as_ref() == Some(&p.id) { row.hint("Suggested") } else { row }
     };
     let mut properties: Vec<&Property> =
@@ -354,7 +354,7 @@ fn pick_property(
         rows.push(
             PickRow::new(ADVANCED, "Add advanced filter")
                 .section("More")
-                .mark(|_, _| icon("Plus").size(px(15.))),
+                .mark(|_, cx| icon("Plus").size(px(15.)).color(cx.theme().text_secondary)),
         );
     }
     let list = cx.new(|cx| {
@@ -381,6 +381,8 @@ struct Typing {
 pub struct FilterPanel {
     data: Entity<Data>,
     view: Id,
+    /// The colour setting whose conditions these are, rather than the view's own filter.
+    rule: Option<String>,
     focus: FocusHandle,
     /// A text field for each rule that's typed into.
     typing: HashMap<Path, Typing>,
@@ -397,7 +399,7 @@ impl Focusable for FilterPanel {
 }
 
 impl FilterPanel {
-    fn new(data: &Entity<Data>, cx: &mut Context<Self>) -> Self {
+    fn new(data: &Entity<Data>, rule: Option<String>, cx: &mut Context<Self>) -> Self {
         let changed = cx.observe(data, |this: &mut Self, data, cx| {
             if data.read(cx).view_id != this.view {
                 cx.emit(DismissEvent);
@@ -407,6 +409,7 @@ impl FilterPanel {
         Self {
             data: data.clone(),
             view: data.read(cx).view_id.clone(),
+            rule,
             focus: cx.focus_handle(),
             typing: HashMap::new(),
             spots: HashMap::new(),
@@ -427,11 +430,21 @@ impl FilterPanel {
     }
 
     fn filter(&self, cx: &App) -> FilterGroup {
-        self.data.read(cx).view().and_then(|view| view.filter.clone()).unwrap_or_else(nothing)
+        let data = self.data.read(cx);
+        match &self.rule {
+            Some(rule) => crate::settings::rule_filter(data, rule),
+            None => data.view().and_then(|view| view.filter.clone()),
+        }
+        .unwrap_or_else(nothing)
     }
 
     fn change(&mut self, cx: &mut Context<Self>, with: impl FnOnce(&mut FilterGroup, &Data)) {
-        change(&self.data, cx, with);
+        match &self.rule {
+            Some(rule) => crate::settings::change_rule(&self.data, rule, cx, |filter, data| {
+                with(filter, data);
+            }),
+            None => change(&self.data, cx, with),
+        }
     }
 
     /// Rules after one that's gone move up, so what was typed no longer lines up.
@@ -821,7 +834,11 @@ impl Render for FilterPanel {
                                 .text_size(px(13.))
                                 .text_center()
                                 .text_color(dim)
-                                .child("No filters yet. Every row is showing."),
+                                .child(if self.rule.is_some() {
+                                    "No conditions yet. Nothing is coloured."
+                                } else {
+                                    "No filters yet. Every row is showing."
+                                }),
                         )
                     }),
             )
@@ -854,7 +871,7 @@ impl Render for FilterPanel {
                                 });
                             })),
                     )
-                    .when(any, |this| {
+                    .when(any && self.rule.is_none(), |this| {
                         this.child(div().flex_1()).child(
                             Button::new("delete-filters", "Delete all")
                                 .kind(ButtonKind::Danger)
@@ -1064,9 +1081,21 @@ pub fn open_sorts(data: &Entity<Data>, place: Place, window: &mut Window, cx: &m
     open_popover(place, panel, window, cx);
 }
 
+/// The conditions of one of the view's colour settings.
+pub fn open_rule(
+    data: &Entity<Data>,
+    rule: String,
+    place: Place,
+    window: &mut Window,
+    cx: &mut App,
+) {
+    let panel = cx.new(|cx| FilterPanel::new(data, Some(rule), cx));
+    open_popover(place, panel, window, cx);
+}
+
 /// The panel, with the keyboard on the value of a rule that was just added.
 fn show(data: &Entity<Data>, place: Place, new: Option<Path>, window: &mut Window, cx: &mut App) {
-    let panel = cx.new(|cx| FilterPanel::new(data, cx));
+    let panel = cx.new(|cx| FilterPanel::new(data, None, cx));
     open_popover(place, panel.clone(), window, cx);
     if let Some(path) = new {
         window.defer(cx, move |window, cx| {

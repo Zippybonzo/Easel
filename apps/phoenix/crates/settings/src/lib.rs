@@ -1,8 +1,22 @@
-//! Settings, and the workspace rows that sit beside it: templates and trash. Not drawn yet: this is where it goes.
+//! Settings, and the workspace rows that sit beside it: templates and trash. Also the welcome for
+//! people who switch over from Easel Desktop ([`rise`]).
+
+mod list;
+mod screen;
+mod templates;
+mod trash;
+mod update;
+mod welcome;
+
+pub use welcome::{rise, rise_at};
 
 use gpui_kit::{App, Window};
-use phoenix_core::{Route, Screen, elsewhere};
+use phoenix_core::{Route, Screen};
 
-pub fn open(route: &Route, _: &mut Window, cx: &mut App) -> Screen {
-    elsewhere(route.clone(), cx)
+pub fn open(route: &Route, window: &mut Window, cx: &mut App) -> Screen {
+    match route {
+        Route::Templates => templates::open(window, cx),
+        Route::Trash => trash::open(window, cx),
+        _ => screen::open(window, cx),
+    }
 }

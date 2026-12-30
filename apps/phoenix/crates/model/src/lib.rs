@@ -4,11 +4,24 @@
 //! without have a default, and lists drop entries they can't read rather than failing whole.
 
 mod account;
+mod chat;
+mod chess;
 pub mod database;
 mod page;
 mod sidebar;
 
 pub use account::{Me, User, Workspace};
+pub use chat::{
+    AiAvailable, BOT_AGENT, CHAT_BODY_MAX, ChatAgent, ChatAutomation, ChatAutomations,
+    ChatBackground, ChatCategory, ChatPerson, ChatSearch, ChatSearchHit, ChatStatus, CustomEmoji,
+    Directory, EASEL_AGENT, FoundRoom, Gif, GifPage, HubEvent, Message, MessageKind, MessagesPage,
+    Notify, PageChip, Profile, Reaction, ReplyRef, Room, RoomEvent, RoomKind, RoomList, Sent,
+    Sticker, Thinking, Whisper,
+};
+pub use chess::{
+    ChessClock, ChessGame, ChessLeaderboard, ChessReply, ChessStanding, ChessStatus, ChessTurn,
+    ChessTurns, ClockKind,
+};
 pub use database::OpenDatabase;
 pub use page::{Cover, DocumentSnapshot, OpenPage, Page, PageIcon, PageStyle, Trail, TrailStep};
 pub use sidebar::{

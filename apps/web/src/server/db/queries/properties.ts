@@ -7,6 +7,8 @@ import { newId } from "@/lib/ids";
 import { nowIso } from "@/lib/time";
 import { and, asc, eq, isNull } from "drizzle-orm";
 import { publishSchemaChanged } from "../../collab/database";
+import { compileFormula, resultTypeName } from "../../formulas";
+import { propTypeMap } from "../../formulas/bridge";
 import { renamePropReference } from "../../formulas/rename";
 import { enqueue } from "../../queue/producer";
 import { all, db, first, run } from "../client";
@@ -527,6 +529,18 @@ export async function updateProperty(
   if (merged && existing.type === "relation") {
     await assertRelationTarget(existing.databaseId, merged);
     if (!merged.twoWay) merged.syncedPropertyId = null;
+  }
+  // A client with no formula compiler of its own (Easel Phoenix) sends only the expression.
+  if (
+    merged &&
+    existing.type === "formula" &&
+    typeof patch.config?.expression === "string" &&
+    patch.config.resultType === undefined
+  ) {
+    const others = (await loadProperties(existing.databaseId)).filter((p) => p.id !== propertyId);
+    const compiled = compileFormula(patch.config.expression, propTypeMap(others));
+    if (!compiled.ok) throw badRequest(compiled.error.message);
+    merged.resultType = resultTypeName(compiled.compiled.resultType);
   }
   const renamed = patch.name !== undefined && patch.name !== existing.name;
   const set: Record<string, unknown> = { updatedAt: nowIso() };

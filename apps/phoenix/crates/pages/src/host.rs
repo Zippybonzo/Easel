@@ -7,13 +7,16 @@ use gpui_kit::{
 };
 use phoenix_client::{Error, Reply, Uploaded};
 use phoenix_core::{Config, Route, store};
+use phoenix_databases::Strip;
 use phoenix_doc::BlockId;
 use phoenix_editor::{
     Create, Created, Host, LinkDetails, PageHit, PageRef, People, Person, Standing, Synced, Upload,
 };
 use phoenix_webview::WebBox;
 use serde_json::Value;
+use std::cell::RefCell;
 use std::path::PathBuf;
+use std::rc::Rc;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
@@ -24,6 +27,8 @@ const KEEP_MEMBERS: Duration = Duration::from_secs(60);
 pub struct PageHost {
     pub id: Arc<str>,
     pub names: Entity<Names>,
+    /// A row's properties, once it's known to be one.
+    pub strip: Rc<RefCell<Option<Entity<Strip>>>>,
 }
 
 /// Everyone in the workspace, whose workspace that is, and when they were asked for.
@@ -52,6 +57,10 @@ impl Host for PageHost {
             Some((title, icon)) => Some(PageRef { title, icon, standing: Standing::Fine }),
             None => Names::get(&self.names, id, cx),
         }
+    }
+
+    fn below_title(&self, _: &mut Window, _: &mut App) -> Option<AnyElement> {
+        self.strip.borrow().clone().map(IntoElement::into_any_element)
     }
 
     fn header(&self, window: &mut Window, cx: &mut App) -> AnyElement {

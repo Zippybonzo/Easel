@@ -289,6 +289,7 @@ impl Editor {
             place: menu.place.clone(),
             side: Side::Below,
             gap: px(4.),
+            within: None,
         };
         Some(deferred(floating).with_priority(2).into_any_element())
     }
@@ -325,6 +326,7 @@ impl Editor {
             place: Place::Spot("menu-about".into()),
             side: Side::Right,
             gap: px(12.),
+            within: None,
         })
         .with_priority(3)
     }

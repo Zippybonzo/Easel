@@ -67,12 +67,11 @@ impl Element for Tiles {
         window: &mut Window,
         cx: &mut App,
     ) -> (LayoutId, ()) {
-        let mut style = Style::default();
-        style.size = Size {
+        let size = Size {
             width: self.width.map_or_else(|| relative(1.).into(), Into::into),
             height: self.height.into(),
         };
-        style.flex_shrink = 0.;
+        let style = Style { size, flex_shrink: 0., ..Style::default() };
         (window.request_layout(style, [], cx), ())
     }
 

@@ -13,6 +13,7 @@ publish = false
 phoenix-calendar = { path = "crates/calendar" }
 phoenix-chat = { path = "crates/chat" }
 phoenix-databases = { path = "crates/databases" }
+phoenix-desktop = { path = "crates/desktop" }
 phoenix-inbox = { path = "crates/inbox" }
 phoenix-mail = { path = "crates/mail" }
 phoenix-search = { path = "crates/search" }
@@ -30,13 +31,15 @@ phoenix-webview-host = { path = "crates/webview-host" }
 # GPUI, its platform backends and gpui-base (unstyled inputs, scrollbars, focus). No styled layer:
 # Easel's look is crates/ui. gpui-kit pins the GPUI release; move all of it together.
 gpui-kit = { version = "=1.2.0", default-features = false, features = ["gpui-pre", "x11"] }
-jiff = "1"
 
 anyhow = "1"
 base64 = "0.22"
 bytes = "1"
 futures = "0.3"
+cozy-chess = "0.3.4"
 giallo = { version = "0.6", features = ["dump"] }
+image = { version = "0.25", default-features = false }
+jiff = "1"
 parking_lot = "0.12"
 rand = "0.9"
 ratex-font = "0.1.16"
@@ -54,9 +57,10 @@ tokio-tungstenite = { version = "0.30", features = ["rustls-tls-native-roots"] }
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 ttf-parser = "0.25"
+unicode-linebreak = "0.1"
 unicode-normalization = "0.1"
 unicode-segmentation = "1"
-url = "2"
+url = { version = "2", features = ["serde"] }
 uuid = { version = "1", features = ["v4"] }
 yrs = "0.28"
 
