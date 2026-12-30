@@ -142,7 +142,7 @@ fn native(window: &Window) -> Option<u64> {
     use raw_window_handle::{HasWindowHandle, RawWindowHandle as Raw};
     match HasWindowHandle::window_handle(window).ok()?.as_raw() {
         Raw::Xcb(handle) => Some(handle.window.get() as u64),
-        Raw::Xlib(handle) => Some(handle.window),
+        Raw::Xlib(handle) => Some(handle.window as u64),
         Raw::AppKit(handle) => Some(handle.ns_view.as_ptr() as u64),
         Raw::Win32(handle) => Some(handle.hwnd.get() as u64),
         _ => None,
