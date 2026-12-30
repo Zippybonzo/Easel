@@ -36,6 +36,7 @@ case "$os" in
     ;;
   linux)
     install -D "$built/easel-phoenix" "dist/stage/$name/easel-phoenix"
+    install -D "$built/phoenix-webview" "dist/stage/$name/phoenix-webview"
     install -D ../desktop/build/icon.png "dist/stage/$name/easel-phoenix.png"
     install -D crates/app/resources/easel-phoenix.desktop "dist/stage/$name/easel-phoenix.desktop"
     tar -C dist/stage -czf "dist/$name.tar.gz" "$name"
