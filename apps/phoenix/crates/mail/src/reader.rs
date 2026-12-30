@@ -7,11 +7,12 @@ use crate::mailbox::MailEvent;
 use crate::parts::{chip_of, face};
 use crate::types::{Attachment, Conversation, Detail, Message};
 use gpui_kit::{
-    AnyElement, App, AsyncApp, Context, Entity, EventEmitter, FontWeight, InteractiveElement,
-    IntoElement, ParentElement, Pixels, Render, Role, ScrollHandle, SharedString,
-    StatefulInteractiveElement, Styled, Window, div, prelude::FluentBuilder, px,
+    AnyElement, App, AppContext, AsyncApp, Context, Entity, EventEmitter, FontWeight,
+    InteractiveElement, IntoElement, ParentElement, Pixels, Render, Role, ScrollHandle,
+    SharedString, StatefulInteractiveElement, Styled, Window, div, prelude::FluentBuilder, px,
 };
 use phoenix_core::{Config, Route, open_in_browser};
+use phoenix_databases::Strip;
 use phoenix_model::database::Id;
 use phoenix_ui::{ActiveTheme, Button, ButtonKind, IconButton, Spinner, Toast, icon, scrollbar};
 use phoenix_webview::{Content, WebBox};
@@ -50,6 +51,8 @@ pub struct Reader {
     /// No webview here: bodies are shown as their words.
     plain: bool,
     scroll: ScrollHandle,
+    /// The properties someone added to Mail, for the open email.
+    extras: Option<(Id, Entity<Strip>)>,
 }
 
 impl EventEmitter<ReaderEvent> for Reader {}
@@ -85,6 +88,7 @@ impl Reader {
             asked: HashSet::new(),
             plain: !phoenix_webview::available(cx),
             scroll: ScrollHandle::new(),
+            extras: None,
         }
     }
 
@@ -203,6 +207,18 @@ impl Reader {
             })
             .detach();
         }
+    }
+
+    fn extras(&mut self, cx: &mut Context<Self>) -> Option<Entity<Strip>> {
+        let row = self.line(cx)?.id;
+        if self.extras.as_ref().is_none_or(|(of, _)| *of != row) {
+            let desk = self.desk.read(cx);
+            let (data, boot) = (desk.data.clone()?, desk.boot(cx)?);
+            let own = boot.database.as_ref()?.props.all();
+            let strip = cx.new(|cx| Strip::new(data, row.clone(), cx).without(own));
+            self.extras = Some((row, strip));
+        }
+        self.extras.as_ref().map(|(_, strip)| strip.clone())
     }
 
     fn line(&self, cx: &App) -> Option<Line> {
@@ -544,6 +560,7 @@ impl Render for Reader {
             }
             Some(Detail::Message(conversation)) => (**conversation).clone(),
         };
+        let extras = self.extras(cx).filter(|_| !conversation.shared);
         let boot = self.desk.read(cx).boot(cx);
         let load_images = boot.as_ref().and_then(|b| b.prefs).is_some_and(|p| p.load_images);
         let labels: Vec<_> = conversation
@@ -586,6 +603,7 @@ impl Render for Reader {
                     .child(SharedString::from(subject)),
             )
             .child(div().mt(px(6.)).flex().flex_wrap().gap(px(4.)).children(labels))
+            .children(extras.map(|strip| div().mt(px(8.)).child(strip)))
             .when_some(conversation.thread.summary.clone(), |this, summary| {
                 this.child(
                     div()

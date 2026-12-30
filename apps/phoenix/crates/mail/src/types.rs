@@ -326,8 +326,8 @@ pub struct Props {
 }
 
 impl Props {
-    /// Whether it's part of the mailbox itself. A view's other properties show as extras.
-    pub fn has(&self, id: &str) -> bool {
+    /// The mailbox's own. A view's other properties show as extras.
+    pub fn all(&self) -> Vec<Id> {
         [
             &self.subject,
             &self.from,
@@ -346,8 +346,8 @@ impl Props {
             &self.conversation,
             &self.thread,
         ]
-        .iter()
-        .any(|one| &***one == id)
+        .map(Clone::clone)
+        .to_vec()
     }
 }
 
