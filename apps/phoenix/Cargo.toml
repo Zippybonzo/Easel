@@ -11,6 +11,7 @@ publish = false
 
 [workspace.dependencies]
 phoenix-actions = { path = "crates/actions" }
+phoenix-bases = { path = "crates/bases" }
 phoenix-calendar = { path = "crates/calendar" }
 phoenix-chat = { path = "crates/chat" }
 phoenix-databases = { path = "crates/databases" }

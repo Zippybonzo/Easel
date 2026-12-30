@@ -262,13 +262,20 @@ impl PageScreen {
         self.page(cx).is_some_and(|open| is_database(&open.page.kind))
     }
 
-    /// The database that fills this page, made the first time it's drawn.
+    /// The database or base that fills this page, made the first time it's drawn.
     fn database(&mut self, window: &mut Window, cx: &mut Context<Self>) -> &Body {
+        let is_base = self.page(cx).is_some_and(|open| &*open.page.kind == "base");
         self.body.get_or_insert_with(|| {
             let host =
                 PageHost { id: self.id.clone(), names: Names::shared(cx), strip: Rc::default() };
             let head = Rc::new(move |window: &mut Window, cx: &mut App| host.header(window, cx));
-            let body = phoenix_databases::body(self.id.clone(), head, window, cx);
+            let body = if is_base {
+                let body = phoenix_bases::body(self.id.clone(), head, window, cx);
+                let phoenix_bases::Body { view, shown, scrolled } = body;
+                Body { view, shown, scrolled }
+            } else {
+                phoenix_databases::body(self.id.clone(), head, window, cx)
+            };
             if self.on_screen {
                 let shown = body.shown.clone();
                 window.defer(cx, move |window, cx| shown(true, window, cx));

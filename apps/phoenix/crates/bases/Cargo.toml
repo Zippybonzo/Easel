@@ -1,0 +1,19 @@
+[package]
+name = "phoenix-bases"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+gpui-kit.workspace = true
+jiff.workspace = true
+phoenix-client.workspace = true
+phoenix-core.workspace = true
+phoenix-ui.workspace = true
+reqwest.workspace = true
+serde.workspace = true
+serde_json.workspace = true

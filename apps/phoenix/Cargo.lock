@@ -6297,6 +6297,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "phoenix-bases"
+version = "0.1.0"
+dependencies = [
+ "gpui-kit",
+ "jiff 1.1.1",
+ "phoenix-client",
+ "phoenix-core",
+ "phoenix-ui",
+ "reqwest",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "phoenix-calendar"
 version = "0.1.0"
 dependencies = [
@@ -6495,6 +6509,7 @@ version = "0.1.0"
 dependencies = [
  "futures",
  "gpui-kit",
+ "phoenix-bases",
  "phoenix-client",
  "phoenix-core",
  "phoenix-databases",
