@@ -142,7 +142,15 @@ fn layout_options(menu: Menu, data: &Entity<Data>, view: &View, properties: &[Pr
             let name = if limit > 100 { "All".into() } else { format!("{limit} pages").into() };
             (json!(limit), name)
         });
-        pick_one(menu, data, "Rows3", "Load limit", "loadLimit", &json!(now), choices.to_vec())
+        pick_one(
+            menu,
+            data,
+            "ChevronsUpDown",
+            "Load limit",
+            "loadLimit",
+            &json!(now),
+            choices.to_vec(),
+        )
     };
     let cards = |menu| {
         let unset = if &*view.layout == "gallery" { "cover" } else { "none" };
@@ -562,7 +570,7 @@ impl Surface {
             let menu = menu
                 .item("WrapText", "Wrap text", wrap)
                 .checked(wrapped)
-                .submenu("MoveHorizontal", "Width", widths)
+                .submenu("ArrowLeftRight", "Width", widths)
                 .item(
                     "Pin",
                     if frozen { "Unfreeze columns" } else { "Freeze up to column" },

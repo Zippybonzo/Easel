@@ -7,7 +7,10 @@
     if (!document.body) return;
     // The root's height, not scrollHeight: that is never less than the box.
     const height = Math.ceil(document.documentElement.getBoundingClientRect().height);
-    if (height !== last) say("Height", { height: (last = height) });
+    if (height !== last) {
+      last = height;
+      say("Height", { height });
+    }
   };
   document.addEventListener("DOMContentLoaded", () => {
     measure();
