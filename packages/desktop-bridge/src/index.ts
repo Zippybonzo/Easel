@@ -138,6 +138,22 @@ export type DesktopSettingsInfo = DesktopSettings & {
   launchAtLoginSupported: boolean;
   accounts: DesktopAccount[];
   activeAccountId: string | null;
+  /** Easel Phoenix, when there is one for this computer. Absent in older builds of the app. */
+  phoenix?: DesktopPhoenix | null;
+};
+
+/** Easel Phoenix (apps/phoenix), the native app, as something to switch to. */
+export type DesktopPhoenix = {
+  /** The newest release, or null when that isn't known (offline, or a build of your own). */
+  version: string | null;
+  /** It's on this computer already, so switching needs no download. */
+  installed: boolean;
+  state:
+    | { kind: "ready" }
+    | { kind: "downloading"; percent: number }
+    /** Easel closes in a moment. */
+    | { kind: "starting" }
+    | { kind: "failed"; message: string };
 };
 
 /** A signed-in account, as the Desktop settings and the workspace menu list them. */
@@ -194,6 +210,11 @@ export interface EaselDesktopSettings {
   /** Signs one account out and forgets it on this computer. */
   signOutAccount(id: string): void;
   checkForUpdates(): void;
+  /**
+   * Gets Easel Phoenix if it isn't here yet, and restarts into it with the account on screen.
+   * Progress arrives through onChange. Absent in older builds of the app.
+   */
+  switchToPhoenix?(): void;
 }
 
 /** Counts for the dock badge and the inbox button. */
@@ -276,4 +297,5 @@ export const WEB_CHANNELS = {
   accountAdd: "easel:web:account-add",
   accountSignOut: "easel:web:account-sign-out",
   checkForUpdates: "easel:web:check-for-updates",
+  phoenixSwitch: "easel:web:phoenix-switch",
 } as const;

@@ -1,5 +1,6 @@
 //! The window: who's signed in, the tabs, the sidebar, and the screen beside it.
 
+use crate::launch;
 use crate::screens;
 use crate::sidebar::{SideEvent, Sidebar};
 use crate::sign_in::{SignIn, SignedIn};
@@ -15,8 +16,7 @@ use gpui_kit::{
 };
 use phoenix_client::{Cache, Client};
 use phoenix_core::{
-    Command, Config, Route, Saved, SavedTabs, Screen, Store, StoreEvent, WindowPlace, load_session,
-    save_session,
+    Command, Config, Route, Saved, SavedTabs, Screen, Store, StoreEvent, WindowPlace, save_session,
 };
 use phoenix_ui::{ActiveTheme, Images, Menu, Mode, OverlayOpen, Place, Spot, Theme, keys, motion};
 use std::rc::Rc;
@@ -161,6 +161,14 @@ impl Shell {
                 cx.on_focus_lost(window, |this: &mut Self, window, cx| {
                     this.hold_keyboard(window, cx);
                 }),
+                // Settings changes the theme without going through here.
+                cx.observe_global::<Theme>(|this: &mut Self, cx| {
+                    let mode = cx.theme().mode.name();
+                    if this.saved.theme != mode {
+                        this.saved.theme = mode.into();
+                        this.save_soon(cx);
+                    }
+                }),
                 cx.on_app_quit(|this: &mut Self, cx| {
                     // Each screen saves what it has to itself, so they have to outlive this.
                     this.saved.save(cx);
@@ -179,6 +187,7 @@ impl Shell {
                 save: Task::ready(()),
                 _subscriptions: subscriptions,
             };
+            launch::window_opened(window, cx);
             this.start(window, cx);
             this
         })
@@ -190,7 +199,7 @@ impl Shell {
         if let Some(store) = Store::from_cache(&self.client, &data, &self.saved, cx) {
             self.enter(store, window, cx);
         }
-        let session = load_session(cx);
+        let session = launch::session(cx);
         cx.spawn_in(window, async move |this, cx| {
             let session = session.await;
             let _ = this.update_in(cx, |this, window, cx| match session {
@@ -291,6 +300,7 @@ impl Shell {
             _subscriptions: subscriptions,
         }));
         self.show(window, cx);
+        launch::entered(window, cx);
     }
 
     fn show_sign_in(
@@ -905,7 +915,9 @@ impl Render for Shell {
             .on_action(cx.listener(|this, _: &NewPage, window, cx| {
                 this.command(Command::New, window, cx);
             }))
-            .on_action(|_: &CloseWindow, window: &mut Window, _: &mut App| window.remove_window())
+            .on_action(|_: &CloseWindow, window: &mut Window, cx: &mut App| {
+                launch::close(window, cx)
+            })
             .on_mouse_down(
                 MouseButton::Navigate(NavigationDirection::Back),
                 cx.listener(|this, _: &MouseDownEvent, window, cx| this.step(true, window, cx)),

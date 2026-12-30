@@ -42,6 +42,7 @@ if (origin && location.origin === origin) {
     addAccount: () => ipcRenderer.send(WEB_CHANNELS.accountAdd),
     signOutAccount: (id) => ipcRenderer.send(WEB_CHANNELS.accountSignOut, id),
     checkForUpdates: () => ipcRenderer.send(WEB_CHANNELS.checkForUpdates),
+    switchToPhoenix: () => ipcRenderer.send(WEB_CHANNELS.phoenixSwitch),
   };
 
   const bridge: EaselDesktop = {

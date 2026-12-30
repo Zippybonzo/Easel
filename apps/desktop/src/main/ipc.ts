@@ -333,6 +333,11 @@ export function registerIpc(main: () => MainWindow | null, actions: { signOut: (
     if (fromTab(event.sender)) checkForUpdates();
   });
 
+  ipcMain.on(WEB_CHANNELS.phoenixSwitch, (event) => {
+    const from = fromTab(event.sender);
+    if (from) from.w.switchToPhoenix();
+  });
+
   ipcMain.on(WEB_CHANNELS.overlay, (event, open: unknown) => {
     const from = fromTab(event.sender);
     if (from) from.w.sidebarOverlayChanged(from.tab, open === true);

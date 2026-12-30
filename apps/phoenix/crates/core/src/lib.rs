@@ -5,6 +5,7 @@
 //! through the [`Store`], and moves around with [`go`]. It never needs the window's own code.
 
 mod clock;
+mod computer;
 mod config;
 mod presence;
 mod route;
@@ -14,6 +15,10 @@ mod store;
 mod time;
 
 pub use clock::{date_label, day_label, day_number, full_time_label, time_label};
+pub use computer::{
+    Notice, change_preferences, notify, open_notice, preferences, set_unread, use_preferences,
+    withdraw_notice,
+};
 pub use config::{Config, Saved, SavedTab, SavedTabs, WindowPlace};
 pub use presence::Present;
 pub use route::Route;
