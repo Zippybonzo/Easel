@@ -64,6 +64,12 @@ impl Images {
         None
     }
 
+    /// The file at `address` as it is, for what isn't a picture. From disk if it's been seen.
+    pub fn bytes(address: SharedString, cx: &mut App) -> Option<Task<Option<Vec<u8>>>> {
+        let fetch = cx.try_global::<Self>()?.fetch.clone();
+        Some(fetch(address, cx))
+    }
+
     /// There's no picture at `address`: it was asked for and didn't come.
     pub fn failed(address: &SharedString, cx: &App) -> bool {
         cx.try_global::<Self>()

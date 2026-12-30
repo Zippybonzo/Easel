@@ -544,6 +544,10 @@ impl Editor {
                 div().my(px(6.)).border_t_1().border_dashed().border_color(theme.border_strong),
             ),
             Kind::Image => self.image(block, window, cx),
+            Kind::Pdf if !block.props.str("url").is_empty() && shows_preview(block) => {
+                pad = px(4.);
+                self.pdf(block, window, cx)
+            }
             Kind::Video | Kind::Audio | Kind::File | Kind::Pdf => {
                 pad = px(4.);
                 self.file(block, cx)
@@ -1385,4 +1389,9 @@ impl Render for Editor {
             .children(layers.into_iter().flatten())
             .when(!compact, |this| this.child(scrollbar("page-scroll", &self.list)))
     }
+}
+
+/// A picture or a PDF can be turned back into its file name.
+fn shows_preview(block: &Block) -> bool {
+    block.props.0.get("showPreview").and_then(|v| v.as_bool()) != Some(false)
 }

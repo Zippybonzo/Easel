@@ -96,7 +96,7 @@ fn float_bar(group: &'static str, shown: bool, cx: &App) -> Div {
         .font_family(theme.sans())
 }
 
-fn still(this: Stateful<Div>) -> Stateful<Div> {
+pub(crate) fn still(this: Stateful<Div>) -> Stateful<Div> {
     this.on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
 }
 
@@ -198,7 +198,7 @@ impl Editor {
     }
 
     /// How wide something is drawn: as it's being dragged to, or as it was left.
-    fn width_of(&self, block: &Block) -> Option<Pixels> {
+    pub(crate) fn width_of(&self, block: &Block) -> Option<Pixels> {
         match &self.gesture {
             Some(Gesture::Resize { block: id, edge: Edge::Left | Edge::Right, now, .. })
                 if *id == block.id =>
@@ -209,7 +209,7 @@ impl Editor {
         }
     }
 
-    fn height_of(&self, block: &Block, usual: f64) -> Pixels {
+    pub(crate) fn height_of(&self, block: &Block, usual: f64) -> Pixels {
         match &self.gesture {
             Some(Gesture::Resize { block: id, edge: Edge::Bottom, now, .. }) if *id == block.id => {
                 px(*now)
@@ -219,7 +219,7 @@ impl Editor {
     }
 
     /// The grips at the sides of something that can be made bigger or smaller.
-    fn grips(
+    pub(crate) fn grips(
         &self,
         block: &Block,
         tall: bool,

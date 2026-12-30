@@ -40,6 +40,7 @@ futures = "0.3"
 cozy-chess = "0.3.4"
 giallo = { version = "0.6", features = ["dump"] }
 image = { version = "0.25", default-features = false }
+hayro = "0.10"
 jiff = "1"
 parking_lot = "0.12"
 rand = "0.9"

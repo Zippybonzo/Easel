@@ -45,6 +45,7 @@ impl Row {
             Kind::Heading | Kind::ToggleHeading => 60.,
             Kind::Divider | Kind::PageBreak => 20.,
             Kind::Image | Kind::Video => 320.,
+            Kind::Pdf => 650.,
             Kind::CodeBlock => 65. + 20. * lines(&block.text, 10_000.),
             Kind::Callout => 41. + 24. * lines(&block.text, across),
             Kind::Table => 45. + 36. * block.table.as_ref().map_or(0, |t| t.rows.len()) as f32,

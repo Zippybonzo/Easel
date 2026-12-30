@@ -7,6 +7,7 @@ use crate::host::{Host, Standing};
 use crate::labels::{self, Called};
 use crate::line::Lines;
 use crate::media::Fetched;
+use crate::pdf::Pdfs;
 use crate::peers::Peers;
 use crate::popup::Menu;
 use crate::rows::{Place, Row, Rows, Shown};
@@ -125,6 +126,7 @@ pub struct Editor {
     pub(crate) lit: Option<(BlockId, Instant)>,
     pub(crate) fetched: RefCell<Fetched>,
     pub(crate) codes: RefCell<Codes>,
+    pub(crate) pdfs: RefCell<Pdfs>,
     pub(crate) peers: Peers,
 }
 
@@ -149,6 +151,7 @@ impl Editor {
             cx.notify();
         })
         .detach();
+        cx.on_release(|this, cx| this.drop_pdf_pages(cx)).detach();
         Self {
             doc: None,
             synced: false,
@@ -188,6 +191,7 @@ impl Editor {
             lit: None,
             fetched: RefCell::default(),
             codes: RefCell::default(),
+            pdfs: RefCell::default(),
             peers: Peers::default(),
         }
     }

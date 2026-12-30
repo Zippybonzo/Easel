@@ -38,6 +38,7 @@ mod labels;
 mod line;
 mod math;
 mod media;
+mod pdf;
 mod peers;
 mod popup;
 mod rows;
