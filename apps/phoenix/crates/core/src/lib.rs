@@ -13,6 +13,7 @@ mod screen;
 mod session;
 mod store;
 mod time;
+mod tree;
 
 pub use clock::{date_label, day_label, day_number, full_time_label, time_label};
 pub use computer::{
@@ -28,3 +29,4 @@ pub use store::{
     Children, Store, StoreEvent, WarmPage, follow, go, go_in_new_tab, go_to_block, store, try_store,
 };
 pub use time::{now, parse_time, relative_time};
+pub use tree::{Parent, Tree, new_id};

@@ -330,6 +330,26 @@ pub fn overlays_on_screen(window: &Window, cx: &App) -> OnScreen {
     out
 }
 
+/// Whether the pointer is on the shade round a dialog, so whatever it was resting on is underneath
+/// and has nothing to say.
+pub(crate) fn pointer_on_shade(window: &Window, cx: &App) -> bool {
+    let Some(overlays) = overlays(window, cx) else {
+        return false;
+    };
+    let overlays = overlays.read(cx);
+    let at = window.mouse_position();
+    for layer in overlays.open().rev() {
+        // One that has only just opened hasn't been painted, and nothing in it is under anything.
+        if layer.bounds.get().contains(&at) {
+            return false;
+        }
+        if matches!(layer.kind, Kind::Dialog { .. }) {
+            return !overlays.toasts.read(cx).covers(at);
+        }
+    }
+    false
+}
+
 /// The window's overlays, kept by its root.
 pub(crate) struct Overlays {
     layers: Vec<Layer>,

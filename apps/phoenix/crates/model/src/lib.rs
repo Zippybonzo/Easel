@@ -8,6 +8,7 @@ mod chat;
 mod chess;
 pub mod database;
 mod page;
+pub mod prefs;
 mod sidebar;
 
 pub use account::{Me, User, Workspace};
@@ -24,9 +25,11 @@ pub use chess::{
 };
 pub use database::OpenDatabase;
 pub use page::{Cover, DocumentSnapshot, OpenPage, Page, PageIcon, PageStyle, Trail, TrailStep};
-pub use sidebar::{
-    Item, Preset, Sidebar, SidebarNode, SidebarPrefs, Teamspace, ViewRef, default_items,
+pub use prefs::{
+    CHAT_LAYOUT, CustomSection, FOOT, HOME_LAYOUT, Item, Layout, MOST_LAYOUTS, SidebarPrefs,
+    built_in_name,
 };
+pub use sidebar::{Sidebar, SidebarNode, Teamspace, ViewRef};
 
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Deserializer};

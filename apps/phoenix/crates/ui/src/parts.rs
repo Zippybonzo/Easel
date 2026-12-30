@@ -1,4 +1,5 @@
 use crate::motion::fade_in;
+use crate::overlay::pointer_on_shade;
 use crate::{ActiveTheme, IconName, Images, OverlayOpen, Spot, icon, shortcut};
 use gpui_kit::base::{Scrollbar, ScrollbarHandle};
 use gpui_kit::{
@@ -340,9 +341,11 @@ impl Hint {
     }
 
     pub fn build(self) -> impl Fn(&mut Window, &mut App) -> AnyView {
-        move |_, cx| {
+        move |window, cx| {
             let over = open_over(cx);
-            cx.new(|_| Tip { hint: self.clone(), over }).into()
+            // A dialog opened while the tooltip was on its way, often by the button it's for.
+            let covered = pointer_on_shade(window, cx);
+            cx.new(|_| Tip { hint: self.clone(), over, covered }).into()
         }
     }
 }
@@ -356,11 +359,12 @@ struct Tip {
     /// Whether anything was open when it came up. If that changes, what it's about is covered, or
     /// has gone.
     over: bool,
+    covered: bool,
 }
 
 impl Render for Tip {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        if open_over(cx) != self.over {
+        if self.covered || open_over(cx) != self.over {
             return div();
         }
         let hint = &self.hint;
