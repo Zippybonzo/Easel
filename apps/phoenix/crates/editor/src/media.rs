@@ -941,7 +941,7 @@ impl Editor {
                     .font_weight(FontWeight::MEDIUM)
                     .text_color(theme.text_primary)
                     .underline()
-                    .text_decoration_color(solid(theme.text_quaternary, &theme))
+                    .text_decoration_color(solid(theme.text_quaternary, theme))
                     .when(trashed, |this| this.line_through().opacity(0.6))
                     .child(title),
             )
