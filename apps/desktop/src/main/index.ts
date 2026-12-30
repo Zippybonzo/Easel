@@ -1,6 +1,7 @@
 import { BrowserWindow, Menu, app } from "electron";
 import { registerIpc } from "./ipc";
 import { buildMenu } from "./menu";
+import { startPhoenix } from "./phoenix";
 import { beforeReady, setupSessions } from "./session";
 import { pageFromActivity } from "./spotlight-items";
 import { settings } from "./store";
@@ -62,6 +63,13 @@ if (!app.requestSingleInstanceLock()) {
       parent: () => main?.win ?? null,
       changed: () => main?.queueBroadcast(),
     });
+    void startPhoenix({
+      changed: () => main?.queueBroadcast(),
+      quit: () => app.quit(),
+    });
+    // Back from Easel Phoenix, which started at login in this app's place.
+    if (app.isPackaged && process.platform !== "linux" && process.argv.includes("--open-at-login"))
+      app.setLoginItemSettings({ openAtLogin: true });
     if (process.platform !== "darwin")
       tray = createTray({
         open: () => (main ? main.show() : openWindow()),

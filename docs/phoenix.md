@@ -115,6 +115,19 @@ Chess differs from the web app in two places. The engine that reviews a game is 
 Easel's own in Rust (`chess/engine.rs`), not Stockfish, so its grades won't always match the web's.
 The pieces are vector outlines taken from DejaVu Sans.
 
+## Settings, updates and switching
+
+`crates/settings` draws Settings (this computer and Phoenix itself; the account and workspace are
+changed on the web), Templates (the workspace's own; the built-in gallery is on the web) and Trash.
+
+Easel Desktop offers to switch once the release server lists a build at `/desktop/phoenix.json`
+(`apps/desktop/src/main/phoenix-release.ts` has the shape), which it doesn't yet. It starts Phoenix
+with the session on standard input and quits; Settings → Switch back starts it again. To try that with
+a build of your own, run Easel Desktop with `EASEL_PHOENIX_APP=/path/to/easel-phoenix`.
+
+"Check for updates" reads the same list (`EASEL_UPDATE_SERVER` points it elsewhere) and downloads a
+newer build in the browser. Phoenix doesn't replace itself.
+
 ## Signing in
 
 "Continue in your browser" opens `/auth/native` with a PKCE challenge and a loopback port, so

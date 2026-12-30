@@ -30,6 +30,7 @@ import {
   signInWithPassword,
 } from "./auth";
 import { Notifier } from "./notify";
+import { currentPhoenix, switchToPhoenix } from "./phoenix";
 import { partitionFor, pruneSnapshots, warmConnection, wipeSession } from "./session";
 import { SpotlightIndex, spotlightSupported } from "./spotlight";
 import { pageIdFromPath } from "./spotlight-items";
@@ -1807,7 +1808,19 @@ export class MainWindow {
       launchAtLoginSupported,
       accounts: this.accountList(),
       activeAccountId: this.current?.id ?? null,
+      phoenix: currentPhoenix(),
     };
+  }
+
+  /** Restarts into Easel Phoenix, as the account on screen and where it is now. */
+  switchToPhoenix(): void {
+    this.saveAccounts();
+    const id = this.current?.id;
+    const account =
+      settings()
+        .get("accounts")
+        .find((a) => a.id === id) ?? null;
+    void switchToPhoenix(account, this.active()?.path ?? null);
   }
 
   applySettings(patch: Partial<DesktopSettings>): DesktopSettingsInfo {

@@ -144,6 +144,7 @@ export const FileText = /* @__PURE__ */ icon("FileText", ph.FileText_regular, "l
 export const FileUp = /* @__PURE__ */ icon("FileUp", ph.FileArrowUp_regular, "line");
 export const Film = /* @__PURE__ */ icon("Film", ph.FilmStrip_regular, "line");
 export const Filter = /* @__PURE__ */ icon("Filter", ph.FunnelSimple_regular, "line");
+export const Flame = /* @__PURE__ */ icon("Flame", ph.Flame_regular, "line");
 export const Fingerprint = /* @__PURE__ */ icon("Fingerprint", ph.Fingerprint_regular, "line");
 export const Framer = /* @__PURE__ */ icon("Framer", ph.FramerLogo_regular, "line");
 export const Gauge = /* @__PURE__ */ icon("Gauge", ph.Gauge_regular, "line");
