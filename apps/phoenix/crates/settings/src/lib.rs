@@ -5,7 +5,6 @@ mod list;
 mod screen;
 mod templates;
 mod trash;
-mod update;
 mod welcome;
 
 pub use welcome::{rise, rise_at};

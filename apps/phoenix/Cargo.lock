@@ -6558,6 +6558,7 @@ version = "0.1.0"
 dependencies = [
  "futures",
  "gpui-kit",
+ "phoenix-desktop",
  "phoenix-ui",
  "phoenix-webview-host",
  "raw-window-handle",

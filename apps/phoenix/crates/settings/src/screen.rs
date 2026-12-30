@@ -1,13 +1,15 @@
 //! Settings: what belongs to this computer, and Phoenix itself. Everything about the account and
 //! the workspace is one click away in the browser.
 
-use crate::{list, update};
+use crate::list;
 use gpui_kit::{
     AnyElement, App, AppContext, Context, IntoElement, ParentElement, Render, SharedString, Styled,
-    Task, Window, div, px,
+    Window, div, px,
 };
-use phoenix_core::{Route, Screen, change_preferences, open_in_browser, preferences, store};
-use phoenix_desktop::Preferences;
+use phoenix_core::{
+    Route, Screen, Update, change_preferences, open_in_browser, preferences, store, updates,
+};
+use phoenix_desktop::{Preferences, update::VERSION};
 use phoenix_ui::{
     ActiveTheme, Button, ButtonKind, Choice, Mode, Segments, Switch, Theme, Toast, setting,
 };
@@ -20,52 +22,18 @@ const THEMES: [(Mode, &str); 4] = [
 ];
 
 pub fn open(_: &mut Window, cx: &mut App) -> Screen {
-    let view = cx.new(|_| Settings {
-        opens_at_login: phoenix_desktop::opens_at_login(),
-        update: Update::Unasked,
-        check: Task::ready(()),
+    let view = cx.new(|cx| {
+        cx.observe(&updates(cx), |_, _, cx| cx.notify()).detach();
+        Settings { opens_at_login: phoenix_desktop::opens_at_login() }
     });
     Screen::new(view)
 }
 
-enum Update {
-    Unasked,
-    Asking,
-    Latest,
-    Newer(update::Newer),
-    Unknown,
-}
-
 struct Settings {
     opens_at_login: bool,
-    update: Update,
-    check: Task<()>,
 }
 
 impl Settings {
-    fn check(&mut self, cx: &mut Context<Self>) {
-        let server = update::release_server();
-        let reply = store(cx).read(cx).client.get::<serde_json::Value>(&update::feed(&server));
-        self.update = Update::Asking;
-        cx.notify();
-        self.check = cx.spawn(async move |this, cx| {
-            let answer = reply.await;
-            let _ = this.update(cx, |this, cx| {
-                this.update = match answer {
-                    Ok(feed) => match update::newer(&feed, &server, update::CURRENT) {
-                        Some(newer) => Update::Newer(newer),
-                        None => Update::Latest,
-                    },
-                    Err(error) => {
-                        tracing::debug!(?error, "couldn't look for a newer Phoenix");
-                        Update::Unknown
-                    }
-                };
-                cx.notify();
-            });
-        });
-    }
-
     fn open_at_login(&mut self, on: bool, cx: &mut Context<Self>) {
         match phoenix_desktop::open_at_login(on) {
             Ok(()) => self.opens_at_login = on,
@@ -161,28 +129,32 @@ impl Settings {
     }
 
     fn phoenix(&self, cx: &mut Context<Self>) -> Vec<AnyElement> {
-        let version = SharedString::from(format!("Phoenix {}", update::CURRENT));
-        let (said, control) = match &self.update {
-            Update::Newer(newer) => {
-                let url = newer.url.clone();
-                (
-                    SharedString::from(format!("Phoenix {} is out", newer.version)),
-                    Button::new("download", "Download")
-                        .kind(ButtonKind::Primary)
-                        .on_click(move |_, _, cx| cx.open_url(url.as_str())),
-                )
+        let version = SharedString::from(format!("Phoenix {VERSION}"));
+        let check = |busy: bool| {
+            Button::new("check", "Check for updates")
+                .busy(busy)
+                .on_click(|_, _, cx| updates(cx).update(cx, |updates, cx| updates.check(cx)))
+        };
+        let (said, control): (SharedString, _) = match updates(cx).read(cx).state.clone() {
+            Update::Ready(version) => (
+                format!("Phoenix {version} is ready. Restart to use it.").into(),
+                Button::new("restart", "Restart")
+                    .kind(ButtonKind::Primary)
+                    .on_click(|_, _, cx| cx.restart()),
+            ),
+            Update::Downloading(version) => {
+                (format!("Downloading Phoenix {version}…").into(), check(true))
             }
-            other => {
-                let said = match other {
-                    Update::Latest => "This is the newest",
-                    Update::Unknown => "Couldn’t find out. Try again later.",
-                    _ => "Look for a newer build",
-                };
-                let button = Button::new("check", "Check for updates")
-                    .busy(matches!(other, Update::Asking))
-                    .on_click(cx.listener(|this, _, _, cx| this.check(cx)));
-                (said.into(), button)
-            }
+            Update::ByHand(release) => (
+                format!("Phoenix {} is out", release.version).into(),
+                Button::new("download", "Download")
+                    .kind(ButtonKind::Primary)
+                    .on_click(move |_, _, cx| cx.open_url(release.url.as_str())),
+            ),
+            Update::Unasked => ("Updates install themselves".into(), check(false)),
+            Update::Checking => ("Looking…".into(), check(true)),
+            Update::Latest => ("This is the newest".into(), check(false)),
+            Update::Failed => ("Couldn’t update. Try again later.".into(), check(false)),
         };
         let rise =
             Button::new("rise", "Rise again").on_click(|_, window, cx| crate::rise(window, cx));

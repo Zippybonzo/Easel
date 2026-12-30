@@ -13,6 +13,7 @@ workspace = true
 driver = ["gpui-kit/driver", "gpui-kit/driver-in-release"]
 
 [dependencies]
+phoenix-desktop.workspace = true
 phoenix-ui.workspace = true
 phoenix-webview-host.workspace = true
 futures.workspace = true

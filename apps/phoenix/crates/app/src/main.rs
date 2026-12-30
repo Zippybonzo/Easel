@@ -28,6 +28,8 @@ fn main() -> anyhow::Result<()> {
                 .unwrap_or_else(|_| "warn,phoenix=info".into()),
         )
         .init();
+    // Kept before anything can move the file.
+    phoenix_desktop::update::program()?;
     let mut config = Config::from_env()?;
     let Some(launch) = launch::begin(&mut config)? else {
         return Ok(());
@@ -45,6 +47,7 @@ fn main() -> anyhow::Result<()> {
         images::install(client.clone(), cx);
         cx.set_global(config);
         launch.install(&mut saved, cx);
+        phoenix_core::start_updates(client.clone(), cx);
         cx.on_window_closed(|cx, _| {
             if cx.windows().is_empty() {
                 cx.quit();

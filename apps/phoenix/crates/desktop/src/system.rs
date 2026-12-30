@@ -38,7 +38,7 @@ mod sys {
                 _ => Ok(()),
             };
         }
-        let program = std::env::current_exe()?;
+        let program = crate::update::program()?;
         let program = program.to_string_lossy();
         let program = program.replace('&', "&amp;").replace('<', "&lt;");
         std::fs::create_dir_all(path.parent().expect("it's in a folder"))?;
@@ -71,7 +71,7 @@ mod sys {
     const RUN: &str = r"Software\Microsoft\Windows\CurrentVersion\Run";
 
     fn program() -> anyhow::Result<String> {
-        Ok(std::env::current_exe()?.to_string_lossy().into_owned())
+        Ok(crate::update::program()?.to_string_lossy().into_owned())
     }
 
     pub fn register_links() -> anyhow::Result<()> {
@@ -145,7 +145,7 @@ mod sys {
     }
 
     fn entry(args: &str) -> anyhow::Result<String> {
-        let program = std::env::current_exe()?;
+        let program = crate::update::program()?;
         let icon = program.with_extension("png");
         let icon = if icon.exists() { icon.to_string_lossy().into_owned() } else { APP_ID.into() };
         let program = quoted(&program.to_string_lossy());

@@ -5,9 +5,12 @@ use reqwest::header::{ACCEPT, CONTENT_TYPE, COOKIE, HeaderValue};
 use reqwest::{Method, StatusCode};
 use serde::Serialize;
 use serde::de::DeserializeOwned;
+use sha2::{Digest, Sha256};
 use std::future::Future;
+use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
+use tokio::io::AsyncWriteExt;
 use tokio::runtime::Runtime;
 use url::Url;
 
@@ -152,6 +155,36 @@ impl Client {
     pub fn get_bytes(&self, path: &str) -> Reply<Bytes> {
         let request = self.request(Method::GET, path);
         self.run(async move { answer(request.send().await?).await })
+    }
+
+    /// Fetches a file into `to`, which has to come out `size` bytes long with that SHA-256. It
+    /// goes without the session: it's a download anyone may have.
+    pub fn download(&self, url: &Url, to: PathBuf, size: u64, sha256: String) -> Reply<()> {
+        let request = self.inner.http.get(url.clone()).timeout(Duration::from_secs(30 * 60));
+        self.run(async move {
+            let failed = |error: std::io::Error| Error::Unexpected(error.to_string());
+            let mut response = request.send().await?;
+            if !response.status().is_success() {
+                return Err(Error::Offline(format!("HTTP {}", response.status())));
+            }
+            let mut file = tokio::fs::File::create(&to).await.map_err(failed)?;
+            let mut hash = Sha256::new();
+            let mut had = 0;
+            while let Some(chunk) = response.chunk().await? {
+                had += chunk.len() as u64;
+                if had > size {
+                    break;
+                }
+                hash.update(&chunk);
+                file.write_all(&chunk).await.map_err(failed)?;
+            }
+            file.flush().await.map_err(failed)?;
+            let digest: String = hash.finalize().iter().map(|byte| format!("{byte:02x}")).collect();
+            if had != size || digest != sha256 {
+                return Err(Error::Unexpected("the download isn't what was listed".into()));
+            }
+            Ok(())
+        })
     }
 
     pub fn send<T: DeserializeOwned + Send + 'static>(

@@ -10,6 +10,7 @@ mod link;
 mod preferences;
 mod system;
 mod tray;
+pub mod update;
 mod window;
 
 pub use handover::Handover;

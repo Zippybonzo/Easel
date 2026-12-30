@@ -14,6 +14,7 @@ mod session;
 mod store;
 mod time;
 mod tree;
+mod updates;
 
 pub use clock::{date_label, day_label, day_number, full_time_label, time_label};
 pub use computer::{
@@ -30,3 +31,4 @@ pub use store::{
 };
 pub use time::{now, parse_time, relative_time};
 pub use tree::{Parent, Tree, new_id};
+pub use updates::{Update, Updates, start_updates, updates};

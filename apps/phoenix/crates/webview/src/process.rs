@@ -18,7 +18,7 @@ pub struct Program {
 /// Where it is: beside this one, or where `PHOENIX_WEBVIEW` says.
 pub fn program() -> Option<PathBuf> {
     let set = std::env::var_os("PHOENIX_WEBVIEW").map(PathBuf::from);
-    let beside = || std::env::current_exe().ok().map(|own| own.with_file_name("phoenix-webview"));
+    let beside = || phoenix_desktop::update::program().ok().map(|own| own.with_file_name("phoenix-webview"));
     set.or_else(beside).filter(|path| path.is_file())
 }
 
