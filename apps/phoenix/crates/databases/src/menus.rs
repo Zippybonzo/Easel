@@ -276,6 +276,9 @@ pub fn settings(data: &Entity<Data>, place: Place, window: &mut Window, cx: &mut
             .when(can && matches!(&*view.layout, "table" | "board"), |menu| {
                 group_menu(menu, &data, &view, true, &properties)
             });
+        let menu = menu.when(can && columns, |menu| {
+            crate::settings::color_menu(menu, &data, &view, &properties, &at)
+        });
         let (id, locked) = (view.id.clone(), view.locked);
         let lock = to(&data, move |data, cx| {
             data.change_a_view(&id, json!({ "locked": !locked }), cx);

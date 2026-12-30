@@ -46,7 +46,11 @@ fn has_lines(kind: &str) -> bool {
     matches!(kind, "title" | "text" | "url" | "email" | "phone" | "formula" | "rollup")
 }
 
-fn config(data: &Entity<Data>, id: &Id, change: Value) -> impl Fn(&mut Window, &mut App) + 'static {
+pub(crate) fn config(
+    data: &Entity<Data>,
+    id: &Id,
+    change: Value,
+) -> impl Fn(&mut Window, &mut App) + 'static {
     let (data, id) = (data.clone(), id.clone());
     move |_, cx| {
         data.update(cx, |data, cx| {
@@ -56,7 +60,7 @@ fn config(data: &Entity<Data>, id: &Id, change: Value) -> impl Fn(&mut Window, &
 }
 
 /// A setting with a few answers, each a value to save.
-fn answers(
+pub(crate) fn answers(
     menu: Menu,
     data: &Entity<Data>,
     property: &Property,
@@ -78,12 +82,14 @@ fn answers(
     .hint(hint.unwrap_or_default())
 }
 
-fn named<const N: usize>(list: [(&'static str, &'static str); N]) -> Vec<(Value, SharedString)> {
+pub(crate) fn named<const N: usize>(
+    list: [(&'static str, &'static str); N],
+) -> Vec<(Value, SharedString)> {
     list.iter().map(|(id, name)| (json!(id), SharedString::from(*name))).collect()
 }
 
 /// How a number looks, whether it's typed or worked out.
-fn number_settings(menu: Menu, data: &Entity<Data>, property: &Property) -> Menu {
+pub(crate) fn number_settings(menu: Menu, data: &Entity<Data>, property: &Property) -> Menu {
     let key = if &*property.kind == "number" { "format" } else { "numberFormat" };
     let formats =
         number::FORMATS.iter().map(|(id, name)| (json!(id), SharedString::from(*name))).collect();
@@ -118,7 +124,11 @@ fn number_settings(menu: Menu, data: &Entity<Data>, property: &Property) -> Menu
     })
 }
 
-fn colors(menu: Menu, now: &str, pick: impl Fn(&'static str, &mut App) + Clone + 'static) -> Menu {
+pub(crate) fn colors(
+    menu: Menu,
+    now: &str,
+    pick: impl Fn(&'static str, &mut App) + Clone + 'static,
+) -> Menu {
     COLORS.iter().fold(menu, |menu, (id, name)| {
         let pick = pick.clone();
         menu.plain(*name, move |_, cx| pick(id, cx))
@@ -348,9 +358,9 @@ fn configure(menu: Menu, data: &Entity<Data>, property: &Property, at: &Place) -
     let id = property.id.clone();
     match &*property.kind {
         "number" => number_settings(menu, data, property),
-        "formula" | "rollup" if property.text("resultType") == Some("number") => {
-            number_settings(menu, data, property)
-        }
+        "formula" => crate::settings::formula(menu, data, property, at),
+        "relation" => crate::settings::relation(menu, data, property, at),
+        "rollup" => crate::settings::rollup(menu, data, property, at),
         "select" | "multi_select" | "status" => options_menu(menu, data, property, at),
         "date" | "created_time" | "last_edited_time" => {
             let dates = named([
@@ -409,22 +419,22 @@ fn configure(menu: Menu, data: &Entity<Data>, property: &Property, at: &Place) -
 }
 
 fn has_settings(property: &Property) -> bool {
-    match &*property.kind {
-        "formula" | "rollup" => property.text("resultType") == Some("number"),
-        kind => matches!(
-            kind,
-            "number"
-                | "select"
-                | "multi_select"
-                | "status"
-                | "date"
-                | "created_time"
-                | "last_edited_time"
-                | "person"
-                | "url"
-                | "unique_id"
-        ),
-    }
+    matches!(
+        &*property.kind,
+        "number"
+            | "formula"
+            | "relation"
+            | "rollup"
+            | "select"
+            | "multi_select"
+            | "status"
+            | "date"
+            | "created_time"
+            | "last_edited_time"
+            | "person"
+            | "url"
+            | "unique_id"
+    )
 }
 
 /// The first part of a column's menu: what the property is.
