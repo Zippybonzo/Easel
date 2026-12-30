@@ -138,6 +138,8 @@ pub fn warm(window: &Window, cx: &mut App) {
     }
 }
 
+// An X window id is 32 bits on Windows, where this is compiled but never reached.
+#[allow(clippy::unnecessary_cast)]
 fn native(window: &Window) -> Option<u64> {
     use raw_window_handle::{HasWindowHandle, RawWindowHandle as Raw};
     match HasWindowHandle::window_handle(window).ok()?.as_raw() {
