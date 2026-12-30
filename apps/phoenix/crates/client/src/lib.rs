@@ -6,12 +6,14 @@
 mod api;
 mod auth;
 mod cache;
+mod chat;
 mod http;
 mod socket;
 
 pub use api::Created;
 pub use auth::{BrowserSignIn, SignInError};
 pub use cache::{Cache, write_atomic};
+pub use chat::{ChatQuery, Messages};
 pub use http::{Client, Error, Reply, Result};
 pub use reqwest::Method;
 pub use socket::{Close, Socket, SocketEvent};

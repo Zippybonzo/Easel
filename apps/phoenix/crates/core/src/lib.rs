@@ -4,7 +4,9 @@
 //! A feature is a crate with a function that makes its [`Screen`]. It reads and changes data
 //! through the [`Store`], and moves around with [`go`]. It never needs the window's own code.
 
+mod clock;
 mod config;
+mod presence;
 mod route;
 mod screen;
 mod session;
@@ -12,7 +14,9 @@ mod store;
 mod time;
 mod tree;
 
+pub use clock::{date_label, day_label, day_number, full_time_label, time_label};
 pub use config::{Config, Saved, SavedTab, SavedTabs, WindowPlace};
+pub use presence::Present;
 pub use route::Route;
 pub use screen::{Command, Screen, elsewhere, open_in_browser};
 pub use session::{load_session, save_session};

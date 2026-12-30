@@ -4,12 +4,25 @@
 //! without have a default, and lists drop entries they can't read rather than failing whole.
 
 mod account;
+mod chat;
+mod chess;
 pub mod database;
 mod page;
 pub mod prefs;
 mod sidebar;
 
 pub use account::{Me, User, Workspace};
+pub use chat::{
+    AiAvailable, BOT_AGENT, CHAT_BODY_MAX, ChatAgent, ChatAutomation, ChatAutomations,
+    ChatBackground, ChatCategory, ChatPerson, ChatSearch, ChatSearchHit, ChatStatus, CustomEmoji,
+    Directory, EASEL_AGENT, FoundRoom, Gif, GifPage, HubEvent, Message, MessageKind, MessagesPage,
+    Notify, PageChip, Profile, Reaction, ReplyRef, Room, RoomEvent, RoomKind, RoomList, Sent,
+    Sticker, Thinking, Whisper,
+};
+pub use chess::{
+    ChessClock, ChessGame, ChessLeaderboard, ChessReply, ChessStanding, ChessStatus, ChessTurn,
+    ChessTurns, ClockKind,
+};
 pub use database::OpenDatabase;
 pub use page::{Cover, DocumentSnapshot, OpenPage, Page, PageIcon, PageStyle, Trail, TrailStep};
 pub use prefs::{
@@ -22,7 +35,7 @@ use serde::de::DeserializeOwned;
 use serde::{Deserialize, Deserializer};
 
 /// A field this version can't read counts as missing.
-pub(crate) fn lenient<'de, D: Deserializer<'de>, T: DeserializeOwned + Default>(
+pub fn lenient<'de, D: Deserializer<'de>, T: DeserializeOwned + Default>(
     from: D,
 ) -> Result<T, D::Error> {
     let value = serde_json::Value::deserialize(from)?;

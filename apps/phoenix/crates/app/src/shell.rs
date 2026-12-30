@@ -269,6 +269,7 @@ impl Shell {
                 }
                 // The sidebar's to show.
                 StoreEvent::Landed(_) | StoreEvent::Unfold(_) => {}
+                StoreEvent::PresenceChanged => {}
             }),
             cx.subscribe_in(&sidebar, window, |this, _, event, window, cx| match event {
                 SideEvent::SignOut => this.sign_out(None, window, cx),
