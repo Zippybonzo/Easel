@@ -1,15 +1,21 @@
 use crate::cover::{cover, cover_height};
 use gpui_kit::{
-    AnyElement, App, IntoElement, ParentElement, Styled, Window, div, prelude::FluentBuilder, px,
+    AnyElement, App, Entity, IntoElement, ParentElement, Styled, Window, div,
+    prelude::FluentBuilder, px,
 };
 use phoenix_core::store;
+use phoenix_databases::Strip;
 use phoenix_editor::{Host, PageRef};
 use phoenix_ui::page_icon;
+use std::cell::RefCell;
+use std::rc::Rc;
 use std::sync::Arc;
 
 /// Answers the editor's questions about the page around it.
 pub struct PageHost {
     pub id: Arc<str>,
+    /// A row's properties, once it's known to be one.
+    pub strip: Rc<RefCell<Option<Entity<Strip>>>>,
 }
 
 const ICON: f32 = 78.;
@@ -18,6 +24,10 @@ impl Host for PageHost {
     fn page(&self, id: &str, cx: &App) -> Option<PageRef> {
         let (title, icon) = store(cx).read(cx).known(id)?;
         Some(PageRef { title, icon })
+    }
+
+    fn below_title(&self, _: &mut Window, _: &mut App) -> Option<AnyElement> {
+        self.strip.borrow().clone().map(IntoElement::into_any_element)
     }
 
     fn header(&self, window: &mut Window, cx: &mut App) -> AnyElement {
