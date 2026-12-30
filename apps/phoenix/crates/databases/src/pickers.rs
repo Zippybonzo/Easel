@@ -7,10 +7,11 @@ use crate::date::{self, Habits, Order};
 use crate::prompt;
 use crate::value::{self, Chip};
 use gpui_kit::{
-    App, AppContext, AsyncApp, Entity, ParentElement, SharedString, Styled, Task, Window, div, px,
+    App, AppContext, AsyncApp, Entity, ParentElement, PathPromptOptions, SharedString, Styled,
+    Task, Window, div, px,
 };
 use jiff::civil::DateTime;
-use phoenix_client::Error;
+use phoenix_client::{Client, Error};
 use phoenix_core::store;
 use phoenix_model::database::{Id, LinkedPage, Property, Row, SelectOption};
 use phoenix_ui::dates::{DateOrder, DateStyle};
@@ -468,10 +469,14 @@ fn files(
     let (set, held, client) = (Rc::new(set), held.clone(), store(cx).read(cx).client.clone());
     Menu::show(place, window, cx, move |menu| {
         let menu = menu.width(px(280.));
-        if list.is_empty() {
-            return menu.plain("No files yet", |_, _| {}).disabled(true);
-        }
-        list.into_iter().fold(menu, |menu, (id, name)| {
+        let add = {
+            let (set, held, client) = (set.clone(), held.clone(), client.clone());
+            move |window: &mut Window, cx: &mut App| {
+                upload(client.clone(), held.clone(), set.clone(), window, cx);
+            }
+        };
+        let menu = menu.item("FileUp", "Upload a file", add);
+        list.into_iter().fold(menu.rule(), |menu, (id, name)| {
             let (set, held, client) = (set.clone(), held.clone(), client.clone());
             menu.submenu("FileText", name, move |menu| {
                 let (address, gone) = (client.url(&format!("/api/files/{id}")), id.clone());
@@ -482,6 +487,75 @@ fn files(
             })
         })
     });
+}
+
+/// Asks for files, sends them, and adds them to what the cell holds.
+fn upload(
+    client: Client,
+    held: Value,
+    set: Rc<impl Fn(Value, &mut App) + 'static>,
+    window: &mut Window,
+    cx: &mut App,
+) {
+    let paths = cx.prompt_for_paths(PathPromptOptions {
+        files: true,
+        directories: false,
+        multiple: true,
+        prompt: Some("Upload".into()),
+    });
+    window
+        .spawn(cx, async move |cx| {
+            let Ok(Ok(Some(paths))) = paths.await else {
+                return;
+            };
+            let mut held = held.as_array().cloned().unwrap_or_default();
+            for path in paths {
+                let name = path.file_name().map(|name| name.to_string_lossy().into_owned());
+                let name = name.unwrap_or_else(|| "file".into());
+                let mime = mime_of(&name);
+                let read = cx.background_spawn(async move { std::fs::read(path) });
+                let sent = match read.await {
+                    Ok(bytes) => client.upload(&name, mime, bytes).await.map_err(|e| e.to_string()),
+                    Err(error) => Err(error.to_string()),
+                };
+                let done = cx.update(|_, cx| match sent {
+                    Ok(id) => {
+                        let id = json!(id.as_ref());
+                        if !held.contains(&id) {
+                            held.push(id);
+                            set(Value::Array(held.clone()), cx);
+                        }
+                    }
+                    Err(error) => {
+                        Toast::new(format!("Couldn’t upload “{name}”. {error}")).error().show(cx);
+                    }
+                });
+                if done.is_err() {
+                    return;
+                }
+            }
+        })
+        .detach();
+}
+
+/// What the server is told a file is, so that pictures and PDFs open as themselves.
+fn mime_of(name: &str) -> &'static str {
+    let end = name.rsplit('.').next().unwrap_or_default().to_ascii_lowercase();
+    match end.as_str() {
+        "png" => "image/png",
+        "jpg" | "jpeg" => "image/jpeg",
+        "gif" => "image/gif",
+        "webp" => "image/webp",
+        "svg" => "image/svg+xml",
+        "pdf" => "application/pdf",
+        "txt" | "md" => "text/plain",
+        "csv" => "text/csv",
+        "json" => "application/json",
+        "zip" => "application/zip",
+        "mp4" => "video/mp4",
+        "mp3" => "audio/mpeg",
+        _ => "application/octet-stream",
+    }
 }
 
 // ----- dates ------------------------------------------------------------------------------------

@@ -56,7 +56,10 @@ Each feature crate exports a function that makes a `Screen`. Until it's built it
   twice.
 
 A database page belongs to `crates/databases`: `body(id, window, cx)` is what `crates/pages` shows
-below its top bar.
+below its top bar. A row's page gets its properties under the title from `row_strip(database, row,
+cx)`, which other features use too. The crate draws tables, boards, lists, galleries, calendars and
+charts; the other layouts offer the browser. A formula is edited as text and the server works out
+its type.
 
 ## How a page opens
 
