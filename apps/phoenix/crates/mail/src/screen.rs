@@ -119,6 +119,12 @@ impl MailScreen {
         cx.notify();
     }
 
+    pub fn take_keys(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.compose.is_none() {
+            window.focus(&self.focus, cx);
+        }
+    }
+
     pub fn find(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.search.update(cx, |search, cx| search.focus(window, cx));
     }

@@ -101,11 +101,20 @@ impl Desk {
 
     /// On screen or not.
     pub fn show(&mut self, on: bool, cx: &mut Context<Self>) {
-        if self.shown == on {
+        // Said again once someone's signed in: a screen restored at start is shown before there's
+        // a session to ask the server with.
+        let again = self.shown == on;
+        if again && !on {
             return;
         }
         self.shown = on;
-        self.mailbox.update(cx, |mailbox, cx| mailbox.show(on, cx));
+        self.mailbox.update(cx, |mailbox, cx| {
+            if again {
+                mailbox.wake(cx);
+            } else {
+                mailbox.show(on, cx);
+            }
+        });
         if let Some(data) = &self.data {
             data.update(cx, |data, cx| data.show(on, cx));
         }

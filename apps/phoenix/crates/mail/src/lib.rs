@@ -32,10 +32,16 @@ pub fn open(window: &mut Window, cx: &mut App) -> Screen {
     let view = cx.new(|cx| screen::MailScreen::new(window, cx));
     let desk = view.read(cx).desk.clone();
     let sidebar = cx.new(|cx| sidebar::Sidebar::new(desk.clone(), cx));
-    let commands = view.clone();
+    let (commands, shown) = (view.clone(), view.clone());
     Screen::new(view)
         .with_sidebar(sidebar)
-        .on_shown(move |on, _, cx| desk.update(cx, |desk, cx| desk.show(on, cx)))
+        .on_shown(move |on, window, cx| {
+            if on {
+                // The window's had it: so the keys work without pressing something first.
+                shown.update(cx, |this, cx| this.take_keys(window, cx));
+            }
+            desk.update(cx, |desk, cx| desk.show(on, cx));
+        })
         .on_command(move |command, window, cx| {
             match command {
                 Command::Find => commands.update(cx, |this, cx| this.find(window, cx)),

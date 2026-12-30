@@ -155,6 +155,11 @@ impl Mailbox {
         }
         self.shown += 1;
         self.leave = Task::ready(());
+        self.wake(cx);
+    }
+
+    /// Catches up and keeps up, if there's a session to do it with.
+    pub fn wake(&mut self, cx: &mut Context<Self>) {
         if self.client.session().is_none() {
             return;
         }

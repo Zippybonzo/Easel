@@ -3,11 +3,11 @@
 
 use crate::desk::Desk;
 use crate::types::{Account, Message, Person};
-use gpui_kit::base::input::InputState;
+use gpui_kit::base::input::{InputEvent, InputState};
 use gpui_kit::{
     AppContext, AsyncApp, Context, Entity, EventEmitter, FontWeight, InteractiveElement,
     IntoElement, KeyDownEvent, ParentElement, Render, SharedString, StatefulInteractiveElement,
-    Styled, Window, div, px,
+    Styled, Subscription, Window, div, px,
 };
 use phoenix_editor::{Compact, Editor, NoHost};
 use phoenix_model::database::Id;
@@ -45,6 +45,7 @@ pub struct Compose {
     /// The body as it started, to know whether anything would be lost.
     blank: Value,
     sending: bool,
+    _entered: Subscription,
 }
 
 impl EventEmitter<ComposeEvent> for Compose {}
@@ -97,7 +98,13 @@ impl Compose {
             Some(to) => to.update(cx, |state, cx| state.focus(window, cx)),
             None => body.update(cx, |editor, cx| editor.focus_start(window, cx)),
         }
-        Self { desk, from, reply, to, cc, subject, body, blank, sending: false }
+        // Enter in the subject goes on into the letter.
+        let entered = cx.subscribe_in(&subject, window, |this, _, event, window, cx| {
+            if let InputEvent::PressEnter { .. } = event {
+                this.body.update(cx, |body, cx| body.focus_start(window, cx));
+            }
+        });
+        Self { _entered: entered, desk, from, reply, to, cc, subject, body, blank, sending: false }
     }
 
     /// Closes it, asking first if something would be lost.
