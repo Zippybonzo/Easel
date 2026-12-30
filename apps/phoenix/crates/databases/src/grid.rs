@@ -166,6 +166,8 @@ pub struct Grid {
     pub anchor: Option<At>,
     pub focus: Option<At>,
     pub ticked: HashSet<Id>,
+    /// Every row top to bottom, in the views that don't lay lines out.
+    pub order: Vec<Id>,
     /// Where Shift ticks from.
     pub last_ticked: Option<Id>,
     /// The line under the pointer.
@@ -455,6 +457,9 @@ impl Grid {
 
     /// Every row's id, top to bottom, once each.
     pub fn row_ids(&self, rows: &Rows) -> Vec<Id> {
+        if !self.order.is_empty() {
+            return self.order.clone();
+        }
         let mut seen = HashSet::new();
         let each = self.lines.sections.iter().flat_map(|section| {
             section.rows(rows).iter().take(section.count).map(|row| row.id.clone())

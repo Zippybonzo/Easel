@@ -39,7 +39,8 @@ pub fn open(
     open_all(data, std::slice::from_ref(row), property, place, typed, window, cx);
 }
 
-/// The same for many rows at once: they all get what the first ends up with.
+/// The same for many rows at once. They all get the value picked; in a list, what's picked goes
+/// into or out of each, and what else each holds stays.
 pub fn open_all(
     data: &Entity<Data>,
     rows: &[Id],
@@ -69,9 +70,33 @@ pub fn open_all(
             data.update(cx, |data, cx| data.edit(edits, cx));
         }
     };
+    // What they all have, which is what's shown as picked.
     let held = {
-        let (data, row, property) = (data.clone(), row.clone(), property.clone());
-        move |cx: &App| data.read(cx).value_of(&row, &property)
+        let (data, rows, property) = (data.clone(), rows.to_vec(), property.clone());
+        move |cx: &App| {
+            let data = data.read(cx);
+            common(rows.iter().map(|row| data.value_of(row, &property)))
+        }
+    };
+    // In or out of every row's list: out only if all of them had it.
+    let flip = {
+        let (data, rows, property, held) =
+            (data.clone(), rows.to_vec(), property.clone(), held.clone());
+        move |id: &str, cx: &mut App| {
+            let off = held(cx).as_array().is_some_and(|list| list.iter().any(|v| v == id));
+            let here = data.read(cx);
+            let edits = rows.iter().filter_map(|row| {
+                let value = here.value_of(row, &property);
+                let has = value.as_array().is_some_and(|list| list.iter().any(|v| v == id));
+                (has == off).then(|| Edit {
+                    row: row.clone(),
+                    property: property.clone(),
+                    value: toggled(&value, id),
+                })
+            });
+            let edits = edits.collect();
+            data.update(cx, |data, cx| data.edit(edits, cx));
+        }
     };
     match &*about.kind {
         "checkbox" => set(json!(now != json!(true)), cx),
@@ -84,14 +109,14 @@ pub fn open_all(
         }
         "multi_select" => {
             options(&about, &held(cx), true, place, typed, window, cx, move |id, _, cx| {
-                set(toggled(&held(cx), &id), cx);
+                flip(&id, cx);
             });
         }
-        "person" => people(data, &now, place, typed, window, cx, move |id, _, cx| {
-            set(toggled(&held(cx), &id), cx);
+        "person" => people(data, &held(cx), place, typed, window, cx, move |id, _, cx| {
+            flip(&id, cx);
         }),
-        "relation" => relation(data, &about, &now, place, typed, window, cx, {
-            move |id, cx| set(toggled(&held(cx), &id), cx)
+        "relation" => relation(data, &about, &held(cx), place, typed, window, cx, {
+            move |id, cx| flip(&id, cx)
         }),
         "date" => {
             let reminder = now.get("reminder").cloned();
@@ -129,6 +154,18 @@ pub fn open_all(
             });
         }
     }
+}
+
+/// What every value has: for lists the entries they share, otherwise the value if it's one.
+fn common(mut values: impl Iterator<Item = Value>) -> Value {
+    let first = values.next().unwrap_or(Value::Null);
+    values.fold(first, |shared, value| match (shared, value) {
+        (Value::Array(shared), Value::Array(value)) => {
+            Value::Array(shared.into_iter().filter(|v| value.contains(v)).collect())
+        }
+        (shared, value) if shared == value => shared,
+        _ => Value::Null,
+    })
 }
 
 /// A list with `id` put in, or taken out if it was there.

@@ -90,6 +90,8 @@ struct Kept {
 
 pub struct Data {
     pub id: Id,
+    /// Set when only this row is wanted, for its own page. No view is read then.
+    only: Option<Id>,
     pub database: Database,
     pub phase: Phase,
     level: std::sync::Arc<str>,
@@ -158,9 +160,19 @@ struct ManyRows {
 
 impl Data {
     pub fn open(id: Id, cx: &mut App) -> Entity<Self> {
+        Self::make(id, None, cx)
+    }
+
+    /// The database's properties and one of its rows.
+    pub fn open_row(id: Id, row: Id, cx: &mut App) -> Entity<Self> {
+        Self::make(id, Some(row), cx)
+    }
+
+    fn make(id: Id, only: Option<Id>, cx: &mut App) -> Entity<Self> {
         cx.new(|cx| {
             let mut this = Self {
                 id,
+                only,
                 database: Database::default(),
                 phase: Phase::Loading,
                 level: "".into(),
@@ -197,6 +209,7 @@ impl Data {
             if let Some(kept) = kept {
                 this.take(kept, cx);
             }
+            this.follow_dates(cx);
             // The last change to a view may still be waiting for the hand to stop.
             cx.on_app_quit(|this: &mut Self, cx| {
                 let writing = this.send_view_changes(cx);
@@ -207,6 +220,26 @@ impl Data {
             .detach();
             this
         })
+    }
+
+    /// Dates read the way the person chose in Settings, which is asked for once.
+    fn follow_dates(&self, cx: &mut Context<Self>) {
+        static ASKED: AtomicBool = AtomicBool::new(false);
+        let client = self.client(cx);
+        if client.session().is_none() || ASKED.swap(true, Ordering::Relaxed) {
+            return;
+        }
+        cx.spawn(async move |this, cx: &mut AsyncApp| {
+            let Ok(prefs) = client.get::<Value>("/api/me/prefs").await else {
+                return ASKED.store(false, Ordering::Relaxed);
+            };
+            date::follow(&prefs["format"]);
+            let _ = this.update(cx, |this, cx| {
+                this.shown.borrow_mut().clear();
+                this.touched(cx);
+            });
+        })
+        .detach();
     }
 
     fn cache_name(&self) -> String {
@@ -348,6 +381,13 @@ impl Data {
             // Drawn from disk before the keychain answered; it's shown again after.
             return;
         }
+        if let Some(row) = self.only.clone() {
+            self.load_row(row, cx);
+            if self.named.people.is_empty() {
+                self.load_people(cx);
+            }
+            return;
+        }
         let id = self.id.clone();
         let view = (!self.view_id.is_empty()).then(|| self.view_id.clone());
         let (from, to) = match &self.dates {
@@ -383,6 +423,30 @@ impl Data {
         }
     }
 
+    fn load_row(&mut self, row: Id, cx: &mut Context<Self>) {
+        let client = self.client(cx);
+        let database = client.get::<Database>(&format!("/api/databases/{}", self.id));
+        let one = client.get::<OneRow>(&format!("/api/rows/{row}"));
+        self.fetch = cx.spawn(async move |this, cx: &mut AsyncApp| {
+            // The row's own say on who may change it, which can differ from the database's.
+            let level = client.page(&row).await.map(|page| page.permission);
+            let (database, one) = futures::future::join(database, one).await;
+            let _ = this.update(cx, |this, cx| {
+                match (database, one) {
+                    (Ok(database), Ok(one)) => {
+                        this.level = level.unwrap_or_default();
+                        this.take_schema(database);
+                        this.phase = Phase::Ready;
+                        let rows = Rows { rows: vec![one.row], ..Rows::default() };
+                        this.take_rows(rows, cx);
+                    }
+                    (Err(error), _) | (_, Err(error)) => this.load_failed(&error, cx),
+                }
+                this.touched(cx);
+            });
+        });
+    }
+
     fn load_failed(&mut self, error: &Error, cx: &mut Context<Self>) {
         match error {
             Error::SignedOut => store(cx).update(cx, |_, cx| cx.emit(StoreEvent::SignedOut)),
@@ -399,6 +463,9 @@ impl Data {
 
     /// Keeps the default view for next time, which is the one that will be opened.
     fn keep(&self, opened: &OpenDatabase, cx: &mut Context<Self>) {
+        if self.only.is_some() {
+            return;
+        }
         let default = opened.database.view(None).map(|v| v.id.clone());
         let rows = opened.result.as_ref().map_or(0, |rows| rows.each().count());
         if default != opened.view_id || rows > KEEP_ROWS {
@@ -421,6 +488,13 @@ impl Data {
             && (self.view_id.is_empty() || self.view().is_none())
         {
             self.view_id = view.clone();
+        }
+        if self.only.is_some() {
+            // Kept from the whole database: its properties serve, its view's rows don't.
+            self.view_id = "".into();
+            let row = self.only.as_ref().and_then(|id| opened.result.as_ref()?.find(id)).cloned();
+            self.rows = row.map(|row| Rows { rows: vec![row], ..Rows::default() });
+            return self.touched(cx);
         }
         if self.view_id.is_empty()
             && let Some(view) = self.database.view(None)
@@ -449,7 +523,7 @@ impl Data {
             }
         }
         self.database = database;
-        if self.view().is_none() {
+        if self.only.is_none() && self.view().is_none() {
             self.view_id = self.database.view(None).map(|v| v.id.clone()).unwrap_or_default();
         }
     }
@@ -668,6 +742,10 @@ impl Data {
     }
 
     fn query_after(&mut self, wait: Option<Duration>, cx: &mut Context<Self>) {
+        if let Some(row) = self.only.clone() {
+            self.reload = None;
+            return self.load_row(row, cx);
+        }
         let Some(view) = self.view().cloned() else {
             return;
         };
@@ -1240,6 +1318,11 @@ impl Data {
         .detach();
     }
 
+    /// Whether anything typed here is still on its way to the server.
+    pub fn is_saving(&self) -> bool {
+        !self.saving.is_empty() || !self.creating.is_empty()
+    }
+
     pub fn is_creating(&self, row: &str) -> bool {
         self.creating.contains_key(row)
     }
@@ -1661,7 +1744,7 @@ impl Data {
                     let known = self.rows.as_ref().is_some_and(|rows| rows.find(id).is_some());
                     if !known {
                         // It could belong here now. Only the server can say where.
-                        again = true;
+                        again = self.only.is_none();
                         continue;
                     }
                     let (did, moved) = self.hear_row(id, record);
