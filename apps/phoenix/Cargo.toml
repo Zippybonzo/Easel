@@ -30,12 +30,14 @@ phoenix-webview-host = { path = "crates/webview-host" }
 # GPUI, its platform backends and gpui-base (unstyled inputs, scrollbars, focus). No styled layer:
 # Easel's look is crates/ui. gpui-kit pins the GPUI release; move all of it together.
 gpui-kit = { version = "=1.2.0", default-features = false, features = ["gpui-pre", "x11"] }
-jiff = "1"
 
 anyhow = "1"
 base64 = "0.22"
 bytes = "1"
 futures = "0.3"
+cozy-chess = "0.3.4"
+image = { version = "0.25", default-features = false }
+jiff = "1"
 parking_lot = "0.12"
 rand = "0.9"
 reqwest = { version = "0.13", default-features = false, features = ["rustls", "http2", "json", "form", "gzip", "brotli", "system-proxy", "charset"] }
@@ -47,6 +49,7 @@ tokio = { version = "1", features = ["rt-multi-thread", "net", "io-util", "sync"
 tokio-tungstenite = { version = "0.30", features = ["rustls-tls-native-roots"] }
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+unicode-linebreak = "0.1"
 unicode-normalization = "0.1"
 unicode-segmentation = "1"
 url = "2"

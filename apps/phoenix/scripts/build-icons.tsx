@@ -1,5 +1,5 @@
 /**
- * Draws every icon the web app uses into two JSON files Easel Phoenix embeds, so both clients
+ * Draws every icon the web app uses into three JSON files Easel Phoenix embeds, so both clients
  * share the same glyphs. Run from apps/web (its node_modules has React and the icon sets):
  *
  *   cd apps/web && pnpm exec tsx ../phoenix/scripts/build-icons.tsx
@@ -7,6 +7,8 @@
  * - ui.json: the app's own icons (src/ui/icons), by the name the web imports them under, and the
  *   "view.*" / "prop.*" glyphs of src/ui/icon.tsx.
  * - lucide.json: every Lucide icon, by the kebab-case name a page's icon is stored under.
+ * - agents.json: the doodles agents wear (src/ui/ai/agent-avatar.tsx) and the colours behind them,
+ *   in the web app's order, which an agent without one is given its own by.
  */
 import { writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
@@ -57,3 +59,16 @@ const write = (file: string, drawn: Drawn) => {
 };
 write("ui.json", ui);
 write("lucide.json", lucide);
+
+const faces = require(join(web, "src/ui/ai/agent-avatar.tsx"));
+const arts = faces.AGENT_ART_IDS.map((art: string) => {
+  const drawn = renderToStaticMarkup(
+    createElement(faces.AgentAvatar, { icon: faces.agentArtIcon(art, "gray"), size: 36 }),
+  );
+  const svg = drawn.slice(drawn.indexOf("<svg"), drawn.indexOf("</svg>") + 6);
+  const bare = strip(svg).replace("<svg ", '<svg xmlns="http://www.w3.org/2000/svg" ');
+  return [art, bare.replace(faces.AGENT_COLORS.gray, "BACK")];
+});
+const agents = { arts, colors: Object.entries(faces.AGENT_COLORS) };
+writeFileSync(join(out, "agents.json"), `${JSON.stringify(agents).replace(/\],\[/g, "],\n[")}\n`);
+console.log("agents.json", arts.length);

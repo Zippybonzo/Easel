@@ -9,5 +9,19 @@ publish.workspace = true
 workspace = true
 
 [dependencies]
+cozy-chess.workspace = true
+futures.workspace = true
 gpui-kit.workspace = true
+image.workspace = true
+jiff.workspace = true
+phoenix-client.workspace = true
 phoenix-core.workspace = true
+phoenix-model.workspace = true
+phoenix-ui.workspace = true
+rand.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tracing.workspace = true
+unicode-linebreak.workspace = true
+unicode-segmentation.workspace = true
+url.workspace = true
