@@ -64,6 +64,12 @@ impl Images {
         None
     }
 
+    /// There's no picture at `address`: it was asked for and didn't come.
+    pub fn failed(address: &SharedString, cx: &App) -> bool {
+        cx.try_global::<Self>()
+            .is_some_and(|images| matches!(images.slots.get(address), Some((Slot::Failed, _))))
+    }
+
     /// Forgets everything, for signing out.
     pub fn clear(cx: &mut App) {
         if !cx.has_global::<Self>() {

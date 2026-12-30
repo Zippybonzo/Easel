@@ -94,6 +94,17 @@ next time that page is open and online. Signing out deletes the cache, unsent ed
   covers what the app draws, so it has to hide or leave gaps meanwhile: `overlays_on_screen` says
   where menus are and whether a dialog is open, and `Toast::on_screen` where toasts are.
 
+## Chat
+
+`crates/chat` is Easel Chat: the home screen, conversations, the composer, side panels, search, the
+room dialogs and chess. A room's socket is only open while someone else is in the room, as on the
+web, so messages posted by a script with nobody present appear on the next visit. To try live
+updates, run a second copy with its own `EASEL_PHOENIX_DATA`, signed in as someone else.
+
+Chess differs from the web app in two places. The engine that reviews a game is a small one of
+Easel's own in Rust (`chess/engine.rs`), not Stockfish, so its grades won't always match the web's.
+The pieces are vector outlines taken from DejaVu Sans.
+
 ## Settings, updates and switching
 
 `crates/settings` draws Settings (this computer and Phoenix itself; the account and workspace are
