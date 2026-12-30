@@ -268,6 +268,18 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "57b212daf2e827b1ccdd778b7eb48ba433e58cb0e4f27b43cd6b7a608425a014"
 
 [[package]]
+name = "ammonia"
+version = "4.2.8"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "8cc199e74ff2ca0d905e34b3d5bf0e552352bbf3e122fd99de82b2326eb1d2aa"
+dependencies = [
+ "cssparser",
+ "html5ever 0.40.1",
+ "maplit",
+ "url",
+]
+
+[[package]]
 name = "android_system_properties"
 version = "0.1.7"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -5017,6 +5029,12 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "fc04a4c58212d57930a24bf47d3fa87485264a3a054e9c10e042eb373573ad3c"
 
 [[package]]
+name = "maplit"
+version = "1.0.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "3e2e65a1a2e43cfcb47a895c4c8b10d1f4a61097f9f254f183aee60cad9c651d"
+
+[[package]]
 name = "markdown"
 version = "1.0.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -6443,8 +6461,24 @@ dependencies = [
 name = "phoenix-mail"
 version = "0.1.0"
 dependencies = [
+ "ammonia",
+ "base64 0.22.1",
+ "bytes",
+ "futures",
  "gpui-kit",
+ "jiff 1.1.1",
+ "phoenix-client",
  "phoenix-core",
+ "phoenix-databases",
+ "phoenix-editor",
+ "phoenix-model",
+ "phoenix-ui",
+ "phoenix-webview",
+ "reqwest",
+ "serde",
+ "serde_json",
+ "sys-locale",
+ "tracing",
 ]
 
 [[package]]

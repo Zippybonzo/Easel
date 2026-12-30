@@ -20,6 +20,8 @@ pub struct Strip {
     row: Id,
     /// Showing the properties that are hidden by default.
     all: bool,
+    /// Properties someone else shows, such as an email's sender.
+    but: Vec<Id>,
     _subscriptions: Vec<Subscription>,
 }
 
@@ -27,7 +29,7 @@ impl Strip {
     /// For a row of a database that's already open, such as an email in Mail.
     pub fn new(data: Entity<Data>, row: Id, cx: &mut Context<Self>) -> Self {
         let watch = cx.observe(&data, |_, _, cx| cx.notify());
-        Self { data, row, all: false, _subscriptions: vec![watch] }
+        Self { data, row, all: false, but: Vec::new(), _subscriptions: vec![watch] }
     }
 
     /// For a row on its own page: nothing else of its database is read.
@@ -38,6 +40,12 @@ impl Strip {
             DataEvent::Trouble(words) => Toast::new(words.clone()).error().show(cx),
         }));
         this
+    }
+
+    /// Leaves these out, and with nothing else to show it isn't there at all.
+    pub fn without(mut self, but: Vec<Id>) -> Self {
+        self.but = but;
+        self
     }
 
     /// On screen or not.
@@ -144,8 +152,15 @@ impl Render for Strip {
         if data.row(&self.row).is_none() {
             return div();
         }
-        let all: Vec<Property> =
-            data.properties().iter().filter(|p| p.kind.as_ref() != "title").cloned().collect();
+        let all: Vec<Property> = data
+            .properties()
+            .iter()
+            .filter(|p| p.kind.as_ref() != "title" && !self.but.contains(&p.id))
+            .cloned()
+            .collect();
+        if all.is_empty() && !self.but.is_empty() {
+            return div();
+        }
         let can_shape = data.can_shape();
         let hidden = all.iter().filter(|p| p.hidden_by_default).count();
         let mut lines = Vec::new();

@@ -5,12 +5,20 @@ in Rust with [GPUI](https://crates.io/crates/gpui), the GPU renderer behind the 
 no HTML in it; everything on screen comes from Easel's APIs and WebSockets. It lives alongside
 [Easel Desktop](desktop.md), the Electron app, which is still the one people download.
 
-The one exception, not built yet, is content that is a web page to begin with: HTML emails and
+The one exception is content that is a web page to begin with: HTML emails and
 embeds such as YouTube or Figma. Those go in the system's webview, only inside their own box and only
 while one is on screen.
 
 It should look like the web app, and be quicker than it everywhere. When the two differ and Phoenix
 isn't clearly better, the web app is right.
+
+## Mail
+
+`crates/mail` is the web app's Mail: its views and folders, the list, conversations, labels, search
+and writing. HTML bodies are cleaned (`html.rs`) and shown in the system's webview, under a policy
+that lets nothing run and loads pictures from elsewhere only when asked. Changes show at once and
+are saved behind (`changes.rs`). Still in the browser: settings, connecting an inbox, drafts and
+filter chips.
 
 ## Where things are
 

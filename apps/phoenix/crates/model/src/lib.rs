@@ -43,7 +43,7 @@ pub fn lenient<'de, D: Deserializer<'de>, T: DeserializeOwned + Default>(
 }
 
 /// A list without the entries this version can't read.
-pub(crate) fn readable<'de, D: Deserializer<'de>, T: DeserializeOwned>(
+pub fn readable<'de, D: Deserializer<'de>, T: DeserializeOwned>(
     from: D,
 ) -> Result<Vec<T>, D::Error> {
     let list = Option::<Vec<serde_json::Value>>::deserialize(from)?.unwrap_or_default();
