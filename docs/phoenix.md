@@ -113,6 +113,30 @@ Web embeds need the webview helper beside the app
 (`cargo build -p phoenix-webview-host --features wry`, and `libwebkit2gtk-4.1-dev` on Linux). Under
 Xvfb they're black unless `WEBKIT_DISABLE_COMPOSITING_MODE=1` is set.
 
+## Chat
+
+`crates/chat` is Easel Chat: the home screen, conversations, the composer, side panels, search, the
+room dialogs and chess. A room's socket is only open while someone else is in the room, as on the
+web, so messages posted by a script with nobody present appear on the next visit. To try live
+updates, run a second copy with its own `EASEL_PHOENIX_DATA`, signed in as someone else.
+
+Chess differs from the web app in two places. The engine that reviews a game is a small one of
+Easel's own in Rust (`chess/engine.rs`), not Stockfish, so its grades won't always match the web's.
+The pieces are vector outlines taken from DejaVu Sans.
+
+## Settings, updates and switching
+
+`crates/settings` draws Settings (this computer and Phoenix itself; the account and workspace are
+changed on the web), Templates (the workspace's own; the built-in gallery is on the web) and Trash.
+
+Easel Desktop offers to switch once the release server lists a build at `/desktop/phoenix.json`
+(`apps/desktop/src/main/phoenix-release.ts` has the shape), which it doesn't yet. It starts Phoenix
+with the session on standard input and quits; Settings → Switch back starts it again. To try that with
+a build of your own, run Easel Desktop with `EASEL_PHOENIX_APP=/path/to/easel-phoenix`.
+
+"Check for updates" reads the same list (`EASEL_UPDATE_SERVER` points it elsewhere) and downloads a
+newer build in the browser. Phoenix doesn't replace itself.
+
 ## Signing in
 
 "Continue in your browser" opens `/auth/native` with a PKCE challenge and a loopback port, so

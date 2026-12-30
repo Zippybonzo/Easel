@@ -6,6 +6,7 @@
 mod api;
 mod auth;
 mod cache;
+mod chat;
 mod content;
 mod http;
 mod socket;
@@ -13,6 +14,7 @@ mod socket;
 pub use api::Created;
 pub use auth::{BrowserSignIn, SignInError};
 pub use cache::{Cache, write_atomic};
+pub use chat::{ChatQuery, Messages};
 pub use content::{
     Around, FoundPage, LinkPreview, Member, NewBase, NewDatabase, SyncedOriginal, Uploaded, mime_of,
 };

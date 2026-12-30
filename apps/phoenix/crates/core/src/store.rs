@@ -1,3 +1,4 @@
+use crate::presence::Presence;
 use crate::{Route, Saved};
 use futures::StreamExt;
 use gpui_kit::{
@@ -30,6 +31,8 @@ pub enum StoreEvent {
     SidebarChanged,
     /// A page's title, icon, cover or settings.
     PageChanged(Arc<str>),
+    /// Someone came online, left, or arrived where this window is.
+    PresenceChanged,
     /// Someone asked for a block of this page: see [`go_to_block`].
     Jump(Arc<str>),
     /// The server no longer knows this session.
@@ -62,7 +65,8 @@ pub struct Store {
     trails: HashMap<Arc<str>, Trail>,
     warm: HashMap<Arc<str>, Warm>,
     renames: HashMap<Arc<str>, (Arc<str>, Task<()>)>,
-    presence: Option<(Socket, Task<()>)>,
+    pub(crate) presence: Presence,
+    workspace_socket: Option<(Socket, Task<()>)>,
     refresh: Task<()>,
     jump: Option<(Arc<str>, Arc<str>)>,
 }
@@ -167,7 +171,8 @@ impl Store {
             trails: HashMap::new(),
             warm: HashMap::new(),
             renames: HashMap::new(),
-            presence: None,
+            presence: Presence::default(),
+            workspace_socket: None,
             refresh: Task::ready(()),
             jump: None,
         });
@@ -193,7 +198,7 @@ impl Store {
         if self.client.session().is_none() {
             return;
         }
-        if let Some((socket, _)) = &self.presence {
+        if let Some((socket, _)) = &self.workspace_socket {
             socket.retry_now();
         }
         self.refresh_me(cx);
@@ -308,17 +313,28 @@ impl Store {
                 match event {
                     // What changed while it was down is only found by looking again.
                     SocketEvent::Open => all = std::mem::replace(&mut connected, true),
-                    SocketEvent::Text(text) => collect(&text, &mut pages, &mut all),
-                    _ => {}
+                    SocketEvent::Text(text) => {
+                        collect(&text, &mut pages, &mut all);
+                        let _ = this.update(cx, |this, cx| this.hear_presence(&text, cx));
+                    }
+                    SocketEvent::Lost | SocketEvent::Closed(_) => {
+                        let _ = this.update(cx, |this, cx| this.lose_presence(cx));
+                    }
+                    SocketEvent::Binary(_) => {}
                 }
                 if pages.is_empty() && !all {
                     continue;
                 }
                 cx.background_executor().timer(SETTLE).await;
                 while let Ok(event) = events.try_recv() {
-                    if let SocketEvent::Text(text) = event {
-                        collect(&text, &mut pages, &mut all);
-                    }
+                    let _ = this.update(cx, |this, cx| match event {
+                        SocketEvent::Text(text) => {
+                            collect(&text, &mut pages, &mut all);
+                            this.hear_presence(&text, cx);
+                        }
+                        SocketEvent::Lost | SocketEvent::Closed(_) => this.lose_presence(cx),
+                        _ => {}
+                    });
                 }
                 let alive = this.update(cx, |this, cx| {
                     this.refresh_sidebar(cx);
@@ -338,7 +354,7 @@ impl Store {
                 }
             }
         });
-        self.presence = Some((socket, listen));
+        self.workspace_socket = Some((socket, listen));
     }
 
     pub fn page(&self, id: &str) -> Option<&OpenPage> {
@@ -528,7 +544,7 @@ impl Store {
 }
 
 /// `{"type":"pages","ids":[…],"parents":[…],"all":bool}`; everything else on the socket is who's
-/// where, which isn't drawn yet.
+/// where (presence.rs).
 fn collect(text: &str, pages: &mut HashSet<Arc<str>>, all: &mut bool) {
     let Ok(message) = serde_json::from_str::<serde_json::Value>(text) else {
         return;

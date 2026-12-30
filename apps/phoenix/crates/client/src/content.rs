@@ -156,7 +156,7 @@ impl Client {
     }
 
     /// What these pages are called now.
-    pub fn look_up_pages(&self, ids: &[Arc<str>]) -> Reply<Vec<FoundPage>> {
+    pub fn pages_by_id(&self, ids: &[Arc<str>]) -> Reply<Vec<FoundPage>> {
         let reply = self.get::<Found>(&format!("/api/pages/lookup?ids={}", ids.join(",")));
         Box::pin(async move { Ok(reply.await?.hits) })
     }

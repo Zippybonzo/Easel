@@ -15,6 +15,7 @@ import {
   Code2,
   Download,
   Fingerprint,
+  Flame,
   Globe,
   HardDrive,
   LayoutGrid,
@@ -59,6 +60,7 @@ import { JobsSettings } from "./jobs";
 import { MembersSettings } from "./members";
 import { SettingsNavProvider } from "./nav-context";
 import { NotificationSettings } from "./notifications";
+import { PhoenixSettings, useDesktopPhoenix } from "./phoenix";
 import { PlanPane } from "./plan";
 import { SettingsPage, SettingsSkeleton } from "./primitives";
 import { PublicPagesSettings } from "./public-pages";
@@ -79,6 +81,7 @@ export type TabId =
   | "notifications"
   | "sidebar"
   | "desktop"
+  | "phoenix"
   | "workspace"
   | "plan"
   | "members"
@@ -107,6 +110,8 @@ type Tab = {
   roles?: Role[];
   /** Only inside Easel Desktop (the app's own settings; see desktop.tsx). */
   desktopOnly?: boolean;
+  /** Only where that app has an Easel Phoenix to switch to (see phoenix.tsx). */
+  phoenixOnly?: boolean;
 };
 
 const ADMINS: Role[] = ["owner", "admin"];
@@ -188,6 +193,17 @@ const TABS: Tab[] = [
       "updates",
     ],
     desktopOnly: true,
+  },
+  {
+    id: "phoenix",
+    label: "Phoenix",
+    title: "Easel Phoenix",
+    group: "Account",
+    icon: <Flame size={16} />,
+    description: "Switch to Easel’s native app.",
+    keywords: ["native", "switch", "faster", "memory", "beta", "rust"],
+    desktopOnly: true,
+    phoenixOnly: true,
   },
   {
     id: "workspace",
@@ -414,8 +430,13 @@ const ALIASES: Record<string, TabId> = {
   "custom-emoji": "emoji",
 };
 
-const tabsFor = (role: Role, inDesktopApp = false) =>
-  TABS.filter((t) => (!t.roles || t.roles.includes(role)) && (!t.desktopOnly || inDesktopApp));
+const tabsFor = (role: Role, inDesktopApp = false, hasPhoenix = false) =>
+  TABS.filter(
+    (t) =>
+      (!t.roles || t.roles.includes(role)) &&
+      (!t.desktopOnly || inDesktopApp) &&
+      (!t.phoenixOnly || hasPhoenix),
+  );
 
 export function resolveSettingsTab(
   id: string | undefined,
@@ -471,9 +492,11 @@ export function SettingsDialog({
   const aiExists = aiState.reason !== "not_configured" && aiState.reason !== "platform_off";
   // Desktop's own settings show only inside the app (and only once the page knows it's in one).
   const inDesktopApp = open && hasDesktopSettings();
+  const phoenix = useDesktopPhoenix(open);
+  const hasPhoenix = !!phoenix;
   const tabs = useMemo(
-    () => tabsFor(user.role, inDesktopApp).filter((t) => t.id !== "ai" || aiExists),
-    [user.role, aiExists, inDesktopApp],
+    () => tabsFor(user.role, inDesktopApp, hasPhoenix).filter((t) => t.id !== "ai" || aiExists),
+    [user.role, aiExists, inDesktopApp, hasPhoenix],
   );
   const [tab, setTab] = useState<TabId>(() => resolveSettingsTab(initialTab, user.role));
   const [query, setQuery] = useState("");
@@ -625,6 +648,8 @@ export function SettingsDialog({
         return <SidebarSettings />;
       case "desktop":
         return <DesktopSettingsPane />;
+      case "phoenix":
+        return phoenix ? <PhoenixSettings phoenix={phoenix} /> : null;
       case "workspace":
         return data.ws?.workspace ? (
           <WorkspaceSettingsForm

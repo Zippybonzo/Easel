@@ -79,7 +79,7 @@ impl Names {
     fn ask(&mut self, cx: &mut Context<Self>) {
         let wanted: Vec<_> = self.wanted.take().into_iter().collect();
         for ids in wanted.chunks(MOST_AT_ONCE) {
-            let reply = store(cx).read(cx).client.look_up_pages(ids);
+            let reply = store(cx).read(cx).client.pages_by_id(ids);
             let ids = ids.to_vec();
             let asked = Instant::now();
             for id in &ids {
