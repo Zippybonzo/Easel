@@ -338,12 +338,12 @@ fn pick_property(
     let here = data.read(cx);
     let likely = likely_filter(here);
     let row = |p: &Property| {
-        let picture = property_icon(p);
-        let _ = &picture;
         let about = p.clone();
         let row =
             PickRow::new(SharedString::from(p.id.clone()), SharedString::from(p.name.clone()))
-                .mark(move |_, _| property_icon(&about).size(px(15.)));
+                .mark(move |_, cx| {
+                    property_icon(&about).size(px(15.)).color(cx.theme().text_secondary)
+                });
         if likely.as_ref() == Some(&p.id) { row.hint("Suggested") } else { row }
     };
     let mut properties: Vec<&Property> =
@@ -354,7 +354,7 @@ fn pick_property(
         rows.push(
             PickRow::new(ADVANCED, "Add advanced filter")
                 .section("More")
-                .mark(|_, _| icon("Plus").size(px(15.))),
+                .mark(|_, cx| icon("Plus").size(px(15.)).color(cx.theme().text_secondary)),
         );
     }
     let list = cx.new(|cx| {

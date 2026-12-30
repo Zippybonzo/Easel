@@ -4,7 +4,6 @@
 //! it's on screen, and [`crate::data::Data`] keeps the result until the value changes.
 
 use crate::date::{self, Habits};
-use crate::kind::aggregation_name;
 use crate::number;
 use gpui_kit::SharedString;
 use phoenix_model::PageIcon;
@@ -102,11 +101,6 @@ pub fn rich(text: &str) -> Value {
     }
 }
 
-pub fn title_of(row: &Row, title_property: &str) -> String {
-    let written = row.values.get(title_property).map(plain).unwrap_or_default();
-    if written.is_empty() { row.title.to_string() } else { written }
-}
-
 fn ids(value: &Value) -> impl Iterator<Item = &str> {
     let one = value.as_str().filter(|id| !id.is_empty());
     one.into_iter().chain(value.as_array().into_iter().flatten().filter_map(Value::as_str))
@@ -114,16 +108,6 @@ fn ids(value: &Value) -> impl Iterator<Item = &str> {
 
 fn setting<'a>(config: &'a Map<String, Value>, key: &str, otherwise: &'a str) -> &'a str {
     config.get(key).and_then(Value::as_str).unwrap_or(otherwise)
-}
-
-pub fn is_empty(value: &Value) -> bool {
-    match value {
-        Value::Null => true,
-        Value::String(text) => text.is_empty(),
-        Value::Array(list) => list.is_empty(),
-        Value::Object(map) if map.contains_key("start") => value["start"].as_str().is_none(),
-        _ => false,
-    }
 }
 
 pub fn show(property: &Property, value: &Value, named: &Named) -> Shown {
@@ -570,11 +554,6 @@ pub fn total(aggregation: &str, value: &Value, property: Option<&Property>) -> S
             _ => loose(value),
         },
     }
-}
-
-/// For a screen reader: "Sum: 12".
-pub fn total_label(aggregation: &str, figure: &str) -> String {
-    format!("{}: {figure}", aggregation_name(aggregation))
 }
 
 pub fn icon_of(row: &Row) -> Option<&PageIcon> {

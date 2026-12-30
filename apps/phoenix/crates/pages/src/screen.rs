@@ -14,11 +14,12 @@ use phoenix_core::{
     Config, Route, Screen, StoreEvent, WarmPage, follow, go_to_block, now, open_in_browser,
     parse_time, relative_time, store,
 };
-use phoenix_databases::Body;
+use phoenix_databases::{Body, Strip};
 use phoenix_doc::{Incoming, PageDoc, blocks_from_json};
 use phoenix_editor::{Editor, EditorEvent, Host, Setup};
 use phoenix_model::{OpenPage, TrailStep};
 use phoenix_ui::{ActiveTheme, Button, IconButton, icon, page_icon};
+use std::cell::RefCell;
 use std::rc::Rc;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -53,6 +54,9 @@ struct PageScreen {
     editor: Entity<Editor>,
     /// For a page that is a database.
     body: Option<Body>,
+    /// For a page that is a row: its properties, shared with the editor's host.
+    strip: Rc<RefCell<Option<Entity<Strip>>>>,
+    strip_watch: Option<Subscription>,
     on_screen: bool,
     link: Link,
     socket: Option<Socket>,
@@ -75,7 +79,8 @@ struct PageScreen {
 impl PageScreen {
     fn new(id: Arc<str>, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let names = Names::shared(cx);
-        let host = Rc::new(PageHost { id: id.clone(), names: names.clone() });
+        let strip = Rc::new(RefCell::new(None));
+        let host = Rc::new(PageHost { id: id.clone(), names: names.clone(), strip: strip.clone() });
         let editor = cx.new(|cx| Editor::new(host, window, cx));
         let subscriptions = [
             cx.subscribe_in(&editor, window, Self::on_editor),
@@ -100,6 +105,8 @@ impl PageScreen {
             id,
             editor,
             body: None,
+            strip,
+            strip_watch: None,
             on_screen: false,
             link: Link::Connecting,
             socket: None,
@@ -186,6 +193,9 @@ impl PageScreen {
             cx.notify();
             return;
         }
+        if let Some(database) = &open.page.database_id {
+            self.add_strip(database.clone(), cx);
+        }
         let setup = Setup {
             full_width: open.page.full_width,
             small_text: open.page.small_text,
@@ -201,12 +211,31 @@ impl PageScreen {
         cx.notify();
     }
 
+    fn add_strip(&mut self, database: Arc<str>, cx: &mut Context<Self>) {
+        if self.strip.borrow().is_some() {
+            return;
+        }
+        let strip = phoenix_databases::row_strip(database, self.id.clone(), cx);
+        // It grows as its row arrives, and the editor has to measure it again.
+        self.strip_watch = Some(cx.observe(&strip, |this, _, cx| {
+            this.editor.update(cx, |editor, cx| editor.header_changed(cx));
+        }));
+        if self.on_screen {
+            strip.update(cx, |strip, cx| strip.show(true, cx));
+        }
+        *self.strip.borrow_mut() = Some(strip);
+    }
+
     fn shown(&mut self, on: bool, window: &mut Window, cx: &mut Context<Self>) {
         self.on_screen = on;
         if let Some(body) = &self.body {
             (body.shown)(on, window, cx);
         }
         self.editor.update(cx, |editor, cx| editor.set_visible(on, cx));
+        let strip = self.strip.borrow().clone();
+        if let Some(strip) = strip {
+            strip.update(cx, |strip, cx| strip.show(on, cx));
+        }
         if !on {
             self.save_now(cx);
             self.leave = cx.spawn(async move |this, cx: &mut AsyncApp| {
@@ -236,7 +265,8 @@ impl PageScreen {
     /// The database that fills this page, made the first time it's drawn.
     fn database(&mut self, window: &mut Window, cx: &mut Context<Self>) -> &Body {
         self.body.get_or_insert_with(|| {
-            let host = PageHost { id: self.id.clone(), names: Names::shared(cx) };
+            let host =
+                PageHost { id: self.id.clone(), names: Names::shared(cx), strip: Rc::default() };
             let head = Rc::new(move |window: &mut Window, cx: &mut App| host.header(window, cx));
             let body = phoenix_databases::body(self.id.clone(), head, window, cx);
             if self.on_screen {
