@@ -229,10 +229,6 @@ pub fn add_days(day: Date, days: i32) -> Date {
     day.saturating_add(days.days())
 }
 
-pub fn add_months(day: Date, months: i32) -> Date {
-    day.saturating_add(months.months())
-}
-
 /// The first day of the week `day` is in.
 pub fn week_start(day: Date, starts_on: i8) -> Date {
     let from_sunday = day.weekday().to_sunday_zero_offset();
@@ -279,7 +275,6 @@ mod tests {
         assert_eq!(week_start(date(2026, 12, 29), 1), date(2026, 12, 28));
         assert_eq!(week_start(date(2026, 12, 27), 1), date(2026, 12, 21));
         assert_eq!(week_start(date(2026, 12, 29), 0), date(2026, 12, 27));
-        assert_eq!(add_months(date(2026, 1, 31), 1), date(2026, 2, 28));
         assert_eq!(days_between(date(2026, 1, 1), date(2027, 1, 1)), 365);
         assert_eq!(iso(parse_iso("2026-11-14").unwrap()), "2026-11-14T00:00:00.000Z");
         assert_eq!(iso(parse_iso("2026-11-14T09:30:00.120Z").unwrap()), "2026-11-14T09:30:00.120Z");
