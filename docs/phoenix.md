@@ -64,8 +64,9 @@ below its top bar.
 ## The sidebar
 
 `crates/app/src/sidebar` draws the person's own layouts from the same saved preferences as the web
-app. Still missing from it: Easel Chat's channels and direct messages, the assistant's chat and
-agents.
+app. Chat's channels and direct messages (`sidebar/rooms.rs`) come from `phoenix_chat::rooms`, and
+can be moved between sections from their menus, though not yet by dragging. Still missing from it:
+the assistant's chat and agents.
 
 ## How a page opens
 

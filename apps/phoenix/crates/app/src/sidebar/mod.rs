@@ -2,6 +2,7 @@
 
 mod drag;
 mod menus;
+mod rooms;
 
 use drag::{Drag, Zone};
 use gpui_kit::{
@@ -11,11 +12,13 @@ use gpui_kit::{
     Subscription, Task, Window, div, list, prelude::FluentBuilder, px, relative,
 };
 use phoenix_actions::{New, create};
+use phoenix_chat::RoomsEvent;
 use phoenix_core::{
     Children, Parent, Route, Saved, Store, StoreEvent, follow, go, open_in_browser,
 };
 use phoenix_model::{
-    CHAT_LAYOUT, HOME_LAYOUT, Layout, PageIcon, SidebarNode, SidebarPrefs, Teamspace, built_in_name,
+    CHAT_LAYOUT, HOME_LAYOUT, Layout, PageIcon, Room, SidebarNode, SidebarPrefs, Teamspace,
+    built_in_name,
 };
 use phoenix_ui::{
     ActiveTheme, Avatar, IconButton, IconName, MarksSpot, Menu, Mode, Place, Skeleton, Spot, icon,
@@ -40,6 +43,10 @@ enum Row {
     /// A section's title. Clicking it folds the section.
     Header(Arc<str>, SharedString),
     Space(Teamspace),
+    /// A channel or conversation, under the section with this id.
+    Room(Box<Room>, usize, Arc<str>),
+    /// A workspace heading that channels sit under.
+    Category(Arc<str>, SharedString),
     Page {
         node: SidebarNode,
         depth: usize,
@@ -70,7 +77,7 @@ pub struct Sidebar {
     fade: Task<()>,
     /// The page whose ancestors have been opened.
     revealed: Option<Arc<str>>,
-    _subscription: Subscription,
+    _subscriptions: [Subscription; 2],
 }
 
 impl EventEmitter<SideEvent> for Sidebar {}
@@ -87,6 +94,13 @@ impl Sidebar {
             StoreEvent::Unfold(id) => this.show_inside(id.clone(), cx),
             _ => {}
         });
+        let chat = phoenix_chat::rooms(cx);
+        let rooms_changed = cx.subscribe(&chat, |this, _, event, cx| {
+            if matches!(event, RoomsEvent::Changed) {
+                this.name_rooms(cx);
+                this.lay_out(cx);
+            }
+        });
         let mut this = Self {
             store,
             route: Route::Home,
@@ -102,8 +116,9 @@ impl Sidebar {
             landed: None,
             fade: Task::ready(()),
             revealed: None,
-            _subscription: subscription,
+            _subscriptions: [subscription, rooms_changed],
         };
+        this.name_rooms(cx);
         this.lay_out(cx);
         this
     }
@@ -186,10 +201,13 @@ impl Sidebar {
 
     /// Works out the rows, keeping the place in the list where they didn't change.
     fn lay_out(&mut self, cx: &mut Context<Self>) {
+        let chat = phoenix_chat::rooms(cx);
+        let chat = chat.read(cx);
         let store = self.store.read(cx);
         let sidebar = &store.sidebar;
         let prefs = store.prefs();
         let items = self.layout(prefs).map(|layout| layout.items.as_slice()).unwrap_or_default();
+        let listed = rooms::Listed::new(chat, sidebar, prefs, items);
         let mut rows = Vec::new();
         let mut missing = Vec::new();
         for item in items.iter().filter(|item| item.visible) {
@@ -203,7 +221,7 @@ impl Sidebar {
             }
             if let Some(space) = id.strip_prefix("teamspace:") {
                 if let Some(space) = sidebar.teamspaces.iter().find(|have| *have.id == *space) {
-                    self.teamspace(space, &item.id, store, &mut rows, &mut missing);
+                    self.teamspace(space, &item.id, &listed, store, &mut rows, &mut missing);
                 }
                 continue;
             }
@@ -212,9 +230,11 @@ impl Sidebar {
                 .and_then(|section| prefs.custom_sections.iter().find(|have| *have.id == *section));
             let label: SharedString = match (custom, id) {
                 (Some(section), _) => section.name.clone().into(),
-                (None, "recents" | "favorites" | "teamspaces" | "shared" | "private") => {
-                    built_in_name(id).unwrap_or_default().into()
-                }
+                (
+                    None,
+                    "recents" | "favorites" | "teamspaces" | "shared" | "private" | "channels"
+                    | "direct-messages",
+                ) => built_in_name(id).unwrap_or_default().into(),
                 _ => continue,
             };
             let placed;
@@ -226,25 +246,35 @@ impl Sidebar {
                 "favorites" => &sidebar.favorites,
                 "shared" => &sidebar.shared,
                 "private" => &sidebar.private,
-                "teamspaces" => &[],
+                "teamspaces" | "channels" | "direct-messages" => &[],
                 _ => {
                     placed = self.placed(id, store);
                     &placed
                 }
             };
-            let empty =
-                if id == "teamspaces" { sidebar.teamspaces.is_empty() } else { nodes.is_empty() };
-            if empty && custom.is_none() && id != "private" {
+            let rooms = listed.placed(id);
+            let empty = match id {
+                "teamspaces" => sidebar.teamspaces.is_empty(),
+                _ => nodes.is_empty() && rooms.is_empty(),
+            };
+            // Chat's two stay once its list is in, for their "+".
+            let chats = matches!(id, "channels" | "direct-messages") && !chat.loading();
+            if empty && custom.is_none() && id != "private" && !chats {
                 continue;
             }
             rows.push(Row::Header(item.id.clone(), label));
             if self.folded.contains(&item.id) {
                 continue;
             }
-            if id == "teamspaces" {
+            listed.push(rooms, 0, &item.id, &mut rows);
+            if id == "channels" {
+                listed.channels(chat, &self.folded, &item.id, &self.route, &mut rows);
+            } else if id == "direct-messages" {
+                listed.push(&listed.conversations, 0, &item.id, &mut rows);
+            } else if id == "teamspaces" {
                 for space in prefs.in_order(&sidebar.teamspaces, |space| &space.id) {
                     if !prefs.hidden_teamspaces.contains(&space.id) {
-                        self.teamspace(space, &item.id, store, &mut rows, &mut missing);
+                        self.teamspace(space, &item.id, &listed, store, &mut rows, &mut missing);
                     }
                 }
             } else {
@@ -295,13 +325,17 @@ impl Sidebar {
         &self,
         space: &Teamspace,
         section: &Arc<str>,
+        listed: &rooms::Listed,
         store: &Store,
         rows: &mut Vec<Row>,
         missing: &mut Vec<Arc<str>>,
     ) {
         rows.push(Row::Space(Teamspace { pages: Vec::new(), ..space.clone() }));
         if !self.folded.contains(&space.id) {
-            if space.pages.is_empty() {
+            let key = format!("teamspace:{}", space.id);
+            let rooms = listed.placed(&key);
+            listed.push(rooms, 1, &key.as_str().into(), rows);
+            if space.pages.is_empty() && rooms.is_empty() {
                 rows.push(Row::Note("No pages yet", 1));
             }
             self.branch(&space.pages, 1, section, store, rows, missing);
@@ -358,6 +392,10 @@ impl Sidebar {
             Row::Nav(id) => self.nav(ix, id, cx).into_any_element(),
             Row::Header(id, label) => self.header(ix, id, label, cx).into_any_element(),
             Row::Space(space) => self.space(ix, space, cx).into_any_element(),
+            Row::Room(room, depth, section) => {
+                self.room(ix, *room, depth, section, cx).into_any_element()
+            }
+            Row::Category(id, name) => self.category(ix, id, name, cx).into_any_element(),
             Row::Page { node, depth, section } => {
                 self.page(ix, node, depth, section, cx).into_any_element()
             }
@@ -390,7 +428,6 @@ impl Sidebar {
         let theme = cx.theme();
         let route = route_of(&id);
         let active = match (&route, &self.route) {
-            (Some(Route::Chat(_)), Route::Chat(_)) => true,
             (Some(a), b) => a == b,
             (None, _) => false,
         };
@@ -489,6 +526,15 @@ impl Sidebar {
                     this.section_menu(menu.clone(), name.clone(), event.position(), window, cx);
                 }),
             ))
+            .when(matches!(&*id, "channels" | "direct-messages"), |this| {
+                let section = id.clone();
+                this.child(hover_button("section-chat-add", "Plus", "Add", cx).on_click(
+                    cx.listener(move |this, event: &ClickEvent, window, cx| {
+                        cx.stop_propagation();
+                        this.chat_add_menu(&section, event.position(), window, cx);
+                    }),
+                ))
+            })
             .when(&*id == "private", |this| {
                 this.child(hover_button("section-add", "Plus", "New page", cx).on_click(
                     move |_, window, cx| {
@@ -861,8 +907,8 @@ impl Sidebar {
     }
 }
 
-/// Whether a built-in is a single row and this app can do what it does. The assistant's chat,
-/// agents and Easel Chat's rooms aren't listed here yet.
+/// Whether a built-in is a single row and this app can do what it does. The assistant's chat
+/// and agents aren't listed here yet.
 fn is_row(id: &str) -> bool {
     matches!(id, "new-page" | "new-database") || route_of(id).is_some()
 }

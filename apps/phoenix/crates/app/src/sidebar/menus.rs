@@ -9,7 +9,7 @@ use phoenix_ui::{Menu, Place, Spot};
 use std::sync::Arc;
 
 /// A menu action that changes the person's layout.
-fn change(
+pub(super) fn change(
     store: &Entity<Store>,
     with: impl Fn(&mut SidebarPrefs) + 'static,
 ) -> impl Fn(&mut Window, &mut App) + 'static {
@@ -166,6 +166,9 @@ impl Sidebar {
         };
         Menu::show(Place::at(at), window, cx, |menu| {
             menu.when(&*id == "private", |menu| new_inside(menu, &Parent::Private).rule())
+                .when(matches!(&*id, "channels" | "direct-messages"), |menu| {
+                    super::rooms::add_items(menu, &id).rule()
+                })
                 .item("ChevronsUpDown", "Expand all pages", open_all)
                 .item("ChevronsDownUp", "Collapse all pages", close_all)
                 .rule()
@@ -385,7 +388,13 @@ impl Sidebar {
                             || built_in_name(&item.id).is_some_and(|_| {
                                 matches!(
                                     &*item.id,
-                                    "recents" | "favorites" | "teamspaces" | "shared" | "private"
+                                    "recents"
+                                        | "favorites"
+                                        | "teamspaces"
+                                        | "shared"
+                                        | "private"
+                                        | "channels"
+                                        | "direct-messages"
                                 )
                             })
                     });
