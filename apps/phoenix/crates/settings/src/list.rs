@@ -63,3 +63,20 @@ pub fn heading(text: impl Into<SharedString>, cx: &App) -> AnyElement {
         .child(text.into())
         .into_any_element()
 }
+
+/// A form field: its name over it.
+pub fn field(name: &'static str, control: impl IntoElement, cx: &App) -> AnyElement {
+    div()
+        .pt(px(10.))
+        .flex()
+        .flex_col()
+        .gap(px(4.))
+        .child(div().text_size(px(13.)).text_color(cx.theme().text_secondary).child(name))
+        .child(control)
+        .into_any_element()
+}
+
+/// The buttons under a form.
+pub fn actions(buttons: Vec<AnyElement>) -> AnyElement {
+    div().pt(px(12.)).flex().gap(px(8.)).children(buttons).into_any_element()
+}

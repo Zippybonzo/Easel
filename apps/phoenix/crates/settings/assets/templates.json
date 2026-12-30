@@ -1,0 +1,294 @@
+{
+ "categories": [
+  [
+   "projects",
+   "Projects & tasks"
+  ],
+  [
+   "docs",
+   "Docs & wikis"
+  ],
+  [
+   "meetings",
+   "Meetings & events"
+  ],
+  [
+   "engineering",
+   "Engineering"
+  ],
+  [
+   "design",
+   "Design"
+  ],
+  [
+   "marketing",
+   "Marketing & sales"
+  ],
+  [
+   "people",
+   "People & hiring"
+  ],
+  [
+   "school",
+   "School"
+  ],
+  [
+   "personal",
+   "Personal"
+  ],
+  [
+   "finance",
+   "Finance & operations"
+  ]
+ ],
+ "templates": [
+  {
+   "id": "tasks",
+   "database": true,
+   "category": "projects",
+   "name": "Tasks Tracker",
+   "description": "Track every task by status, owner and due date, with a board and your own list.",
+   "emoji": "✅"
+  },
+  {
+   "id": "projects",
+   "database": true,
+   "category": "projects",
+   "name": "Projects",
+   "description": "Plan projects on a timeline, follow them by status and see the ones you own.",
+   "emoji": "🚀"
+  },
+  {
+   "id": "roadmap",
+   "database": true,
+   "category": "projects",
+   "name": "Product Roadmap",
+   "description": "Features by quarter, team and status, laid out on a timeline.",
+   "emoji": "🗺️"
+  },
+  {
+   "id": "docs",
+   "database": true,
+   "category": "docs",
+   "name": "Docs",
+   "description": "A team wiki: guides, policies and references with owners and review status.",
+   "emoji": "📚"
+  },
+  {
+   "id": "meeting-notes",
+   "database": true,
+   "category": "meetings",
+   "name": "Meetings",
+   "description": "One page per meeting, filed by date and type, with agenda and action items.",
+   "emoji": "🗓️"
+  },
+  {
+   "id": "goals",
+   "database": true,
+   "category": "projects",
+   "name": "Goals & OKRs",
+   "description": "Objectives with measurable key results that roll up into progress.",
+   "emoji": "🎯"
+  },
+  {
+   "id": "events",
+   "database": true,
+   "category": "meetings",
+   "name": "Events",
+   "description": "Plan meetups, workshops and launches with dates, venues and registrations.",
+   "emoji": "🎉"
+  },
+  {
+   "id": "bug-tracker",
+   "database": true,
+   "category": "engineering",
+   "name": "Bug Tracker",
+   "description": "Report, triage and fix bugs with severity, owners and a status board.",
+   "emoji": "🐞"
+  },
+  {
+   "id": "crm",
+   "database": true,
+   "category": "marketing",
+   "name": "CRM",
+   "description": "Deals, companies and contacts as three linked data sources with a pipeline board.",
+   "emoji": "🤝"
+  },
+  {
+   "id": "content-calendar",
+   "database": true,
+   "category": "marketing",
+   "name": "Content Calendar",
+   "description": "Plan posts across channels on a calendar and track them from idea to published.",
+   "emoji": "📣"
+  },
+  {
+   "id": "hiring",
+   "database": true,
+   "category": "people",
+   "name": "Hiring Pipeline",
+   "description": "Open roles and candidates as linked data sources, with a stage board and interviews.",
+   "emoji": "🧑‍💼"
+  },
+  {
+   "id": "inventory",
+   "database": true,
+   "category": "finance",
+   "name": "Inventory",
+   "description": "Products and suppliers, linked, with stock levels, low-stock alerts and value.",
+   "emoji": "📦"
+  },
+  {
+   "id": "budget",
+   "database": true,
+   "category": "finance",
+   "name": "Budget",
+   "description": "Log income and spending by category, and see this month and where it goes.",
+   "emoji": "💸"
+  },
+  {
+   "id": "classes",
+   "database": true,
+   "category": "school",
+   "name": "Classes & Assignments",
+   "description": "Your timetable and every assignment, linked by class, with a due-date calendar.",
+   "emoji": "🎓"
+  },
+  {
+   "id": "reading-list",
+   "database": true,
+   "category": "personal",
+   "name": "Reading List",
+   "description": "Books, articles and podcasts from to-read to finished, with ratings and notes.",
+   "emoji": "📖"
+  },
+  {
+   "id": "habit-tracker",
+   "database": true,
+   "category": "personal",
+   "name": "Habit Tracker",
+   "description": "Tick off daily habits, see this week at a glance and spot streaks on a calendar.",
+   "emoji": "🌱"
+  },
+  {
+   "id": "job-applications",
+   "database": true,
+   "category": "personal",
+   "name": "Job Applications",
+   "description": "Every application from wishlist to offer, with follow-ups and salary.",
+   "emoji": "💼"
+  },
+  {
+   "id": "travel",
+   "database": true,
+   "category": "personal",
+   "name": "Travel Planner",
+   "description": "An itinerary day by day, bookings and costs, plus a packing list.",
+   "emoji": "✈️"
+  },
+  {
+   "id": "recipes",
+   "database": true,
+   "category": "personal",
+   "name": "Recipes",
+   "description": "A recipe box with photos-style cards, quick meals and favourites.",
+   "emoji": "🍳"
+  },
+  {
+   "id": "meeting-notes",
+   "database": false,
+   "category": "meetings",
+   "name": "Meeting notes",
+   "description": "Agenda, discussion, decisions and action items in one place.",
+   "emoji": "📝"
+  },
+  {
+   "id": "weekly-plan",
+   "database": false,
+   "category": "personal",
+   "name": "Weekly plan",
+   "description": "Set your focus for the week and plan each day.",
+   "emoji": "📅"
+  },
+  {
+   "id": "project-tracker",
+   "database": false,
+   "category": "projects",
+   "name": "Project tracker",
+   "description": "A brief, milestones and a task database with table and board views.",
+   "emoji": "🚀"
+  },
+  {
+   "id": "reading-list",
+   "database": false,
+   "category": "personal",
+   "name": "Reading list",
+   "description": "Track books and articles from queue to finished.",
+   "emoji": "📚"
+  },
+  {
+   "id": "bug-tracker",
+   "database": false,
+   "category": "engineering",
+   "name": "Bug tracker",
+   "description": "Report, triage and fix bugs with severity and a status board.",
+   "emoji": "🐞"
+  },
+  {
+   "id": "design-spec",
+   "database": false,
+   "category": "design",
+   "name": "Design spec",
+   "description": "Problem, goals, solution, states and open questions for a design.",
+   "emoji": "🎨"
+  },
+  {
+   "id": "one-on-one",
+   "database": false,
+   "category": "meetings",
+   "name": "1:1 notes",
+   "description": "A running agenda for regular one-on-ones.",
+   "emoji": "🤝"
+  },
+  {
+   "id": "retrospective",
+   "database": false,
+   "category": "projects",
+   "name": "Retrospective",
+   "description": "Look back on a sprint or project: what worked, what didn't, what to change.",
+   "emoji": "🔁"
+  },
+  {
+   "id": "roadmap",
+   "database": false,
+   "category": "projects",
+   "name": "Roadmap",
+   "description": "Plan initiatives over time with a timeline, table and board.",
+   "emoji": "🗺️"
+  },
+  {
+   "id": "docs-home",
+   "database": false,
+   "category": "docs",
+   "name": "Docs home",
+   "description": "A landing page for a team wiki with quick links and how-tos.",
+   "emoji": "🏠"
+  },
+  {
+   "id": "student-hub",
+   "database": false,
+   "category": "personal",
+   "name": "Student hub",
+   "description": "A semester dashboard: navigation, classes gallery, weekly timetable, assignments and reminders.",
+   "emoji": "🍂"
+  },
+  {
+   "id": "team-home",
+   "database": false,
+   "category": "projects",
+   "name": "Team home",
+   "description": "A team dashboard: start-here links, rituals, a projects board, meetings and news.",
+   "emoji": "🏡"
+  }
+ ]
+}

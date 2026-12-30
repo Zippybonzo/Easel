@@ -1,16 +1,17 @@
-//! Templates: the workspace's own, ready to start a page from. The built-in gallery is on the web.
+//! Templates: the workspace's own and the built-in gallery, ready to start a page from.
 
 use crate::list;
+use gpui_kit::base::input::{InputEvent, InputState};
 use gpui_kit::{
-    AnyElement, App, AppContext, ClickEvent, Context, InteractiveElement, IntoElement,
-    ParentElement, Render, Role, SharedString, StatefulInteractiveElement, Styled, Task, Window,
-    div, px,
+    AnyElement, App, AppContext, ClickEvent, Context, Entity, InteractiveElement, IntoElement,
+    ParentElement, Render, Role, SharedString, StatefulInteractiveElement, Styled, Subscription,
+    Task, Window, div, px,
 };
 use phoenix_client::Method;
-use phoenix_core::{Route, Screen, follow, go, open_in_browser, store};
-use phoenix_ui::{ActiveTheme, Button, EmptyState, PageIcon, Spinner, Toast, page_icon};
+use phoenix_core::{Route, Screen, follow, go, store};
+use phoenix_ui::{ActiveTheme, Button, EmptyState, PageIcon, Spinner, TextInput, Toast, page_icon};
 use serde::Deserialize;
-use std::sync::Arc;
+use std::sync::{Arc, LazyLock};
 
 #[derive(Clone, Debug, Default, Deserialize)]
 #[serde(default)]
@@ -26,8 +27,52 @@ struct Listing {
     templates: Vec<Template>,
 }
 
-pub fn open(_: &mut Window, cx: &mut App) -> Screen {
-    let view = cx.new(|_| Templates {
+/// Written by `scripts/build-templates.ts` from the web app's templates.
+#[derive(Deserialize)]
+struct Gallery {
+    categories: Vec<(String, String)>,
+    templates: Vec<BuiltIn>,
+}
+
+#[derive(Deserialize)]
+struct BuiltIn {
+    id: String,
+    database: bool,
+    category: String,
+    name: String,
+    description: String,
+    emoji: String,
+}
+
+static GALLERY: LazyLock<Gallery> = LazyLock::new(|| {
+    serde_json::from_str(include_str!("../assets/templates.json")).expect("templates.json is bad")
+});
+
+impl BuiltIn {
+    fn matches(&self, words: &str) -> bool {
+        let text = format!("{} {}", self.name, self.description).to_lowercase();
+        words.to_lowercase().split_whitespace().all(|word| text.contains(word))
+    }
+}
+
+/// What a page is started from.
+#[derive(Clone)]
+enum From {
+    /// A page of the workspace's.
+    Page(Arc<str>),
+    BuiltIn(&'static str),
+    Database(&'static str),
+}
+
+pub fn open(window: &mut Window, cx: &mut App) -> Screen {
+    let search = cx.new(|cx| InputState::new(window, cx).placeholder("Search templates"));
+    let view = cx.new(|cx| Templates {
+        typing: cx.subscribe(&search, |_, _, event: &InputEvent, cx| {
+            if matches!(event, InputEvent::Change) {
+                cx.notify();
+            }
+        }),
+        search,
         templates: None,
         failed: false,
         making: false,
@@ -42,6 +87,9 @@ pub fn open(_: &mut Window, cx: &mut App) -> Screen {
 }
 
 struct Templates {
+    search: Entity<InputState>,
+    #[allow(dead_code)]
+    typing: Subscription,
     templates: Option<Vec<Template>>,
     failed: bool,
     /// One page at a time, so that two clicks don't make two.
@@ -65,7 +113,7 @@ impl Templates {
     }
 
     /// A new private page with what's in the template.
-    fn start(&mut self, template: Arc<str>, cx: &mut Context<Self>) {
+    fn start(&mut self, from: From, cx: &mut Context<Self>) {
         if std::mem::replace(&mut self.making, true) {
             return;
         }
@@ -74,9 +122,24 @@ impl Templates {
         let store = store(cx);
         cx.spawn(async move |this, cx| {
             let made = async {
+                let body = match &from {
+                    From::Page(id) => serde_json::json!({ "sourcePageId": id.as_ref() }),
+                    From::BuiltIn(id) => serde_json::json!({ "templateId": id }),
+                    From::Database(id) => {
+                        // A database comes with its page.
+                        let body = serde_json::json!({
+                            "target": { "parentType": "workspace_private", "parentId": null },
+                            "templateId": id,
+                        });
+                        let path = "/api/databases/from-template";
+                        let made: serde_json::Value =
+                            client.send(Method::POST, path, &body).await?;
+                        let page = made["pageId"].as_str().unwrap_or_default();
+                        return Ok(Arc::<str>::from(page));
+                    }
+                };
                 let page = client.create_page().await?;
                 let path = format!("/api/pages/{}/apply-template", page.id);
-                let body = serde_json::json!({ "sourcePageId": template.as_ref() });
                 client.send::<serde_json::Value>(Method::POST, &path, &body).await?;
                 Ok::<_, phoenix_client::Error>(page.id)
             }
@@ -132,19 +195,94 @@ impl Templates {
                     })
                     .child(name),
             )
+            .child(Button::new(("use", ix), "Use").small().disabled(self.making).on_click(
+                cx.listener(move |this, _, _, cx| this.start(From::Page(id.clone()), cx)),
+            ))
+            .into_any_element()
+    }
+}
+
+impl Templates {
+    fn built_in(
+        &self,
+        ix: usize,
+        template: &'static BuiltIn,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let theme = cx.theme();
+        let (hover, secondary) = (theme.bg_hover, theme.text_secondary);
+        let from = if template.database {
+            From::Database(&template.id)
+        } else {
+            From::BuiltIn(&template.id)
+        };
+        div()
+            .id(("built-in", ix))
+            .flex()
+            .items_center()
+            .gap(px(10.))
+            .px(px(8.))
+            .py(px(6.))
+            .rounded(px(6.))
+            .hover(move |style| style.bg(hover))
+            .child(div().w(px(22.)).text_size(px(18.)).child(template.emoji.as_str()))
             .child(
-                Button::new(("use", ix), "Use")
+                div()
+                    .flex_1()
+                    .min_w_0()
+                    .child(div().truncate().child(template.name.as_str()))
+                    .child(
+                        div()
+                            .truncate()
+                            .text_size(px(12.))
+                            .text_color(secondary)
+                            .child(template.description.as_str()),
+                    ),
+            )
+            .child(
+                Button::new(("use-built-in", ix), "Use")
                     .small()
                     .disabled(self.making)
-                    .on_click(cx.listener(move |this, _, _, cx| this.start(id.clone(), cx))),
+                    .on_click(cx.listener(move |this, _, _, cx| this.start(from.clone(), cx))),
             )
             .into_any_element()
+    }
+
+    /// The built-in ones that match what's typed, under their categories.
+    fn gallery(&self, words: &str, cx: &mut Context<Self>) -> Vec<AnyElement> {
+        let mut rows = Vec::new();
+        let gallery: &'static Gallery = &GALLERY;
+        for (category, label) in &gallery.categories {
+            let found: Vec<_> = gallery
+                .templates
+                .iter()
+                .enumerate()
+                .filter(|(_, t)| &t.category == category && t.matches(words))
+                .collect();
+            if found.is_empty() {
+                continue;
+            }
+            rows.push(list::heading(label.as_str(), cx));
+            for (ix, template) in found {
+                rows.push(self.built_in(ix, template, cx));
+            }
+        }
+        if rows.is_empty() {
+            rows.push(
+                EmptyState::new("Nothing matches").icon("Search").compact().into_any_element(),
+            );
+        }
+        rows
     }
 }
 
 impl Render for Templates {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let mut body = vec![list::heading("Workspace templates", cx)];
+        let words = self.search.read(cx).value().to_string();
+        let mut body = vec![
+            TextInput::new(&self.search).icon("Search").clearable().into_any_element(),
+            list::heading("Workspace templates", cx),
+        ];
         match self.templates.clone() {
             None if self.failed => body.push(
                 EmptyState::new("Couldn’t load templates")
@@ -171,23 +309,30 @@ impl Render for Templates {
                     .into_any_element(),
             ),
             Some(templates) => {
+                let lower = words.to_lowercase();
                 for (ix, template) in templates.iter().enumerate() {
-                    body.push(self.row(ix, template, cx));
+                    if template.title.to_lowercase().contains(lower.trim()) {
+                        body.push(self.row(ix, template, cx));
+                    }
                 }
             }
         }
-        body.push(
-            div()
-                .flex()
-                .pt(px(20.))
-                .child(
-                    Button::new("gallery", "Browse the template gallery")
-                        .trailing("ExternalLink")
-                        .on_click(|_, _, cx| open_in_browser(&Route::Templates, cx)),
-                )
-                .into_any_element(),
-        );
+        body.extend(self.gallery(&words, cx));
         let about = "Start a page from something that already has a shape.";
         list::page("LayoutTemplate", "Templates", about, body, cx)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn every_built_in_template_has_a_category() {
+        assert!(GALLERY.templates.iter().any(|t| t.database));
+        assert!(GALLERY.templates.iter().any(|t| !t.database));
+        for template in &GALLERY.templates {
+            assert!(GALLERY.categories.iter().any(|(id, _)| id == &template.category));
+        }
     }
 }

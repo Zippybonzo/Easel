@@ -6530,6 +6530,7 @@ version = "0.1.0"
 dependencies = [
  "gpui-kit",
  "image",
+ "jiff 1.1.1",
  "phoenix-client",
  "phoenix-core",
  "phoenix-desktop",

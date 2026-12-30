@@ -1,12 +1,19 @@
 //! Settings, and the workspace rows that sit beside it: templates and trash. Also the welcome for
 //! people who switch over from Easel Desktop ([`rise`]).
 
+mod account;
+mod alerts;
 mod list;
+mod people;
+mod plan;
+mod remote;
 mod screen;
+mod tabs;
 mod templates;
 mod trash;
 mod update;
 mod welcome;
+mod workspace;
 
 pub use welcome::{rise, rise_at};
 

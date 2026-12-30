@@ -1,12 +1,11 @@
-//! Settings: what belongs to this computer, and Phoenix itself. Everything about the account and
-//! the workspace is one click away in the browser.
+//! Settings: this computer and Phoenix itself here, the account and the workspace in [`tabs`].
 
-use crate::{list, update};
+use crate::{list, tabs, update};
 use gpui_kit::{
     AnyElement, App, AppContext, Context, IntoElement, ParentElement, Render, SharedString, Styled,
     Task, Window, div, px,
 };
-use phoenix_core::{Route, Screen, change_preferences, open_in_browser, preferences, store};
+use phoenix_core::{Screen, change_preferences, preferences, store};
 use phoenix_desktop::Preferences;
 use phoenix_ui::{
     ActiveTheme, Button, ButtonKind, Choice, Mode, Segments, Switch, Theme, Toast, setting,
@@ -19,13 +18,21 @@ const THEMES: [(Mode, &str); 4] = [
     (Mode::Amoled, "Black"),
 ];
 
-pub fn open(_: &mut Window, cx: &mut App) -> Screen {
+pub fn open(window: &mut Window, cx: &mut App) -> Screen {
+    let tabs = tabs::Tabs::new(window, cx);
     let view = cx.new(|_| Settings {
+        tab: tabs::COMPUTER.into(),
+        tabs,
         opens_at_login: phoenix_desktop::opens_at_login(),
         update: Update::Unasked,
         check: Task::ready(()),
     });
-    Screen::new(view)
+    let shown = view.downgrade();
+    Screen::new(view).on_shown(move |on, window, cx| {
+        if on {
+            let _ = shown.update(cx, |this, cx| this.tabs.load(&this.tab, window, cx));
+        }
+    })
 }
 
 enum Update {
@@ -37,6 +44,8 @@ enum Update {
 }
 
 struct Settings {
+    tab: SharedString,
+    tabs: tabs::Tabs,
     opens_at_login: bool,
     update: Update,
     check: Task<()>,
@@ -142,24 +151,6 @@ impl Settings {
         rows
     }
 
-    fn account(&self, cx: &mut Context<Self>) -> Vec<AnyElement> {
-        let store = store(cx).read(cx);
-        let who = SharedString::from(format!("{} in {}", store.user.name, store.workspace.name));
-        let web = Button::new("web-settings", "Open in browser")
-            .trailing("ExternalLink")
-            .on_click(|_, _, cx| open_in_browser(&Route::Settings, cx));
-        vec![
-            list::heading("Account and workspace", cx),
-            setting(
-                who,
-                Some("Your profile, members, plan and the rest are changed on the web".into()),
-                web,
-                cx,
-            )
-            .into_any_element(),
-        ]
-    }
-
     fn phoenix(&self, cx: &mut Context<Self>) -> Vec<AnyElement> {
         let version = SharedString::from(format!("Phoenix {}", update::CURRENT));
         let (said, control) = match &self.update {
@@ -210,9 +201,25 @@ impl Settings {
 
 impl Render for Settings {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let mut body = self.computer(cx);
-        body.extend(self.account(cx));
-        body.extend(self.phoenix(cx));
-        list::page("Settings", "Settings", "How Easel behaves on this computer.", body, cx)
+        let view = cx.weak_entity();
+        let picker = Segments::new("part", self.tab.clone(), tabs::choices(cx)).on_change(
+            move |tab, window, cx| {
+                let _ = view.update(cx, |this, cx| {
+                    this.tab = tab;
+                    this.tabs.load(&this.tab, window, cx);
+                    cx.notify();
+                });
+            },
+        );
+        let mut body = vec![div().child(picker).into_any_element()];
+        match self.tabs.view(&self.tab) {
+            Some(view) => body.push(view),
+            None => {
+                body.extend(self.computer(cx));
+                body.extend(self.phoenix(cx));
+            }
+        }
+        let about = "Your account, this workspace and this computer.";
+        list::page("Settings", "Settings", about, body, cx)
     }
 }
