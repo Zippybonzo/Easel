@@ -97,6 +97,25 @@ next time that page is open and online. Signing out deletes the cache, unsent ed
   covers what the app draws, so it has to hide or leave gaps meanwhile: `overlays_on_screen` says
   where menus are and whether a dialog is open, and `Toast::on_screen` where toasts are.
 
+## The editor
+
+`crates/editor` draws a `phoenix_doc::PageDoc` and edits it. It knows nothing of the network: the
+page screen feeds it frames and sends what it queues, and answers what it asks for (people, pages,
+uploads, web boxes) through the `Host` trait. `src/lib.rs` says what each file is for.
+
+A small editor for a field inside something else, such as a message being written, comes from
+`Editor::from_blocks(host, &json, Compact { placeholder, blocks }, window, cx)`. It has no title
+or side handles, is as tall as what's in it and syncs nowhere; read it back with `blocks_json()`.
+`blocks` limits the slash menu (empty for all of it), and ⌘/Ctrl+Enter is left for whatever it's in,
+except on a to-do. It has no scrolling of its own, and only a GPUI `list` around it will follow the
+caret. `cargo run -p phoenix-editor --example compact` shows one.
+
+Mermaid previews, video and audio playback and PDF pages aren't drawn yet.
+
+Web embeds need the webview helper beside the app
+(`cargo build -p phoenix-webview-host --features wry`, and `libwebkit2gtk-4.1-dev` on Linux). Under
+Xvfb they're black unless `WEBKIT_DISABLE_COMPOSITING_MODE=1` is set.
+
 ## Chat
 
 `crates/chat` is Easel Chat: the home screen, conversations, the composer, side panels, search, the

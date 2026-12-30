@@ -10,11 +10,28 @@ workspace = true
 
 [dependencies]
 anyhow.workspace = true
+futures.workspace = true
+giallo.workspace = true
 gpui-kit.workspace = true
+base64.workspace = true
+jiff.workspace = true
 phoenix-doc.workspace = true
 phoenix-ui.workspace = true
+phoenix-webview.workspace = true
+ratex-font.workspace = true
+ratex-katex-fonts.workspace = true
+ratex-layout.workspace = true
+ratex-parser.workspace = true
+ratex-types.workspace = true
+serde.workspace = true
 serde_json.workspace = true
 tracing.workspace = true
+ttf-parser.workspace = true
+unicode-normalization.workspace = true
 unicode-segmentation.workspace = true
 url.workspace = true
 uuid.workspace = true
+
+[features]
+# As the app's own, for the examples.
+driver = ["gpui-kit/driver", "gpui-kit/driver-in-release"]

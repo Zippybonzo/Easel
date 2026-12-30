@@ -215,7 +215,7 @@ pub(crate) fn parse<T: DeserializeOwned>(body: &[u8]) -> Result<T> {
     serde_json::from_slice(body).map_err(|e| Error::Unexpected(e.to_string()))
 }
 
-async fn answer(response: reqwest::Response) -> Result<Bytes> {
+pub(crate) async fn answer(response: reqwest::Response) -> Result<Bytes> {
     let status = response.status();
     let body = response.bytes().await?;
     if status.is_success() {

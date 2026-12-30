@@ -1,15 +1,18 @@
 //! The Yjs tree, read into [`Block`]s.
 
-use crate::block::{Block, BlockId, Kind, Props, Table, TableCell};
+use crate::block::{Block, BlockId, Kind, Props};
 use crate::json::set_style;
+use crate::table::Table;
 use crate::text::{Builder, Marks, RichText, SegmentKind};
 use serde_json::{Map as JsonMap, Value};
 use std::collections::HashMap;
 use std::sync::Arc;
+use yrs::branch::Branch;
 use yrs::types::Attrs;
 use yrs::types::text::YChange;
 use yrs::{
-    Any, Out, ReadTxn, Text, Xml, XmlElementRef, XmlFragment, XmlFragmentRef, XmlOut, XmlTextRef,
+    Any, BranchID, Out, ReadTxn, Text, Xml, XmlElementRef, XmlFragment, XmlFragmentRef, XmlOut,
+    XmlTextRef,
 };
 
 pub(crate) const CONTAINER: &str = "blockContainer";
@@ -22,6 +25,9 @@ pub(crate) struct Handle {
     /// `blockContainer`, or the `columnList` / `column` element itself.
     pub container: XmlElementRef,
     pub content: Option<XmlElementRef>,
+    /// The table, for one of its cells. Its `container` is then the cell and its `content` the
+    /// cell's first paragraph.
+    pub table: Option<BlockId>,
 }
 
 pub(crate) type Index = HashMap<BlockId, Handle>;
@@ -91,7 +97,8 @@ fn read_node<T: ReadTxn>(
                 read_node(txn, &child, &mut children, index);
             }
             let id = id_of(txn, node);
-            index.insert(id.clone(), Handle { container: node.clone(), content: None });
+            index
+                .insert(id.clone(), Handle { container: node.clone(), content: None, table: None });
             out.push(Arc::new(Block {
                 id,
                 kind: Kind::from_name(tag_of(node)),
@@ -132,8 +139,8 @@ fn read_container<T: ReadTxn>(
         return;
     };
     let id = id_of(txn, container);
-    let handle = Handle { container: container.clone(), content: Some(content) };
-    out.push(Arc::new(read_block(txn, id.clone(), &handle, children)));
+    let handle = Handle { container: container.clone(), content: Some(content), table: None };
+    out.push(Arc::new(read_block(txn, id.clone(), &handle, children, index)));
     index.insert(id, handle);
 }
 
@@ -143,15 +150,16 @@ pub(crate) fn read_block<T: ReadTxn>(
     id: BlockId,
     handle: &Handle,
     children: Vec<Arc<Block>>,
+    index: &mut Index,
 ) -> Block {
     let content = handle.content.as_ref().unwrap_or(&handle.container);
     let kind = Kind::from_name(tag_of(content));
     let is_table = kind == Kind::Table;
     Block {
-        id,
         props: props(txn, content),
         text: if is_table { RichText::default() } else { read_inline(txn, content) },
-        table: is_table.then(|| Arc::new(read_table(txn, content))),
+        table: is_table.then(|| Arc::new(read_table(txn, &id, content, index))),
+        id,
         kind,
         children,
     }
@@ -215,45 +223,66 @@ fn push_text<T: ReadTxn>(txn: &T, text: &XmlTextRef, out: &mut Builder) {
     }
 }
 
-fn read_table<T: ReadTxn>(txn: &T, table: &XmlElementRef) -> Table {
+/// One cell of a table. An older table can hold several paragraphs in one; they read as lines,
+/// and become them the first time the cell is edited (`PageDoc::ready`).
+pub(crate) fn read_cell<T: ReadTxn>(txn: &T, id: BlockId, cell: &XmlElementRef) -> Block {
+    let paragraphs = elements(txn, cell);
+    let mut text = Builder::default();
+    for (i, paragraph) in paragraphs.iter().enumerate() {
+        if i > 0 {
+            text.push_text("\n", Marks::default());
+        }
+        push_inline(txn, paragraph, &mut text);
+    }
+    let mut text = text.finish();
+    if paragraphs.len() > 1 {
+        // They would point into different paragraphs.
+        text.segments.clear();
+    }
+    Block {
+        id,
+        kind: Kind::from_name(tag_of(cell)),
+        props: props(txn, cell),
+        text,
+        table: None,
+        children: Vec::new(),
+    }
+}
+
+/// Cells have no id of their own in the document. Where Yjs keeps them does as one: it's the same
+/// for as long as the cell exists.
+pub(crate) fn cell_id(cell: &XmlElementRef) -> BlockId {
+    match AsRef::<Branch>::as_ref(cell).id() {
+        BranchID::Nested(id) => format!("cell-{}-{}", id.client, id.clock).into(),
+        BranchID::Root(name) => name,
+    }
+}
+
+fn read_table<T: ReadTxn>(
+    txn: &T,
+    id: &BlockId,
+    table: &XmlElementRef,
+    index: &mut Index,
+) -> Table {
     let mut out = Table::default();
-    let mut headers: Vec<Vec<bool>> = Vec::new();
     for (row_index, row) in elements(txn, table).iter().enumerate() {
         let mut cells = Vec::new();
-        let mut header = Vec::new();
         for cell in elements(txn, row) {
-            let cell_props = props(txn, &cell);
+            let block = read_cell(txn, cell_id(&cell), &cell);
             if row_index == 0 {
-                let span = cell_props.number("colspan").unwrap_or(1.0).max(1.0) as usize;
-                let widths = cell_props.0.get("colwidth").and_then(Value::as_array);
-                for i in 0..span {
+                let widths = block.props.0.get("colwidth").and_then(Value::as_array);
+                for i in 0..block.props.span("colspan") {
                     let width = widths.and_then(|w| w.get(i)).and_then(Value::as_f64);
                     out.widths.push(width.map(|w| w as f32));
                 }
             }
-            header.push(tag_of(&cell) == "tableHeader");
-            let mut text = Builder::default();
-            for (i, paragraph) in elements(txn, &cell).iter().enumerate() {
-                if i > 0 {
-                    text.push_text("\n", Marks::default());
-                }
-                push_inline(txn, paragraph, &mut text);
-            }
-            let mut text = text.finish();
-            // Its segments would point into several paragraphs; cells aren't edited through them.
-            text.segments.clear();
-            cells.push(TableCell { text, props: cell_props });
+            let content = elements(txn, &cell).into_iter().next();
+            let handle = Handle { container: cell, content, table: Some(id.clone()) };
+            index.insert(block.id.clone(), handle);
+            cells.push(Arc::new(block));
         }
-        headers.push(header);
         out.rows.push(cells);
     }
-    out.header_rows =
-        headers.iter().take_while(|row| !row.is_empty() && row.iter().all(|h| *h)).count();
-    let columns = headers.first().map_or(0, Vec::len);
-    out.header_cols =
-        (0..columns).take_while(|&i| headers.iter().all(|row| row.get(i) == Some(&true))).count();
-    if out.header_rows == out.rows.len() && out.header_cols == columns {
-        out.header_cols = 0;
-    }
+    out.count_headers();
     out
 }

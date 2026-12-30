@@ -1,14 +1,29 @@
 //! The keyboard. Bindings follow each platform; what they do is in `edit.rs`.
 
+use crate::catalog::TURN_INTO;
 use crate::edit::{step, step_word};
 use crate::editor::{Caret, Editor, Selection, TITLE};
+use crate::popup::MenuKey;
 use gpui_kit::{
-    App, Context, Div, InteractiveElement, KeyBinding, Pixels, Window, actions, point, px,
+    App, Context, Div, InteractiveElement, KeyBinding, Pixels, Stateful, Window, actions, point, px,
 };
-use phoenix_doc::Mark;
+use phoenix_doc::{BlockId, Mark};
 use phoenix_ui::keys;
 
 pub(crate) const CONTEXT: &str = "PageEditor";
+
+/// Turns the blocks in hand into the entry of the "Turn into" menu with this digit; 9 is a page.
+#[derive(Clone, Debug, Default, PartialEq, gpui_kit::Action)]
+#[action(namespace = page_editor, no_json)]
+pub(crate) struct TurnInto(pub char);
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Arrow {
+    Up,
+    Down,
+    Left,
+    Right,
+}
 
 actions!(
     page_editor,
@@ -56,6 +71,14 @@ actions!(
         Paste,
         PastePlain,
         ToggleCheck,
+        Duplicate,
+        CopyLink,
+        Nest,
+        Unnest,
+        BlockMenu,
+        Link,
+        MoveUp,
+        MoveDown,
     ]
 );
 
@@ -109,7 +132,25 @@ pub fn bind_keys(cx: &mut App) {
         "mod-v" => Paste,
         "mod-shift-v" => PastePlain,
         "mod-enter" => ToggleCheck,
+        "mod-d" => Duplicate,
+        "alt-shift-l" => CopyLink,
+        "mod-]" => Nest,
+        "mod-[" => Unnest,
+        "mod-/" => BlockMenu,
+        "mod-k" => Link,
+        "mod-shift-up" => MoveUp,
+        "mod-shift-down" => MoveDown,
     };
+    macro_rules! digits {
+        ($held:literal, $($digit:literal)*) => {
+            cx.bind_keys([$(KeyBinding::new(concat!($held, $digit), TurnInto($digit), on)),*])
+        };
+    }
+    if mac {
+        digits!("cmd-alt-", '0' '1' '2' '3' '4' '5' '6' '7' '8' '9');
+    } else {
+        digits!("ctrl-shift-", '0' '1' '2' '3' '4' '5' '6' '7' '8' '9');
+    }
     if mac {
         bind! {
             "cmd-left" => LineStart,
@@ -118,8 +159,6 @@ pub fn bind_keys(cx: &mut App) {
             "cmd-down" => PageEnd,
             "cmd-shift-left" => SelectLineStart,
             "cmd-shift-right" => SelectLineEnd,
-            "cmd-shift-up" => SelectPageStart,
-            "cmd-shift-down" => SelectPageEnd,
             "cmd-backspace" => DeleteLineBack,
             "ctrl-a" => LineStart,
             "ctrl-e" => LineEnd,
@@ -146,7 +185,7 @@ enum Move {
 
 impl Editor {
     /// Hangs every action on the element that has the editor's focus.
-    pub(crate) fn listen(&self, root: Div, cx: &mut Context<Self>) -> Div {
+    pub(crate) fn listen(&self, root: Stateful<Div>, cx: &mut Context<Self>) -> Stateful<Div> {
         macro_rules! on {
             ($root:expr, $($action:ident => $run:expr),* $(,)?) => {
                 $root$(.on_action(cx.listener(|this: &mut Self, _: &$action, window, cx| {
@@ -159,7 +198,7 @@ impl Editor {
         type Cx<'a, 'b> = &'a mut Context<'b, Editor>;
         macro_rules! go {
             ($step:expr, $extend:expr) => {
-                |this: This, _: &mut Window, cx: Cx| this.travel($step, $extend, cx)
+                |this: This, window: &mut Window, cx: Cx| this.travel($step, $extend, window, cx)
             };
         }
         macro_rules! run {
@@ -167,6 +206,9 @@ impl Editor {
                 |$this: This, _: &mut Window, $cx: Cx| $body
             };
         }
+        let root = root.on_action(cx.listener(|this, turn: &TurnInto, _, cx| {
+            this.turn_by_digit(turn.0, cx);
+        }));
         on!(root,
             Left => go!(Move::Character(false), false),
             Right => go!(Move::Character(true), false),
@@ -194,9 +236,17 @@ impl Editor {
             DeleteWordBack => run!(this, cx, this.erase(Move::Word(false), cx)),
             DeleteWordForward => run!(this, cx, this.erase(Move::Word(true), cx)),
             DeleteLineBack => run!(this, cx, this.erase(Move::Line(false), cx)),
-            Enter => run!(this, cx, this.enter(cx)),
+            Enter => |this: This, window: &mut Window, cx: Cx| {
+                if !this.menu_key(MenuKey::Enter, window, cx) && !this.enter_block(cx) {
+                    this.enter(cx);
+                }
+            },
             SoftBreak => run!(this, cx, this.soft_break(cx)),
-            Indent => run!(this, cx, this.indent(false, cx)),
+            Indent => |this: This, window: &mut Window, cx: Cx| {
+                if !this.menu_key(MenuKey::Tab, window, cx) {
+                    this.indent(false, cx);
+                }
+            },
             Outdent => run!(this, cx, this.indent(true, cx)),
             Bold => run!(this, cx, this.toggle_mark(Mark::Bold, cx)),
             Italic => run!(this, cx, this.toggle_mark(Mark::Italic, cx)),
@@ -211,19 +261,82 @@ impl Editor {
             PastePlain => run!(this, cx, this.paste(true, cx)),
             ToggleCheck => run!(this, cx, {
                 let block = this.caret().and_then(|caret| this.block(&caret.block));
-                if let Some(block) = block.filter(|b| b.kind == phoenix_doc::Kind::CheckListItem) {
-                    this.toggle_check(&block.id, cx);
+                match block.filter(|b| b.kind == phoenix_doc::Kind::CheckListItem) {
+                    Some(block) => this.toggle_check(&block.id, cx),
+                    // For whatever it's part of, such as sending a message.
+                    None => cx.propagate(),
                 }
             }),
-            Escape => run!(this, cx, {
-                if let Some(caret) = this.caret() {
-                    this.place_caret(caret, cx);
+            Escape => |this: This, window: &mut Window, cx: Cx| {
+                if !this.menu_key(MenuKey::Escape, window, cx) {
+                    this.escape(window, cx);
+                }
+            },
+            Duplicate => run!(this, cx, {
+                let ids = this.blocks_in_hand();
+                this.duplicate_blocks(&ids, cx);
+            }),
+            CopyLink => run!(this, cx, {
+                if let Some(id) = this.blocks_in_hand().first() {
+                    this.copy_link(id, cx);
                 }
             }),
+            Nest => run!(this, cx, {
+                let ids = this.blocks_in_hand();
+                this.nest(&ids, false, cx);
+            }),
+            Unnest => run!(this, cx, {
+                let ids = this.blocks_in_hand();
+                this.nest(&ids, true, cx);
+            }),
+            BlockMenu => |this: This, window: &mut Window, cx: Cx| this.open_menu_here(window, cx),
+            Link => |this: This, window: &mut Window, cx: Cx| this.edit_link(window, cx),
+            MoveUp => run!(this, cx, this.nudge(false, cx)),
+            MoveDown => run!(this, cx, this.nudge(true, cx)),
         )
     }
 
-    fn travel(&mut self, step: Move, extend: bool, cx: &mut Context<Self>) {
+    fn turn_by_digit(&mut self, digit: char, cx: &mut Context<Self>) {
+        let ids = self.blocks_in_hand();
+        if ids.is_empty() || !self.can_edit() {
+            return;
+        }
+        if digit == '9' {
+            if let [id] = &ids[..] {
+                self.turn_into_page(id, cx);
+            }
+        } else if let Some(turn) = TURN_INTO.iter().find(|turn| turn.digit == Some(digit)) {
+            self.turn_into(&ids, &turn.kind, &(turn.props)(), cx);
+        }
+    }
+
+    fn travel(&mut self, step: Move, extend: bool, window: &mut Window, cx: &mut Context<Self>) {
+        let arrow = match step {
+            Move::Vertical(false) => Some(Arrow::Up),
+            Move::Vertical(true) => Some(Arrow::Down),
+            Move::Character(false) => Some(Arrow::Left),
+            Move::Character(true) => Some(Arrow::Right),
+            _ => None,
+        };
+        if let Some(arrow) = arrow {
+            let key = match arrow {
+                Arrow::Up => Some(MenuKey::Up),
+                Arrow::Down => Some(MenuKey::Down),
+                _ => None,
+            };
+            if !extend && key.is_some_and(|key| self.menu_key(key, window, cx)) {
+                return;
+            }
+            let by = match arrow {
+                Arrow::Up => (-1, 0),
+                Arrow::Down => (1, 0),
+                Arrow::Left => (0, -1),
+                Arrow::Right => (0, 1),
+            };
+            if self.arrow_blocks(arrow, extend, cx) || self.step_cells(by, extend, cx) {
+                return;
+            }
+        }
         let Some(selection) = self.selection.clone() else {
             return;
         };
@@ -240,9 +353,31 @@ impl Editor {
         let Some((head, x)) = self.moved(&selection.head, step, goal) else {
             return;
         };
+        if extend && head.block != selection.head.block && self.extend_out(&selection, &head, cx) {
+            return;
+        }
         let anchor = if extend { selection.anchor } else { head.clone() };
         self.select(Selection { anchor, head }, cx);
         self.goal = x;
+    }
+
+    /// Shift and an arrow past the end of a block: whole blocks from there on, or whole cells.
+    fn extend_out(&mut self, from: &Selection, to: &Caret, cx: &mut Context<Self>) -> bool {
+        if from.anchor.block.as_ref() == TITLE || to.block.as_ref() == TITLE {
+            // The title isn't one of the blocks. Stay where we are.
+            return true;
+        }
+        let place = |id: &str| self.cell_place(id).map(|(table, _, area)| (table, area));
+        if let (Some((a, first)), Some((b, last))) = (place(&from.anchor.block), place(&to.block))
+            && a == b
+        {
+            self.pick_cells(a, (first.top, first.left), (last.top, last.left), cx);
+            return true;
+        }
+        let (from, to) = (self.outer(&from.anchor.block), self.outer(&to.block));
+        self.pick_between(&from, &to, cx);
+        self.show_block(&to);
+        true
     }
 
     /// Where a caret ends up, and the column to keep to.
@@ -270,7 +405,8 @@ impl Editor {
             Move::Character(forward) => within(step(&text, from.offset, forward)),
             Move::Word(forward) => within(step_word(&text, from.offset, forward)),
             Move::Page(false) => {
-                within(0).map(|_| (Caret { block: self.text_at(0).unwrap(), offset: 0 }, None))
+                let first = self.text_at(0).or_else(|| self.rows.texts.first().cloned())?;
+                Some((Caret { block: first, offset: 0 }, None))
             }
             Move::Page(true) => {
                 let block = self.text_at(self.rows.texts.len())?;
@@ -300,7 +436,19 @@ impl Editor {
                     let offset = shaped.offset(point(x, y) - bounds.origin);
                     return Some((Caret { block: from.block.clone(), offset }, Some(x)));
                 }
-                let Some((next, _)) = beside(down) else {
+                // In a table, up and down keep to the column.
+                let cell = self.cell_place(&from.block).map(|(table, ..)| {
+                    self.cell_beside(&from.block, down).or_else(|| self.past_table(&table, down))
+                });
+                let next = match cell {
+                    Some(next) => next.map(|block| {
+                        let offset =
+                            if down { 0 } else { self.text_of(&block).unwrap_or_default().len() };
+                        Caret { block, offset }
+                    }),
+                    None => beside(down).map(|(next, _)| next),
+                };
+                let Some(next) = next else {
                     return within(if down { text.len() } else { 0 });
                 };
                 let Some((bounds, shaped)) = self.lines.get(&next.block) else {
@@ -313,7 +461,22 @@ impl Editor {
         }
     }
 
+    /// The first text after a table, or the last before it.
+    fn past_table(&self, table: &str, down: bool) -> Option<BlockId> {
+        let table = self.block(table)?;
+        let cells = table.table.as_ref()?;
+        let orders = cells.cells().filter_map(|cell| self.order_of(&cell.id));
+        self.text_at(if down { orders.max()? + 1 } else { orders.min()?.checked_sub(1)? })
+    }
+
     fn erase(&mut self, by: Move, cx: &mut Context<Self>) {
+        if !self.picked.is_empty() {
+            let ids = self.picked.clone();
+            return self.remove_blocks(&ids, cx);
+        }
+        if self.clear_picked_cells(cx) {
+            return;
+        }
         let Some(caret) = self.caret() else {
             return;
         };
@@ -328,34 +491,21 @@ impl Editor {
         }
     }
 
-    /// The block's text first, then the whole page.
+    /// The block's text first, then every block on the page.
     fn select_all(&mut self, cx: &mut Context<Self>) {
         let Some(caret) = self.caret() else {
-            return;
-        };
-        let block = |id: &phoenix_doc::BlockId, to| Selection {
-            anchor: Caret { block: id.clone(), offset: 0 },
-            head: Caret { block: id.clone(), offset: to },
+            return self.pick_all(cx);
         };
         let len = self.text_of(&caret.block).map_or(0, |text| text.len());
-        let here = block(&caret.block, len);
-        let body =
-            self.rows.texts.first().zip(self.rows.texts.last()).map(|(first, last)| Selection {
-                anchor: Caret { block: first.clone(), offset: 0 },
-                head: Caret {
-                    block: last.clone(),
-                    offset: self.text_of(last).map_or(0, |text| text.len()),
-                },
-            });
-        let next = if len == 0
-            || self.selection.as_ref() == Some(&here)
-            || self.ends().is_some_and(|(a, b)| a.block != b.block)
-        {
-            body.filter(|_| caret.block.as_ref() != TITLE).unwrap_or(here)
-        } else {
-            here
+        let whole = Selection {
+            anchor: Caret { block: caret.block.clone(), offset: 0 },
+            head: Caret { block: caret.block.clone(), offset: len },
         };
-        self.select(next, cx);
+        let title = caret.block.as_ref() == TITLE;
+        if !title && (len == 0 || self.selection.as_ref() == Some(&whole)) {
+            return self.pick_all(cx);
+        }
+        self.select(whole, cx);
         self.reveal = false;
     }
 }
