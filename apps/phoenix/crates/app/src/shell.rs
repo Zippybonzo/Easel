@@ -267,6 +267,7 @@ impl Shell {
                 StoreEvent::PageChanged(_) | StoreEvent::SidebarChanged | StoreEvent::Jump(_) => {
                     this.label_tabs(window, cx)
                 }
+                StoreEvent::PresenceChanged => {}
             }),
             cx.subscribe_in(&sidebar, window, |this, _, event, window, cx| match event {
                 SideEvent::SignOut => this.sign_out(None, window, cx),
